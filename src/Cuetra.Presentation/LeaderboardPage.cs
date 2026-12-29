@@ -6,6 +6,18 @@ using Cuetra.Core.Viewers;
 
 namespace Cuetra.Presentation;
 
+/// <summary>The words for a recipe's Track on leaderboards switch, shared by the Edit recipe dialog, the menus and the Leaderboard.</summary>
+public static class LeaderboardTracking
+{
+    public const string Title = "Track on leaderboards";
+
+    public const string Help = "Counts this recipe's runs on the Leaderboard: Recipes ran, Commands, top recipe and top command, its overlay, text files and the stats steps. "
+        + "Off by default, so a recipe that runs for everyone, like one that hands out points, does not crowd the board. "
+        + "Runs are kept either way, so turning it on later counts past runs too. Right-click several recipes to set many at once.";
+
+    public const string NothingTracked = "No recipes are tracked yet. Turn on Track on leaderboards in a recipe's options.";
+}
+
 /// <summary>For the UI audit: views a page opens inside itself, each checked and pictured like a page of its own.</summary>
 public interface IAuditViews
 {
@@ -114,6 +126,11 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
     public string EmptyText => _s.Host.ViewerHistory.All().Count == 0 && Items.Count == 0
         ? "Nobody yet. Viewers show up here once they chat, redeem, follow or get points."
         : "Nobody matches. Clear the search or a filter to see more viewers.";
+
+    /// <summary>No recipe has Track on leaderboards on, so Recipes ran and Commands stay at 0.</summary>
+    public bool NothingTracked => !_s.Host.Runtime.Recipes.Any(r => r.TrackOnLeaderboards);
+    public string NothingTrackedText => LeaderboardTracking.NothingTracked;
+    public string TrackHelp => LeaderboardTracking.Help;
 
     public RelayCommand OpenProfile { get; }
     public RelayCommand SortBy { get; }
@@ -258,7 +275,7 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
             + (_period != BoardPeriod.All ? $" active {periodTitle}" : "")
             + (here > 0 ? $", {here:N0} in chat now" : "")
             + (_period is not (BoardPeriod.All or BoardPeriod.ThisStream) ? ". Watch time is all time" : "");
-        Raise(nameof(Summary)); Raise(nameof(IsEmpty)); Raise(nameof(EmptyText)); Raise(nameof(HasFilters)); Raise(nameof(BalanceTitle));
+        Raise(nameof(Summary)); Raise(nameof(NothingTracked)); Raise(nameof(IsEmpty)); Raise(nameof(EmptyText)); Raise(nameof(HasFilters)); Raise(nameof(BalanceTitle));
         Raise(nameof(Sort)); Raise(nameof(OrderChoices)); Raise(nameof(Order)); Raise(nameof(Currency)); Raise(nameof(Platform)); Raise(nameof(Group)); Raise(nameof(StatFilter));
     }
 

@@ -64,6 +64,13 @@ public sealed class Recipe
     /// <summary>Leave its runs out of Run History and the queue counts. Activity still shows them.</summary>
     public bool ExcludeFromHistory { get; set; }
 
+    /// <summary>
+    /// Counts toward the Leaderboard's recipe stats (Recipes ran, Commands, top recipe and command, uses).
+    /// Off unless the streamer picks it, so a recipe that runs for everyone, like a points earner, does
+    /// not swamp the board. Runs are recorded either way, so turning it on later counts past runs too.
+    /// </summary>
+    public bool TrackOnLeaderboards { get; set; }
+
     /// <summary>Situations for the Simulate button, in the order they fire. Optional.</summary>
     public List<SimScenario>? Scenarios { get; set; }
 

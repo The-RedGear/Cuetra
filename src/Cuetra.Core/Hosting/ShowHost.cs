@@ -85,6 +85,8 @@ public sealed class ShowHost : IAsyncDisposable
         {
             IncludeSimulated = () => Runtime.SimulationsAffectStats,
             Ignore = login => Chat.BotLogins.Contains(login),
+            CountsRecipe = name => _tracking.Recipes.Contains(name),
+            CommandOwner = word => _tracking.Commands.GetValueOrDefault(word),
         };
         // After watch time and history, which it reads, and before First Words and the recipes, so a viewer who just qualified is already in the group for them.
         GroupRules = new GroupRules(Groups, ViewerHistory, Points, WatchTime, Bus, Activity, time);
@@ -436,6 +438,29 @@ public sealed class ShowHost : IAsyncDisposable
 
     internal TimeSpan ScriptQuietTime { get; set; } = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>Which recipes count on the Leaderboard (Track on leaderboards), and who owns each command word.</summary>
+    sealed record Tracking(HashSet<string> Recipes, Dictionary<string, string> Commands)
+    {
+        public static readonly Tracking None = new(new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase));
+
+        public static Tracking From(IEnumerable<Recipe> recipes)
+        {
+            var list = recipes.ToList();
+            var names = new HashSet<string>(list.Where(r => r.TrackOnLeaderboards).Select(r => r.Name), StringComparer.OrdinalIgnoreCase);
+            var commands = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in list)
+                foreach (var t in r.Triggers.Where(t => t.Kind == TriggerKind.Command))
+                    foreach (var word in new[] { t.Command }.Concat(t.Aliases ?? new()).OfType<string>().Select(w => w.Trim()).Where(w => w.Length > 0))
+                        commands.TryAdd(TriggerMatcher.FirstWord(word), r.Name);
+            return new(names, commands);
+        }
+
+        public bool SameAs(Tracking other) => Recipes.SetEquals(other.Recipes)
+            && Commands.Count == other.Commands.Count && Commands.All(kv => other.Commands.TryGetValue(kv.Key, out var o) && string.Equals(o, kv.Value, StringComparison.OrdinalIgnoreCase));
+    }
+
+    Tracking _tracking = Tracking.None;
+
     public RecipeLoadReport ReloadRecipes()
     {
         SetAsideFirstVersionRecipes();
@@ -453,6 +478,8 @@ public sealed class ShowHost : IAsyncDisposable
         MoveOwnPersonalities(report.Recipes);
         Runtime.Load(report.Recipes, report.Queues);
         LastLoad = report;
+        var tracking = Tracking.From(report.Recipes);
+        if (!tracking.SameAs(_tracking)) { _tracking = tracking; ViewerHistory.TrackingChanged(); }
         try { RecipesReloaded?.Invoke(report); } catch { }
         return report;
     }

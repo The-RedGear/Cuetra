@@ -86,6 +86,8 @@ public sealed class ViewerStats
     public Dictionary<string, long> RecipeCounts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, long> PointsEarned { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, long> PointsSpent { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Command uses split by the recipe that ran: recipe name, then command word. Lets the Leaderboard count only tracked recipes.</summary>
+    public Dictionary<string, Dictionary<string, long>> CommandsByRecipe { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public ViewerKey Key => new(Platform, UserId);
 
@@ -97,8 +99,16 @@ public sealed class ViewerStats
         c.RecipeCounts = new(RecipeCounts, StringComparer.OrdinalIgnoreCase);
         c.PointsEarned = new(PointsEarned, StringComparer.OrdinalIgnoreCase);
         c.PointsSpent = new(PointsSpent, StringComparer.OrdinalIgnoreCase);
+        c.CommandsByRecipe = CopyNested(CommandsByRecipe);
         c.Roles = Roles.ToList();
         return c;
+    }
+
+    internal static Dictionary<string, Dictionary<string, long>> CopyNested(Dictionary<string, Dictionary<string, long>>? from)
+    {
+        var to = new Dictionary<string, Dictionary<string, long>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in from ?? new()) to[k] = new(v ?? new(), StringComparer.OrdinalIgnoreCase);
+        return to;
     }
 }
 
@@ -172,6 +182,22 @@ public sealed class ViewerHistory : IDisposable
     /// <summary>Logins that are never recorded, like the chat bots.</summary>
     public Func<string, bool> Ignore { get; set; } = _ => false;
 
+    /// <summary>
+    /// Whether a recipe, by name, counts toward recipe stats (runs, commands, top recipe and command).
+    /// The host ties this to each recipe's Track on leaderboards. History keeps every run either way;
+    /// only the totals that All, Find and Since hand out leave untracked recipes out.
+    /// </summary>
+    public Func<string, bool> CountsRecipe { get; set; } = _ => true;
+
+    /// <summary>The recipe that owns a command word now, like !cogs. For command uses recorded before they were split by recipe.</summary>
+    public Func<string, string?> CommandOwner { get; set; } = _ => null;
+
+    /// <summary>Which recipes are tracked changed: the Leaderboard, its overlay and text files count again.</summary>
+    public void TrackingChanged()
+    {
+        try { Changed?.Invoke(); } catch { }
+    }
+
     /// <summary>Raised after a line is added. On the thread that added it.</summary>
     public event Action? Changed;
 
@@ -183,12 +209,58 @@ public sealed class ViewerHistory : IDisposable
     /// <summary>Every viewer's totals.</summary>
     public IReadOnlyList<ViewerStats> All()
     {
-        lock (_gate) return _stats.Values.Select(s => s.Copy()).ToList();
+        List<ViewerStats> copies;
+        lock (_gate) copies = _stats.Values.Select(s => s.Copy()).ToList();
+        foreach (var c in copies) Track(c);
+        return copies;
     }
 
     public ViewerStats? Find(ViewerKey key)
     {
-        lock (_gate) return _stats.TryGetValue(key, out var s) ? s.Copy() : null;
+        ViewerStats? copy;
+        lock (_gate) copy = _stats.TryGetValue(key, out var s) ? s.Copy() : null;
+        if (copy is not null) Track(copy);
+        return copy;
+    }
+
+    /// <summary>Every viewer's totals with every recipe counted, tracked or not. For diagnostics and tests.</summary>
+    public IReadOnlyList<ViewerStats> AllUntracked()
+    {
+        lock (_gate) return _stats.Values.Select(s => s.Copy()).ToList();
+    }
+
+    /// <summary>
+    /// Leaves untracked recipes out of a copy's recipe stats: Recipes ran, Commands, and the per recipe
+    /// and per command counts. Everything else (chat, rewards, points, subs, days active) stays.
+    /// </summary>
+    void Track(ViewerStats c)
+    {
+        var counts = CountsRecipe;
+        var recipes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, n) in c.RecipeCounts)
+            if (counts(name)) recipes[name] = n;
+        c.RecipeCounts = recipes;
+        c.RecipeRuns = recipes.Values.Sum();
+
+        var words = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var split = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (recipe, byWord) in c.CommandsByRecipe)
+        {
+            var tracked = counts(recipe);
+            foreach (var (word, n) in byWord)
+            {
+                split[word] = split.GetValueOrDefault(word) + n;
+                if (tracked) words[word] = words.GetValueOrDefault(word) + n;
+            }
+        }
+        // Uses from before commands were split by recipe go to the recipe that has the command now.
+        foreach (var (word, n) in c.CommandCounts)
+        {
+            var left = n - split.GetValueOrDefault(word);
+            if (left > 0 && CommandOwner(word) is { } owner && counts(owner)) words[word] = words.GetValueOrDefault(word) + left;
+        }
+        c.CommandCounts = words;
+        c.Commands = words.Values.Sum();
     }
 
     /// <summary>Something from every viewer's totals, without copying them. Read what you need and keep nothing else.</summary>
@@ -405,14 +477,17 @@ public sealed class ViewerHistory : IDisposable
     /// </summary>
     public IReadOnlyList<ViewerStats> Since(DateTimeOffset from)
     {
+        List<ViewerStats> copies;
         lock (_gate)
         {
             var into = new Dictionary<ViewerKey, ViewerStats>();
             foreach (var (key, list) in _entries)
                 foreach (var e in list)
                     if (e.At >= from) Apply(e, _stats.TryGetValue(key, out var all) ? all.Name : null, into);
-            return into.Values.Select(v => v.Copy()).ToList();
+            copies = into.Values.ToList();
         }
+        foreach (var c in copies) Track(c);
+        return copies;
     }
 
     void Apply(ViewerHistoryEntry e, string? name) => Apply(e, name, _stats);
@@ -441,7 +516,13 @@ public sealed class ViewerHistory : IDisposable
                 break;
             case HistoryKinds.Command:
                 s.Commands++; Bump(s.CommandCounts, e.Text);
-                s.RecipeRuns++; if (e.Detail is { } r) Bump(s.RecipeCounts, r);
+                s.RecipeRuns++;
+                if (e.Detail is { } r && !string.IsNullOrWhiteSpace(r))
+                {
+                    Bump(s.RecipeCounts, r);
+                    if (!s.CommandsByRecipe.TryGetValue(r, out var byWord)) s.CommandsByRecipe[r] = byWord = new(StringComparer.OrdinalIgnoreCase);
+                    Bump(byWord, e.Text);
+                }
                 break;
             case HistoryKinds.Recipe:
                 s.RecipeRuns++; Bump(s.RecipeCounts, e.Text);
@@ -504,6 +585,7 @@ public sealed class ViewerHistory : IDisposable
                     s.RecipeCounts = new(s.RecipeCounts ?? new(), StringComparer.OrdinalIgnoreCase);
                     s.PointsEarned = new(s.PointsEarned ?? new(), StringComparer.OrdinalIgnoreCase);
                     s.PointsSpent = new(s.PointsSpent ?? new(), StringComparer.OrdinalIgnoreCase);
+                    s.CommandsByRecipe = ViewerStats.CopyNested(s.CommandsByRecipe);
                     s.Roles ??= new();
                     _stats[s.Key] = s;
                 }
