@@ -32,7 +32,7 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
             new("order", "Pick", ArgKind.Choice, Default: "shuffle", Choices: SoundFile.Orders) { Segmented = true, ShownWhen = "source=" + AFolder },
             new("subfolders", "Include subfolders", ArgKind.Bool, Default: "false") { ShownWhen = "source=" + AFolder },
             new("when", "When", ArgKind.Choice, Default: RightNow, Choices: When) { Segmented = true },
-            new("volume", "Volume", ArgKind.Number, Default: "100") { Min = 0, Max = 100 },
+            new("volume", "Volume", ArgKind.Number, Default: "100", Help: "0 to 200. Over 100 makes a quiet sound louder, without clipping.") { Min = 0, Max = VoiceAlias.MaxVolume },
             .. VaryArgs("Off: the pitch set on Voice > Sounds, or as recorded.", "Off: the speed set on Voice > Sounds, or as recorded."),
             new("playOn", "Plays on", ArgKind.AudioDevice, Default: SpeechFrom.StreamOutput, Help: "A sound with its own device on Voice > Sounds always plays there."),
             new("wait", "Wait until it ends", ArgKind.Bool, Default: "false")]),
@@ -149,8 +149,8 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
         }
         if (step.Arg("when") is { } when && !HasVar(when) && !When.Contains(when.Trim().ToLowerInvariant()))
             yield return $"{title}: When is right now or after the speech queue.";
-        if (step.Arg("volume") is { } volume && !HasVar(volume) && !(int.TryParse(volume, out var v) && v is >= 0 and <= 100))
-            yield return $"{title}: choose a whole volume from 0 to 100.";
+        if (step.Arg("volume") is { } volume && !HasVar(volume) && !(int.TryParse(volume, out var v) && v is >= 0 and <= VoiceAlias.MaxVolume))
+            yield return $"{title}: choose a whole volume from 0 to {VoiceAlias.MaxVolume}.";
         foreach (var problem in ValidateVary(step, title)) yield return problem;
         foreach (var name in new[] { "wait", "subfolders" })
             if (step.Arg(name) is { } flag && !HasVar(flag) && !bool.TryParse(flag, out _))
@@ -271,8 +271,8 @@ internal sealed class SoundStep(StepInfo info, SoundControl? control, SpeechQueu
         var when = ctx.OptionalArg(step, "when")?.Trim().ToLowerInvariant() is { Length: > 0 } w ? w : RightNow;
         if (!When.Contains(when)) throw new StepException($"{title}: When is right now or after the speech queue, not \"{when}\".");
         var volumeText = ctx.OptionalArg(step, "volume")?.Trim();
-        var volume = string.IsNullOrEmpty(volumeText) ? 100 : int.TryParse(volumeText, out var vol) && vol is >= 0 and <= 100 ? vol
-            : throw new StepException($"{title}: Volume should be a whole number from 0 to 100, not \"{volumeText}\".");
+        var volume = string.IsNullOrEmpty(volumeText) ? 100 : int.TryParse(volumeText, out var vol) && vol is >= 0 and <= VoiceAlias.MaxVolume ? vol
+            : throw new StepException($"{title}: Volume should be a whole number from 0 to {VoiceAlias.MaxVolume}, not \"{volumeText}\".");
         var wait = Flag(ctx, step, "wait", "Wait until it ends");
         var playOn = ctx.OptionalArg(step, "playOn")?.Trim();
         var device = string.IsNullOrEmpty(playOn) || playOn.Equals(SpeechFrom.StreamOutput, StringComparison.OrdinalIgnoreCase) ? null
@@ -486,8 +486,8 @@ public static class PlaySound
         var source = (step.Arg("source") ?? SoundStep.YourSound).Trim().ToLowerInvariant();
         if (source.Length == 0) source = SoundStep.YourSound;
         var volumeText = step.Arg("volume")?.Trim();
-        var volume = string.IsNullOrEmpty(volumeText) ? 100 : int.TryParse(volumeText, out var vol) && vol is >= 0 and <= 100 ? vol
-            : throw new InvalidOperationException($"{title}: Volume should be a whole number from 0 to 100, not \"{volumeText}\".");
+        var volume = string.IsNullOrEmpty(volumeText) ? 100 : int.TryParse(volumeText, out var vol) && vol is >= 0 and <= VoiceAlias.MaxVolume ? vol
+            : throw new InvalidOperationException($"{title}: Volume should be a whole number from 0 to {VoiceAlias.MaxVolume}, not \"{volumeText}\".");
         VoiceSound sound;
         switch (source)
         {

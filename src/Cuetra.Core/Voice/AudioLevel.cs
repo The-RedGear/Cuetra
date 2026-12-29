@@ -44,6 +44,14 @@ public static class AudioLevel
     }
 
     /// <summary>
+    /// A sound file boosted for a volume over 100%, as a WAV. Windows MediaPlayer cannot play louder
+    /// than the file, so the boost is in the audio, with the same limiter as voices. 100% or under
+    /// is left as the file: the player turns those down.
+    /// </summary>
+    public static byte[] BoostedWav(byte[] data, int volume, IAudioDecoder? decoder, string name) =>
+        Level(AudioFormats.Read(data, decoder, name), volume, normalize: false).ToWav();
+
+    /// <summary>
     /// A clip at a voice's level: Normalize first brings it to <see cref="TargetDb"/>, then a volume
     /// over 100% boosts it. Under 100% is left to the player, as before. Peaks over the ceiling are
     /// held down by a limiter that looks ahead, so nothing clips or clicks. 16-bit out.

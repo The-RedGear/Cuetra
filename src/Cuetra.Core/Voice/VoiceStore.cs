@@ -210,7 +210,7 @@ public sealed class VoiceStore
         if (name.Length == 0) return "Give the sound a name. Chat types it in brackets, like [boom].";
         if (name.Length > 40) return "Keep the name to 40 characters or fewer.";
         if (name.IndexOfAny(new[] { '[', ']', '%' }) >= 0) return "A name cannot have [, ] or % in it.";
-        if (s.Volume is < 0 or > 100) return "Volume goes from 0 to 100.";
+        if (s.Volume is < 0 or > VoiceAlias.MaxVolume) return $"Volume goes from 0 to {VoiceAlias.MaxVolume}%.";
         if (s.Color is { Length: > 0 } color && !Colors.IsMatch(color)) return "The color must look like #3FA36B.";
         if ((s.Group?.Length ?? 0) > 60 || (s.Folder?.Length ?? 0) > 60) return "Keep category and folder names to 60 characters or fewer.";
         if (s.Files.Count > 200) return "Use at most 200 files for one sound.";
@@ -219,7 +219,7 @@ public sealed class VoiceStore
         if (s.Files.FirstOrDefault(f => f.Folder && !SoundFolders.IsLocalPath(f.Path)) is { } far)
             return $"{far.Name}: use a folder on this PC, like C:\\Sounds\\Hype.";
         if (s.Files.FirstOrDefault(f => f.Folder && !SoundFile.Orders.Contains(f.Order)) is { } mixed) return $"{mixed.Name}: pick shuffle, random or in order.";
-        if (s.Files.FirstOrDefault(f => f.Volume is < 0 or > 100) is { } loud) return $"{Path.GetFileName(loud.Path)}: volume goes from 0 to 100.";
+        if (s.Files.FirstOrDefault(f => f.Volume is < 0 or > VoiceAlias.MaxVolume) is { } loud) return $"{Path.GetFileName(loud.Path)}: volume goes from 0 to {VoiceAlias.MaxVolume}%.";
         if (s.Files.FirstOrDefault(f => f.Weight is < 1 or > 100) is { } heavy) return $"{Path.GetFileName(heavy.Path)}: how often goes from 1 to 100.";
         if (!double.IsFinite(s.PauseSeconds) || s.PauseSeconds < 0.1 || s.PauseSeconds > 60) return "A pause goes from 0.1 to 60 seconds.";
         if (!Enum.IsDefined(s.Mode)) return "Pick what the sound does.";
@@ -258,7 +258,11 @@ public sealed class VoiceStore
         s.Group = string.IsNullOrWhiteSpace(s.Group) ? null : s.Group.Trim();
         // A folder belongs to a category: no category, no folder.
         s.Folder = s.Group is null || string.IsNullOrWhiteSpace(s.Folder) ? null : s.Folder.Trim();
-        if (Problem(s) is { } problem) throw new InvalidOperationException(problem);
+        if (Problem(s) is { } problem)
+        {
+            _activity.Error("voice", $"The sound {(s.Name.Length > 0 ? s.Name : "(no name)")} was not saved. {problem}");
+            throw new InvalidOperationException(problem);
+        }
         lock (_gate)
         {
             NotBroken();
