@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mockup: a tighter Mods page</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e0e10; font: 13px Poppins, "Segoe UI", sans-serif; color: #F4F4F6; padding: 28px; display: flex; gap: 32px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 10px; }
+  .cap { color: #B4B4BC; font-size: 12px; max-width: 760px; }
+  .page { width: 860px; background: #19191C; border: 1px solid #2A2A30; border-radius: 12px; padding: 22px 26px 26px; }
+  .tabs { display: flex; gap: 22px; border-bottom: 1px solid #2A2A30; margin: -6px -26px 18px; padding: 0 26px; }
+  .tabs span { padding: 8px 0 10px; color: #B4B4BC; }
+  .tabs span.on { color: #F4F4F6; border-bottom: 2px solid #FF6B4A; }
+  .top { display: flex; align-items: center; gap: 10px; }
+  .top h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  .q { display: inline-flex; width: 16px; height: 16px; border: 1.5px solid #85858F; border-radius: 50%; font-size: 10px; align-items: center; justify-content: center; color: #B4B4BC; font-weight: 600; flex: none; }
+  .top .right { margin-left: auto; display: flex; gap: 8px; }
+  .btn { height: 32px; padding: 0 14px; border-radius: 6px; background: #2E2E33; border: 1px solid #46464D; display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 12.5px; }
+  .btn.p { background: #FF6B4A; border-color: #FF6B4A; color: #fff; }
+  .sub { color: #B4B4BC; margin: 4px 0 16px; }
+  .list { border: 1px solid #2A2A30; border-radius: 10px; overflow: hidden; }
+  .row { display: grid; grid-template-columns: 40px 1fr auto auto; gap: 14px; align-items: center; padding: 12px 16px; border-bottom: 1px solid #2A2A30; background: #1C1C20; }
+  .row:last-child { border-bottom: 0; }
+  .row.open { background: #202025; }
+  .tile { width: 40px; height: 40px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #fff; }
+  .name { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .meta { color: #9A9AA3; font-size: 12px; margin-top: 2px; }
+  .needs { display: flex; gap: 5px; }
+  .need { width: 26px; height: 26px; border-radius: 6px; background: #26262B; border: 1px solid #36363C; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #C8C8CF; }
+  .need.warn { border-color: #E0A23A88; color: #F2C46B; }
+  .tg { width: 38px; height: 22px; border-radius: 11px; background: #46464D; position: relative; }
+  .tg::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #B4B4BC; }
+  .tg.on { background: #FF6B4A; } .tg.on::after { left: 19px; background: #fff; }
+  .pill { font-size: 11px; padding: 1px 8px; border-radius: 10px; font-weight: 500; }
+  .pill.ok { background: #1E3A2A; color: #7FD9A3; }
+  .pill.bad { background: #43262A; color: #FF9C9C; }
+  .pill.ask { background: #3D3222; color: #F2C46B; }
+  .detail { grid-column: 2 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; padding-top: 4px; }
+  .detail h4 { margin: 4px 0 2px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #85858F; font-weight: 600; }
+  .detail .li { display: flex; gap: 8px; align-items: center; color: #D2D2D8; font-size: 12.5px; padding: 2px 0; }
+  .detail .li i { font-style: normal; width: 18px; text-align: center; color: #9A9AA3; }
+  .detail .acts { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 8px; }
+  .stop { grid-column: 2 / -1; font-size: 12.5px; color: #FFB4B4; display: flex; align-items: center; gap: 10px; }
+  .stop code { font: 12px Consolas, monospace; color: #D2D2D8; }
+  .tip { position: absolute; background: #2A2A30; border: 1px solid #46464D; border-radius: 8px; padding: 8px 10px; font-size: 12px; color: #F4F4F6; width: 230px; box-shadow: 0 8px 24px #0009; }
+  .dlg { width: 440px; background: #19191C; border: 1px solid #33333A; border-radius: 12px; box-shadow: 0 12px 40px #0008; }
+  .dlg .h { padding: 18px 20px 6px; font-size: 16px; font-weight: 600; }
+  .dlg .b { padding: 4px 20px 14px; color: #D2D2D8; }
+  .dlg .b .li { display: flex; gap: 10px; align-items: center; padding: 5px 0; }
+  .dlg .b .li i { font-style: normal; width: 26px; height: 26px; border-radius: 6px; background: #26262B; border: 1px solid #36363C; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  .dlg .note { color: #9A9AA3; font-size: 12px; margin-top: 8px; }
+  .dlg .f { border-top: 1px solid #2A2A30; padding: 12px 20px; display: flex; justify-content: flex-end; gap: 8px; }
+</style></head><body>
+
+<div class="col">
+  <div class="cap">Modded &gt; Mods. One row per mod: icon, name, version and a one-line summary, what it may use as small icons (hover for words), and its switch. Click a row to see details. The folder path moves into Open folder's tooltip. The second and third rows are example states only.</div>
+  <div class="page">
+    <div class="tabs"><span class="on">Mods</span><span>Vouchers</span><span>Discounts</span></div>
+    <div class="top"><h1>Mods</h1><span class="q">?</span>
+      <div class="right"><span class="btn">&#128193; Open folder</span><span class="btn">&#8635; Read again</span></div></div>
+    <div class="sub">Add-ons with their own steps, triggers and pages.</div>
+
+    <div class="list">
+      <div class="row open">
+        <div class="tile" style="background:#C0563E">&#127903;</div>
+        <div><div class="name">Vouchers and Discounts <span class="pill ok">On</span></div>
+             <div class="meta">1.0.0 by RedGear &middot; Free uses and percent-off coupons for viewers</div></div>
+        <div class="needs"><span class="need" title="Send chat messages">&#128172;</span><span class="need" title="Read and change your variables">{x}</span><span class="need" title="See who is in chat">&#128101;</span><span class="need" title="Keep its own saved data">&#128190;</span></div>
+        <div class="tg on"></div>
+        <div class="detail">
+          <div><h4>It may</h4>
+            <div class="li"><i>&#128172;</i>Send chat messages</div>
+            <div class="li"><i>{x}</i>Read and change your variables</div>
+            <div class="li"><i>&#128101;</i>See who is in chat</div>
+            <div class="li"><i>&#128190;</i>Keep its own saved data</div></div>
+          <div><h4>It adds</h4>
+            <div class="li"><i>&#9654;</i>8 steps, under Add &gt; Modded</div>
+            <div class="li"><i>&#9889;</i>4 triggers</div>
+            <div class="li"><i>&#9636;</i>2 pages: Vouchers, Discounts</div></div>
+          <div class="acts"><span class="btn">Open its folder</span><span class="btn">Open its data</span></div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="tile" style="background:#3E6FC0">&#127922;</div>
+        <div><div class="name">Example mod <span class="pill bad">Stopped</span></div>
+             <div class="meta">0.3.0 by someone &middot; A mod that crashed</div></div>
+        <div class="needs"><span class="need">&#128172;</span><span class="need">&#127873;</span></div>
+        <div class="tg on"></div>
+        <div class="stop">It stopped: <code>Main.cs line 42</code> <span class="btn">Start again</span></div>
+      </div>
+
+      <div class="row">
+        <div class="tile" style="background:#7A4EC0">&#127925;</div>
+        <div><div class="name">Another example <span class="pill ask">Needs your OK</span></div>
+             <div class="meta">2.1.0 by someone &middot; Updated and now asks for more</div></div>
+        <div class="needs"><span class="need">{x}</span><span class="need warn" title="New: add and take points">&#127873;</span></div>
+        <div class="tg"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="col">
+  <div class="cap">Turning a mod on asks once, with the same icons and words.</div>
+  <div class="dlg">
+    <div class="h">Turn on Vouchers and Discounts?</div>
+    <div class="b">It may:
+      <div class="li"><i>&#128172;</i>Send chat messages</div>
+      <div class="li"><i>{x}</i>Read and change your variables</div>
+      <div class="li"><i>&#128101;</i>See who is in chat</div>
+      <div class="li"><i>&#128190;</i>Keep its own saved data</div>
+      <div class="note">Its code runs on this PC with your Windows account's rights. Only turn on mods you trust.</div></div>
+    <div class="f"><span class="btn">Cancel</span><span class="btn p">Turn on</span></div>
+  </div>
+</div>
+</body></html>

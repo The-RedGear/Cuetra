@@ -8,7 +8,7 @@ namespace Cuetra.Presentation;
 /// Modded > Mods: every folder in UserData/Mods, what each may do and adds, and a switch to turn it
 /// on. Turning one on asks first, listing what it may do, because a mod is code that runs on this PC.
 /// </summary>
-public sealed class ModsPage : PageViewModel, IPageMenu
+public sealed class ModsPage : PageViewModel, IPageMenu, IAuditViews
 {
     readonly ShowHost _host;
     readonly IShellServices _ui;
@@ -25,11 +25,12 @@ public sealed class ModsPage : PageViewModel, IPageMenu
     }
 
     public override string Title => "Mods";
-    public override string? Subtitle => "Add-ons that give Cuetra new steps, triggers and pages. Read what one may do before you turn it on.";
+    public override string? Subtitle => "Add-ons with their own steps, triggers and pages.";
 
     public ObservableCollection<ModRow> Mods { get; } = new();
     public bool NoMods => Mods.Count == 0;
     public string Folder => _host.Mods.Folder;
+    public string FolderTip => $"Open {Folder}";
 
     public string? Message { get => _message; set => Set(ref _message, value); }
 
@@ -43,6 +44,14 @@ public sealed class ModsPage : PageViewModel, IPageMenu
     };
 
     void Failed(Exception ex) => Message = ex.Message;
+
+    /// <summary>The UI audit also checks every row clicked open.</summary>
+    public IEnumerable<(string Name, Action Show)> AuditViews()
+    {
+        if (Mods.Count > 0) yield return ("details", () => { foreach (var m in Mods) m.Expanded = true; });
+    }
+
+    public void EndAudit() { foreach (var m in Mods) m.Expanded = false; }
 
     void Fill()
     {
@@ -64,7 +73,7 @@ public sealed class ModsPage : PageViewModel, IPageMenu
         if (on)
         {
             var ask = new ConfirmDialog($"Turn on {row.Name}?",
-                $"{row.Name} is code that runs on this PC. It may:\n\n{string.Join("\n", row.Access.Select(a => "- " + a))}\n\nTurn it on only if you trust where it came from.",
+                $"It may:\n{string.Join("\n", row.Needs.Select(n => "- " + n.Text))}\n\nIts code runs on this PC with your Windows account's rights. Only turn on mods you trust.",
                 "Turn on");
             _ui.ShowDialog(ask);
             if (!ask.Accepted) { row.Refresh(); return; }
@@ -86,7 +95,20 @@ public sealed class ModsPage : PageViewModel, IPageMenu
     }
 
     internal void Open(ModRow row) => _ui.OpenFolder(row.Info.Folder);
+
+    internal void OpenData(ModRow row)
+    {
+        var folder = Path.Combine(_host.Paths.ModData, row.Info.Id);
+        Directory.CreateDirectory(folder);
+        _ui.OpenFolder(folder);
+    }
 }
+
+/// <summary>One thing a mod may do, drawn as a small icon with its words as a tooltip. New: an update asked for it.</summary>
+public sealed record ModNeedChip(string Glyph, string Text, bool IsNew);
+
+/// <summary>One kind of thing a mod adds, for the details under its row.</summary>
+public sealed record ModAddLine(string Glyph, string Text);
 
 /// <summary>One mod on the Mods page.</summary>
 public sealed class ModRow : ObservableObject
@@ -99,7 +121,86 @@ public sealed class ModRow : ObservableObject
         _page = page;
         StartAgain = new AsyncCommand(_ => _page.RestartAsync(this), ex => _page.Message = ex.Message);
         OpenFolder = new RelayCommand(() => _page.Open(this));
+        OpenData = new RelayCommand(() => _page.OpenData(this));
+        ToggleDetails = new RelayCommand(() => Expanded = !Expanded);
     }
+
+    bool _expanded;
+
+    /// <summary>The details (what it may do, what it adds) show under the row only when it is clicked open.</summary>
+    public bool Expanded { get => _expanded; set => Set(ref _expanded, value); }
+
+    public string Glyph => Glyphs.Puzzle;
+
+    /// <summary>Version, author and the first sentence of the description, on one line.</summary>
+    public string Summary
+    {
+        get
+        {
+            if (Info.Manifest is not { } m) return $"Mods/{Info.FolderName}";
+            var who = m.Author.Length > 0 ? $"{m.Version} by {m.Author}" : m.Version;
+            var first = FirstSentence(m.Description);
+            return first.Length > 0 ? $"{who} \u00b7 {first}" : who;
+        }
+    }
+
+    static string FirstSentence(string text)
+    {
+        text = text.Trim();
+        var end = text.IndexOf(". ", StringComparison.Ordinal);
+        return end > 0 ? text[..end] : text.TrimEnd('.');
+    }
+
+    /// <summary>The short word in the pill beside the name.</summary>
+    public string Pill => Info.State switch
+    {
+        ModState.On => "On",
+        ModState.Starting => "Starting",
+        ModState.Stopped => "Stopped",
+        ModState.Broken => "Cannot load",
+        _ when Info.NewNeeds.Count > 0 && Info.Enabled => "Needs your OK",
+        _ => "Off",
+    };
+
+    /// <summary>ok, warn, error or idle: the pill's color.</summary>
+    public string Level => Info.State switch
+    {
+        ModState.On => "ok",
+        ModState.Starting => "idle",
+        ModState.Stopped or ModState.Broken => "error",
+        _ when Info.NewNeeds.Count > 0 && Info.Enabled => "warn",
+        _ => "idle",
+    };
+
+    /// <summary>Why it stopped, could not load or was turned off, under the row. Null when all is well.</summary>
+    public string? Problem => Info.State is ModState.On or ModState.Starting ? null : Info.Problem;
+
+    /// <summary>What it may do, as icons. Saved data is always there; an update's new asks are marked.</summary>
+    public IReadOnlyList<ModNeedChip> Needs => Info.Manifest is not { } m ? Array.Empty<ModNeedChip>()
+        : m.Needs.Select(n => new ModNeedChip(NeedGlyph(n), ModNeeds.Describe(n), Info.Enabled && Info.NewNeeds.Contains(n)))
+            .Append(new ModNeedChip(Glyphs.Data, "Keep its own saved data", false))
+            .ToList();
+
+    static string NeedGlyph(string need) => need switch
+    {
+        ModNeeds.Chat => Glyphs.Chat,
+        ModNeeds.Variables => Glyphs.Variables,
+        ModNeeds.Points => Glyphs.Coin,
+        ModNeeds.Viewers => Glyphs.People,
+        ModNeeds.Events => Glyphs.Activity,
+        _ => Glyphs.Info,
+    };
+
+    /// <summary>What it adds, counted, for the details.</summary>
+    public IReadOnlyList<ModAddLine> AddLines => Info.Manifest is not { } m ? Array.Empty<ModAddLine>() : new[]
+    {
+        m.Steps.Count == 0 ? null : new ModAddLine(Glyphs.Play, Count(m.Steps.Count, "step") + ", under Add > Modded"),
+        m.Triggers.Count == 0 ? null : new ModAddLine(Glyphs.Triggers, Count(m.Triggers.Count, "trigger")),
+        m.Pages.Count == 0 ? null : new ModAddLine(Glyphs.Document, $"{Count(m.Pages.Count, "page")}: {string.Join(", ", m.Pages.Select(p => p.Title))}"),
+        m.Events.Count == 0 ? null : new ModAddLine(Glyphs.Activity, $"Reacts to {string.Join(", ", m.Events)}"),
+    }.OfType<ModAddLine>().ToList();
+
+    static string Count(int n, string word) => n == 1 ? $"1 {word}" : $"{n} {word}s";
 
     internal ModInfo Info { get; }
 
@@ -146,10 +247,13 @@ public sealed class ModRow : ObservableObject
 
     public AsyncCommand StartAgain { get; }
     public RelayCommand OpenFolder { get; }
+    public RelayCommand OpenData { get; }
+    public RelayCommand ToggleDetails { get; }
 
     internal void Refresh()
     {
-        foreach (var n in new[] { nameof(State), nameof(IsProblem), nameof(CanStartAgain), nameof(Enabled), nameof(Access), nameof(Adds) }) Raise(n);
+        foreach (var n in new[] { nameof(State), nameof(IsProblem), nameof(CanStartAgain), nameof(Enabled), nameof(Access), nameof(Adds),
+            nameof(Pill), nameof(Level), nameof(Problem), nameof(Needs), nameof(AddLines), nameof(Summary) }) Raise(n);
     }
 
     public override string ToString() => Name;

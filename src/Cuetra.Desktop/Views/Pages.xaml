@@ -6418,10 +6418,11 @@
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="Transparent" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="Bd" Background="Transparent" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
                         <ContentPresenter />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -14055,76 +14056,164 @@
     </DataTemplate>
 
     <!-- Modded > Mods: each mod folder, what it may do, what it adds, and its switch -->
+    <!-- The pill beside a mod's name: On, Stopped, Needs your OK. Tag is ok / warn / error / idle. -->
+    <Style x:Key="ModPill" TargetType="Border">
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Padding" Value="8,1,8,2" />
+        <Setter Property="Margin" Value="8,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+        <Style.Triggers>
+            <Trigger Property="Tag" Value="ok"><Setter Property="Background" Value="{DynamicResource OkSoftBrush}" /></Trigger>
+            <Trigger Property="Tag" Value="warn"><Setter Property="Background" Value="{DynamicResource WarnSoftBrush}" /></Trigger>
+            <Trigger Property="Tag" Value="error"><Setter Property="Background" Value="{DynamicResource ErrorSoftBrush}" /></Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Modded > Mods: one row per mod (icon, name and pill, a one-line summary, what it may use as icons,
+         its switch). Click a row for what it may do and what it adds. -->
     <DataTemplate DataType="{x:Type vm:ModsPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-                <DockPanel Margin="0,0,0,10">
-                    <Button DockPanel.Dock="Right" Content="Read mods again" Command="{Binding Reload}" Margin="8,0,0,0"
-                            ToolTip="Reads the Mods folder again. Pages from a newly added mod show after Cuetra restarts." />
-                    <Button DockPanel.Dock="Right" Content="Open folder" Command="{Binding OpenFolder}" />
-                    <TextBlock Text="{Binding Folder}" Style="{StaticResource Muted}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Folder}" />
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,4,0,0">
+                        <Button Command="{Binding OpenFolder}" ToolTip="{Binding FolderTip}" Margin="0,0,8,0" AutomationProperties.Name="Open the Mods folder">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{x:Static vm:Glyphs.Folder}" Style="{StaticResource Glyph}" FontSize="14" Margin="0,0,8,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <TextBlock Text="Open folder" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding Reload}" AutomationProperties.Name="Read mods again"
+                                ToolTip="Reads the Mods folder again. Pages from a newly added mod show after Cuetra restarts.">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{x:Static vm:Glyphs.Reload}" Style="{StaticResource Glyph}" FontSize="14" Margin="0,0,8,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <TextBlock Text="Read again" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
                 </DockPanel>
                 <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
                            Style="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,8" TextWrapping="Wrap" />
                 <Border Style="{StaticResource SettingRow}" Visibility="{Binding NoMods, Converter={StaticResource BoolToVisible}}">
                     <StackPanel>
                         <TextBlock Text="No mods yet" Style="{StaticResource RowTitle}" />
-                        <TextBlock Text="Put a mod's folder in the Mods folder, then press Read mods again." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        <TextBlock Text="Put a mod's folder in the Mods folder, then press Read again." Style="{StaticResource RowText}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
-                <ItemsControl ItemsSource="{Binding Mods}" Focusable="False">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,8">
+                <Border Style="{StaticResource Panel}" Padding="0" ClipToBounds="True"
+                        Visibility="{Binding NoMods, Converter={StaticResource InverseBoolToVisible}}">
+                    <ItemsControl ItemsSource="{Binding Mods}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
                                 <StackPanel>
-                                    <DockPanel>
-                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" IsEnabled="{Binding CanTurnOn}"
-                                                  VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}" ToolTip="On, and on again when Cuetra opens" />
-                                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                                            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" />
-                                            <TextBlock Text="{Binding Byline}" Style="{StaticResource RowText}" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                    <TextBlock Text="{Binding Description}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,8,0,0"
-                                               Visibility="{Binding HasDescription, Converter={StaticResource BoolToVisible}}" />
-                                    <TextBlock Text="{Binding State}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsProblem}" Value="True">
-                                                        <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                    <TextBlock Text="It may" Style="{StaticResource PanelTitle}" FontSize="13" Margin="0,10,0,2" />
-                                    <ItemsControl ItemsSource="{Binding Access}" Focusable="False">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding StringFormat=- {0}}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <TextBlock Text="It adds" Style="{StaticResource PanelTitle}" FontSize="13" Margin="0,10,0,2" />
-                                    <ItemsControl ItemsSource="{Binding Adds}" Focusable="False">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding StringFormat=- {0}}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                        <Button Content="Start again" Command="{Binding StartAgain}" Margin="0,0,8,0" Style="{StaticResource PrimaryButton}"
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button Style="{StaticResource VariableRow}" Padding="16,12,12,12" Command="{Binding ToggleDetails}" BorderThickness="0"
+                                                AutomationProperties.Name="{Binding Name}" ToolTip="Click for what it may do and what it adds">
+                                            <DockPanel>
+                                                <Border DockPanel.Dock="Left" Width="38" Height="38" CornerRadius="9" VerticalAlignment="Center" Margin="0,0,14,0"
+                                                        Background="{DynamicResource RowHoverBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1">
+                                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="18" HorizontalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                                        <Border Style="{StaticResource ModPill}" Tag="{Binding Level}">
+                                                            <TextBlock Text="{Binding Pill}" FontSize="11.5" FontWeight="SemiBold" Tag="{Binding Level}" Style="{StaticResource LevelText}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource RowText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Button>
+                                        <ItemsControl Grid.Column="1" ItemsSource="{Binding Needs}" Focusable="False" VerticalAlignment="Center" Margin="8,0,12,0">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Width="28" Height="28" CornerRadius="6" Margin="0,0,6,0" BorderThickness="1"
+                                                            Background="{DynamicResource RowHoverBrush}" ToolTip="{Binding Text}" AutomationProperties.Name="{Binding Text}">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource PanelLineBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsNew}" Value="True">
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource WarnBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="13" HorizontalAlignment="Center" />
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <CheckBox Grid.Column="2" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" IsEnabled="{Binding CanTurnOn}"
+                                                  VerticalAlignment="Center" Margin="0,0,16,0" AutomationProperties.Name="{Binding Name}" ToolTip="On, and on again when Cuetra opens" />
+                                    </Grid>
+                                    <!-- Why it stopped or is off, always shown. -->
+                                    <DockPanel Margin="68,0,16,12" Visibility="{Binding Problem, Converter={StaticResource NullToCollapsed}}">
+                                        <Button DockPanel.Dock="Right" Content="Start again" Command="{Binding StartAgain}" Margin="12,0,0,0" VerticalAlignment="Center"
                                                 Visibility="{Binding CanStartAgain, Converter={StaticResource BoolToVisible}}" />
-                                        <Button Content="Open its folder" Command="{Binding OpenFolder}" />
-                                    </StackPanel>
+                                        <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" FontSize="12.5" VerticalAlignment="Center" Tag="{Binding Level}" Style="{StaticResource LevelText}" />
+                                    </DockPanel>
+                                    <!-- The details, when the row is clicked open. -->
+                                    <Grid Margin="68,0,16,14" Visibility="{Binding Expanded, Converter={StaticResource BoolToVisible}}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <StackPanel Margin="0,0,16,0">
+                                            <TextBlock Text="IT MAY" Style="{StaticResource Muted}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                            <ItemsControl ItemsSource="{Binding Needs}" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                                                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="13" Width="20" Foreground="{DynamicResource MutedBrush}" />
+                                                            <TextBlock Text="{Binding Text}" Style="{StaticResource RowText}" Margin="6,0,0,0" TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <StackPanel Orientation="Horizontal" Margin="0,2">
+                                                <TextBlock Text="{x:Static vm:Glyphs.Shield}" Style="{StaticResource Glyph}" FontSize="13" Width="20" Foreground="{DynamicResource MutedBrush}" />
+                                                <TextBlock Text="Run its code with your Windows rights" Style="{StaticResource RowText}" Margin="6,0,0,0" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="IT ADDS" Style="{StaticResource Muted}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                            <ItemsControl ItemsSource="{Binding AddLines}" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                                                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="13" Width="20" Foreground="{DynamicResource MutedBrush}" />
+                                                            <TextBlock Text="{Binding Text}" Style="{StaticResource RowText}" Margin="6,0,0,0" TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,10,0,0">
+                                            <Button Content="Open its folder" Command="{Binding OpenFolder}" Margin="0,0,8,0" />
+                                            <Button Content="Open its data" Command="{Binding OpenData}" ToolTip="Where it keeps its saved data, in ModData" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border Height="1" Background="{DynamicResource PanelLineBrush}" />
                                 </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>

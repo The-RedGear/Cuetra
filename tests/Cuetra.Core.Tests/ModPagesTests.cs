@@ -33,6 +33,22 @@ public class ModPagesTests
             Assert.Contains("Send chat messages", row.Access);
             Assert.Contains(row.Adds, a => a.StartsWith("Steps: Give voucher", StringComparison.Ordinal));
 
+            // The row: a pill, one summary line, what it may use as icons, details only when clicked open.
+            Assert.Equal("Off", row.Pill);
+            Assert.Equal("idle", row.Level);
+            Assert.StartsWith("1.0.0 by RedGear \u00b7 Vouchers are free uses", row.Summary);
+            Assert.DoesNotContain(". ", row.Summary);
+            Assert.Equal(new[] { "Send chat messages", "Read and change your variables", "See who is in chat", "Keep its own saved data" }, row.Needs.Select(n => n.Text));
+            Assert.All(row.Needs, n => Assert.False(n.IsNew));
+            Assert.Contains(row.AddLines, a => a.Text == "8 steps, under Add > Modded");
+            Assert.Contains(row.AddLines, a => a.Text == "2 pages: Vouchers, Discounts");
+            Assert.Null(row.Problem);
+            Assert.False(row.Expanded);
+            row.ToggleDetails.Execute(null);
+            Assert.True(row.Expanded);
+            row.OpenData.Execute(null);
+            Assert.True(Directory.Exists(Path.Combine(d.Paths.ModData, "vouchers")));
+
             // A mod that is off says so on its page instead of drawing it.
             var vouchers = (ModPageView)shell.Find("Vouchers").Page;
             await vouchers.LoadAsync();
@@ -52,6 +68,8 @@ public class ModPagesTests
             await ModTests.Until(() => host.Mods.Find("vouchers")!.State == ModState.On, 90);
             Assert.True(row.Enabled);
             Assert.Equal("On", row.State);
+            Assert.Equal("On", row.Pill);
+            Assert.Equal("ok", row.Level);
 
             host.WatchTime.SetViewers("twitch", new[] { ("11", "bo", "Bo") });
             await vouchers.LoadAsync();
@@ -80,5 +98,46 @@ public class ModPagesTests
             await ModTests.Until(() => host.Mods.Find("vouchers")!.State == ModState.Off);
             Assert.Single(ui.Dialogs.Skip(1));
         }
+    }
+
+    static string Manifest(string needs) => $$"""
+        { "id": "hello", "name": "Hello", "version": "1.2.0", "author": "Tester",
+          "description": "Says hello. Nothing more.", "needs": [{{needs}}],
+          "steps": [ { "id": "greet", "title": "Greet" } ] }
+        """;
+
+    const string Code = """
+        public class HelloMod : CuetraMod
+        {
+            public override void RunStep(StepCall step) => step.Set("greeting", "hello");
+        }
+        """;
+
+    [Fact]
+    public async Task An_updated_mod_that_asks_for_more_shows_needs_your_OK_and_marks_the_new_ask()
+    {
+        using var d = new TempUserData();
+        var dir = Path.Combine(d.Paths.Mods, "hello");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, ModManifest.FileName), Manifest("\"chat\""));
+        File.WriteAllText(Path.Combine(dir, "Hello.cs"), Code);
+        await using (var first = new ShowHost(d.Paths, writeLogFiles: false))
+        {
+            first.Mods.AnswerPatience = TimeSpan.FromSeconds(20);
+            await first.Mods.SetEnabledAsync("hello", true);
+        }
+
+        File.WriteAllText(Path.Combine(dir, ModManifest.FileName), Manifest("\"chat\", \"points\""));
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.Mods.AnswerPatience = TimeSpan.FromSeconds(20);
+        await host.Mods.Started;
+        var row = Assert.Single(new ModsPage(host, new FakeShell()).Mods);
+        Assert.Equal("Needs your OK", row.Pill);
+        Assert.Equal("warn", row.Level);
+        Assert.False(row.Enabled);
+        Assert.Equal("1.2.0 by Tester \u00b7 Says hello", row.Summary);
+        Assert.Contains("points", row.Problem);
+        Assert.False(row.Needs.Single(n => n.Text == "Send chat messages").IsNew);
+        Assert.True(row.Needs.Single(n => n.Text == "Read and change viewers' points").IsNew);
     }
 }
