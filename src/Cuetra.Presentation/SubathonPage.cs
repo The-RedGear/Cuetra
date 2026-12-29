@@ -234,7 +234,7 @@ public sealed class SubathonViewModel : PageViewModel, IPageMenu
 
     // ------------------------------------------------------------------ where to show it
 
-    string Base => _s.Host.Overlay.Url.TrimEnd('/');
+    string Base => _s.Host.Overlay.ObsUrl.TrimEnd('/');
     public string TimerUrl => $"{Base}/timer?id={Uri.EscapeDataString(_id)}";
     public string TextPath => Path.Combine(_s.Host.TimerOutputs.TextFolder, _id + ".txt");
     public RelayCommand CopyTimerUrl { get; }

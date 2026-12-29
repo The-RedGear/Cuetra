@@ -10,6 +10,7 @@ namespace Cuetra.Presentation;
 /// </summary>
 public sealed class OverlayThemesPage : PageViewModel, IPageMenu, IRowMenus, ISavesEdits
 {
+    readonly AppSession _s;
     readonly OverlayThemes _themes;
     readonly IShellServices _ui;
     readonly string _url;
@@ -22,6 +23,7 @@ public sealed class OverlayThemesPage : PageViewModel, IPageMenu, IRowMenus, ISa
 
     public OverlayThemesPage(AppSession s, IShellServices ui)
     {
+        _s = s;
         _themes = s.Host.OverlayThemes;
         _ui = ui;
         _url = s.Host.Overlay.Url.TrimEnd('/') + "/";
@@ -44,6 +46,7 @@ public sealed class OverlayThemesPage : PageViewModel, IPageMenu, IRowMenus, ISa
         Delete = new RelayCommand(() => Try(() => DoDelete(_selected)));
         Rebuild(_themes.Everywhere);
         _themes.Changed += () => ui.Post(() => Rebuild(_selected.Id));
+        s.Host.OverlayNetwork.Changed += () => ui.Post(() => Rebuild(_selected.Id));
         if (_themes.Broken) Message = $"Overlays/{OverlayThemes.FileName} could not be read, so overlays use their original look and changes here are not saved. Activity says what is wrong. Fix or delete the file, then open Cuetra again.";
     }
 
@@ -278,7 +281,7 @@ public sealed class OverlayThemesPage : PageViewModel, IPageMenu, IRowMenus, ISa
         _ui.Post(() => Try(() => _themes.UseOn(overlay.Id, choice.Id)));
     }
 
-    internal string AddressOf(ThemedOverlay overlay) => _url + overlay.Path + overlay.Id switch { "timer" => "?id=your-timer", "goal" => "?id=your-goal", _ => "" };
+    internal string AddressOf(ThemedOverlay overlay) => _s.Host.Overlay.ObsUrl.TrimEnd('/') + "/" + overlay.Path + overlay.Id switch { "timer" => "?id=your-timer", "goal" => "?id=your-goal", _ => "" };
 
     internal void Copy(ThemedOverlay overlay)
     {

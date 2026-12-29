@@ -326,9 +326,10 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
         s.Host.Runtime.RecipesLoaded += () => ui.Post(RefreshQuick);
         s.Host.Goals.Changed += () => ui.Post(RefreshGoals);
         CopyOverlayUrl = new RelayCommand(() => { ui.CopyText(OverlayUrl); OverlayMessage = "Address copied. In OBS add a Browser source and paste it as the URL."; });
-        OpenOverlay = new RelayCommand(() => ui.OpenUrl(OverlayUrl));
+        OpenOverlay = new RelayCommand(() => ui.OpenUrl(_s.Host.Overlay.Url.TrimEnd('/') + "/chat"));
         s.Host.ChatOverlay.Changed += () => ui.Post(RefreshOverlayPreview);
         s.Host.OverlayThemes.Changed += () => ui.Post(() => Raise(nameof(OverlayThemeNote)));
+        s.Host.OverlayNetwork.Changed += () => ui.Post(() => Raise(nameof(OverlayUrl)));
         CopyDockUrl = new RelayCommand(() => { ui.CopyText(_s.Host.Dock.Url); DockMessage = "Link copied. In OBS: Docks, Custom Browser Docks, name it Cuetra Chat, paste, Apply."; });
         NewDockLink = new RelayCommand(() =>
         {
@@ -378,7 +379,7 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
     // Chat overlay for OBS
     string? _overlayMessage;
     ChatOverlaySettings O => _x.Overlay ??= new();
-    public string OverlayUrl => _s.Host.Overlay.Url.TrimEnd('/') + "/chat";
+    public string OverlayUrl => _s.Host.Overlay.ObsUrl.TrimEnd('/') + "/chat";
     public RelayCommand CopyOverlayUrl { get; }
     public RelayCommand OpenOverlay { get; }
     public string? OverlayMessage { get => _overlayMessage; private set => Set(ref _overlayMessage, value); }

@@ -173,7 +173,7 @@ public sealed class TimersViewModel : PageViewModel, IRowMenus, IPageMenu, IList
     /// <summary>Makes a recipe that starts with this trigger; the shell opens Recipes on it.</summary>
     public Action<TriggerInfo, Action<Trigger>?>? NewRecipeFor { get; set; }
 
-    string Base => _s.Host.Overlay.Url.TrimEnd('/');
+    string Base => _s.Host.Overlay.ObsUrl.TrimEnd('/');
     string Url(string id) => $"{Base}/timer?id={Uri.EscapeDataString(id)}";
     string TextPath(string id) => Path.Combine(_s.Host.TimerOutputs.TextFolder, id + ".txt");
 

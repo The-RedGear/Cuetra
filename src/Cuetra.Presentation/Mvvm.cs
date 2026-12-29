@@ -110,7 +110,16 @@ public interface IShellServices
 
     /// <summary>Opens a code file in VS Code, or the app Windows uses for it. Returns what was used, for the status line.</summary>
     string OpenCodeFile(string path) => throw new NotSupportedException("Opening files is not available here.");
+
+    /// <summary>Whether Windows Firewall lets another PC reach the overlay port.</summary>
+    OverlayFirewallKind OverlayFirewall(int port) => OverlayFirewallKind.Unknown;
+
+    /// <summary>Asks Windows to allow overlay pages from the home network. Null when it worked, otherwise what to do.</summary>
+    string? AllowOverlayFirewall(int port) => "Allowing overlays in the firewall is only available in the Windows app.";
 }
+
+/// <summary>What Windows Firewall does with overlay pages on another PC.</summary>
+public enum OverlayFirewallKind { Unknown, Off, NoRule, Open, Blocked, Public }
 
 /// <summary>
 /// A list the views watch, that can also swap everything in it as one change. Lists draw a reset

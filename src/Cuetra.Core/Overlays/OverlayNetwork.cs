@@ -189,7 +189,7 @@ public sealed partial class OverlayNetwork : IDisposable
         if (Broken) throw new ArgumentException($"Connections/{FileName} could not be read, so this cannot change. Fix or delete the file, then restart Cuetra.");
         lock (_gate)
         {
-            _now = _addresses();
+            _now = _addresses().ToArray();
             var s = new OverlayNetworkSettings { Enabled = _settings.Enabled, Port = _settings.Port, Host = _settings.Host, Given = _settings.Given };
             change(s);
             if (s.Enabled) s.Given ??= HostFor(s);
@@ -214,7 +214,7 @@ public sealed partial class OverlayNetwork : IDisposable
         lock (_gate)
         {
             was = HostFor(_settings);
-            _now = _addresses();
+            _now = _addresses().ToArray();
             now = HostFor(_settings);
             if (_settings.Given is null && now is not null) _settings.Given = now;
         }
@@ -304,7 +304,9 @@ public sealed partial class OverlayNetwork : IDisposable
     {
         Close();
         int port;
-        lock (_gate) port = _testPort ?? _settings.Port;
+        // Tests listen on a free port, unless the test picked one, so two tests can run together.
+        // Tests ask for a free port the first time, then keep it, so New keys does not move every address.
+        lock (_gate) port = _testPort is not null && _settings.Port == DefaultPort ? (_port != 0 ? _port : _testPort.Value) : _settings.Port;
         try
         {
             var l = new TcpListener(_listenOn, port);

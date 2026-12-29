@@ -140,13 +140,14 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
             },
         };
         Library.Changed += () => ui.Post(Rebuild);
+        s.Host.OverlayNetwork.Changed += () => ui.Post(ShowAddress);
         Test = new RelayCommand(p => { if (p is OverlayTestKind k) _ = SendTestAsync(k); else if (p is string name && Enum.TryParse<OverlayTestKind>(name, out var kk)) _ = SendTestAsync(kk); });
         Send = new RelayCommand(() => _ = SendDataAsync());
         Reload = new RelayCommand(() => ReloadPreview("Reloaded."), () => _open is not null);
         DevTools = new RelayCommand(() => { if (PreviewPoppedOut) RequestPopoutDevTools(); else DevToolsRequested?.Invoke(); }, () => _open is not null);
         ClearConsole = new RelayCommand(() => { _all.Clear(); Lines.Clear(); Counts(); });
         CopyConsole = new RelayCommand(() => _ui.CopyText(string.Join(Environment.NewLine, Lines.Select(l => OverlayConsole.Format(l.Line)))));
-        CopyAddress = new RelayCommand(p => { if ((p as OverlayRow ?? _open) is { } r) _ui.CopyText(Address(r)); });
+        CopyAddress = new RelayCommand(p => { if ((p as OverlayRow ?? _open) is { } r) _ui.CopyText(ObsAddress(r)); });
         Open = new RelayCommand(p => { if (p is OverlayRow r) OpenPage(r); });
         PopOut = new RelayCommand(p => PopOutPage(p as OverlayRow));
         NewCategoryCommand = new RelayCommand(() => List.NewCategory());
@@ -195,12 +196,13 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
     public string? PreviewAddress { get; private set; }
 
     /// <summary>The OBS address, or a prompt when no page is open.</summary>
-    public string AddressText => PreviewAddress ?? "Open a page to see its OBS address.";
+    public string AddressText => _obsAddress ?? "Open a page to see its OBS address.";
 
     /// <summary>What to do with the address, in a streamer's words.</summary>
     public string AddressHint => _open is null
         ? "Pages in UserData/Overlays are listed on the left. Open adds HTML from anywhere on this PC."
         : !_open.Exists ? "That HTML file is missing. Move it back, or take the page off the list."
+        : _s.Host.OverlayNetwork.IsOn && ObsAddress(_open).StartsWith("http", StringComparison.Ordinal) ? "Paste this address into an OBS Browser Source on the other PC. The preview on this page stays on this PC."
         : _open.IsServed ? "Paste this address into an OBS Browser Source. The pop out window shows the same HTML."
         : "This page is a file on this PC, so OBS uses that file address. Copy the page into UserData/Overlays if it needs /cuetra.js.";
 
@@ -276,6 +278,7 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
         _size = Sizes.FirstOrDefault(z => z.Width == row.Entry.Width && z.Height == row.Entry.Height)
             ?? new CanvasSize($"{row.Entry.Width} x {row.Entry.Height}", row.Entry.Width, row.Entry.Height);
         PreviewAddress = Address(row);
+        _obsAddress = ObsAddress(row);
         _server.DisconnectAll();
         foreach (var n in new[] { nameof(SelectedRow), nameof(Current), nameof(HasPage), nameof(PageTitle), nameof(PreviewAddress), nameof(AddressText), nameof(AddressHint), nameof(PreviewScript), nameof(Size), nameof(CanvasWidth), nameof(CanvasHeight) }) Raise(n);
         Reload.NotifyCanExecuteChanged();
@@ -301,7 +304,10 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
         catch (IOException) { return false; }
     }
 
-    string Address(OverlayRow r) => Library.Address(r.Entry, _s.Host.Overlay.Url);
+    string Address(OverlayRow r) => r.Entry.Connected is not null ? _s.Host.AddedOverlays.Address(r.Entry) : Library.Address(r.Entry, _s.Host.Overlay.Url);
+    string ObsAddress(OverlayRow r) => _s.Host.OverlayNetwork.AddressFor(r.Entry);
+    string? _obsAddress;
+    void ShowAddress() { if (_open is { } r) { _obsAddress = ObsAddress(r); Raise(nameof(AddressText)); Raise(nameof(AddressHint)); } }
 
     void ReloadPreview(string why)
     {
@@ -507,7 +513,7 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
         MenuEntry.Separator,
         MenuEntry.Do("Open the Overlays folder", () => _ui.OpenFolder(Library.Folder), Glyphs.Folder),
         MenuEntry.Do("Show the built-in test alert", () => { _s.Host.Overlay.Show("Cuetra test alert"); _s.Host.Activity.Info("overlay", "Test alert shown for five seconds."); }, Glyphs.Play),
-        MenuEntry.Do("Copy the built-in alert address", () => _ui.CopyText(_s.Host.Overlay.Url), Glyphs.Copy),
+        MenuEntry.Do("Copy the built-in alert address", () => _ui.CopyText(_s.Host.Overlay.ObsUrl), Glyphs.Copy),
     }).ToArray();
 
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is OverlayRow r ? RowMenu(r).ToArray() : null;
@@ -518,7 +524,7 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
         yield return MenuEntry.Do("Open in a window", () => PopOutPage(r), Glyphs.Window, r.Exists);
         yield return MenuEntry.Do("Edit the HTML file", () => Try(() => Message = "Opened in " + _ui.OpenCodeFile(r.FullPath) + "."), Glyphs.Edit, r.Exists);
         yield return MenuEntry.Do("Rename...", () => Rename(r), Glyphs.Edit);
-        yield return MenuEntry.Do("Copy the OBS address", () => _ui.CopyText(Address(r)), Glyphs.Copy);
+        yield return MenuEntry.Do("Copy the OBS address", () => _ui.CopyText(ObsAddress(r)), Glyphs.Copy);
         yield return MenuEntry.Do("Show in folder", () => _ui.OpenFolder(Path.GetDirectoryName(r.FullPath) ?? Library.Folder), Glyphs.Folder);
         foreach (var e in List.ItemEntries(r)) yield return e;
         yield return MenuEntry.Separator;
@@ -582,6 +588,7 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
             {
                 _open = null;
                 PreviewAddress = null;
+                _obsAddress = null;
                 _watcher?.Dispose();
                 _watcher = null;
                 foreach (var n in new[] { nameof(Current), nameof(HasPage), nameof(PageTitle), nameof(PreviewAddress), nameof(AddressText), nameof(AddressHint) }) Raise(n);

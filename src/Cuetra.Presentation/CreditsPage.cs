@@ -25,7 +25,7 @@ public sealed class CreditsPage : PageViewModel, IPageMenu
         _s = s;
         _ui = ui;
         CopyUrl = new RelayCommand(() => { ui.CopyText(Url); Message = "Address copied. In OBS add a Browser source and paste it as the URL."; });
-        OpenPreview = new RelayCommand(() => ui.OpenUrl(Url + "?loop=false"));
+        OpenPreview = new RelayCommand(() => ui.OpenUrl(_s.Host.Overlay.Url.TrimEnd('/') + "/credits?loop=false"));
         Roll = new RelayCommand(() => { s.Host.Overlay.RollCredits(); Message = "Rolling the credits on every browser source showing them."; });
         Reset = new RelayCommand(DoReset);
         OpenTextFolder = new RelayCommand(() =>
@@ -36,6 +36,7 @@ public sealed class CreditsPage : PageViewModel, IPageMenu
         });
         CopyJsonUrl = new RelayCommand(() => { ui.CopyText(JsonUrl); Message = "Data address copied. Your own page can read it, or listen with Cuetra.on('credits', ...)."; });
         s.Host.Credits.Changed += () => ui.Post(Refresh);
+        s.Host.OverlayNetwork.Changed += () => ui.Post(() => { Raise(nameof(Url)); Raise(nameof(JsonUrl)); });
         Refresh();
     }
 
@@ -59,7 +60,7 @@ public sealed class CreditsPage : PageViewModel, IPageMenu
         }
     }
 
-    public string Url => _s.Host.Overlay.Url.TrimEnd('/') + "/credits";
+    public string Url => _s.Host.Overlay.ObsUrl.TrimEnd('/') + "/credits";
     public string JsonUrl => Url + ".json";
 
     /// <summary>Where the text files are, as the page shows it.</summary>

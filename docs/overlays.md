@@ -14,6 +14,12 @@ Put files in `UserData/Overlays`. Every file there is served on this PC at the b
 
 Use the port that address shows: it is 18764 unless that port was busy when Cuetra started. Add the address to OBS as a Browser Source. Only this PC can open it, and nothing outside the Overlays folder is served.
 
+## OBS on another PC
+
+Overlays > OBS on another PC is off until you turn it on. When it is on, every Copy address is one OBS on your home network can open, for the overlays Cuetra makes and for your own pages. Each address has a key, so a page that cannot send a password is still only opened by someone who has the address. Only PCs on your home network are answered. The chat dock stays on this PC, because it can send chat and run recipes.
+
+The page shows whether the other PC has opened an overlay. Windows has to allow Cuetra on a private network. If Windows treats the network as public, the page says to set it to Private. Cuetra still cannot prove the other PC can connect: open an address in OBS, and the page says when it arrives. If this PC's network address changes, the page says the old address and the new one. Copy the addresses into OBS again. Make new addresses stops every address already given out.
+
 Cuetra writes `example.html` the first time it makes the folder. It shows every event it gets, which is handy for checking a recipe.
 
 ## Test pages in the workspace

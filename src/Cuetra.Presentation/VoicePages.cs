@@ -321,8 +321,8 @@ public sealed class VoiceQueuePage : VoicePageBase, IPageMenu
         set { if (value != Queue.PausesAfterCurrent) Queue.PauseAfterCurrent(); Raise(); }
     }
 
-    public string CaptionsUrl => _host.Overlay.Url.TrimEnd('/') + "/voice/captions";
-    public string DataUrl => _host.Overlay.Url.TrimEnd('/') + "/voice.json";
+    public string CaptionsUrl => _host.Overlay.ObsUrl.TrimEnd('/') + "/voice/captions";
+    public string DataUrl => _host.Overlay.ObsUrl.TrimEnd('/') + "/voice.json";
 
     public RelayCommand Replay { get; }
     public RelayCommand SaveAudio { get; }

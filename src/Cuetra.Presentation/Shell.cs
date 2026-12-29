@@ -385,6 +385,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Overlays = new OverlaysWorkspace(session, ui);
         var overlayNode = new NavNode("Workspace", Glyphs.Overlay, Overlays);
         var overlayThemesNode = new NavNode("Themes", Glyphs.Color, new OverlayThemesPage(session, ui));
+        var overlayNetworkNode = new NavNode("OBS on another PC", Glyphs.Network, new OverlayNetworkPage(session, ui));
         var firstWordsNode = new NavNode("First Words", Glyphs.Smile, FirstWords);
         var quotesNode = new NavNode("Quotes", Glyphs.Quote, new QuotesPage(session, ui));
         var creditsNode = new NavNode("Credits", Glyphs.Lines, new CreditsPage(session, ui));
@@ -444,7 +445,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, queuesNode, watchersNode) { Caption = "Automate" };
         var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode, pollsNode);
         // What viewers see on stream: browser sources and the credits roll.
-        var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, overlayThemesNode, creditsNode);
+        var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, overlayThemesNode, overlayNetworkNode, creditsNode);
         var speakPage = new VoiceSpeakPage(session.Host, ui);
         speakPage.Starters.Attach(session.Starters);
         var voiceSpeakNode = new NavNode("Speak", Glyphs.Chat, speakPage);
@@ -694,8 +695,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
 
     void CheckServices()
     {
-        var url = _s.Host.Overlay.Url;
-        if (string.IsNullOrEmpty(url)) AlertsStatus.SetProblem("The browser alerts server did not start. Restart Cuetra.");
+        var url = _s.Host.Overlay.ObsUrl;
+        if (string.IsNullOrEmpty(_s.Host.Overlay.Url)) AlertsStatus.SetProblem("The browser alerts server did not start. Restart Cuetra.");
         else AlertsStatus.SetConnected(_s.Host.Overlay.HasListeners ? "A browser source is showing alerts" : url);
         var hooks = _s.Host.Discord.All;
         var ready = hooks.Count(h => _s.Host.Discord.HasAddress(h.Name));

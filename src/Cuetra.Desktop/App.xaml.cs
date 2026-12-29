@@ -519,6 +519,9 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
     }
 
     /// <summary>VS Code when it is installed (per user, for everyone, or code on PATH), else whatever Windows opens the file with.</summary>
+    public OverlayFirewallKind OverlayFirewall(int port) => Cuetra.Desktop.OverlayFirewall.Check(port);
+    public string? AllowOverlayFirewall(int port) => Cuetra.Desktop.OverlayFirewall.Allow(port);
+
     public string OpenCodeFile(string path)
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

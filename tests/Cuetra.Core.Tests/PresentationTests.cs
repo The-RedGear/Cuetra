@@ -71,6 +71,8 @@ public class PresentationTests
         public string? NextSavePath { get; set; }
         public string? NextOpenPath { get; set; }
         public string? Clipboard { get; set; }
+        public OverlayFirewallKind Firewall { get; set; } = OverlayFirewallKind.Unknown;
+        public OverlayFirewallKind OverlayFirewall(int port) => Firewall;
         public void ShowWindow(PageViewModel page, string title, double width, double height) => Windows.Add(title);
         public string? PickOpenFile(string title, string filter) => NextOpenPath;
         public string? NextFolderPath { get; set; }
@@ -164,7 +166,7 @@ public class PresentationTests
             Assert.IsType<RewardsModesPage>(shell.Find("Modes").Page);
             Assert.IsType<RewardsTagsPage>(shell.Find("Tags").Page);
             Assert.Equal(new[] { "Leaderboard", "Viewer Groups", "Watch time", "Currencies", "First Words", "Quotes", "Spam filter" }, shell.Nav.Single(n => n.Title == "Viewers").Children.Select(c => c.Title));
-            Assert.Equal(new[] { "Workspace", "Themes", "Credits" }, shell.Nav.Single(n => n.Title == "Overlays").Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Workspace", "Themes", "OBS on another PC", "Credits" }, shell.Nav.Single(n => n.Title == "Overlays").Children.Select(c => c.Title));
             Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Integrations", "StreamElements tips", "Streamlabs tips", "Discord", "AI services", "AI apps", "MIDI", "Stream Deck", "Webhooks", "WebSocket server", "HTTP server", "UDP server", "Custom WebSockets" }, shell.ConnectionsPlace.Children.Select(c => c.Title));
             Assert.Equal(new[] { "Settings", "Chat settings", "Console", "About" }, shell.BottomNav.Single().Children.Select(c => c.Title));
             Assert.Same(session.Streamlabs, shell.ConnectionsPlace.Children.Single(n => n.Title == "Streamlabs Desktop").Page);
