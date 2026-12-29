@@ -290,4 +290,35 @@ public class SoundTests
         Assert.Equal((true, "in order", true), (saved.Folder, saved.Order, saved.Subfolders));
         Assert.Equal("Hype folder", page.Rows.Single().FilesText);
     }
+
+    [Fact]
+    public async Task Test_sound_in_the_play_sound_editor_plays_and_a_missing_file_says_so()
+    {
+        await using var s = new Setup();
+        var path = s.Wav("air.wav", "HORN");
+        var ui = new FakeShell();
+        var dlg = new StepEditorDialog(Catalog.Step("sound.play")!, new Step { Kind = "sound.play" }, new EditorChoices([], [], []),
+            StepRegistry.CreateDefault(), isNew: true, ui, previewSound: sound => s.Host.Speech.PreviewSoundAsync(sound), voices: s.Host.Voices);
+        ArgField F(string name) => dlg.Fields.Single(f => f.Spec.Name == name);
+
+        Assert.True(dlg.CanTestSound);
+        F("source").SegmentIndex = 1;
+        F("path").Value = path;
+        await dlg.TestSound!.ExecuteAsync();
+        Assert.Null(dlg.Error);
+        Assert.Contains("HORN", s.Output.Texts);
+
+        F("path").Value = Path.Combine(s.Temp.Paths.Root, "gone.wav");
+        await dlg.TestSound.ExecuteAsync();
+        Assert.Contains("cannot find", dlg.Error);
+        Assert.Contains("gone.wav", dlg.Error);
+
+        // Simulate still does not play the sound. Test sound in the editor is the manual play.
+        var before = s.Output.Played.Count;
+        s.Host.Runtime.Load([new Recipe { Id = "p", Name = "Sounds", Steps = { new Step { Kind = "sound.play", Args = { ["source"] = "a file", ["path"] = path } } } }]);
+        var sim = await s.Host.Runtime.SimulateAsync("p", new SimScenario());
+        Assert.True(sim.Success, sim.Error);
+        Assert.Equal(before, s.Output.Played.Count);
+        Assert.True(Make.HasActivity(s.Host.Activity, "would play"));
+    }
 }

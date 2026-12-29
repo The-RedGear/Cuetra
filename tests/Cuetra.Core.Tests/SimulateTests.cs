@@ -178,4 +178,55 @@ public class SimulateTests
             Assert.Empty(await session.Host.SimulateEveryoneAsync(gift));
         }
     }
+
+    [Fact]
+    public async Task Simulate_button_and_menus_run_the_recipe_steps()
+    {
+        var (session, shell, _, d) = await Open();
+        await using (session) using (d)
+        {
+            var recipe = Make.Command("sim-steps", "!simsteps",
+                Make.Step("chat.send", ("text", "Simulated hello %user%")),
+                Make.Step("log", ("message", "Wrote from simulate")));
+            session.Host.Store.Save(recipe);
+            session.Host.ReloadRecipes();
+
+            var page = Pick(shell, recipe.Id);
+            await page.Simulate.ExecuteAsync();
+            Assert.Contains("ran 2 step(s)", page.LastResult);
+            Assert.True(Make.HasActivity(session.Host.Activity, "Wrote from simulate"));
+            Assert.True(Make.HasActivity(session.Host.Activity, "Simulated hello"));
+            await Until(() => shell.Chat.Messages.Any(m => m.Text.Contains("Simulated hello") && m.IsSimulated));
+
+            // Right-click the recipe: Simulate.
+            var beforeRecipe = session.Host.Activity.Snapshot().Count(e => e.Message.Contains("Wrote from simulate"));
+            page.Items.Single(r => r.Id == recipe.Id).BuildMenu().Click("Simulate");
+            await Until(() => session.Host.Activity.Snapshot().Count(e => e.Message.Contains("Wrote from simulate")) > beforeRecipe);
+            Assert.Contains("ran 2 step(s)", page.LastResult);
+
+            // Right-click the trigger: Simulate this trigger.
+            var beforeTrigger = session.Host.Activity.Snapshot().Count(e => e.Message.Contains("Wrote from simulate"));
+            page.Triggers.Single().BuildMenu().Click("Simulate this trigger");
+            await Until(() => session.Host.Activity.Snapshot().Count(e => e.Message.Contains("Wrote from simulate")) > beforeTrigger);
+            Assert.Contains("ran 2 step(s)", page.LastResult);
+        }
+    }
+
+    [Fact]
+    public async Task A_simulated_OBS_step_says_what_it_would_do_and_sends_no_command()
+    {
+        var (session, _, _, d) = await Open();
+        await using (session) using (d)
+        {
+            var recipe = Make.Command("sim-obs", "!simobs", Make.Step("obs.scene", ("scene", "Game")));
+            session.Host.Store.Save(recipe);
+            session.Host.ReloadRecipes();
+
+            var result = await session.Host.Runtime.SimulateAsync(recipe.Id, new SimScenario { Message = "!simobs" });
+            Assert.True(result.Success, result.Error);
+            Assert.Equal(1, result.StepsRun);
+            Assert.True(Make.HasActivity(session.Host.Activity, "[simulated] would Switch scene"));
+            Assert.True(Make.HasActivity(session.Host.Activity, "scene Game"));
+        }
+    }
 }

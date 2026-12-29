@@ -475,6 +475,68 @@ public static class PlaySound
         foreach (var gone in new[] { "path", "folder", "order", "subfolders" }) step.Args.Remove(gone);
     }
 
+    /// <summary>
+    /// The sound this Play sound step would play, for Test sound in the editor. Throws a message a
+    /// streamer can act on when the sound, file or folder is missing, or when a setting is still a %variable%.
+    /// </summary>
+    public static VoiceSound ForPreview(Step original, VoiceStore? voices)
+    {
+        const string title = "Play sound";
+        var step = Copy(original);
+        var source = (step.Arg("source") ?? SoundStep.YourSound).Trim().ToLowerInvariant();
+        if (source.Length == 0) source = SoundStep.YourSound;
+        var volumeText = step.Arg("volume")?.Trim();
+        var volume = string.IsNullOrEmpty(volumeText) ? 100 : int.TryParse(volumeText, out var vol) && vol is >= 0 and <= 100 ? vol
+            : throw new InvalidOperationException($"{title}: Volume should be a whole number from 0 to 100, not \"{volumeText}\".");
+        VoiceSound sound;
+        switch (source)
+        {
+            case SoundStep.YourSound:
+                var name = (step.Arg("sound") ?? "").Trim().Trim('[', ']');
+                if (name.Length == 0) throw new InvalidOperationException($"{title}: pick one of your sounds.");
+                if (name.Contains('%')) throw new InvalidOperationException($"{title}: this setting uses a %variable%. Type the real sound to test it.");
+                var store = voices ?? throw new InvalidOperationException($"{title}: your sounds are not available here.");
+                var found = store.FindSound(name);
+                if (found is null)
+                {
+                    var names = store.Sounds.Select(s => s.Name).ToList();
+                    throw new InvalidOperationException(names.Count == 0 ? $"{title}: there is no sound called {name}. Add sounds on Voice > Sounds."
+                        : $"{title}: there is no sound called {name}. Your sounds: {string.Join(", ", names)}.");
+                }
+                if (!found.Enabled) throw new InvalidOperationException($"{title}: the sound {found.Name} is turned off on Voice > Sounds.");
+                sound = found.Copy();
+                break;
+            case SoundStep.AFile:
+                var path = (step.Arg("path") ?? "").Trim().Trim('"');
+                if (path.Length == 0) throw new InvalidOperationException($"{title}: pick a sound file.");
+                if (path.Contains('%')) throw new InvalidOperationException($"{title}: this setting uses a %variable%. Type the real file to test it.");
+                if (!SoundFolders.IsLocalPath(path) || !VoiceSound.Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"{title}: use a WAV, MP3, FLAC, OGG, M4A or WMA file on this PC, like C:\\Sounds\\alert.wav.");
+                if (!File.Exists(path)) throw new InvalidOperationException($"{title}: cannot find {path}. It was moved or deleted.");
+                sound = new VoiceSound { Name = Path.GetFileNameWithoutExtension(path), Files = [path] };
+                break;
+            case SoundStep.AFolder:
+                var folder = (step.Arg("folder") ?? "").Trim().Trim('"').TrimEnd('\\');
+                if (folder.Length == 0) throw new InvalidOperationException($"{title}: pick a folder.");
+                if (folder.Contains('%')) throw new InvalidOperationException($"{title}: this setting uses a %variable%. Type the real folder to test it.");
+                var check = folder.Length == 2 ? folder + "\\" : folder;
+                if (!SoundFolders.IsLocalPath(check)) throw new InvalidOperationException($"{title}: use a folder on this PC, like C:\\Sounds\\Hype.");
+                if (!Directory.Exists(folder)) throw new InvalidOperationException($"{title}: cannot find the folder {folder}.");
+                var order = step.Arg("order")?.Trim().ToLowerInvariant() is { Length: > 0 } o ? o : "shuffle";
+                var sub = bool.TryParse(step.Arg("subfolders"), out var s) && s;
+                sound = new VoiceSound
+                {
+                    Name = Path.GetFileName(folder),
+                    Files = [new SoundFile { Path = folder, Folder = true, Order = order, Subfolders = sub }],
+                };
+                break;
+            default:
+                throw new InvalidOperationException($"{title}: Play is your sound, a file or a folder, not \"{source}\".");
+        }
+        sound.Volume = sound.Volume * volume / 100;
+        return sound;
+    }
+
     static Step Copy(Step step)
     {
         var copy = new Step { Kind = step.Kind, Args = new(step.Args, StringComparer.OrdinalIgnoreCase) };

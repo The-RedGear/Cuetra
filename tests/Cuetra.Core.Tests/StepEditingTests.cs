@@ -147,9 +147,10 @@ public class StepEditingTests
             var withYouTube = page.StepListMenu().Find("Add")!.Children!;
             Assert.False(string.IsNullOrWhiteSpace(withYouTube.Find("YouTube")!.Glyph), "YouTube in Add has no icon");
 
-            // The search box finds a step by any word and says where it lives.
+            // The search box finds a step by any word and shows the action name.
             var hits = add.SearchFor("timeout");
-            Assert.Equal("Timeout viewer   Twitch > Moderation", hits[0].Header);
+            Assert.StartsWith("Timeout viewer", hits[0].Header);
+            Assert.DoesNotContain(" > ", hits[0].Header);
             Assert.Equal("No steps match. Try fewer words.", Assert.Single(add.SearchFor("zzz")).Header);
             Assert.False(add.SearchFor("zzz")[0].Command!.CanExecute(null));
 
@@ -214,7 +215,8 @@ public class StepEditingTests
             Assert.NotNull(menu.Find("OBS Studio")!.Glyph);
 
             var hit = menu[0].Find!("raid start").First();
-            Assert.Contains("Twitch > Raid", hit.Header);
+            Assert.Contains("Raid", hit.Header);
+            Assert.DoesNotContain(" > ", hit.Header);
             hit.Command!.Execute(null);
             Assert.Contains(session.Host.Runtime.Find("hello")!.Triggers, t => t.Type == "raid.start");
 
@@ -296,6 +298,39 @@ public class StepEditingTests
 
             page.Triggers.Last().BuildMenu().Click("Delete");
             Assert.DoesNotContain(session.Host.Runtime.Find("hello")!.Triggers, t => t.Type == "raid");
+        }
+    }
+
+    [Fact]
+    public async Task Search_to_add_shows_the_action_name_and_still_matches_the_area()
+    {
+        var (session, shell, _, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = Pick(shell, "hello");
+
+            page.StepSearch = "send message";
+            var send = page.StepMatches.First(h => h.Kind == "chat.send");
+            Assert.Equal("Send message", send.Label);
+            Assert.DoesNotContain(" > ", send.Label);
+            Assert.All(page.StepMatches, h => Assert.DoesNotContain(" > ", h.Label));
+
+            // Typing the area or kind still finds the step, even though the row does not show the path.
+            page.StepSearch = "obs.scene";
+            Assert.Contains(page.StepMatches, h => h.Kind == "obs.scene");
+            page.StepSearch = "OBS Studio switch";
+            Assert.Contains(page.StepMatches, h => h.Kind == "obs.scene" && h.Label.StartsWith("Switch scene"));
+
+            page.StepSearch = "switch scene";
+            var scenes = page.StepMatches.Where(h => h.Title == "Switch scene").ToList();
+            Assert.True(scenes.Count >= 2, "OBS, Streamlabs and Meld each have Switch scene");
+            Assert.Contains(scenes, h => h.Kind == "obs.scene" && h.Label == "Switch scene (OBS Studio)");
+            Assert.Contains(scenes, h => h.Kind == "slobs.scene" && h.Label == "Switch scene (Streamlabs Desktop)");
+            Assert.All(scenes, h => Assert.DoesNotContain(" > ", h.Label));
+
+            page.TriggerSearch = "raid";
+            Assert.NotEmpty(page.TriggerMatches);
+            Assert.All(page.TriggerMatches, h => Assert.DoesNotContain(" > ", h.Label));
         }
     }
 

@@ -59,10 +59,13 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
 
     IReadOnlyList<string> _scenes = [];
     IReadOnlyList<AudioSource> _audio = [];
+    IReadOnlyList<string> _inputs = [];
     /// <summary>Every scene, in the app's own order. Live shows these as buttons.</summary>
     public IReadOnlyList<string> Scenes { get => _scenes; protected internal set => Set(ref _scenes, value); }
     /// <summary>Audio the app can mute, with whether each is muted right now.</summary>
     public IReadOnlyList<AudioSource> Audio { get => _audio; protected internal set => Set(ref _audio, value); }
+    /// <summary>Every input or source the app listed, for recipe editors. Empty until the app says.</summary>
+    public IReadOnlyList<string> Inputs { get => _inputs; protected internal set => Set(ref _inputs, value); }
 
     /// <summary>The start of this app's step kinds: obs, slobs or meld.</summary>
     protected abstract string StepPrefix { get; }
@@ -76,6 +79,9 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
     protected virtual Dictionary<string, string> OutputToggle() => new() { ["action"] = "toggle" };
     protected Task RunAsync(string kind, Dictionary<string, string> args) =>
         (Execute ?? throw new StepException($"{Name} is not connected. Connect it on Connections, then try again."))(kind, args, CancellationToken.None);
+
+    /// <summary>Filters on a source or a scene, when the app can list them. Empty when it cannot, or when it is not connected.</summary>
+    public virtual Task<IReadOnlyList<string>> ListFiltersAsync(string source) => Task.FromResult<IReadOnlyList<string>>([]);
 
     /// <summary>Set while connected: runs one step. The page routes steps here by connection name.</summary>
     internal volatile Func<string, Dictionary<string, string>, CancellationToken, Task>? Execute;
@@ -145,6 +151,7 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
         Items = [];
         Scenes = [];
         Audio = [];
+        Inputs = [];
     }
 
     async Task RunAsync(CancellationToken stop)

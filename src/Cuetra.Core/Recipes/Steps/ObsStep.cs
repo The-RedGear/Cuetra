@@ -94,13 +94,18 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
         foreach (var spec in info.Args)
             if (spec.Choices is {} choices && args.ContainsKey(spec.Name) && !choices.Contains(args[spec.Name]))
                 throw new StepException($"{Kind}: choose {string.Join(", ", choices)}.");
-        if (!ctx.Simulated)
+        if (ctx.Simulated)
         {
-            var execute = control?.Execute ?? throw new StepException(Kind.StartsWith("meld.", StringComparison.Ordinal) ? "Connect Meld Studio before running this step." : Kind.StartsWith("slobs.") ? "Connect Streamlabs Desktop before running this step." : "Connect OBS Studio before running this step.");
-            await execute(Kind, args, ctx.CancellationToken);
-            // Steps that read from the app hand their answers back in args as "var:name".
-            foreach (var (key, value) in args.Where(a => a.Key.StartsWith("var:", StringComparison.Ordinal)).ToList()) ctx.Vars[key[4..]] = value;
+            // Simulation sends no commands. Say what would have happened, so a Simulate is not only "Run" and "Done".
+            var detail = string.Join(", ", args.Where(a => a.Key != "connection").Select(a => $"{a.Key} {a.Value}"));
+            var app = Kind.StartsWith("meld.", StringComparison.Ordinal) ? "meld" : Kind.StartsWith("slobs.", StringComparison.Ordinal) ? "slobs" : "obs";
+            ctx.Activity.Info(app, detail.Length == 0 ? $"[simulated] would {info.Title}" : $"[simulated] would {info.Title}: {detail}", ctx.RunId, simulated: true);
+            return StepOutcome.Continue;
         }
+        var execute = control?.Execute ?? throw new StepException(Kind.StartsWith("meld.", StringComparison.Ordinal) ? "Connect Meld Studio before running this step." : Kind.StartsWith("slobs.") ? "Connect Streamlabs Desktop before running this step." : "Connect OBS Studio before running this step.");
+        await execute(Kind, args, ctx.CancellationToken);
+        // Steps that read from the app hand their answers back in args as "var:name".
+        foreach (var (key, value) in args.Where(a => a.Key.StartsWith("var:", StringComparison.Ordinal)).ToList()) ctx.Vars[key[4..]] = value;
         return StepOutcome.Continue;
     }
 }

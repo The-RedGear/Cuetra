@@ -1,0 +1,155 @@
+using System.Net;
+using System.Net.WebSockets;
+using System.Text.Json;
+using System.Threading.Channels;
+using Cuetra.Core.Hosting;
+using Cuetra.Core.Recipes;
+using Cuetra.Presentation;
+using static Cuetra.Core.Tests.PresentationTests;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>OBS scene, source and filter pickers in the step editor, against a fake OBS.</summary>
+public class ObsEditorTests
+{
+    [Fact]
+    public async Task Disconnected_OBS_scene_box_says_to_connect_and_still_takes_a_typed_name()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            var page = shell.Recipes;
+            page.Selected = page.Items.Single(r => r.Id == "hello");
+            page.StepSearch = "obs.scene";
+            ui.Answers.Enqueue(dlg =>
+            {
+                var e = (StepEditorDialog)dlg;
+                var scene = e.Fields.Single(f => f.Spec.Name == "scene");
+                Assert.True(scene.IsPlain);
+                Assert.False(scene.IsChoice);
+                Assert.Contains("Connect OBS Studio", scene.HelpText);
+                scene.Value = "Game";
+                e.Ok.Execute(null);
+                Assert.True(e.Accepted, e.Error);
+            });
+            page.PickStep.Execute(page.StepMatches.First(h => h.Kind == "obs.scene"));
+            Assert.Equal("Game", session.Host.Runtime.Find("hello")!.Steps.Last().Arg("scene"));
+        }
+    }
+
+    [Fact]
+    public async Task Connected_OBS_offers_scene_source_and_filter_dropdowns()
+    {
+        var (session, shell, ui, d) = await Open();
+        await using (session) using (d)
+        {
+            var port = TestPorts.Free();
+            using var listener = new HttpListener();
+            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+            listener.Start();
+            using var limit = new CancellationTokenSource(20000);
+            var ct = limit.Token;
+            var commands = Channel.CreateUnbounded<string>();
+            WebSocket? server = null;
+            var sending = new SemaphoreSlim(1);
+            async Task Send(object frame)
+            {
+                await sending.WaitAsync(ct);
+                try { await server!.SendAsync(JsonSerializer.SerializeToUtf8Bytes(frame), WebSocketMessageType.Text, true, ct); }
+                finally { sending.Release(); }
+            }
+
+            var serving = Task.Run(async () =>
+            {
+                var context = await listener.GetContextAsync().WaitAsync(ct);
+                server = (await context.AcceptWebSocketAsync(null)).WebSocket;
+                async Task<JsonElement> Read()
+                {
+                    var buf = new byte[8192];
+                    var part = await server.ReceiveAsync(buf.AsMemory(), ct);
+                    return JsonSerializer.Deserialize<JsonElement>(buf.AsSpan(0, part.Count));
+                }
+                await Send(new { op = 0, d = new { obsWebSocketVersion = "5.5", obsStudioVersion = "31" } });
+                await Read();
+                await Send(new { op = 2, d = new { negotiatedRpcVersion = 1 } });
+                while (!ct.IsCancellationRequested)
+                {
+                    var frame = await Read();
+                    var req = frame.GetProperty("d");
+                    var type = req.GetProperty("requestType").GetString();
+                    var source = req.TryGetProperty("requestData", out var rd) && rd.TryGetProperty("sourceName", out var n) ? n.GetString() : null;
+                    object data = type switch
+                    {
+                        "GetCurrentProgramScene" => new { currentProgramSceneName = "Game" },
+                        "GetStreamStatus" or "GetRecordStatus" => new { outputActive = false },
+                        "GetSceneList" => new { scenes = new[] { new { sceneName = "Intro", sceneIndex = 0 }, new { sceneName = "Game", sceneIndex = 1 }, new { sceneName = "BRB", sceneIndex = 2 } } },
+                        "GetInputList" => new { inputs = new[] { new { inputName = "Mic" }, new { inputName = "Cam" }, new { inputName = "Logo" } } },
+                        "GetInputMute" => new { inputMuted = false },
+                        "GetSceneItemList" => new { sceneItems = new[] { new { sourceName = "Cam" }, new { sourceName = "Mic" } } },
+                        "GetSourceFilterList" => new { filters = source == "Cam" ? new[] { new { filterName = "Blur" }, new { filterName = "Color" } } : Array.Empty<object>() },
+                        _ => new { },
+                    };
+                    if (type is "SetCurrentProgramScene" or "SetSceneItemEnabled" or "SetSourceFilterEnabled")
+                        await commands.Writer.WriteAsync(type!, ct);
+                    await Send(new { op = 7, d = new { requestId = req.GetProperty("requestId").GetString(), requestStatus = new { result = true, code = 100 }, responseData = data } });
+                }
+            });
+
+            var link = session.Obs.AddConnection(new ConnectionProfile { Name = "Main", Port = port, RetrySeconds = 1 }, null);
+            link.Start();
+            await Until(() => link.Execute is not null && link.Scenes.Count == 3 && link.Inputs.Count == 3);
+
+            var page = shell.Recipes;
+            page.Selected = page.Items.Single(r => r.Id == "hello");
+
+            page.StepSearch = "obs.scene";
+            ui.Answers.Enqueue(dlg =>
+            {
+                var e = (StepEditorDialog)dlg;
+                var scene = e.Fields.Single(f => f.Spec.Name == "scene");
+                Assert.True(scene.IsChoice);
+                Assert.Contains("Game", scene.Choices);
+                Assert.Contains("Intro", scene.Choices);
+                Assert.Contains("BRB", scene.Choices);
+                scene.Value = "%obsScene%";
+                e.Ok.Execute(null);
+                Assert.True(e.Accepted, e.Error);
+            });
+            page.PickStep.Execute(page.StepMatches.First(h => h.Kind == "obs.scene"));
+            Assert.Equal("%obsScene%", session.Host.Runtime.Find("hello")!.Steps.Last().Arg("scene"));
+
+            page.StepSearch = "obs.filter";
+            ui.Answers.Enqueue(dlg =>
+            {
+                var e = (StepEditorDialog)dlg;
+                var source = e.Fields.Single(f => f.Spec.Name == "source");
+                var filter = e.Fields.Single(f => f.Spec.Name == "filter");
+                Assert.True(source.IsChoice);
+                Assert.Contains("Cam", source.Choices);
+                Assert.Contains("Logo", source.Choices);
+                source.Value = "Cam";
+                Until(() => filter.Choices.Contains("Blur") && filter.Choices.Contains("Color")).GetAwaiter().GetResult();
+                Assert.True(filter.IsChoice);
+                filter.Value = "Blur";
+                e.Fields.Single(f => f.Spec.Name == "action").Value = "toggle";
+                e.Ok.Execute(null);
+                Assert.True(e.Accepted, e.Error);
+            });
+            page.PickStep.Execute(page.StepMatches.First(h => h.Kind == "obs.filter"));
+            await Until(() => session.Host.Runtime.Find("hello")!.Steps.Last().Kind == "obs.filter");
+            Assert.Equal("Cam", session.Host.Runtime.Find("hello")!.Steps.Last().Arg("source"));
+            Assert.Equal("Blur", session.Host.Runtime.Find("hello")!.Steps.Last().Arg("filter"));
+
+            var recipe = Make.Command("obs-sim", "!obssim", Make.Step("obs.scene", ("scene", "BRB")));
+            session.Host.Store.Save(recipe);
+            session.Host.ReloadRecipes();
+            Assert.True((await session.Host.Runtime.SimulateAsync(recipe.Id, new SimScenario { Message = "!obssim" })).Success);
+            Assert.True(Make.HasActivity(session.Host.Activity, "[simulated] would Switch scene"));
+            Assert.False(commands.Reader.TryRead(out _));
+
+            await link.StopAsync();
+            limit.Cancel();
+            try { await serving; } catch (Exception) { }
+        }
+    }
+}
