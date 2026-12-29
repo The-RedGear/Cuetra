@@ -462,7 +462,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// A goal bar for a browser source: /goal?id=sub-goal. Optional: size (text pixels), color (the text), bar
     /// (the filled part), font, align, title (0 hides the name), numbers (0 hides them), percent (1 shows it).
     /// Its look can be set from outside with the --cuetra-... values. A bar color picked for the goal or in the
-    /// address comes before those, and the goal's usual color after.
+    /// address comes before those, and the goal's usual color after. The bar moves the way GoalBarMotion
+    /// says: 600 ms ease out, a short glow going up and a bigger one when reached, and no motion at all
+    /// when the viewer's system asks for reduced motion.
     /// </summary>
     const string GoalPage = """
         <!doctype html>
@@ -475,13 +477,20 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           #n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
           #v { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
           #bar { height: .7em; border-radius: 1em; background: var(--cuetra-line, rgba(10,12,18,.65)); overflow: hidden; }
-          #fill { height: 100%; width: 0; min-width: .7em; border-radius: inherit; background: var(--fill); transition: width .6s ease-out; }
+          #fill { position: relative; height: 100%; width: 0; min-width: .7em; border-radius: inherit; background: var(--fill); transition: width 600ms cubic-bezier(.33, 1, .68, 1); }
+          #fill::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #fff; opacity: 0; pointer-events: none; }
+          #g.still #fill { transition: none; }
+          #g.up #fill::after { animation: up 700ms ease-out; }
+          #g.reach #fill::after { animation: reach 1100ms ease-out; }
+          @keyframes up { 25% { opacity: .35; } to { opacity: 0; } }
+          @keyframes reach { 25% { opacity: .6; } to { opacity: 0; } }
+          @media (prefers-reduced-motion: reduce) { #fill { transition: none; } #fill::after { animation: none !important; } }
           #g.empty #fill { min-width: 0; }
           #g.center #top { justify-content: center; } #g.center #v { margin-left: 0; }
           #g.paused #fill { opacity: .55; }
           #g.done #bar { box-shadow: 0 0 .5em var(--fill); }
         </style>
-        <div id="g" hidden><div id="top"><span id="n"></span><span id="v"></span></div><div id="bar"><div id="fill"></div></div></div>
+        <div id="g" class="still" hidden><div id="top"><span id="n"></span><span id="v"></span></div><div id="bar"><div id="fill"></div></div></div>
         <div id="help" style="font:600 20px system-ui,sans-serif;color:white;text-shadow:0 2px 6px black"></div>
         <script src="/cuetra.js"></script>
         <script>
@@ -491,6 +500,12 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           if (q.get("color")) CuetraTheme.color(g, color(q.get("color")));
           if (q.get("font")) g.style.setProperty("--font", q.get("font"));
           if (q.get("align") === "center") g.classList.add("center");
+          let shown = null;   // the fill last drawn, in percent; null until the first draw, which does not move
+          function glow(name) {
+            g.classList.remove("up", "reach");
+            void g.offsetWidth;   // starts the glow again if it was still running
+            g.classList.add(name);
+          }
           function take(s) {
             if ((s.id || "").toLowerCase() !== id) return;
             $("help").textContent = "";
@@ -501,7 +516,12 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             if (bar) g.style.setProperty("--bar", color(bar)); else g.style.removeProperty("--bar");
             $("n").textContent = q.get("title") === "0" ? "" : q.get("title") || s.name;
             $("v").textContent = [q.get("numbers") === "0" ? "" : s.display, q.get("percent") === "1" ? s.percent + "%" : ""].filter(Boolean).join("  ");
-            $("fill").style.width = Math.max(0, Math.min(100, s.target > 0 ? s.value / s.target * 100 : 0)) + "%";
+            const pct = Math.max(0, Math.min(100, s.target > 0 ? s.value / s.target * 100 : 0));
+            // A width change while the bar is still moving bends toward the new value: CSS starts from where it is.
+            $("fill").style.width = pct + "%";
+            if (shown === null) requestAnimationFrame(() => requestAnimationFrame(() => g.classList.remove("still")));
+            else if (pct > shown) glow(pct >= 100 ? "reach" : "up");
+            shown = pct;
             g.classList.toggle("empty", !(s.value > 0));
             g.classList.toggle("paused", s.state === "paused");
             g.classList.toggle("done", s.reached);
