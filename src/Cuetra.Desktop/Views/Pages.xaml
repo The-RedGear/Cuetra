@@ -12233,27 +12233,28 @@
                             <Button Style="{StaticResource LinkButton}" Content="Word filter" Command="{Binding OpenWordFilter}" />
                         </WrapPanel>
                         <DataGrid ItemsSource="{Binding Rules}" SelectedItem="{Binding Selected}" HeadersVisibility="None" RowHeight="36" BorderThickness="0" views:RowMenu.List="spam.rules">
-                            <DataGrid.RowStyle>
-                                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                            <!-- A rule that is off: its name and count fade, its switch stays readable so it can be turned back on. -->
+                            <DataGrid.Resources>
+                                <Style x:Key="RuleFade" TargetType="FrameworkElement">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding On}" Value="False">
                                             <Setter Property="Opacity" Value="0.68" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </DataGrid.RowStyle>
+                            </DataGrid.Resources>
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Width="*">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <DockPanel VerticalAlignment="Center">
+                                            <DockPanel VerticalAlignment="Center" Style="{StaticResource RuleFade}">
                                                 <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="13" Width="18" Margin="0,0,8,0" VerticalAlignment="Center" />
                                                 <TextBlock Text="{Binding Name}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
                                             </DockPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Binding="{Binding CountText}" Width="36" />
+                                <DataGridTextColumn Binding="{Binding CountText}" Width="36" ElementStyle="{StaticResource RuleFade}" />
                                 <DataGridTemplateColumn Width="64">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
@@ -12369,7 +12370,7 @@
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="110" />
-                                                    <ColumnDefinition Width="170" />
+                                                    <ColumnDefinition Width="196" />
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />

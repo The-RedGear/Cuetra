@@ -236,7 +236,7 @@
 
         <!-- ============ Top bar: logo, search, toast, status ============ -->
         <DockPanel>
-            <Border DockPanel.Dock="Left" Width="80">
+            <Border DockPanel.Dock="Left" Width="96">
                 <Border Width="24" Height="24" CornerRadius="6" Background="{DynamicResource AccentBrush}" ToolTip="Cuetra">
                     <TextBlock Text="&#xE945;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center" />
                 </Border>
@@ -468,7 +468,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Folded: icons with a small label. -->
-            <DockPanel Width="80" Visibility="{Binding MenuShown, Converter={StaticResource InverseBoolToVisible}}">
+            <DockPanel Width="96" Visibility="{Binding MenuShown, Converter={StaticResource InverseBoolToVisible}}">
                 <Button DockPanel.Dock="Top" Style="{StaticResource IconButton}" Width="40" Height="34" Margin="0,4,0,2" HorizontalAlignment="Center"
                         Command="{Binding ToggleMenu}" ToolTip="Show names (open the menu)" AutomationProperties.Name="Open the menu">
                     <TextBlock Text="&#xE700;" Style="{StaticResource Glyph}" FontSize="15" />
@@ -476,6 +476,7 @@
                 <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding BottomNav}" ItemTemplate="{StaticResource RailItem}" Margin="4,0,4,10" />
                 <Border DockPanel.Dock="Bottom" Height="1" Background="{DynamicResource LineBrush}" Margin="10,0,10,5" />
                 <!-- Scrolls only when the window is too short for every place. The bar shows then, so nobody misses the last ones. -->
+                <!-- 96 wide: with the bar showing, "Connections" under its icon still fits. -->
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                     <ItemsControl ItemsSource="{Binding ShownNav}" ItemTemplate="{StaticResource RailItem}" Margin="4,0,2,0" Focusable="False" />
                 </ScrollViewer>
