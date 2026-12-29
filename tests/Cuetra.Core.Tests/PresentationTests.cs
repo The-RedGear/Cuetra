@@ -155,7 +155,7 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            Assert.Equal(new[] { "Live", "Goals", "Recipes", "Commands", "Timers", "Controls", "Viewers", "Activities", "Rewards", "Moderation", "Overlays", "Voice", "Connections", "Dev tools" }, shell.Nav.Select(n => n.Title));
+            Assert.Equal(new[] { "Home", "Live", "Goals", "Recipes", "Commands", "Timers", "Controls", "Viewers", "Activities", "Rewards", "Moderation", "Overlays", "Voice", "Connections", "Dev tools" }, shell.Nav.Select(n => n.Title));
             Assert.Equal(new[] { "Settings" }, shell.BottomNav.Select(n => n.Title));
             var recipes = shell.Nav.Single(n => n.Title == "Recipes");
             Assert.Equal(new[] { "Recipes", "Run History", "Queues", "Watchers" }, recipes.Children.Select(c => c.Title));
@@ -348,7 +348,7 @@ public class PresentationTests
             shell.OpenActivity.Execute(null);
             Assert.Equal(new[] { "Cuetra Chat" }, ui.Windows); // Activity is the drawer now, not a window
             Assert.True(shell.ActivityOpen);
-            Assert.Same(shell.Live, shell.Current); // the main window stays where it was
+            Assert.Same(shell.Home, shell.Current); // the main window stays where it was
 
             shell.Chat.Simulate = true;
             shell.Chat.SimulateAs = "Viewer";

@@ -26,12 +26,13 @@ sealed class FakeStreamlabs(NamedPipeServerStream server, CancellationToken ct)
             object? live = method == "activeScene" && AutoActiveScene ? new { id = "live", name = "Live" }
                 : method == "getItems" && resource is "Scene[\"live\"]" or "Scene[\"s1\"]" ? new[] { new { name = "Webcam" }, new { name = "Mic" } }
                 : method == "getScenes" && liveScenes ? new[] { new { id = "live", name = "Live" }, new { id = "s1", name = "Intro" } }
+                : method == "getSources" && liveAudio ? new[] { new { sourceId = "cam", name = "Webcam", type = "input" }, new { sourceId = "mic", name = "Mic", type = "input" } }
                 : method == "getSourcesForCurrentScene" && liveAudio ? new[] { new { name = "Mic", muted = false } }
                 : null;
             if (live == null) return msg;
             if (method == "getItems") liveScenes = liveAudio = true;
             if (method == "getScenes") liveScenes = false;
-            if (method == "getSourcesForCurrentScene") liveAudio = false;
+            if (method == "getSourcesForCurrentScene") { liveAudio = false; liveScenes = false; }
             LiveRequests++;
             await writer.WriteLineAsync(JsonSerializer.Serialize(new { jsonrpc = "2.0", id = msg.GetProperty("id"), result = live }));
         }

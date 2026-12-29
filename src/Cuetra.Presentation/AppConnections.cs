@@ -62,6 +62,15 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
     IReadOnlyList<string> _inputs = [];
     /// <summary>Every scene, in the app's own order. Live shows these as buttons.</summary>
     public IReadOnlyList<string> Scenes { get => _scenes; protected internal set => Set(ref _scenes, value); }
+    IReadOnlyDictionary<string, IReadOnlyList<string>> _nested = new Dictionary<string, IReadOnlyList<string>>();
+    bool _nestingKnown;
+    /// <summary>Scenes used as sources inside each parent scene, when the app reported nesting.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> NestedScenes { get => _nested; protected internal set => Set(ref _nested, value); }
+    /// <summary>True when the connected app told Cuetra which scenes are nested. False when it cannot.</summary>
+    public bool NestingKnown { get => _nestingKnown; protected internal set => Set(ref _nestingKnown, value); }
+    bool _nestingReported;
+    /// <summary>True once the app has answered whether it can tell nested scenes apart.</summary>
+    public bool NestingReported { get => _nestingReported; protected internal set => Set(ref _nestingReported, value); }
     /// <summary>Audio the app can mute, with whether each is muted right now.</summary>
     public IReadOnlyList<AudioSource> Audio { get => _audio; protected internal set => Set(ref _audio, value); }
     /// <summary>Every input or source the app listed, for recipe editors. Empty until the app says.</summary>
@@ -150,6 +159,9 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
         Scene = Streaming = Recording = Version = "";
         Items = [];
         Scenes = [];
+        NestedScenes = new Dictionary<string, IReadOnlyList<string>>();
+        NestingKnown = false;
+        NestingReported = false;
         Audio = [];
         Inputs = [];
     }
@@ -205,6 +217,12 @@ internal sealed class LinkListener(AppLink link, string source) : Cuetra.Obs.App
     public override void Scene(string name) => link.Scene = name;
     public override void Items(IReadOnlyList<string> items) => link.Items = items;
     public override void Scenes(IReadOnlyList<string> scenes) => link.Scenes = scenes;
+    public override void NestedScenes(IReadOnlyDictionary<string, IReadOnlyList<string>> children, bool known)
+    {
+        link.NestedScenes = children;
+        link.NestingKnown = known;
+        link.NestingReported = true;
+    }
     public override void Audio(IReadOnlyList<(string Name, bool Muted)> audio) => link.Audio = audio.Select(a => new AudioSource(a.Name, a.Muted)).ToList();
     public override void Streaming(string state) => link.Streaming = state;
     public override void Recording(string state) => link.Recording = state;

@@ -56,6 +56,12 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
         public override void Scene(string name) => link.Scene = name;
         public override void Items(IReadOnlyList<string> sources) => link.Items = sources;
         public override void Scenes(IReadOnlyList<string> scenes) => link.Scenes = scenes;
+        public override void NestedScenes(IReadOnlyDictionary<string, IReadOnlyList<string>> children, bool known)
+        {
+            link.NestedScenes = children;
+            link.NestingKnown = known;
+            link.NestingReported = true;
+        }
         public override void Audio(IReadOnlyList<(string Name, bool Muted)> inputs) => link.Audio = inputs.Select(i => new AudioSource(i.Name, i.Muted)).ToList();
         public override void Inputs(IReadOnlyList<string> inputs) => link.Inputs = inputs;
         public override void Streaming(bool on) => link.Streaming = on ? "Live" : "Off";

@@ -13,6 +13,11 @@ public abstract class AppListener
     /// <summary>Sources (Streamlabs) or layers (Meld) in the scene on air.</summary>
     public virtual void Items(IReadOnlyList<string> items) { }
     public virtual void Scenes(IReadOnlyList<string> scenes) { }
+    /// <summary>
+    /// Nested scenes the app reported: each parent scene, and the scenes used as sources inside it.
+    /// Known is false when the app cannot tell nested scenes apart.
+    /// </summary>
+    public virtual void NestedScenes(IReadOnlyDictionary<string, IReadOnlyList<string>> children, bool known) { }
     public virtual void Audio(IReadOnlyList<(string Name, bool Muted)> audio) { }
     /// <summary>"Live", "Off", or the app's own word while it changes.</summary>
     public virtual void Streaming(string state) { }

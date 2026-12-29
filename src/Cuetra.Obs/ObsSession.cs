@@ -20,6 +20,11 @@ public abstract class ObsListener
     public virtual void Scene(string name) { }
     public virtual void Items(IReadOnlyList<string> sources) { }
     public virtual void Scenes(IReadOnlyList<string> scenes) { }
+    /// <summary>
+    /// Nested scenes OBS reported: each parent scene, and the scenes used as sources inside it.
+    /// Known is true once OBS has listed the items of every scene. A scene used as a source is nested.
+    /// </summary>
+    public virtual void NestedScenes(IReadOnlyDictionary<string, IReadOnlyList<string>> children, bool known) { }
     public virtual void Audio(IReadOnlyList<(string Name, bool Muted)> inputs) { }
     /// <summary>Every input OBS has, with or without audio. Recipe editors pick sources from this.</summary>
     public virtual void Inputs(IReadOnlyList<string> inputs) { }
@@ -116,6 +121,27 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
         await Ask("GetRecordStatus", "live:record");
         await Ask("GetSceneList", "live:scenes");
         await Ask("GetInputList", "live:inputs");
+        // Nested scenes: OBS lists every scene, including ones used as sources inside another scene.
+        // Each scene's item list says which of those sources are scenes.
+        IReadOnlyList<string> sceneOrder = [];
+        var nestKids = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var nestLeft = 0;
+        var nestRound = 0;
+        void AskNests(IReadOnlyList<string> names)
+        {
+            sceneOrder = names;
+            nestKids.Clear();
+            nestRound++;
+            nestLeft = names.Count;
+            if (names.Count == 0) { listener.NestedScenes(nestKids, true); return; }
+            for (var i = 0; i < names.Count; i++)
+                _ = Ask("GetSceneItemList", $"live:nest:{nestRound}:{i}", new { sceneName = names[i] });
+        }
+        void ShowNests()
+        {
+            if (nestLeft > 0) return;
+            listener.NestedScenes(nestKids, true);
+        }
         // Audio: OBS has no list of only audio inputs, so every input is asked for its mute state and
         // the ones that answer are the ones that have audio.
         var inputOrder = new List<string>();
@@ -184,7 +210,24 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
                         else listener.Recording(active.GetBoolean());
                     }
                     else if (answered == "live:scenes" && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("scenes", out var sceneList))
-                        listener.Scenes(SceneNames(sceneList));
+                    {
+                        var names = SceneNames(sceneList);
+                        listener.Scenes(names);
+                        AskNests(names);
+                    }
+                    else if (answered.StartsWith("live:nest:", StringComparison.Ordinal))
+                    {
+                        var parts = answered.Split(':');
+                        if (parts.Length == 4 && int.TryParse(parts[2], out var round) && round == nestRound
+                            && int.TryParse(parts[3], out var at) && at >= 0 && at < sceneOrder.Count)
+                        {
+                            var parent = sceneOrder[at];
+                            nestKids[parent] = result.ValueKind == JsonValueKind.Object && result.TryGetProperty("sceneItems", out var nestItems)
+                                ? NestedIn(nestItems, sceneOrder) : [];
+                            nestLeft--;
+                            ShowNests();
+                        }
+                    }
                     else if (answered == "live:inputs" && result.ValueKind == JsonValueKind.Object && result.TryGetProperty("inputs", out var inputs))
                     {
                         inputOrder = inputs.EnumerateArray().Select(i => i.TryGetProperty("inputName", out var n) ? n.GetString() ?? "" : "").Where(n => n.Length > 0).ToList();
@@ -217,7 +260,13 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
                         ["obsVendorEvent.data"] = payload.TryGetProperty("eventData", out var body) ? body.GetRawText() : "{}"
                     });
                 if (kind == "SceneListChanged" && payload.TryGetProperty("scenes", out var changedScenes))
-                    listener.Scenes(SceneNames(changedScenes));
+                {
+                    var names = SceneNames(changedScenes);
+                    listener.Scenes(names);
+                    AskNests(names);
+                }
+                if (kind is "SceneItemCreated" or "SceneItemRemoved" or "SceneItemListReindexed")
+                    AskNests(sceneOrder);
                 if (kind == "InputMuteStateChanged" && payload.TryGetProperty("inputName", out var mutedName) && mutedName.GetString() is { } mutedInput
                     && payload.TryGetProperty("inputMuted", out var nowMuted))
                 {
@@ -267,6 +316,24 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
         scenes.EnumerateArray()
             .Select(s => (Name: s.TryGetProperty("sceneName", out var n) ? n.GetString() ?? "" : "", Index: s.TryGetProperty("sceneIndex", out var i) && i.TryGetInt32(out var x) ? x : 0))
             .Where(s => s.Name.Length > 0).OrderByDescending(s => s.Index).Select(s => s.Name).ToList();
+
+    /// <summary>Scenes used as sources in this item list. Groups are not scenes. Reads OBS's own fields, not the scene name.</summary>
+    static IReadOnlyList<string> NestedIn(JsonElement items, IReadOnlyList<string> scenes)
+    {
+        if (items.ValueKind != JsonValueKind.Array) return [];
+        var known = scenes.ToHashSet(StringComparer.Ordinal);
+        var found = new List<string>();
+        foreach (var item in items.EnumerateArray())
+        {
+            var name = item.TryGetProperty("sourceName", out var n) ? n.GetString() ?? "" : "";
+            if (name.Length == 0 || found.Contains(name, StringComparer.Ordinal)) continue;
+            var group = item.TryGetProperty("isGroup", out var g) && g.ValueKind == JsonValueKind.True;
+            if (group) continue;
+            var type = item.TryGetProperty("sourceType", out var t) ? t.GetString() : null;
+            if (type == "OBS_SOURCE_TYPE_SCENE" || (type is null && known.Contains(name))) found.Add(name);
+        }
+        return found;
+    }
 
     /// <summary>
     /// Runs one OBS step as OBS WebSocket requests. Steps that read something write their answers

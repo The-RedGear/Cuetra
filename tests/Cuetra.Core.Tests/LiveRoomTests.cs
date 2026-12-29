@@ -36,7 +36,8 @@ public class LiveRoomTests
         await using (session) using (d)
         {
             var live = shell.Live;
-            Assert.Same(live, shell.Current); // Live is the first thing you see
+            Assert.Same(shell.Home, shell.Current); // Home is the first thing you see
+            Assert.Contains(shell.HomeNode, shell.Nav);
             Assert.False(live.HasApp);
             Assert.True(live.FeedEmpty);
 
@@ -184,6 +185,180 @@ public class LiveRoomTests
             await link.StopAsync();
             await PresentationTests.Until(() => !live.HasApp);
             Assert.Empty(live.Scenes);
+        }
+    }
+
+    [Fact]
+    public async Task Nested_scenes_show_under_their_parent_and_still_switch()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var port = TestPorts.Free();
+            using var listener = new HttpListener();
+            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+            listener.Start();
+            using var limit = new CancellationTokenSource(15000);
+            var ct = limit.Token;
+            var requests = Channel.CreateUnbounded<JsonElement>();
+            WebSocket? server = null;
+            var sending = new SemaphoreSlim(1);
+            async Task Send(object frame)
+            {
+                await sending.WaitAsync(ct);
+                try { await server!.SendAsync(JsonSerializer.SerializeToUtf8Bytes(frame), WebSocketMessageType.Text, true, ct); }
+                finally { sending.Release(); }
+            }
+
+            var serving = Task.Run(async () =>
+            {
+                var context = await listener.GetContextAsync().WaitAsync(ct);
+                server = (await context.AcceptWebSocketAsync(null)).WebSocket;
+                async Task<JsonElement> Read()
+                {
+                    var buf = new byte[8192];
+                    var part = await server.ReceiveAsync(buf.AsMemory(), ct);
+                    return JsonSerializer.Deserialize<JsonElement>(buf.AsSpan(0, part.Count));
+                }
+                await Send(new { op = 0, d = new { obsWebSocketVersion = "5.5", obsStudioVersion = "31" } });
+                await Read();
+                await Send(new { op = 2, d = new { negotiatedRpcVersion = 1 } });
+                while (!ct.IsCancellationRequested)
+                {
+                    var d = (await Read()).GetProperty("d");
+                    var type = d.GetProperty("requestType").GetString();
+                    var scene = d.TryGetProperty("requestData", out var rd) && rd.TryGetProperty("sceneName", out var n) ? n.GetString() : null;
+                    object data = type switch
+                    {
+                        "GetCurrentProgramScene" => new { currentProgramSceneName = "Show" },
+                        "GetStreamStatus" or "GetRecordStatus" => new { outputActive = false },
+                        "GetSceneList" => new { scenes = new[] { new { sceneName = "Cam Pack", sceneIndex = 0 }, new { sceneName = "Show", sceneIndex = 1 } } },
+                        "GetInputList" => new { inputs = Array.Empty<object>() },
+                        "GetSceneItemList" when scene == "Show" => new { sceneItems = new[] { new { sourceName = "Cam Pack", sourceType = "OBS_SOURCE_TYPE_SCENE", isGroup = false } } },
+                        "GetSceneItemList" => new { sceneItems = Array.Empty<object>() },
+                        _ => new { },
+                    };
+                    if (type is "SetCurrentProgramScene") await requests.Writer.WriteAsync(d.Clone(), ct);
+                    await Send(new { op = 7, d = new { requestId = d.GetProperty("requestId").GetString(), requestStatus = new { result = true, code = 100 }, responseData = data } });
+                }
+            });
+
+            var link = session.Obs.AddConnection(new ConnectionProfile { Name = "Main", Port = port, RetrySeconds = 1 }, null);
+            link.Start();
+            var live = shell.Live;
+            await PresentationTests.Until(() => live.HasApp && live.App?.NestingKnown == true && live.SceneList is not null);
+
+            Assert.DoesNotContain(live.SceneItems, s => s.Name == "Cam Pack");
+            var show = live.SceneList!.Rows.OfType<LiveSceneRow>().Single(s => s.Name == "Show" && !s.Nested);
+            var nested = live.SceneList.Rows.OfType<LiveSceneRow>().Single(s => s.Name == "Cam Pack" && s.Nested);
+            Assert.True(live.SceneList.Rows.IndexOf(nested) > live.SceneList.Rows.IndexOf(show));
+            Assert.False(live.HasNestingNote);
+
+            nested.Show.Execute(null);
+            var switched = await requests.Reader.ReadAsync(ct);
+            Assert.Equal("SetCurrentProgramScene", switched.GetProperty("requestType").GetString());
+            Assert.Equal("Cam Pack", switched.GetProperty("requestData").GetProperty("sceneName").GetString());
+
+            await link.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Scenes_and_audio_keep_their_category_icon_and_color_after_a_restart()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var port = TestPorts.Free();
+            using var listener = new HttpListener();
+            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+            listener.Start();
+            using var limit = new CancellationTokenSource(20000);
+            var ct = limit.Token;
+            WebSocket? server = null;
+            var sending = new SemaphoreSlim(1);
+            async Task Send(object frame)
+            {
+                await sending.WaitAsync(ct);
+                try { await server!.SendAsync(JsonSerializer.SerializeToUtf8Bytes(frame), WebSocketMessageType.Text, true, ct); }
+                finally { sending.Release(); }
+            }
+            var serving = Task.Run(async () =>
+            {
+                var context = await listener.GetContextAsync().WaitAsync(ct);
+                server = (await context.AcceptWebSocketAsync(null)).WebSocket;
+                async Task<JsonElement> Read()
+                {
+                    var buf = new byte[8192];
+                    var part = await server.ReceiveAsync(buf.AsMemory(), ct);
+                    return JsonSerializer.Deserialize<JsonElement>(buf.AsSpan(0, part.Count));
+                }
+                await Send(new { op = 0, d = new { obsWebSocketVersion = "5.5", obsStudioVersion = "31" } });
+                await Read();
+                await Send(new { op = 2, d = new { negotiatedRpcVersion = 1 } });
+                while (!ct.IsCancellationRequested)
+                {
+                    var frame = await Read();
+                    var req = frame.GetProperty("d");
+                    var type = req.GetProperty("requestType").GetString();
+                    var input = req.TryGetProperty("requestData", out var rd) && rd.TryGetProperty("inputName", out var n) ? n.GetString() : null;
+                    object data = type switch
+                    {
+                        "GetCurrentProgramScene" => new { currentProgramSceneName = "Game" },
+                        "GetStreamStatus" or "GetRecordStatus" => new { outputActive = false },
+                        "GetSceneList" => new { scenes = new[] { new { sceneName = "Game", sceneIndex = 0 } } },
+                        "GetInputList" => new { inputs = new[] { new { inputName = "Mic" } } },
+                        "GetInputMute" => new { inputMuted = false },
+                        "GetSceneItemList" => new { sceneItems = Array.Empty<object>() },
+                        _ => new { },
+                    };
+                    await Send(new { op = 7, d = new { requestId = req.GetProperty("requestId").GetString(), requestStatus = new { result = true, code = 100 }, responseData = data } });
+                }
+            });
+
+            var link = session.Obs.AddConnection(new ConnectionProfile { Name = "Main", Port = port, RetrySeconds = 1 }, null);
+            link.Start();
+            var live = shell.Live;
+            await PresentationTests.Until(() => live.HasApp && live.SceneItems.Any(s => s.Name == "Game") && live.AudioItems.Any(a => a.Name == "Mic"));
+
+            ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Show"; dlg.Ok.Execute(null); });
+            live.MenuFor(live.SceneItems.Single(s => s.Name == "Game"))!.Click("Category", "New category...");
+            await PresentationTests.Until(() => live.SceneItems.Single(s => s.Name == "Game").Group == "Show");
+
+            ui.Answers.Enqueue(dlg => { var look = (LookDialog)dlg; look.Icon = "play"; look.Color = "#E8A33D"; dlg.Ok.Execute(null); });
+            live.MenuFor(live.SceneItems.Single(s => s.Name == "Game"))!.Click("Icon and color...");
+            await PresentationTests.Until(() => live.SceneItems.Single(s => s.Name == "Game").Color == "#E8A33D");
+
+            ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Mics"; dlg.Ok.Execute(null); });
+            live.MenuFor(live.AudioItems.Single(a => a.Name == "Mic"))!.Click("Category", "New category...");
+            await PresentationTests.Until(() => live.AudioItems.Single(a => a.Name == "Mic").Group == "Mics");
+
+            var again = new ShellViewModel(session, ui);
+            await PresentationTests.Until(() => again.Live.SceneItems.Any(s => s.Name == "Game"));
+            var scene = again.Live.SceneItems.Single(s => s.Name == "Game");
+            Assert.Equal(("Show", "play", "#E8A33D"), (scene.Group, scene.Look.Icon, scene.Color));
+            Assert.Equal("Mics", again.Live.AudioItems.Single(a => a.Name == "Mic").Group);
+
+            await link.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task A_broken_looks_file_is_named_in_Activity_and_is_not_written_over()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            Directory.CreateDirectory(session.Host.Paths.Live);
+            var link = session.Obs.AddConnection(new ConnectionProfile { Name = "Main", Port = TestPorts.Free(), RetrySeconds = 30 }, null);
+            var path = Cuetra.Core.Storage.LiveLooks.FileFor(session.Host.Paths.Live, link.Profile.Id);
+            File.WriteAllText(path, "{ this is not json");
+            var looks = new Cuetra.Core.Storage.LiveLooks(path, session.Host.Activity);
+            Assert.True(looks.Broken);
+            Assert.Contains(session.Host.Activity.Snapshot(), e => e.Message.Contains(Path.GetFileName(path)));
+            var problem = Assert.Throws<InvalidOperationException>(() => looks.SetScene("Game", "Show", null, null, null));
+            Assert.Contains("left it as it is", problem.Message);
+            Assert.Equal("{ this is not json", File.ReadAllText(path));
         }
     }
 }
