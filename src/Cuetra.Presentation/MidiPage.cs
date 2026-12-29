@@ -4,7 +4,7 @@ using Cuetra.Core.Tools;
 
 namespace Cuetra.Presentation;
 
-/// <summary>Connections > MIDI: MIDI In devices fire MIDI Message, MIDI Out devices take the MIDI steps.</summary>
+/// <summary>Controls > MIDI: MIDI In devices fire MIDI Message, MIDI Out devices take the MIDI steps.</summary>
 public sealed class MidiPage : PageViewModel, IPageMenu
 {
     readonly ShowHost _host;

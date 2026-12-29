@@ -118,7 +118,7 @@ public sealed class GoogleSpeechService(VoiceServices owner) : VoiceService(owne
         var r = new HttpRequestMessage(m, Base + path);
         if (Value("key") is { Length: > 0 } key) r.Headers.Add("X-Goog-Api-Key", key.Trim());
         else if (Value("account") is { Length: > 0 } file) r.Headers.Authorization = new("Bearer", await TokenAsync(file.Trim(), ct).ConfigureAwait(false));
-        else throw new InvalidOperationException($"{Title} is not set up. Add an API key on Voice > Services.");
+        else throw new InvalidOperationException($"{Title} is not set up. Add an API key on Connections > Voice services.");
         return r;
     }
 
@@ -133,7 +133,7 @@ public sealed class GoogleSpeechService(VoiceServices owner) : VoiceService(owne
             try { account = JsonNode.Parse(await File.ReadAllTextAsync(file, ct).ConfigureAwait(false)) ?? throw new JsonException(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
-                throw new InvalidOperationException($"{Title}: the service account file could not be read ({Path.GetFileName(file)}). Pick it again on Voice > Services.");
+                throw new InvalidOperationException($"{Title}: the service account file could not be read ({Path.GetFileName(file)}). Pick it again on Connections > Voice services.");
             }
             var email = J.S(account, "client_email");
             var pem = J.S(account, "private_key");
@@ -320,7 +320,7 @@ public sealed class TtsMonsterService(VoiceServices owner) : VoiceService(owner)
     }
 
     string Token() => Value("token")?.Trim() is { Length: > 0 } t ? t
-        : throw new InvalidOperationException($"{Title} is not set up. Add your API token or overlay link on Voice > Services.");
+        : throw new InvalidOperationException($"{Title} is not set up. Add your API token or overlay link on Connections > Voice services.");
 
     public override async Task<IReadOnlyList<EngineVoice>> LoadVoicesAsync(CancellationToken ct)
     {

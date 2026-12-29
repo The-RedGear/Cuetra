@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Connections > AI assistants: a Model Context Protocol server on this PC only, so AI apps can use Cuetra's tools. -->
+  <!-- Connections > AI apps: a Model Context Protocol server on this PC only, so AI apps can use Cuetra's tools. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>Cuetra.Mcp</RootNamespace>

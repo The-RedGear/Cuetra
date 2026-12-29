@@ -28,7 +28,7 @@
     <SolidColorBrush x:Key="WarnBrush" Color="#F2C14E" />
     <SolidColorBrush x:Key="ErrorBrush" Color="#F2695C" />
     <SolidColorBrush x:Key="ErrorSoftBrush" Color="#3A2221" />
-    <!-- The big card on Voice > Speak and Services, like Yaploq's hero. -->
+    <!-- The big card on Voice > Speak and on Voice services, like Yaploq's hero. -->
     <LinearGradientBrush x:Key="VoiceHeroBrush" StartPoint="0,0" EndPoint="1,1">
         <GradientStop Color="#3A1D1A" Offset="0" />
         <GradientStop Color="#22181D" Offset="0.65" />

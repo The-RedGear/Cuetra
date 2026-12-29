@@ -145,7 +145,7 @@ public sealed class HttpApi : IDisposable
         catch (SocketException ex)
         {
             Problem = AiUses(s.Port)
-                ? $"Port {s.Port} is used by Connections > AI assistants. Give one of them another port."
+                ? $"Port {s.Port} is used by Connections > AI apps. Give one of them another port."
                 : $"Port {s.Port} is in use, often by Streamer.bot or another app ({ex.SocketErrorCode}). Close it or pick another port.";
             _host.Activity.Error("http", $"The HTTP server could not start: {Problem}");
         }
@@ -354,7 +354,7 @@ public sealed class HttpApi : IDisposable
         {
             if (!Directory.Exists(m.Folder))
             {
-                _host.Activity.Warn("http", $"The shared folder {m.Path} points at {m.Folder}, which is not there. Fix it on Connections > HTTP server.");
+                _host.Activity.Warn("http", $"The shared folder {m.Path} points at {m.Folder}, which is not there. Fix it on Dev tools > HTTP server.");
                 return Json(404, Err($"The folder for /{m.Path} is not there."));
             }
             var root = System.IO.Path.GetFullPath(m.Folder).TrimEnd('\\', '/') + System.IO.Path.DirectorySeparatorChar;

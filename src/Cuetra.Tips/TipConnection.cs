@@ -52,7 +52,8 @@ public abstract class TipConnection : IAsyncDisposable
     public abstract string Name { get; }
     /// <summary>What the token is called on the service's website, so messages say what to look for.</summary>
     public abstract string TokenName { get; }
-    public string PageName => Name + " tips";
+    /// <summary>Its page under Connections. "Streamlabs tips" is not "Streamlabs Desktop", so that one says tips.</summary>
+    public virtual string PageName => Name;
 
     public TipSettings Settings { get; private set; }
     public TipState State { get; private set; }

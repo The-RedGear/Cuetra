@@ -181,7 +181,7 @@ public class HttpServerTests
                 Assert.Contains("is in use", host.Http.Problem);
                 File.WriteAllText(Path.Combine(d.Paths.Connections, Ai.AiSettings.FileName), $"{{\"Enabled\":true,\"Port\":{((IPEndPoint)busy.LocalEndpoint).Port}}}");
                 host.Http.Apply(host.Http.Settings);
-                Assert.Contains("used by Connections > AI assistants", host.Http.Problem);
+                Assert.Contains("used by Connections > AI apps", host.Http.Problem);
             }
             finally { busy.Stop(); }
         }

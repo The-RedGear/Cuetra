@@ -216,44 +216,132 @@ public sealed class SpamRuleRow : ObservableObject
 }
 
 /// <summary>
-/// Viewers > Spam filter. Rules on the left, the open rule on the right: what it catches, how each
-/// kind of viewer is treated, the strike ladder, and a box to try a message as different viewers.
-/// Every change saves straight away.
+/// The one list of rules behind Moderation > Spam filter and Moderation > Word filter, in the order they are
+/// checked. Both pages show its rows and change them here, so neither can save over what the other did.
 /// </summary>
-public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, ISavesEdits, IPageMenu
+public sealed class SpamRuleList
+{
+    readonly AppSession _s;
+    bool _enabled, _loading;
+    object? _unsavedOn;
+    List<string> _groupNames = new();
+
+    public SpamRuleList(AppSession s, IShellServices ui)
+    {
+        _s = s;
+        s.Host.Spam.Changed += () => ui.Post(() => { foreach (var r in Rows) r.Count = _s.Host.Spam.Caught(r.Id); });
+        // Viewers joining a group by its rules can happen any minute: only a new, renamed or deleted group changes these pages.
+        s.Host.Groups.Changed += () => ui.Post(() => { if (!_groupNames.SequenceEqual(_s.Host.Groups.Custom.Select(g => g.Name))) Load(); });
+        Load();
+    }
+
+    /// <summary>Every rule, on whichever page it shows.</summary>
+    public List<SpamRuleRow> Rows { get; } = new();
+
+    /// <summary>The switch for the whole filter: it covers the rules on both pages.</summary>
+    public bool Enabled { get => _enabled; set { if (_enabled != value) { _enabled = value; Save(null); } } }
+
+    /// <summary>The rows were read again, so every row is a new one.</summary>
+    public event Action? Loaded;
+    /// <summary>A rule or the switch changed, on either page.</summary>
+    public event Action? Changed;
+
+    /// <summary>Why the last save failed, or null.</summary>
+    public string? Problem { get; private set; }
+    /// <summary>True on the page whose change could not be saved, so the question before closing names it once.</summary>
+    public bool IsUnsavedOn(object page) => ReferenceEquals(_unsavedOn, page);
+
+    void Load()
+    {
+        _loading = true;
+        var st = _s.Host.Spam.Settings;
+        _enabled = st.Enabled;
+        _groupNames = _s.Host.Groups.Custom.Select(g => g.Name).ToList();
+        Rows.Clear();
+        Rows.AddRange(st.Rules.Select(Row));
+        _loading = false;
+        Loaded?.Invoke();
+    }
+
+    public SpamRuleRow Row(SpamRule r)
+    {
+        SpamRuleRow? row = null;
+        row = new SpamRuleRow(r, _groupNames, _s.Host.Spam.Caught(r.Id), () => { row?.AudienceChanged(); Save(null); }, _s.Host.Voices.Sounds.Select(x => x.Name).ToList());
+        return row;
+    }
+
+    /// <summary>Always writes every rule. <paramref name="page"/> is the page being looked at, when it is known.</summary>
+    public void Save(object? page)
+    {
+        if (_loading) return;
+        try
+        {
+            _s.Host.Spam.Save(new SpamFilterSettings { Enabled = _enabled, Rules = Rows.Select(r => r.ToRule()).ToList() });
+            Problem = null;
+            _unsavedOn = null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Problem = $"Could not save the spam filter: {ex.Message}";
+            _s.Host.Activity.Error("ui", Problem);
+            _unsavedOn = page ?? _unsavedOn ?? Open;
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>The page on screen last: a change to a row was made there.</summary>
+    public object? Open { get; set; }
+}
+
+/// <summary>
+/// Moderation > Spam filter. Rules on the left, the open rule on the right: what it catches, how each
+/// kind of viewer is treated, the strike ladder, and a box to try a message as different viewers.
+/// Every change saves straight away. The rules for swear words and slurs are on Word filter.
+/// </summary>
+public class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, ISavesEdits, IPageMenu
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
-    bool _enabled, _loading;
+    readonly SpamRuleList _list;
     SpamRuleRow? _selected;
     string _tryText = "", _tryResult = "";
     int _tryAs;
     bool? _tryCaught;
     string? _message;
-    List<string> _groupNames = new();
 
-    public SpamFilterViewModel(AppSession s, IShellServices ui)
+    public SpamFilterViewModel(AppSession s, IShellServices ui, SpamRuleList list)
     {
         _s = s;
         _ui = ui;
-        s.Host.Spam.Changed += () => ui.Post(RefreshCounts);
-        // Viewers joining a group by its rules can happen any minute: only a new, renamed or deleted group changes this page.
-        s.Host.Groups.Changed += () => ui.Post(() => { if (!_groupNames.SequenceEqual(_s.Host.Groups.Custom.Select(g => g.Name))) Load(); });
+        _list = list;
+        list.Open ??= this;
+        list.Loaded += Load;
+        list.Changed += Changed;
         Load();
     }
 
+    /// <summary>The rules this page shows. The rest are on the other page.</summary>
+    protected virtual bool Shows(SpamKind kind) => kind != SpamKind.SwearWords;
+
+    public override void OnShown() => _list.Open = this;
+
     public override string Title => "Spam filter";
+    /// <summary>Beside the switch for the whole filter.</summary>
+    public virtual string SwitchText => "Spam filter";
+    public string SwitchTip => "Turns every rule off or on, on Spam filter and on Word filter";
+    /// <summary>Set by the shell, for the line that says where the swear words went. Null on Word filter.</summary>
+    public RelayCommand? OpenWordFilter { get; set; }
 
     /// <summary>The right-click menu: turn the filter on or off, add a rule.</summary>
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
-        MenuEntry.Check("Spam filter on", Enabled, () => Enabled = !Enabled),
+        MenuEntry.Check(SwitchText + " on", Enabled, () => Enabled = !Enabled),
         MenuEntry.Separator,
         MenuEntry.Sub("Add a rule", Glyphs.Add, ListMenu("spam.add")!.ToArray()),
     };
     public override string? Subtitle => "Catch spam before it reaches your recipes. Pick a rule, decide who it applies to, and what happens on each strike. Needs Twitch signed in as a moderator.";
 
-    public bool Enabled { get => _enabled; set { if (Set(ref _enabled, value)) SaveEdits(); } }
+    public bool Enabled { get => _list.Enabled; set => _list.Enabled = value; }
     public ObservableCollection<SpamRuleRow> Rules { get; } = new();
     public SpamRuleRow? Selected { get => _selected; set { if (Set(ref _selected, value)) { Raise(nameof(HasSelected)); Retest(); } } }
     public bool HasSelected => _selected is not null;
@@ -268,65 +356,38 @@ public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, 
 
     void Load()
     {
-        _loading = true;
-        var st = _s.Host.Spam.Settings;
         var keep = _selected?.Id;
-        _enabled = st.Enabled;
         Raise(nameof(Enabled));
-        var custom = _groupNames = _s.Host.Groups.Custom.Select(g => g.Name).ToList();
         Rules.Clear();
-        foreach (var r in st.Rules) Rules.Add(Row(r, custom));
-        _loading = false;
+        foreach (var r in _list.Rows.Where(r => Shows(r.Kind))) Rules.Add(r);
         Selected = Rules.FirstOrDefault(r => r.Id == keep) ?? Rules.FirstOrDefault();
     }
 
-    SpamRuleRow Row(SpamRule r, IEnumerable<string> custom)
+    void Changed()
     {
-        SpamRuleRow? row = null;
-        row = new SpamRuleRow(r, custom, _s.Host.Spam.Caught(r.Id), () => { row?.AudienceChanged(); SaveEdits(); }, _s.Host.Voices.Sounds.Select(x => x.Name).ToList());
-        return row;
-    }
-
-    void RefreshCounts()
-    {
-        foreach (var r in Rules) r.Count = _s.Host.Spam.Caught(r.Id);
-    }
-
-    bool _unsaved;
-    /// <summary>The spam filter saves every change; this is true only when that save failed.</summary>
-    public bool HasUnsavedEdits => _unsaved;
-    void SetUnsaved(bool on) { if (_unsaved != on) { _unsaved = on; Raise(nameof(HasUnsavedEdits)); } }
-
-    public void SaveEdits()
-    {
-        if (_loading) return;
-        try
-        {
-            _s.Host.Spam.Save(new SpamFilterSettings { Enabled = _enabled, Rules = Rules.Select(r => r.ToRule()).ToList() });
-            Message = null;
-            SetUnsaved(false);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Message = $"Could not save the spam filter: {ex.Message}";
-            _s.Host.Activity.Error("ui", Message);
-            SetUnsaved(true);
-        }
+        Raise(nameof(Enabled));
+        Message = _list.Problem;
+        Raise(nameof(HasUnsavedEdits));
         Retest();
     }
+
+    /// <summary>The filter saves every change; this is true only when that save failed.</summary>
+    public bool HasUnsavedEdits => _list.IsUnsavedOn(this);
+
+    public void SaveEdits() => _list.Save(this);
 
     void Retest()
     {
         RetestChat();
         // What a voice rule does to it, after what chat does.
-        if (TryCaught is null || SpamFilter.ScreenSpeech(Rules.Select(r => r.ToRule()), _tryText) is not { } heard) return;
+        if (TryCaught is null || SpamFilter.ScreenSpeech(_list.Rows.Select(r => r.ToRule()), _tryText) is not { } heard) return;
         TryResult += heard.Pieces.Count == 0 ? " Not read aloud." : " Read aloud as: " + string.Join(" ", heard.Pieces.Select(p => p.Text));
     }
 
     void RetestChat()
     {
         if (string.IsNullOrWhiteSpace(_tryText)) { TryCaught = null; TryResult = "Type a message to see what the filter would do."; return; }
-        var rules = Rules.Select(r => r.ToRule()).ToList();
+        var rules = _list.Rows.Select(r => r.ToRule()).ToList();   // the rules on both pages, in the order chat meets them
         if (rules.All(r => !r.Enabled)) { TryCaught = false; TryResult = "Every rule is off, so nothing is caught."; return; }
         var v = Verdict(_tryAs, rules);
         TryCaught = v is not null;
@@ -355,7 +416,8 @@ public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, 
 
     void Add(SpamRule rule)
     {
-        var row = Row(rule, _s.Host.Groups.Custom.Select(g => g.Name));
+        var row = _list.Row(rule);
+        _list.Rows.Add(row);
         Rules.Add(row);
         SaveEdits();
         Selected = row;
@@ -368,6 +430,7 @@ public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, 
         _ui.ShowDialog(confirm);
         if (!confirm.Accepted) return;
         var at = Rules.IndexOf(r);
+        _list.Rows.Remove(r);
         Rules.Remove(r);
         SaveEdits();
         Selected = Rules.Count == 0 ? null : Rules[Math.Min(at, Rules.Count - 1)];
@@ -379,16 +442,20 @@ public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, 
         var at = Rules.IndexOf(r);
         var to = at + by;
         if (at < 0 || to < 0 || to >= Rules.Count) return;
+        // Past its neighbour here, wherever that one is among the rules of both pages.
+        var past = _list.Rows.IndexOf(Rules[to]);
+        _list.Rows.Remove(r);
+        _list.Rows.Insert(past, r);
         Rules.Move(at, to);
         SaveEdits();
     }
 
     public IReadOnlyList<MenuEntry>? ListMenu(string key) => key switch
     {
-        "spam.add" or "spam.rules" => SpamPresets.Names
+        "spam.add" or "spam.rules" => SpamPresets.Names.Where(n => Shows(SpamPresets.Make(n).Kind))
             .Select(n => MenuEntry.Do(n, () => Add(New(SpamPresets.Make(n))), Glyphs.Add))
             .Append(MenuEntry.Separator)
-            .Append(MenuEntry.Sub("Empty rule", null, Enum.GetValues<SpamKind>()
+            .Append(MenuEntry.Sub("Empty rule", null, Enum.GetValues<SpamKind>().Where(Shows)
                 .Select(k => MenuEntry.Do(SpamPresets.KindName(k), () => Add(New(new SpamRule { Name = SpamPresets.KindName(k), Kind = k, Threshold = DefaultThreshold(k), Ladder = { new SpamStep() } })))).ToArray()))
             .ToList(),
         _ => null,
@@ -413,4 +480,17 @@ public sealed class SpamFilterViewModel : PageViewModel, IRowMenus, IListMenus, 
         },
         _ => null,
     };
+}
+
+/// <summary>
+/// Moderation > Word filter: the rules for swear words and slurs, for chat and for what is read aloud.
+/// The same list of rules as Spam filter, so a word is only ever typed once.
+/// </summary>
+public sealed class WordFilterPage(AppSession s, IShellServices ui, SpamRuleList list) : SpamFilterViewModel(s, ui, list)
+{
+    protected override bool Shows(SpamKind kind) => kind == SpamKind.SwearWords;
+
+    public override string Title => "Word filter";
+    public override string SwitchText => "Spam and word filter";
+    public override string? Subtitle => "Words you never want read aloud or left in chat. Pick a rule, type the words, and choose chat, voice or both. In chat it needs Twitch signed in as a moderator.";
 }

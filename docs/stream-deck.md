@@ -8,7 +8,7 @@ The WebSocket server on port 8080 is a different door. Streamer.bot's Stream Dec
 
 ## Set up
 
-1. Open Connections > Stream Deck. Turn the server on. Leave host `127.0.0.1` and port `8059` unless Streamer.bot is already using that port. Use `0.0.0.0` when the Stream Deck software runs on another PC on your network.
+1. Open Controls > Stream Deck. Turn the server on. Leave host `127.0.0.1` and port `8059` unless Streamer.bot is already using that port. Use `0.0.0.0` when the Stream Deck software runs on another PC on your network.
 2. Open the plugin folder from that page. Copy `com.cuetra.streamdeck.sdPlugin` into `%AppData%\Elgato\StreamDeck\Plugins`, then restart the Stream Deck software.
 3. Drag an Action key onto a slot. The plugin already talks to Cuetra on this PC at 127.0.0.1 and port 8059. Pick a recipe from the list.
 

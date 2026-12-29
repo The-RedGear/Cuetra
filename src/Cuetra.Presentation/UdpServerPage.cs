@@ -4,7 +4,7 @@ using Cuetra.Core.Recipes;
 
 namespace Cuetra.Presentation;
 
-/// <summary>Connections > UDP server: Streamer.bot's UDP server. On/off (start when Cuetra opens) and the port.</summary>
+/// <summary>Dev tools > UDP server: Streamer.bot's UDP server. On/off (start when Cuetra opens) and the port.</summary>
 public sealed class UdpServerPage : PageViewModel, IPageMenu
 {
     readonly ShowHost _host;

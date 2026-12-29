@@ -2,7 +2,7 @@ using Cuetra.Core.Tools;
 
 namespace Cuetra.Core.Recipes.Steps;
 
-/// <summary>Streamer.bot's Set Voice Control Command State, and starting or stopping listening, for Voice > Voice control.</summary>
+/// <summary>Streamer.bot's Set Voice Control Command State, and starting or stopping listening, for Controls > Voice control.</summary>
 internal sealed class VoiceControlSteps(StepInfo info, VoiceControl? voice) : IStepHandler
 {
     static readonly string[] Turns = ["on", "off", "toggle"];
@@ -12,7 +12,7 @@ internal sealed class VoiceControlSteps(StepInfo info, VoiceControl? voice) : IS
         new("voice-control.listen", "Voice control", "Voice control listening", "Starts or stops listening for voice commands.", [
             new("turn", "Turn", ArgKind.Choice, Default: "on", Choices: Turns)]),
         new("voice-control.command-state", "Voice control", "Set Voice Control Command State", "Turns a voice command on or off.", [
-            new("command", "Command", ArgKind.Text, true, "Its name on Voice > Voice control."),
+            new("command", "Command", ArgKind.Text, true, "Its name on Controls > Voice control."),
             new("turn", "Turn", ArgKind.Choice, Default: "toggle", Choices: Turns)]),
     ];
 
@@ -21,7 +21,7 @@ internal sealed class VoiceControlSteps(StepInfo info, VoiceControl? voice) : IS
 
     public IEnumerable<string> Validate(Step step)
     {
-        if (Kind == "voice-control.command-state" && string.IsNullOrWhiteSpace(step.Arg("command"))) yield return "say which voice command, by its name on Voice > Voice control.";
+        if (Kind == "voice-control.command-state" && string.IsNullOrWhiteSpace(step.Arg("command"))) yield return "say which voice command, by its name on Controls > Voice control.";
     }
 
     public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
@@ -51,7 +51,7 @@ internal sealed class VoiceControlSteps(StepInfo info, VoiceControl? voice) : IS
         }
         try
         {
-            var now = v.SetCommandEnabled(name, want) ?? throw new StepException($"{info.Title}: there is no voice command called {name}. Add it on Voice > Voice control.");
+            var now = v.SetCommandEnabled(name, want) ?? throw new StepException($"{info.Title}: there is no voice command called {name}. Add it on Controls > Voice control.");
             ctx.Vars["voiceCommandEnabled"] = now;
         }
         catch (InvalidOperationException ex) { throw new StepException($"{info.Title}: {ex.Message}"); }

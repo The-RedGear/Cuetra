@@ -45,6 +45,8 @@ public sealed class Preferences
 
     /// <summary>Settings > Navigation: places and pages hidden from the menu ("Rewards", "Connections/Discord").</summary>
     public List<string> HiddenNav { get; set; } = new();
+    /// <summary>Which menu the hidden pages above are named for. A file from before this was saved has the first one (NavigationMoves).</summary>
+    public int HiddenNavMenu { get; set; } = 1;
 
     /// <summary>Settings > Updates: look for a new version on GitHub each time Cuetra starts.</summary>
     public bool CheckForUpdates { get; set; } = true;

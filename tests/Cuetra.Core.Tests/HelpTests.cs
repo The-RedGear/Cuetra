@@ -12,7 +12,7 @@ public class HelpTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            var pages = shell.Nav.Concat(shell.BottomNav).SelectMany(n => n.HasChildren ? n.Children : new[] { n }).Select(n => n.Page).Distinct().ToList();
+            var pages = shell.Nav.Concat(shell.BottomNav).SelectMany(n => n.Pages).Select(n => n.Page).Distinct().ToList();
             Assert.Empty(pages.Where(p => p.Help is null).Select(p => $"{p.Title} ({p.GetType().Name})"));
             foreach (var help in pages.Select(p => p.Help!))
             {

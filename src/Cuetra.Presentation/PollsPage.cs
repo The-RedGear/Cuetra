@@ -5,7 +5,7 @@ using Cuetra.Core.Rewards;
 
 namespace Cuetra.Presentation;
 
-/// <summary>Rewards > Polls and predictions: run Twitch polls and predictions by hand during a stream.</summary>
+/// <summary>Activities > Polls and predictions: run Twitch polls and predictions by hand during a stream.</summary>
 public sealed class PollsPage : PageViewModel, IPageMenu
 {
     readonly PollService _polls;

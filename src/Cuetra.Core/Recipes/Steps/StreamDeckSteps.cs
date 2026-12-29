@@ -53,7 +53,7 @@ internal sealed class StreamDeckSteps(StepInfo info) : IStepHandler
         var server = Server ?? throw new StepException($"{info.Title}: the Stream Deck server is not available here.");
         var buttonId = ctx.RequireArg(step, "buttonId").Trim();
         if (buttonId.Length == 0) throw new StepException($"{info.Title}: say which Button ID, from the Stream Deck key.");
-        if (!server.IsRunning) throw new StepException($"{info.Title}: the Stream Deck server is off. Turn it on in Connections > Stream Deck.");
+        if (!server.IsRunning) throw new StepException($"{info.Title}: the Stream Deck server is off. Turn it on in Controls > Stream Deck.");
         if (server.Clients.Count == 0) throw new StepException($"{info.Title}: no Stream Deck plugin is connected. Open the Stream Deck software and check the Cuetra instance.");
 
         var command = new JsonObject { ["buttonId"] = buttonId };

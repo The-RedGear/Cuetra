@@ -16,7 +16,7 @@ public sealed record QuoteRow(Quote Quote)
 }
 
 /// <summary>
-/// Viewers > Quotes: every saved quote, newest first, with search, add, edit and delete.
+/// Commands > Quotes: every saved quote, newest first, with search, add, edit and delete.
 /// The same list the Add quote, Get quote and Delete quote steps use.
 /// </summary>
 public sealed class QuotesPage : PageViewModel, IRowMenus, IPageMenu

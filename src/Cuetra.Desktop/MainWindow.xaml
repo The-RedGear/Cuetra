@@ -16,12 +16,11 @@
                 <ResourceDictionary Source="Views/Pages.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- Rail: one of the five places. Icon with a small label under it, so nobody has to guess. -->
+            <!-- Rail: one place. Icon with a small label under it, so nobody has to guess. -->
             <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource FlatButton}">
-                <Setter Property="Width" Value="72" />
-                <Setter Property="Height" Value="52" />
+                <Setter Property="Height" Value="46" />
                 <Setter Property="Padding" Value="0" />
-                <Setter Property="Margin" Value="0,2" />
+                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingInset}" />
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
                 <Setter Property="Command" Value="{Binding DataContext.Navigate, RelativeSource={RelativeSource AncestorType=Window}}" />
                 <Setter Property="CommandParameter" Value="{Binding}" />
@@ -80,24 +79,27 @@
             </DataTemplate>
             <DataTemplate x:Key="MenuItem">
                 <StackPanel>
-                    <TextBlock Text="{Binding Caption}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource FaintBrush}" Margin="12,14,0,4"
-                               Visibility="{Binding HasCaption, Converter={StaticResource BoolToVisible}}" />
+                    <TextBlock Text="{Binding Caption.Title}" ToolTip="{Binding Caption.Text}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource FaintBrush}" Margin="12,11,0,3"
+                               HorizontalAlignment="Left" Visibility="{Binding HasCaption, Converter={StaticResource BoolToVisible}}" />
                     <Grid Margin="0,1">
                         <Button x:Name="Btn" Style="{StaticResource MenuLine}">
                             <DockPanel>
-                                <TextBlock x:Name="Icon" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="16" Width="20" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                <Grid Width="20" VerticalAlignment="Center">
+                                    <TextBlock x:Name="Icon" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="16" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                    <Path Data="{Binding Drawing}" Style="{StaticResource DrawnIcon}" Stroke="{Binding Foreground, ElementName=Icon}" HorizontalAlignment="Left" />
+                                </Grid>
                                 <TextBlock x:Name="Text" Text="{Binding Title}" FontSize="13.5" Margin="12,0,30,0" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
                         </Button>
                         <Border x:Name="Bar" Width="3" Height="18" CornerRadius="1.5" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" Visibility="Collapsed" IsHitTestVisible="False" />
                         <Button x:Name="Chev" Style="{StaticResource IconButton}" Width="26" Height="26" HorizontalAlignment="Right" Margin="0,0,5,0"
-                                Command="{Binding ToggleExpanded}" Visibility="{Binding HasChildren, Converter={StaticResource BoolToVisible}}"
+                                Command="{Binding ToggleExpanded}" Visibility="{Binding Unfolds, Converter={StaticResource BoolToVisible}}"
                                 ToolTip="Show or hide its pages" AutomationProperties.Name="{Binding Title, StringFormat=Show or hide the pages in {0}}">
                             <TextBlock x:Name="ChevGlyph" Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Foreground="{DynamicResource MutedBrush}" />
                         </Button>
                     </Grid>
                     <ItemsControl ItemsSource="{Binding Tabs}" ItemTemplate="{StaticResource MenuPage}" Focusable="False" Margin="0,0,0,4"
-                                  Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisible}}" />
+                                  Visibility="{Binding ShowsPages, Converter={StaticResource BoolToVisible}}" />
                 </StackPanel>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding IsSelected}" Value="True">
@@ -107,27 +109,34 @@
                     <MultiDataTrigger>
                         <MultiDataTrigger.Conditions>
                             <Condition Binding="{Binding IsSelected}" Value="True" />
-                            <Condition Binding="{Binding HasChildren}" Value="False" />
+                            <Condition Binding="{Binding ShowsPages}" Value="False" />
                         </MultiDataTrigger.Conditions>
                         <Setter TargetName="Btn" Property="Background" Value="{DynamicResource NavSelectedBrush}" />
                         <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
                     </MultiDataTrigger>
-                    <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                    <DataTrigger Binding="{Binding ShowsPages}" Value="True">
                         <Setter TargetName="ChevGlyph" Property="Text" Value="&#xE70E;" />
                     </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>
 
             <DataTemplate x:Key="RailItem">
+                <StackPanel>
+                <!-- Between two groups, where the open menu has a caption. -->
+                <Border Height="1" Background="{DynamicResource PanelLineBrush}" Margin="12,5" Visibility="{Binding HasDivider, Converter={StaticResource BoolToVisible}}" />
                 <Grid x:Name="Hover" Background="Transparent">
                 <Button Style="{StaticResource RailButton}">
                     <StackPanel>
-                        <TextBlock x:Name="Icon" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="17" HorizontalAlignment="Center"
-                                   Foreground="{DynamicResource MutedBrush}" />
-                        <TextBlock x:Name="Label" Text="{Binding Title}" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"
+                        <Grid HorizontalAlignment="Center">
+                            <TextBlock x:Name="Icon" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="17" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource MutedBrush}" />
+                            <Path Data="{Binding Drawing}" Style="{StaticResource DrawnIcon}" Stroke="{Binding Foreground, ElementName=Icon}" />
+                        </Grid>
+                        <TextBlock x:Name="Label" Text="{Binding Title}" FontSize="11" HorizontalAlignment="Center" Margin="0,3,0,0"
                                    Foreground="{DynamicResource MutedBrush}" />
                     </StackPanel>
                 </Button>
+                <Border x:Name="Bar" Width="3" Height="18" CornerRadius="1.5" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" Visibility="Collapsed" IsHitTestVisible="False" />
                 <!-- Folded menu: hovering a place shows its pages, so every page is one click away. -->
                 <Popup x:Name="Fly" Placement="Right" HorizontalOffset="0" AllowsTransparency="True" StaysOpen="True" Focusable="False" PopupAnimation="Fade">
                     <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="9" Padding="6" MinWidth="180" Margin="4,0,10,10">
@@ -158,17 +167,19 @@
                     </Border>
                 </Popup>
                 </Grid>
+                </StackPanel>
                 <DataTemplate.Triggers>
                     <MultiDataTrigger>
                         <MultiDataTrigger.Conditions>
                             <Condition Binding="{Binding IsMouseOver, ElementName=Hover}" Value="True" />
-                            <Condition Binding="{Binding HasChildren}" Value="True" />
+                            <Condition Binding="{Binding Unfolds}" Value="True" />
                         </MultiDataTrigger.Conditions>
                         <Setter TargetName="Fly" Property="IsOpen" Value="True" />
                     </MultiDataTrigger>
                     <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                        <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                        <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
                         <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                        <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
                     </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>
@@ -225,7 +236,7 @@
 
         <!-- ============ Top bar: logo, search, toast, status ============ -->
         <DockPanel>
-            <Border DockPanel.Dock="Left" Width="80">
+            <Border DockPanel.Dock="Left" Width="96">
                 <Border Width="24" Height="24" CornerRadius="6" Background="{DynamicResource AccentBrush}" ToolTip="Cuetra">
                     <TextBlock Text="&#xE945;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center" />
                 </Border>
@@ -457,15 +468,17 @@
             </Grid.ColumnDefinitions>
 
             <!-- Folded: icons with a small label. -->
-            <DockPanel Width="80" Visibility="{Binding MenuShown, Converter={StaticResource InverseBoolToVisible}}">
+            <DockPanel Width="96" Visibility="{Binding MenuShown, Converter={StaticResource InverseBoolToVisible}}">
                 <Button DockPanel.Dock="Top" Style="{StaticResource IconButton}" Width="40" Height="34" Margin="0,4,0,2" HorizontalAlignment="Center"
                         Command="{Binding ToggleMenu}" ToolTip="Show names (open the menu)" AutomationProperties.Name="Open the menu">
                     <TextBlock Text="&#xE700;" Style="{StaticResource Glyph}" FontSize="15" />
                 </Button>
                 <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding BottomNav}" ItemTemplate="{StaticResource RailItem}" Margin="4,0,4,10" />
-                <!-- Scrolls only when the window is too short for every place -->
-                <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <ItemsControl ItemsSource="{Binding ShownNav}" ItemTemplate="{StaticResource RailItem}" Margin="4,0,4,0" Focusable="False" />
+                <Border DockPanel.Dock="Bottom" Height="1" Background="{DynamicResource LineBrush}" Margin="10,0,10,5" />
+                <!-- Scrolls only when the window is too short for every place. The bar shows then, so nobody misses the last ones. -->
+                <!-- 96 wide: with the bar showing, "Connections" under its icon still fits. -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <ItemsControl ItemsSource="{Binding ShownNav}" ItemTemplate="{StaticResource RailItem}" Margin="4,0,2,0" Focusable="False" />
                 </ScrollViewer>
             </DockPanel>
             <!-- Open: names, captions, and each place's pages under it. -->
@@ -491,7 +504,7 @@
                 </Grid.RowDefinitions>
                 <Border Grid.RowSpan="2" Background="{DynamicResource ContentBrush}" CornerRadius="8,0,0,0" />
 
-                <!-- The pages inside this place, as tabs. Small headings (Platforms, Services) group them. -->
+                <!-- The pages inside this place, as tabs. -->
                 <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,0,16,0"
                         Visibility="{Binding HasPlacePages, Converter={StaticResource BoolToVisible}}">
                     <ItemsControl ItemsSource="{Binding Place.Tabs}">
@@ -500,35 +513,40 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel Orientation="Horizontal">
-                                    <StackPanel Orientation="Horizontal" Visibility="{Binding SectionBefore, Converter={StaticResource NullToCollapsed}}">
-                                        <Border Width="1" Height="16" Background="{DynamicResource LineBrush}" Margin="10,0,14,0" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding SectionBefore}" FontSize="11.5" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                    </StackPanel>
-                                    <Button Command="{Binding DataContext.Navigate, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
-                                            AutomationProperties.Name="{Binding Title}" Cursor="Hand" Focusable="True">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Grid Background="Transparent" Height="42" Margin="4,0">
-                                                    <TextBlock x:Name="Text" Text="{Binding Title}" FontSize="13" Margin="8,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
-                                                    <Border x:Name="Line" Height="2" VerticalAlignment="Bottom" Background="{DynamicResource AccentBrush}" Visibility="Hidden" CornerRadius="1" />
-                                                </Grid>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="Text" Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                                    </Trigger>
-                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                        <Setter TargetName="Text" Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                                        <Setter TargetName="Line" Property="Visibility" Value="Visible" />
-                                                    </DataTrigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                    </Button>
-                                </StackPanel>
+                                <Button Command="{Binding DataContext.Navigate, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                                        AutomationProperties.Name="{Binding Title}" Cursor="Hand" Focusable="True">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Grid Background="Transparent" Height="42" Margin="4,0">
+                                                <TextBlock x:Name="Text" Text="{Binding Title}" FontSize="13" Margin="8,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                                                <Border x:Name="Line" Height="2" VerticalAlignment="Bottom" Background="{DynamicResource AccentBrush}" Visibility="Hidden" CornerRadius="1" />
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Text" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                                </Trigger>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter TargetName="Text" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                                    <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                </Border>
+                <!-- Inside one connection: back to all of them, where other places have their tabs. -->
+                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,0,16,0" Height="43"
+                        Visibility="{Binding ShowsBackToConnections, Converter={StaticResource BoolToVisible}}">
+                    <Button Style="{StaticResource FlatButton}" Command="{Binding OpenConnections}" Height="30" Padding="8,0" FontSize="13" HorizontalAlignment="Left" VerticalAlignment="Center"
+                            ToolTip="Back to every account and app" AutomationProperties.Name="All connections">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE76B;" Style="{StaticResource Glyph}" FontSize="10" Margin="0,0,8,0" Foreground="{DynamicResource MutedBrush}" />
+                            <TextBlock Text="All connections" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                        </StackPanel>
+                    </Button>
                 </Border>
 
                 <ContentControl Grid.Row="1" Content="{Binding Current}" Focusable="False" views:PageTransition.Enabled="True" views:RowMenu.Page="True" />

@@ -7,6 +7,7 @@ public class SpamFilterPageTests
 {
     static SpamFilterViewModel Page(ShellViewModel shell) =>
         (SpamFilterViewModel)shell.Find("Spam filter").Page!;
+    static WordFilterPage Words(ShellViewModel shell) => (WordFilterPage)shell.Find("Word filter").Page!;
 
     [Fact]
     public async Task Edits_save_straight_away_and_the_tester_shows_who_gets_through()
@@ -50,7 +51,7 @@ public class SpamFilterPageTests
         var (session, shell, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
-            var page = Page(shell);
+            var page = Words(shell);
             Assert.All(page.Rules, r => Assert.False(r.CloserMatch));   // rules already there keep how they match
             page.ListMenu("spam.add")!.Find("Swear words: strong")!.Command!.Execute(null);
             var rule = page.Selected!;
@@ -85,7 +86,8 @@ public class SpamFilterPageTests
             var page = Page(shell);
             var before = page.Rules.Count;
             page.ListMenu("spam.add")!.Find("Empty rule", "Pixel art")!.Command!.Execute(null);
-            Assert.Equal(before + 1, session.Host.Spam.Settings.Rules.Count);
+            var all = session.Host.Spam.Settings.Rules.Count;
+            Assert.Equal(before + 1, page.Rules.Count);
             Assert.Equal(30, page.Selected!.ToRule().Threshold);
 
             page.MenuFor(page.Selected)!.Find("Duplicate")!.Command!.Execute(null);
@@ -95,7 +97,91 @@ public class SpamFilterPageTests
             Assert.Equal(before + 2, page.Rules.Count);
             ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
             page.MenuFor(page.Selected)!.Find("Delete rule...")!.Command!.Execute(null);
-            Assert.Equal(before + 1, session.Host.Spam.Settings.Rules.Count);
+            Assert.Equal(before + 1, page.Rules.Count);
+            Assert.Equal(all, session.Host.Spam.Settings.Rules.Count);
+        }
+    }
+
+    [Fact]
+    public async Task Spam_filter_and_Word_filter_show_one_list_and_keep_each_others_rules()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var spam = Page(shell);
+            var words = Words(shell);
+            string[] Saved() => host.Spam.Settings.Rules.Select(r => r.Name).ToArray();
+            void Add(SpamFilterViewModel page, params string[] what) => page.ListMenu("spam.add")!.Find(what)!.Command!.Execute(null);
+
+            // Each rule is on one page, and each page offers only its own kinds.
+            Assert.Empty(spam.Rules.Where(r => r.Kind == SpamKind.SwearWords));
+            Assert.All(words.Rules, r => Assert.Equal(SpamKind.SwearWords, r.Kind));
+            Assert.Equal(Saved().Order(), spam.Rules.Concat(words.Rules).Select(r => r.Name).Order());
+            Assert.Null(spam.ListMenu("spam.add")!.Find("Swear words: strong"));
+            Assert.Null(words.ListMenu("spam.add")!.Find("Links"));
+            Assert.NotNull(words.ListMenu("spam.add")!.Find("Slurs"));
+
+            // Saving on one page keeps what the other just did.
+            var before = Saved().Length;
+            Add(words, "Swear words: mild");
+            words.Selected!.Name = "My words";
+            Add(spam, "Links");
+            spam.Selected!.Name = "My links";
+            words.Selected!.Words = "darn";
+            Assert.Equal(before + 2, Saved().Length);
+            Assert.Equal(new[] { "My words", "My links" }, Saved()[^2..]);
+            Assert.Equal(new[] { "darn" }, host.Spam.Settings.Rules.Single(r => r.Name == "My words").Words);
+            Assert.DoesNotContain(spam.Rules, r => r.Name == "My words");
+
+            // Move up goes past the rule above it on this page, wherever that one is in the whole list.
+            Add(words, "Slurs");
+            words.Selected!.Name = "My slurs";
+            words.MenuFor(words.Selected)!.Find("Move up")!.Command!.Execute(null);
+            Assert.Equal(new[] { "My slurs", "My words", "My links" }, Saved()[^3..]);
+            Assert.Equal(new[] { "My slurs", "My words" }, words.Rules.Select(r => r.Name).TakeLast(2));
+
+            // Trying a message checks the rules of both pages.
+            words.Rules.Single(r => r.Name == "My words").On = true;
+            spam.TryText = "darn";
+            Assert.True(spam.TryCaught);
+            words.Rules.Single(r => r.Name == "My words").On = false;
+            Assert.False(spam.TryCaught);   // tried again after the change on the other page
+
+            // One switch for all of it, and both pages show it.
+            words.Enabled = false;
+            Assert.False(spam.Enabled);
+            Assert.False(host.Spam.Settings.Enabled);
+            spam.Enabled = true;
+            Assert.True(words.Enabled && host.Spam.Settings.Enabled);
+
+            // The link from Spam filter.
+            Assert.Null(words.OpenWordFilter);
+            spam.OpenWordFilter!.Execute(null);
+            Assert.Same(words, shell.Current);
+        }
+    }
+
+    [Fact]
+    public async Task A_save_that_fails_is_asked_about_once_for_the_page_it_was_on()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var spam = Page(shell);
+            var words = Words(shell);
+            var file = Path.Combine(session.Host.Paths.Services, "spam-filter.json");
+            File.Delete(file);
+            Directory.CreateDirectory(file);   // a folder in the way: nothing can be written there
+            shell.Go(shell.Find("Word filter"));
+            words.Rules[0].On = !words.Rules[0].On;
+            Assert.True(words.HasUnsavedEdits);
+            Assert.False(spam.HasUnsavedEdits);
+            Assert.StartsWith("Could not save the spam filter", words.Message);
+            Directory.Delete(file);
+            words.SaveEdits();
+            Assert.False(words.HasUnsavedEdits);
+            Assert.Null(words.Message);
         }
     }
 }

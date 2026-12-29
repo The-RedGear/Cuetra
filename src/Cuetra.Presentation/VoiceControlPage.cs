@@ -4,7 +4,7 @@ using Cuetra.Core.Tools;
 
 namespace Cuetra.Presentation;
 
-/// <summary>Voice > Voice control: say a phrase and a recipe runs, with Windows speech recognition.</summary>
+/// <summary>Controls > Voice control: say a phrase and a recipe runs, with Windows speech recognition.</summary>
 public sealed class VoiceControlPage : PageViewModel, IPageMenu
 {
     readonly ShowHost _host;

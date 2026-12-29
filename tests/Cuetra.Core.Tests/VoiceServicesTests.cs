@@ -246,7 +246,7 @@ public class VoiceServicesTests : IDisposable
     public async Task A_service_that_is_not_set_up_says_where_to_set_it_up()
     {
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => S("uberduck").SynthesizeAsync("hi", Voice("uberduck", "x"), default));
-        Assert.Equal("UberDuck is not set up. Add your API key on Voice > Services.", ex.Message);
+        Assert.Equal("UberDuck is not set up. Add your API key on Connections > Voice services.", ex.Message);
         Assert.Empty(_fake.Seen);
     }
 

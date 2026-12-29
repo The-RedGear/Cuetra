@@ -168,7 +168,7 @@ public class SpeechStepTests
         var (ok, log) = await Run(host, false, script, Log("a=%a% b=%b% c=%c%"));
         Assert.True(ok, log);
         Assert.Contains("a=0 b=1 c=1", log);   // the only word rule is for chat, so nothing would filter it
-        Assert.Contains("no word rule on the Spam filter page is on for Voice", log);
+        Assert.Contains("no word rule in Moderation is on for Voice", log);
         Assert.Contains("CPH.TtsSpeak did not speak: There is no voice called Nobody.", log);
         await Until(() => engine.Made.Count == 1);
         Assert.Equal(("hello from a script", "Plankton"), (engine.Made.Single().Text, engine.Made.Single().Voice.Name));

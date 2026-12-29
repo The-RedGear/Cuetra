@@ -1,6 +1,6 @@
 # Webhooks
 
-A webhook is an address another app or service calls when something happens. Cuetra runs the recipes that listen for it. Set them up on Connections > Webhooks.
+A webhook is an address another app or service calls when something happens. Cuetra runs the recipes that listen for it. Set them up on Dev tools > Webhooks.
 
 ## Make one
 

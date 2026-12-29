@@ -53,7 +53,7 @@ Right-click a recipe, a folder or a category header for everything you can do wi
 
 ## Sorting viewers into groups
 
-Your own groups (Viewers > Groups) can be filled by recipes. Some ideas: a Sub trigger with **Add viewer to group** puts every new sub in Supporters; a command `!regular bob` for mods with Viewer set to `%input0%`; a Chat message trigger with **Add to viewer variable** counting messages, then an **If / else** on `%value%` at least 100 and **Add viewer to group** Regulars. **If viewer is in group** then lets any recipe treat those viewers differently. Role groups (Broadcaster, Moderators, VIPs, Subscribers, Everyone) fill themselves, so recipes can check them but not change them. Your own groups can fill themselves too: press **Rules...** on the group, no recipe needed. A viewer a recipe adds or removes counts as moved by hand, so the rules leave them alone.
+Your own groups (Viewers > Viewer Groups) can be filled by recipes. Some ideas: a Sub trigger with **Add viewer to group** puts every new sub in Supporters; a command `!regular bob` for mods with Viewer set to `%input0%`; a Chat message trigger with **Add to viewer variable** counting messages, then an **If / else** on `%value%` at least 100 and **Add viewer to group** Regulars. **If viewer is in group** then lets any recipe treat those viewers differently. Role groups (Broadcaster, Moderators, VIPs, Subscribers, Everyone) fill themselves, so recipes can check them but not change them. Your own groups can fill themselves too: press **Rules...** on the group, no recipe needed. A viewer a recipe adds or removes counts as moved by hand, so the rules leave them alone.
 
 ## Watch time and your own drops
 
@@ -211,17 +211,17 @@ A recipe with no triggers is allowed. It runs from the Simulate button or from a
 
 `processes.process-started` and `processes.process-stopped` (source `cuetra`) come from the Programs on Recipes > Watchers while the process watcher runs. Put a program in `eventName`, like `obs64.exe` or `obs64`, to listen to that one; empty or `*` is any program on the list. Both carry `%name%` (obs64), `%executable%` (obs64.exe), `%path%` (its folder), `%fullPath%`, `%processId%`, `%parentProcessId%` and `%watcherName%` (the name on the list). Programs already running when the watcher starts do not fire.
 
-`voice-control.command` and `voice-control.dictation` (source `cuetra`) come from Voice > Voice control with `%spokenCommand%` (the phrase), `%spokenText%`, `%spokenTextConfidence%` (0 to 1), `%spokenTextConfidencePercent%`, `%spokenTextInput%` (what followed a Start phrase) and `%altPhraseText0%`, `%altPhraseConfidence0%`, `%altPhraseConfidencePercent0%` and up for what else it may have been. Command also has `%voiceCommandName%`; put a command's name in `eventName` to listen to that one.
+`voice-control.command` and `voice-control.dictation` (source `cuetra`) come from Controls > Voice control with `%spokenCommand%` (the phrase), `%spokenText%`, `%spokenTextConfidence%` (0 to 1), `%spokenTextConfidencePercent%`, `%spokenTextInput%` (what followed a Start phrase) and `%altPhraseText0%`, `%altPhraseConfidence0%`, `%altPhraseConfidencePercent0%` and up for what else it may have been. Command also has `%voiceCommandName%`; put a command's name in `eventName` to listen to that one.
 
-`stream-deck.connected`, `stream-deck.disconnected` and `stream-deck.info` (source `elgato`) come from the Stream Deck plugin on Connections > Stream Deck, with `%streamDeckClient%` and `%streamDeckFrom%`. Info also carries `%streamDeckInfo%`. See [stream-deck.md](stream-deck.md).
+`stream-deck.connected`, `stream-deck.disconnected` and `stream-deck.info` (source `elgato`) come from the Stream Deck plugin on Controls > Stream Deck, with `%streamDeckClient%` and `%streamDeckFrom%`. Info also carries `%streamDeckInfo%`. See [stream-deck.md](stream-deck.md).
 
-`midi.message` (source `cuetra`) comes from the MIDI inputs on Connections > MIDI with Streamer.bot's variables: `%name%` (your name for the device), `%deviceName%`, `%commandCode%` (like `NoteOn`), `%commandCodeNum%`, `%channel%` (1 to 16), `%rawMessage%`, `%timestamp%`, and for notes `%noteName%`, `%noteNumber%`, `%velocity%`, `%velocityNormal%`, for controllers `%controllerName%`, `%controllerNumber%`, `%value%`, `%valueNormal%`. Put a device's name in `eventName` to listen to that one.
+`midi.message` (source `cuetra`) comes from the MIDI inputs on Controls > MIDI with Streamer.bot's variables: `%name%` (your name for the device), `%deviceName%`, `%commandCode%` (like `NoteOn`), `%commandCodeNum%`, `%channel%` (1 to 16), `%rawMessage%`, `%timestamp%`, and for notes `%noteName%`, `%noteNumber%`, `%velocity%`, `%velocityNormal%`, for controllers `%controllerName%`, `%controllerNumber%`, `%value%`, `%valueNormal%`. Put a device's name in `eventName` to listen to that one.
 
-`websocket.custom-server.connection-opened`, `.connection-closed` and `.message` (source `cuetra`) come from your servers on Connections > Custom WebSockets, with `%wsServerName%` and `%wsSessionId%`; Message adds `%data%` (also as `%message%`). `websocket.client.websocket-client-opened`, `-closed` and `-message` come from your clients, with `%wsClientName%`; Message adds `%message%`. Put a server's or client's name in `eventName` to listen to that one.
+`websocket.custom-server.connection-opened`, `.connection-closed` and `.message` (source `cuetra`) come from your servers on Dev tools > Custom WebSockets, with `%wsServerName%` and `%wsSessionId%`; Message adds `%data%` (also as `%message%`). `websocket.client.websocket-client-opened`, `-closed` and `-message` come from your clients, with `%wsClientName%`; Message adds `%message%`. Put a server's or client's name in `eventName` to listen to that one.
 
 `chat.first` comes from the First Words service (Services > First Words), which decides per platform and per viewer group who gets it. The event carries `%firstWordsGroup%`, the group whose rule matched.
 
-`spam.caught` comes from the spam filter (Viewers > Spam filter) after it has dealt with a message. The message itself never reaches `chat.message` or commands. The event carries `%spamRule%` (the rule's name), `%spamMatch%` (what it caught, like `cheap viewers` or `82% capital letters`), `%spamStrike%` (0 for viewers who are only warned), `%spamAction%` (what was done, like `timed out for 10m`) and `%msgId%`.
+`spam.caught` comes from the spam filter (Moderation > Spam filter) after it has dealt with a message. The message itself never reaches `chat.message` or commands. The event carries `%spamRule%` (the rule's name), `%spamMatch%` (what it caught, like `cheap viewers` or `82% capital letters`), `%spamStrike%` (0 for viewers who are only warned), `%spamAction%` (what was done, like `timed out for 10m`) and `%msgId%`.
 
 ## Steps
 
@@ -487,14 +487,14 @@ Chat reply on Kick is `chat.send` with `reply: true`: it replies to `%msgId%`, t
 | `file-tail.state` | `tail` (its name on Recipes > Watchers), `turn` (`on`, `off`, `toggle`). Saved, so it lasts after a restart. Simulated runs change nothing | `%fileTailEnabled%` |
 | `file-watcher.state` | `watcher` (its name on Recipes > Watchers), `turn` (`on`, `off`, `toggle`). Saved | `%fileWatcherEnabled%` |
 | `process-watcher.state` | `program` (on the list on Recipes > Watchers; empty starts or stops the whole process watcher), `turn` (`on`, `off`, `toggle`). Turning a program on or off is saved | `%processWatcherEnabled%` |
-| `websocket-server.send` | `server` (its name on Connections > Custom WebSockets), `session` (empty for everyone, or `%wsSessionId%`), `message`. Fails when the server is off | `%wsSentCount%` |
+| `websocket-server.send` | `server` (its name on Dev tools > Custom WebSockets), `session` (empty for everyone, or `%wsSessionId%`), `message`. Fails when the server is off | `%wsSentCount%` |
 | `websocket-server.state` | `server`, `turn` (`on`, `off`, `toggle`). Saved | `%wsServerOn%` |
-| `voice-control.command-state` | `command` (its name on Voice > Voice control), `turn` (`on`, `off`, `toggle`). Saved | `%voiceCommandEnabled%` |
+| `voice-control.command-state` | `command` (its name on Controls > Voice control), `turn` (`on`, `off`, `toggle`). Saved | `%voiceCommandEnabled%` |
 | `voice-control.listen` | `turn` (`on`, `off`, `toggle`). Fails with the reason when it cannot listen | `%voiceControlListening%` |
-| `midi.note-on` | `device` (a MIDI output by its name on Connections > MIDI), `channel` (1 to 16, default 1), `note` (0 to 127), `velocity` (default 127), `duration` (ms, 0 sends no Note Off), `noteOff` | |
+| `midi.note-on` | `device` (a MIDI output by its name on Controls > MIDI), `channel` (1 to 16, default 1), `note` (0 to 127), `velocity` (default 127), `duration` (ms, 0 sends no Note Off), `noteOff` | |
 | `midi.control-change` | `device`, `channel`, `controller`, `value` (0 to 127) | |
 | `midi.send` | `device`, `command` (`NoteOn`, `NoteOff`, `ControlChange`, `PatchChange`, `ChannelAfterTouch`, `PitchWheelChange`), `channel`, `data1`, `data2` | |
-| `websocket-client.send` | `client` (its name on Connections > Custom WebSockets), `message`. Fails when the client is not connected | |
+| `websocket-client.send` | `client` (its name on Dev tools > Custom WebSockets), `message`. Fails when the client is not connected | |
 | `websocket-client.state` | `client`, `turn` (`on`, `off`, `toggle`). Saved | `%wsClientOn%` |
 
 ### Stream Deck

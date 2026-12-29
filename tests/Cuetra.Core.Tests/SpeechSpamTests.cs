@@ -85,7 +85,7 @@ public class SpeechSpamTests
             // Caps is not about words, so it can only skip, whatever was saved.
             var m = host.Speech.Speak(new SpeechAsk("THIS IS ALL SHOUTING IN CAPITALS", Who: "loud_viewer"));
             Assert.Equal(SpeechStatus.Skipped, m.Status);
-            Assert.Equal("Not read aloud: it broke the Shouting rule on the Spam filter page.", m.Error);
+            Assert.Equal("Not read aloud: it broke the Shouting rule in Moderation.", m.Error);
             Assert.Equal("(not read aloud)", m.Text);
             await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.Empty(output.Played);
@@ -163,7 +163,7 @@ public class SpeechSpamTests
             Assert.Equal("oh that", (await Say(host, new SpeechAsk("oh d\u0430rn that"))).Text);   // a Cyrillic a
             host.Spam.Save(Rules(Closer(SpamVoiceAction.Skip, "darn")));
             var skipped = await Say(host, new SpeechAsk("oh d*rn"));
-            Assert.Equal((SpeechStatus.Skipped, "Not read aloud: it broke the No swearing rule on the Spam filter page."), (skipped.Status, skipped.Error));
+            Assert.Equal((SpeechStatus.Skipped, "Not read aloud: it broke the No swearing rule in Moderation."), (skipped.Status, skipped.Error));
         }
     }
 

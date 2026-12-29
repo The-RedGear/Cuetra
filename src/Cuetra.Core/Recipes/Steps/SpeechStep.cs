@@ -27,7 +27,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
             new("filter", "Spam filter", ArgKind.Bool, Default: "true", Help: "Rules set to Voice or Both check this text.") { Section = "Queue" },
             new("wait", "Wait until said", ArgKind.Bool, Default: "false"),
             new("maxWaiting", "Skip when this many wait", ArgKind.Number, Help: "Not queued when the queue already has this many waiting. Empty always queues.") { Min = 1, SliderTo = 20 }]),
-        new("tts.read-chat", "Sound", "Read chat message", "Read a viewer's chat message aloud in their own voice: the voice they picked or you gave them on Voice > Viewers, else their role's voice, else your default. Put it on a Chat message trigger. [Voice] tags switch voices and [sound] tags play sounds. Sets %speechId%, and %speechSkipped% to true when it was not read.", [
+        new("tts.read-chat", "Sound", "Read chat message", "Read a viewer's chat message aloud in their own voice: the voice they picked or you gave them on Voice > Viewer voices, else their role's voice, else your default. Put it on a Chat message trigger. [Voice] tags switch voices and [sound] tags play sounds. Sets %speechId%, and %speechSkipped% to true when it was not read.", [
             new("text", "Message", ArgKind.LongText, Default: "%message%", Help: "Empty reads %message%."),
             new("nameFirst", "Say their name first", ArgKind.Bool, Default: "false", Help: "Reads \"Mia says\" before the message."),
             new("skipCommands", "Skip commands", ArgKind.Bool, Default: "true", Help: "Messages that start with ! are not read."),

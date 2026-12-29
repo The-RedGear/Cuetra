@@ -17,7 +17,7 @@ Cuetra is a reaction engine for live shows: an event comes in (a chat command, a
 - **Timers**: countdowns, stopwatches and schedules ("Fridays at 7:30 PM") that recipes start and react to.
 - **Twitch accounts**: one sign-in for your channel, plus an optional bot account that sends what recipes say.
 - **Console, User Data (in Settings), Import/Export, Save with backups, Reload** without restarting.
-- **Desktop app** with a rail of five places, Ctrl+K to find and run anything, an Activity drawer, Chat in its own window, dark and light themes with an accent color you pick, and a **headless runner** for the terminal.
+- **Desktop app** with a left menu that opens to names or folds to icons, Ctrl+K to find and run anything, an Activity drawer, Chat in its own window, dark and light themes with an accent color you pick, and a **headless runner** for the terminal.
 
 The full honest list, including what is not built yet, is in [docs/STATUS.md](docs/STATUS.md).
 
@@ -35,7 +35,7 @@ Double-click `Run Cuetra.cmd` to build and open the app. It keeps your show in t
 
 A copy installed from a GitHub release shows its version and stage (alpha, beta or release) in the title bar. File > Updates opens the updates window, with What's new and a channel choice so alphas and betas can stay hidden. Settings > Updates checks GitHub and can install a newer matching release. See [docs/updates.md](docs/updates.md).
 
-To connect Twitch, press **Sign in with Twitch** on Platforms > Twitch and approve. See [docs/twitch-setup.md](docs/twitch-setup.md) for the bot account and for the one-time Client ID a developer build needs.
+To connect Twitch, press **Sign in with Twitch** on Connections > Twitch and approve. See [docs/twitch-setup.md](docs/twitch-setup.md) for the bot account and for the one-time Client ID a developer build needs.
 
 ## Layout
 

@@ -214,15 +214,17 @@ public class VoicePagesTests
         var (session, shell, ui, d) = await Open();
         await using (session) using (d)
         {
-            Assert.DoesNotContain(shell.Connections.Items, i => i.Group == "Voice services");
+            Assert.DoesNotContain(shell.Connections.Items, i => i.Title == "VoiceStudio");
             session.Host.VoiceServices.Save("voicestudio", new Dictionary<string, string?> { ["url"] = "http://127.0.0.1:3900" });
             await Until(() => shell.Connections.Items.Any(i => i.Title == "VoiceStudio"));
-            var hub = shell.Nav.Single(n => n.Title == "Connections").Children.First().Page as ConnectionsOverviewPage;
-            Assert.Contains("VoiceStudio", hub!.Card("Voice services").Status!.Detail);
+            Assert.Equal("Services", shell.Connections.Items.Single(i => i.Title == "VoiceStudio").Group);
+            Assert.Contains("VoiceStudio", shell.Overview.Card("Voice services").Status.Detail);
 
             var voice = shell.Nav.Single(n => n.Title == "Voice");
-            Assert.Equal(new[] { "Speak", "Voices", "Viewers", "Sounds", "Pronunciation", "Queue", "Services", "Output", "Voice control" }, voice.Children.Select(c => c.Title));
+            Assert.Equal(new[] { "Speak", "Queue", "Voices", "Viewer voices", "Sounds", "Pronunciation", "Output" }, voice.Children.Select(c => c.Title));
             shell.Go(voice.Children[0]);
+            Assert.True(shell.Player.Visible);
+            shell.Go(shell.Find("Voice services"));   // Test on a service speaks, so its buttons are there too
             Assert.True(shell.Player.Visible);
             shell.Go(shell.Nav.Single(n => n.Title == "Recipes"));
             Assert.False(shell.Player.Visible);

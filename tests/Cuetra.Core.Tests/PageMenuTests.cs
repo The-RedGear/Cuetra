@@ -14,7 +14,7 @@ public class PageMenuTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            var pages = shell.Nav.SelectMany(n => n.HasChildren ? n.Children : new[] { n }).Select(n => n.Page).Where(p => p is not HubViewModel).ToList();
+            var pages = shell.Nav.SelectMany(n => n.Pages).Select(n => n.Page).Where(p => p is not HubViewModel).ToList();
             Assert.NotEmpty(pages);
             Assert.Empty(pages.Where(p => p is not IPageMenu).Select(p => p.Title));
             foreach (var page in pages)

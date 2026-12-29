@@ -396,15 +396,71 @@
     </DataTemplate>
 
     <!-- ===================== Connections: groups of cards with live status ===================== -->
+    <!-- One connection: a card that opens its page. It gets a line around it when it needs you. -->
+    <Style x:Key="ConnectionCardButton" TargetType="Button" BasedOn="{StaticResource ListRowButton}">
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8">
+                        <Grid>
+                            <Border CornerRadius="7" Background="{DynamicResource HoverOverlayBrush}" Opacity="0"
+                                    views:Motion.Show="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
+                            <Border Padding="12,9" MinHeight="62">
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding NeedsYou}" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource WarnBrush}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <!-- Status in words, in the color of its dot. Tag is the level. -->
+    <Style x:Key="ConnectionStatusText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Style.Triggers>
+            <Trigger Property="Tag" Value="ok"><Setter Property="Foreground" Value="{DynamicResource OkTextBrush}" /></Trigger>
+            <Trigger Property="Tag" Value="warn"><Setter Property="Foreground" Value="{DynamicResource WarnBrush}" /></Trigger>
+            <Trigger Property="Tag" Value="error"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" /></Trigger>
+        </Style.Triggers>
+    </Style>
     <DataTemplate DataType="{x:Type vm:ConnectionsOverviewPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,18,24,24">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <!-- How it all stands, in one line -->
+                <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,8" Margin="0,0,0,6">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" FontSize="13" Content="Choose your platforms" Command="{Binding OpenSettings}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                ToolTip="Settings &gt; Platforms: pick where you stream" />
+                        <WrapPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,2,14,2">
+                                <Ellipse Tag="{Binding ConnectedLevel}" Style="{StaticResource LevelDot}" Width="8" Height="8" />
+                                <TextBlock Text="{Binding ConnectedText}" Tag="{Binding ConnectedLevel}" Style="{StaticResource ConnectionStatusText}" FontSize="13" Margin="7,0,0,0" />
+                            </StackPanel>
+                            <DockPanel Margin="0,2,12,2" Visibility="{Binding NeedsText, Converter={StaticResource NullToCollapsed}}">
+                                <Ellipse Tag="{Binding NeedsLevel}" Style="{StaticResource LevelDot}" Width="8" Height="8" />
+                                <TextBlock Text="{Binding NeedsText}" Tag="{Binding NeedsLevel}" Style="{StaticResource ConnectionStatusText}" TextWrapping="Wrap" FontSize="13" Margin="7,0,0,0" />
+                            </DockPanel>
+                            <Button Style="{StaticResource LinkButton}" FontSize="13" Content="{Binding FixText}" Command="{Binding Fix}" VerticalAlignment="Center" Margin="0,2"
+                                    Visibility="{Binding NeedsText, Converter={StaticResource NullToCollapsed}}" />
+                        </WrapPanel>
+                    </DockPanel>
+                </Border>
                 <ItemsControl ItemsSource="{Binding Groups}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Margin="0,10,0,8">
-                                <DockPanel Visibility="{Binding DataContext.ShowGroupTitles, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisible}}">
+                            <StackPanel Margin="0,10,0,4">
+                                <DockPanel>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
                                                 Visibility="{Binding HasHidden, Converter={StaticResource BoolToVisible}}">
                                         <TextBlock Text="{Binding HiddenText}" Style="{StaticResource RowText}" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -413,57 +469,55 @@
                                     </StackPanel>
                                     <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Margin="0" />
                                 </DockPanel>
-                                <TextBlock Text="{Binding Text}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,10"
-                                           Visibility="{Binding DataContext.ShowGroupTitles, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisible}}" />
-                                <!-- One group alone (Integrations): the page title says it, so only the hidden count shows -->
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10"
-                                            Visibility="{Binding DataContext.OneGroupWithHidden, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisible}}">
-                                    <TextBlock Text="{Binding HiddenText}" Style="{StaticResource RowText}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                    <Button Style="{StaticResource LinkButton}" Content="Show" Command="{Binding ShowHidden}" VerticalAlignment="Center" ToolTip="Show them again" />
-                                </StackPanel>
+                                <TextBlock Text="{Binding Text}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,1,0,8" />
                                 <ItemsControl ItemsSource="{Binding Cards}" Focusable="False">
                                     <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                        <ItemsPanelTemplate><views:CardGrid /></ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Grid Width="296" Margin="0,0,10,10">
-                                                <Button Style="{StaticResource ListRowButton}" Margin="0" AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Line}"
+                                            <Grid x:Name="Card" Background="Transparent">
+                                                <Button Style="{StaticResource ConnectionCardButton}" AutomationProperties.Name="{Binding Spoken}" ToolTip="{Binding Tip}"
                                                         Command="{Binding DataContext.Navigate, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Target}">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="48" />
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                        </Grid.ColumnDefinitions>
+                                                    <DockPanel>
                                                         <!-- An icon on a quiet tile, or a platform's logo on its own color -->
-                                                        <Border Width="36" Height="36" CornerRadius="8" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{DynamicResource ContentBrush}"
+                                                        <Border Width="36" Height="36" CornerRadius="8" Margin="0,0,12,0" VerticalAlignment="Center" Background="{DynamicResource ChipBrush}"
                                                                 Visibility="{Binding Title, Converter={StaticResource PlatformLogo}, ConverterParameter=letter}">
-                                                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="17" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                         </Border>
-                                                        <Border Width="36" Height="36" CornerRadius="8" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                        <Border Width="36" Height="36" CornerRadius="8" Margin="0,0,12,0" VerticalAlignment="Center"
                                                                 Background="{Binding Title, Converter={StaticResource PlatformLogo}, ConverterParameter=tile}"
                                                                 Visibility="{Binding Title, Converter={StaticResource PlatformLogo}, ConverterParameter=shown}">
                                                             <Image Source="{Binding Title, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Margin="8" Stretch="Uniform" />
                                                         </Border>
-                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,22,0">
+                                                        <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                                        <StackPanel x:Name="Words" VerticalAlignment="Center" Margin="0,0,10,0">
                                                             <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Text="{Binding Line}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" />
-                                                            <StackPanel Orientation="Horizontal" Margin="0,5,0,0" Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}">
-                                                                <Ellipse Tag="{Binding Status.Level}" Style="{StaticResource LevelDot}" />
-                                                                <TextBlock Text="{Binding Status.Headline}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" Margin="7,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                            </StackPanel>
+                                                            <DockPanel Margin="0,2,0,0">
+                                                                <Ellipse Tag="{Binding Level}" Style="{StaticResource LevelDot}" Width="8" Height="8" />
+                                                                <TextBlock Text="{Binding StatusText}" Tag="{Binding Level}" Style="{StaticResource ConnectionStatusText}" Margin="7,0,0,0" />
+                                                            </DockPanel>
                                                         </StackPanel>
-                                                        <TextBlock Grid.Column="2" Text="&#xE76C;" Style="{StaticResource Glyph}" FontSize="12" VerticalAlignment="Center" />
-                                                    </Grid>
+                                                    </DockPanel>
                                                 </Button>
-                                                <!-- Integrations can be hidden; Settings > Navigation brings them back -->
-                                                <Button Style="{StaticResource IconButton}" Width="26" Height="26" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,6,0"
+                                                <!-- Tips and services can be hidden; Settings > Navigation brings them back. The X shows when you point at the card or tab to it. -->
+                                                <Button x:Name="HideCard" Style="{StaticResource IconButton}" Width="26" Height="26" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,30,0" Opacity="0"
                                                         Command="{Binding Hide}" Visibility="{Binding CanHide, Converter={StaticResource BoolToVisible}}"
                                                         ToolTip="Hide. Settings &gt; Navigation shows it again." AutomationProperties.Name="{Binding Title, StringFormat=Hide {0}}">
                                                     <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="10" />
                                                 </Button>
                                             </Grid>
+                                            <DataTemplate.Triggers>
+                                                <Trigger SourceName="Card" Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="HideCard" Property="Opacity" Value="1" />
+                                                </Trigger>
+                                                <Trigger SourceName="Card" Property="IsKeyboardFocusWithin" Value="True">
+                                                    <Setter TargetName="HideCard" Property="Opacity" Value="1" />
+                                                </Trigger>
+                                                <DataTrigger Binding="{Binding CanHide}" Value="True">
+                                                    <Setter TargetName="Words" Property="Margin" Value="0,0,38,0" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -471,6 +525,14 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <!-- For who knew these on this page -->
+                <WrapPanel Margin="0,14,0,0">
+                    <TextBlock Text="Looking for Stream Deck or MIDI? They are in " xml:space="preserve" Style="{StaticResource Muted}" FontSize="13" />
+                    <Button Style="{StaticResource LinkButton}" FontSize="13" Content="Controls" Command="{Binding OpenControls}" />
+                    <TextBlock Text=". Webhooks and servers are in " xml:space="preserve" Style="{StaticResource Muted}" FontSize="13" />
+                    <Button Style="{StaticResource LinkButton}" FontSize="13" Content="Dev tools" Command="{Binding OpenDevTools}" />
+                    <TextBlock Text="." Style="{StaticResource Muted}" FontSize="13" />
+                </WrapPanel>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>
@@ -4688,6 +4750,17 @@
         </DataTemplate.Triggers>
     </DataTemplate>
 
+    <!-- Overlays > Chat overlay. The gear in the Chat window shows the same card under Chat overlay. -->
+    <DataTemplate DataType="{x:Type vm:ChatOverlayPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18,24,24">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <ContentPresenter Content="{Binding Settings}" ContentTemplate="{StaticResource CsOverlay}" MaxWidth="760" HorizontalAlignment="Left"
+                                  Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=StackPanel}}" />
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:ChatSettingsViewModel}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,18,24,24">
@@ -4706,7 +4779,6 @@
 
                                         <StackPanel>
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsQuick}" />
-                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsOverlay}" />
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsDock}" />
 
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CsLook}" />
@@ -7755,7 +7827,7 @@
         </StackPanel>
     </DataTemplate>
 
-    <!-- ===================== Connections > Webhooks ===================== -->
+    <!-- ===================== Dev tools > Webhooks ===================== -->
     <DataTemplate DataType="{x:Type vm:WebhooksPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
@@ -7866,7 +7938,7 @@
         </ScrollViewer>
     </DataTemplate>
 
-    <!-- ===================== Connections > WebSocket server ===================== -->
+    <!-- ===================== Dev tools > WebSocket server ===================== -->
     <DataTemplate DataType="{x:Type vm:VoiceControlPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
@@ -8509,7 +8581,7 @@
         </StackPanel>
     </DataTemplate>
 
-    <!-- ===================== Viewers > Quotes ===================== -->
+    <!-- ===================== Commands > Quotes ===================== -->
     <DataTemplate DataType="{x:Type vm:QuotesPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <DockPanel Margin="24,18,24,18" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource AtLeast}, ConverterParameter='460,36'}">
@@ -11005,7 +11077,7 @@
         </StackPanel>
     </DataTemplate>
 
-    <!-- Rewards > Polls and predictions: one card each, the running one or the form for a new one, with the saved ones below -->
+    <!-- Activities > Polls and predictions: one card each, the running one or the form for a new one, with the saved ones below -->
     <DataTemplate DataType="{x:Type vm:PollsPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
@@ -11953,7 +12025,7 @@
         </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- Voice > Services: Yaploq's row of service tiles, then the picked one's setup in three steps. -->
+    <!-- Connections > Voice services: Yaploq's row of service tiles, then the picked one's setup in three steps. -->
     <DataTemplate DataType="{x:Type vm:VoiceServicesPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
@@ -12156,7 +12228,7 @@
             </StackPanel>
         </Grid>
     </DataTemplate>
-    <!-- ===================== Spam filter ===================== -->
+    <!-- ===================== Spam filter and Word filter: one list of rules, each page shows its own kinds ===================== -->
     <DataTemplate DataType="{x:Type vm:SpamFilterViewModel}">
         <!-- Scrolls as a whole in a small window, so the table below never shrinks to nothing; fills the window otherwise. -->
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -12175,8 +12247,8 @@
                 <Border Style="{StaticResource Panel}">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" ToolTip="Turn the whole spam filter on or off" />
-                            <TextBlock Text="Spam filter" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" ToolTip="{Binding SwitchTip}" AutomationProperties.Name="{Binding SwitchText}" />
+                            <TextBlock Text="{Binding SwitchText}" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
                         </DockPanel>
                         <Button DockPanel.Dock="Bottom" Style="{StaticResource FlatButton}" views:RowMenu.DropDown="spam.add" Padding="10,3" MinHeight="30" FontSize="13" Margin="0,10,0,0" HorizontalAlignment="Left">
                             <StackPanel Orientation="Horizontal">
@@ -12184,28 +12256,34 @@
                                 <TextBlock Text="Add rule" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
+                        <!-- Spam filter only: where the swear words went -->
+                        <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" Visibility="{Binding OpenWordFilter, Converter={StaticResource NullToCollapsed}}">
+                            <TextBlock Text="Swear words and slurs are in " xml:space="preserve" Style="{StaticResource Muted}" />
+                            <Button Style="{StaticResource LinkButton}" Content="Word filter" Command="{Binding OpenWordFilter}" />
+                        </WrapPanel>
                         <DataGrid ItemsSource="{Binding Rules}" SelectedItem="{Binding Selected}" HeadersVisibility="None" RowHeight="36" BorderThickness="0" views:RowMenu.List="spam.rules">
-                            <DataGrid.RowStyle>
-                                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                            <!-- A rule that is off: its name and count fade, its switch stays readable so it can be turned back on. -->
+                            <DataGrid.Resources>
+                                <Style x:Key="RuleFade" TargetType="FrameworkElement">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding On}" Value="False">
                                             <Setter Property="Opacity" Value="0.68" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </DataGrid.RowStyle>
+                            </DataGrid.Resources>
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Width="*">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <DockPanel VerticalAlignment="Center">
+                                            <DockPanel VerticalAlignment="Center" Style="{StaticResource RuleFade}">
                                                 <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="13" Width="18" Margin="0,0,8,0" VerticalAlignment="Center" />
                                                 <TextBlock Text="{Binding Name}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
                                             </DockPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Binding="{Binding CountText}" Width="36" />
+                                <DataGridTextColumn Binding="{Binding CountText}" Width="36" ElementStyle="{StaticResource RuleFade}" />
                                 <DataGridTemplateColumn Width="64">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
@@ -12321,7 +12399,7 @@
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="110" />
-                                                    <ColumnDefinition Width="170" />
+                                                    <ColumnDefinition Width="196" />
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
@@ -13083,7 +13161,10 @@
                                         </Border>
                                         <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center"
                                                   Visibility="{Binding CanHide, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{Binding Title, StringFormat=Show {0}}" />
-                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="17" Width="22" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                        <Grid Width="22" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="17" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                            <Path Data="{Binding Drawing}" Style="{StaticResource DrawnIcon}" Stroke="{DynamicResource MutedBrush}" HorizontalAlignment="Left" />
+                                        </Grid>
                                         <StackPanel VerticalAlignment="Center" Margin="14,0,16,0">
                                             <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
                                             <TextBlock Text="{Binding Line}" Style="{StaticResource RowText}" />

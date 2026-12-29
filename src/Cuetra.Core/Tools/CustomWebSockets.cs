@@ -37,7 +37,7 @@ public sealed class CustomWsClient
 }
 
 /// <summary>
-/// Connections > Custom WebSockets: Streamer.bot's Websocket Clients and Custom Servers.
+/// Dev tools > Custom WebSockets: Streamer.bot's Websocket Clients and Custom Servers.
 /// Saved in Connections/websockets.json. Triggers carry Streamer.bot's names: %message% for clients,
 /// %data% and %wsSessionId% for servers, plus %wsClientName% or %wsServerName%.
 /// </summary>

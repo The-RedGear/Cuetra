@@ -2,13 +2,11 @@ using Cuetra.Presentation;
 
 namespace Cuetra.Core.Tests;
 
-/// <summary>Connections in groups, and Settings > Navigation: hiding places and pages, and Reset.</summary>
+/// <summary>Connections as cards, and Settings > Navigation: hiding places and pages, and Reset.</summary>
 public class NavigationTests
 {
-    static string?[] Headings(NavNode place) => place.Tabs.Select(t => t.SectionBefore).ToArray();
-
     [Fact]
-    public async Task Connections_are_grouped_in_the_tabs_and_on_the_overview()
+    public async Task Connections_is_one_page_of_cards_and_a_card_opens_its_page_with_a_way_back()
     {
         var (session, shell, _, d) = await PresentationTests.Open();
         await using (session) using (d)
@@ -16,45 +14,107 @@ public class NavigationTests
             session.Platforms.Set("youtube", true);
             session.Platforms.Set("kick", true);
             var c = shell.ConnectionsPlace;
-            // Discord and the AI pages open from the Integrations cards, so they have no tab of their own.
-            Assert.Equal(new[] { "Overview", "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Integrations", "Webhooks", "WebSocket server", "HTTP server", "UDP server", "Custom WebSockets" },
-                c.Tabs.Select(t => t.Title));
-            Assert.Equal(new string?[] { null, "Platforms", null, null, "Stream apps", null, null, "", "Webhooks and servers", null, null, null, null }, Headings(c));
-
             shell.OpenConnections.Execute(null);
             var overview = Assert.IsType<ConnectionsOverviewPage>(shell.Current);
-            Assert.Equal(new[] { "Platforms", "Stream apps", "Integrations", "Webhooks and servers" }, overview.Groups.Select(g => g.Title));
-            Assert.Equal(new[] { "StreamElements tips", "Streamlabs tips", "Discord", "MIDI", "Stream Deck", "AI services", "AI apps", "Voice services" }, overview.Groups[2].Cards.Select(x => x.Title));
-            Assert.All(overview.Groups[2].Cards, x => Assert.True(x.CanHide));
-            Assert.All(overview.Groups[0].Cards, x => Assert.False(x.CanHide));
+            Assert.Equal(new[] { "Platforms: Twitch, YouTube, Kick", "Stream apps: OBS Studio, Streamlabs Desktop, Meld Studio", "Tips: StreamElements, Streamlabs tips", "Services: Discord, Voice services, AI services, AI apps" },
+                overview.Groups.Select(g => $"{g.Title}: {string.Join(", ", g.Cards.Select(x => x.Title))}"));
+            Assert.All(overview.Groups[2].Cards.Concat(overview.Groups[3].Cards), x => Assert.True(x.CanHide));
+            Assert.All(overview.Groups[0].Cards.Concat(overview.Groups[1].Cards), x => Assert.False(x.CanHide));
             Assert.Same(shell.TwitchStatus, overview.Card("Twitch").Status);
-
-            // Opening Discord from its card lights up the Integrations tab.
-            var integrations = c.Children.Single(n => n.Title == "Integrations");
-            shell.Navigate.Execute(overview.Card("Discord").Target);
-            Assert.IsType<DiscordPage>(shell.Current);
-            Assert.True(integrations.IsSelected);
-            Assert.Same(c, shell.Place);
-            var page = Assert.IsType<ConnectionsOverviewPage>(integrations.Page);
-            Assert.Equal("Integrations", Assert.Single(page.Groups).Title);
-            // The AI pages moved as they are.
             Assert.Same(session.AiServices, overview.Card("AI services").Target.Page);
             Assert.Same(session.Ai, overview.Card("AI apps").Target.Page);
 
-            // The top bar menu uses the same groups.
-            Assert.DoesNotContain(shell.Connections.Items, i => i.Group == "Services");
+            // No tabs, and nothing under it in the menu.
+            Assert.False(shell.HasPlacePages);
+            Assert.False(c.Unfolds);
+            Assert.False(c.IsExpanded);
+            Assert.False(shell.ShowsBackToConnections);
+
+            shell.Navigate.Execute(overview.Card("Discord").Target);
+            Assert.IsType<DiscordPage>(shell.Current);
+            Assert.Same(c, shell.Place);
+            Assert.True(c.IsSelected);
+            Assert.False(shell.HasPlacePages);
+            Assert.True(shell.ShowsBackToConnections);
+            shell.OpenConnections.Execute(null);
+            Assert.Same(overview, shell.Current);
+
+            // From anywhere else, the menu opens the cards and not the connection opened last.
+            shell.Navigate.Execute(overview.Card("Discord").Target);
+            shell.Navigate.Execute(shell.LiveNode);
+            Assert.False(shell.ShowsBackToConnections);
+            shell.Navigate.Execute(c);
+            Assert.Same(overview, shell.Current);
+
+            // The line under the cards, for who looks for these here.
+            overview.OpenControls!.Execute(null);
+            Assert.IsType<StreamDeckPage>(shell.Current);
+            overview.OpenDevTools!.Execute(null);
+            Assert.IsType<WebhooksPage>(shell.Current);
         }
     }
 
     [Fact]
-    public async Task Platform_pages_follow_Settings_Platforms_and_keep_their_heading()
+    public async Task The_line_on_Connections_counts_and_names_what_needs_you()
     {
         var (session, shell, _, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
-            var c = shell.ConnectionsPlace;
-            // A Twitch-only streamer: YouTube and Kick are off, so their tabs and cards are hidden.
-            Assert.DoesNotContain(c.Tabs, t => t.Title is "YouTube" or "Kick");
+            session.Platforms.Set("youtube", true);
+            session.Platforms.Set("kick", true);
+            var page = shell.Overview;
+            // Set by hand here: each connection's own tests cover when it says what.
+            var layout = shell.Layout;
+            var kick = new PlatformStatus("Kick");
+            var youTube = new PlatformStatus("YouTube");
+            var discord = new PlatformStatus("Discord");
+            NavNode Node(string title) => page.Card(title).Target;
+            var line = new ConnectionsOverviewPage(layout);
+            line.Fill(new[] { new ConnectionGroup("All", "", new[]
+            {
+                new ConnectionCard("", "", Node("YouTube"), youTube, layout),
+                new ConnectionCard("", "", Node("Kick"), kick, layout),
+                new ConnectionCard("", "", Node("Discord"), discord, layout, canHide: true),
+            }) });
+            Assert.Equal(("Nothing connected yet", null, null), (line.ConnectedText, line.NeedsText, line.FixText));
+            Assert.Equal("Not connected", line.Card("Kick").StatusText);
+
+            var raised = new List<string?>();
+            line.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+            discord.SetConnected("2 channels");
+            Assert.Equal("1 connected", line.ConnectedText);
+            Assert.Contains(nameof(line.ConnectedText), raised);
+            Assert.Equal("2 channels", line.Card("Discord").StatusText);
+
+            // Waiting for the stream to start is not something to do.
+            youTube.SetLimited("Waiting for live", "", "Chat starts when your stream does.");
+            Assert.Null(line.NeedsText);
+
+            kick.SetLimited("Read only", "gear", "Sign in with Kick to send messages.");
+            Assert.Equal("Read only. Sign in to send.", line.Card("Kick").StatusText);
+            Assert.Equal(("1 needs you: Kick", "Sign in to Kick", "warn"), (line.NeedsText, line.FixText, line.NeedsLevel));
+            NavNode? opened = null;
+            line.OpenPage = n => opened = n;
+            line.Fix.Execute(null);
+            Assert.Same(Node("Kick"), opened);
+
+            discord.SetProblem("The webhook is gone. Paste a new one.");
+            Assert.Equal(("2 need you: Kick, Discord", "error"), (line.NeedsText, line.NeedsLevel));
+            Assert.Equal("The webhook is gone. Paste a new one.", line.Card("Discord").StatusText);
+            Assert.Equal("Open Discord", line.Card("Discord").FixText);
+            // A hidden card asks for nothing.
+            line.Card("Discord").Hide.Execute(null);
+            Assert.Equal("1 needs you: Kick", line.NeedsText);
+        }
+    }
+
+    [Fact]
+    public async Task Platform_cards_follow_Settings_Platforms()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            // A Twitch-only streamer: YouTube and Kick are off, so their cards are hidden.
             var platforms = shell.Overview.Groups[0];
             Assert.Equal(new[] { "Twitch" }, platforms.Cards.Select(x => x.Title));
             Assert.Equal("2 hidden", platforms.HiddenText);
@@ -64,10 +124,6 @@ public class NavigationTests
             Assert.True(session.Platforms.IsOn("youtube") && session.Platforms.IsOn("kick"));
             Assert.Equal(3, platforms.Cards.Count);
             Assert.False(platforms.HasHidden);
-
-            // With Twitch off, the heading moves to the first platform still shown.
-            session.Platforms.Set("twitch", false);
-            Assert.Equal("Platforms", c.Tabs.Single(t => t.Title == "YouTube").SectionBefore);
         }
     }
 
@@ -77,10 +133,10 @@ public class NavigationTests
         var (session, shell, _, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
-            var integrations = shell.Overview.Groups.Single(g => g.Title == "Integrations");
-            integrations.Cards.Single(x => x.Title == "Discord").Hide.Execute(null);
-            Assert.DoesNotContain(integrations.Cards, x => x.Title == "Discord");
-            Assert.Equal("1 hidden", integrations.HiddenText);
+            var services = shell.Overview.Groups.Single(g => g.Title == "Services");
+            services.Cards.Single(x => x.Title == "Discord").Hide.Execute(null);
+            Assert.DoesNotContain(services.Cards, x => x.Title == "Discord");
+            Assert.Equal("1 hidden", services.HiddenText);
             // Hiding the card hides the page too: one setting, in the Navigation rows as well.
             var connections = shell.Settings.Navigation.Single(r => r.Title == "Connections");
             Assert.False(connections.Pages.Single(p => p.Node.Title == "Discord").On);
@@ -103,13 +159,13 @@ public class NavigationTests
             var again = new ShellViewModel(session, new PresentationTests.FakeShell());
             Assert.DoesNotContain(again.ShownNav, n => n.Title == "Rewards");
             Assert.DoesNotContain(again.Nav.Single(n => n.Title == "Recipes").Tabs, t => t.Title == "Queues");
-            Assert.DoesNotContain(again.Overview.Groups.Single(g => g.Title == "Integrations").Cards, x => x.Title == "Discord");
+            Assert.DoesNotContain(again.Overview.Groups.Single(g => g.Title == "Services").Cards, x => x.Title == "Discord");
 
             // Reset: everything shows again.
             shell.Settings.ResetNavigation.Execute(null);
             Assert.Contains(shell.ShownNav, n => n.Title == "Rewards");
             Assert.Contains(recipesPlace.Tabs, t => t.Title == "Queues");
-            Assert.Contains(integrations.Cards, x => x.Title == "Discord");
+            Assert.Contains(services.Cards, x => x.Title == "Discord");
             Assert.True(rewards.On);
             Assert.Equal("Every place and page shows again.", shell.Settings.NavigationMessage);
             Assert.Equal(0, new ShellViewModel(session, new PresentationTests.FakeShell()).Layout.HiddenCount);
@@ -117,7 +173,7 @@ public class NavigationTests
     }
 
     [Fact]
-    public async Task Live_Settings_and_the_overview_always_show_and_a_place_with_no_pages_hides()
+    public async Task Live_Settings_and_Connections_always_show_and_a_place_with_no_pages_hides()
     {
         var (session, shell, _, d) = await PresentationTests.Open();
         await using (session) using (d)
@@ -128,11 +184,14 @@ public class NavigationTests
             Assert.True(live.On);
             Assert.Contains(shell.LiveNode, shell.ShownNav);
             Assert.DoesNotContain(shell.Settings.Navigation, r => r.Title == "Settings");
-            var overview = shell.Settings.Navigation.Single(r => r.Title == "Connections").Pages.Single(p => p.Node.Title == "Overview");
-            Assert.False(overview.CanHide);
 
+            // Every card can be hidden and Connections still shows: its own page says how to bring them back.
+            var connections = shell.Settings.Navigation.Single(r => r.Title == "Connections");
+            Assert.Equal(12, connections.Pages.Count);
+            foreach (var p in connections.Pages) p.On = false;
+            Assert.Contains(shell.ConnectionsPlace, shell.ShownNav);
             // The last platform cannot be turned off from here either.
-            var twitch = shell.Settings.Navigation.Single(r => r.Title == "Connections").Pages.Single(p => p.Node.Title == "Twitch");
+            var twitch = connections.Pages.Single(p => p.Node.Title == "Twitch");
             twitch.On = false;
             Assert.True(session.Platforms.IsOn("twitch"));
             Assert.Equal("Keep at least one platform on.", shell.Settings.NavigationMessage);
@@ -143,6 +202,14 @@ public class NavigationTests
             Assert.DoesNotContain(shell.ShownNav, n => n.Title == "Overlays");
             shell.Settings.ResetNavigation.Execute(null);
             Assert.Contains(shell.ShownNav, n => n.Title == "Overlays");
+
+            // Activities has one page, so it has one switch, which says what is in it.
+            var activities = shell.Settings.Navigation.Single(r => r.Title == "Activities");
+            Assert.False(activities.HasPages);
+            Assert.Equal("Polls and predictions", activities.Line);
+            activities.On = false;
+            Assert.DoesNotContain(shell.ShownNav, n => n.Title == "Activities");
+            shell.Settings.ResetNavigation.Execute(null);
 
             // A place whose last page is hidden opens a page that still shows.
             var viewers = shell.Nav.Single(n => n.Title == "Viewers");
@@ -158,14 +225,14 @@ public class NavigationTests
         var (session, shell, _, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
-            var (pages, problem) = shell.AuditPages("Integrations");
+            var (pages, problem) = shell.AuditPages("Word filter");
             Assert.Null(problem);
-            Assert.Equal("Integrations", Assert.Single(pages).Title);
+            Assert.Equal("Word filter", Assert.Single(pages).Title);
             (pages, problem) = shell.AuditPages("Nothing like this");
             Assert.Empty(pages);
             Assert.Contains("no page title contains \"Nothing like this\"", problem);
-            Assert.Contains("Overview", problem);
-            Assert.True(shell.AuditPages(null).Pages.Count > 20);
+            Assert.Contains("Connections", problem);
+            Assert.True(shell.AuditPages(null).Pages.Count > 50);
         }
     }
 

@@ -36,7 +36,7 @@ public sealed record WebSocketClientInfo(string Id, string From, DateTimeOffset 
 /// (docs.streamer.bot/api/websocket): Hello on connect, the optional password challenge, and
 /// requests like GetActions, DoAction, Subscribe and SendMessage, with recipes standing in for
 /// actions. Only what is listed in docs/websocket.md is built; anything else answers with an
-/// error that says so. Off until you turn it on (Connections > WebSocket server).
+/// error that says so. Off until you turn it on (Dev tools > WebSocket server).
 /// </summary>
 public sealed class WebSocketApi : IAsyncDisposable
 {

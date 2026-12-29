@@ -25,7 +25,7 @@ static class GroupSteps
         var g = groups.Find(name);
         if (g is null)
         {
-            if (!create) throw new StepException($"{title}: there is no viewer group called {name}. Make it on Viewers > Groups, or turn on Create the group if it is missing.");
+            if (!create) throw new StepException($"{title}: there is no viewer group called {name}. Make it on Viewers > Viewer Groups, or turn on Create the group if it is missing.");
             if (ctx.StatsFrozen) return name;
             groups.Create(name);
             return name;

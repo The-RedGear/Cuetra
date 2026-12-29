@@ -1,9 +1,9 @@
 # HTTP server
 
-Connections > HTTP server answers the requests Streamer.bot's HTTP server documents, so tools made for it work with Cuetra. It is off until you turn it on; once on, it starts again each time Cuetra opens.
+Dev tools > HTTP server answers the requests Streamer.bot's HTTP server documents, so tools made for it work with Cuetra. It is off until you turn it on; once on, it starts again each time Cuetra opens.
 
 - Address: `http://127.0.0.1:7474/` by default. Host `127.0.0.1` is this PC only; `0.0.0.0` lets other PCs on your network in, and then anyone on your network can run your recipes.
-- Connections > AI assistants also uses 7474 by default. If both are on, give one of them another port. Streamer.bot uses 7474 too.
+- Connections > AI apps also uses 7474 by default. If both are on, give one of them another port. Streamer.bot uses 7474 too.
 - Web pages from other sites are turned away (403), so a page you visit cannot run your recipes. Pages on this PC (localhost, files, browser extensions) get in, with the CORS headers a browser needs.
 
 ## Requests
@@ -33,7 +33,7 @@ curl -X POST http://127.0.0.1:7474/DoAction -H "Content-Type: application/json" 
 
 ## UDP server
 
-Connections > UDP server listens on port 4242 (Streamer.bot's default) on every network card, because UDP tools often broadcast. Anything on your network can send to it, so turn it off when you do not use it.
+Dev tools > UDP server listens on port 4242 (Streamer.bot's default) on every network card, because UDP tools often broadcast. Anything on your network can send to it, so turn it off when you do not use it.
 
 - `{"request": "DoAction", "action": {"name": "Hello"}, "args": {"who": "Bo"}}` runs a recipe, like the HTTP DoAction. Give `action.id` or `action.name`. `%udpFrom%` is the sender's address. Nothing is sent back; a missing or turned-off recipe shows in Activity.
 - Any other message fires the UDP message received trigger: `%udpMessage%` is the text, `%udpFrom%` and `%udpFromPort%` the sender, and a JSON message also gives its fields, like `%score%` or `%player.name%`.

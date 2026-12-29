@@ -544,7 +544,7 @@ public class TipTests
         await Until(() => page.Connection.Phase == ConnectionPhase.Problem);
         Assert.Contains("did not accept", page.StateText);
 
-        Assert.Same(page, shell.Overview.Card("StreamElements tips").Target.Page);
+        Assert.Same(page, shell.Overview.Card("StreamElements").Target.Page);
         page.OpenDashboard.Execute(null);
         shell.StreamlabsTips.OpenDashboard.Execute(null);
         Assert.Equal(new[] { page.DashboardUrl, shell.StreamlabsTips.DashboardUrl }, ui.Opened);
@@ -563,7 +563,7 @@ public class TipTests
     [Fact]
     public void The_trigger_window_offers_the_message_and_no_viewer_roles()
     {
-        foreach (var (source, type, page) in new[] { ("streamelements", "tip", "StreamElements tips"), ("streamlabs", "donation", "Streamlabs tips") })
+        foreach (var (source, type, page) in new[] { ("streamelements", "tip", "Connections > StreamElements."), ("streamlabs", "donation", "Streamlabs tips") })
         {
             var info = Catalog.Triggers.Single(t => t.Source == source && t.Type == type);
             var editor = new TriggerEditorDialog(info.Create(), info, new EditorChoices(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>()), isNew: true);
@@ -606,7 +606,7 @@ public class TipTests
             euros = host.Goals.Save(new() { Name = "Trip", Type = GoalType.Tips, Target = 100, Parts = [new GoalPart { Kind = GoalKind.Tips, Currency = "EUR" }] });
             GoalSourceLine Line(string platform) => host.Goals.Get(dollars)!.Sources.Single(s => s.Platform == platform);
             Assert.Equal(GoalSourceLevel.NeedsSetup, Line("streamelements").Status.Level);
-            Assert.Contains("Connections > StreamElements tips", Line("streamelements").Status.Text);
+            Assert.Contains("Connections > StreamElements", Line("streamelements").Status.Text);
             Assert.DoesNotContain(host.Goals.Lines(GoalKind.Tips, false), l => l.Name.Contains("fi", StringComparison.OrdinalIgnoreCase));
             var told = 0;
             host.Goals.Changed += () => told++;

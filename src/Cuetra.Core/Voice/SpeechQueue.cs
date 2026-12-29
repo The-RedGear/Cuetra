@@ -280,7 +280,7 @@ public sealed class SpeechQueue : IAsyncDisposable
     }
 
     const string NothingLeft = "the spam filter";
-    static string WhySkipped(string rule) => rule == NothingLeft ? "The spam filter left nothing to say" : $"It broke the {rule} rule on the Spam filter page";
+    static string WhySkipped(string rule) => rule == NothingLeft ? "The spam filter left nothing to say" : $"It broke the {rule} rule in Moderation";
 
     /// <summary>Words a sound replaces (Voice > Sounds) become its [tag], outside the tags already there.</summary>
     static string ReplaceWords(string text, IReadOnlyList<VoiceSound> sounds)
@@ -785,13 +785,13 @@ public sealed class SpeechQueue : IAsyncDisposable
         if (cut <= 0) return null;
         var (service, voiceName) = (name[..cut].Trim(), name[(cut + ServiceSeparator.Length)..].Trim());
         var engine = Engines.FirstOrDefault(e => string.Equals(e.Title, service, StringComparison.OrdinalIgnoreCase) || string.Equals(e.Id, service, StringComparison.OrdinalIgnoreCase));
-        if (engine is null) throw new InvalidOperationException($"{service} is not a voice service in Cuetra. Set one up on Voice > Services.");
+        if (engine is null) throw new InvalidOperationException($"{service} is not a voice service in Cuetra. Set one up on Connections > Voice services.");
         IReadOnlyList<EngineVoice> list;
         try { list = engine.Voices(); } catch (InvalidOperationException ex) { throw new InvalidOperationException($"{engine.Title}: {ex.Message}"); }
         var v = list.FirstOrDefault(x => string.Equals(x.Name, voiceName, StringComparison.OrdinalIgnoreCase))
             ?? list.FirstOrDefault(x => string.Equals(x.Id, voiceName, StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidOperationException(list.Count == 0
-                ? $"{engine.Title} has no voices loaded. Check it on Voice > Services."
+                ? $"{engine.Title} has no voices loaded. Check it on Connections > Voice services."
                 : $"{engine.Title} has no voice called {voiceName}.");
         return new VoiceAlias { Id = engine.Id + ":" + v.Id, Name = v.Name, Engine = engine.Id, EngineVoice = v.Id };
     }

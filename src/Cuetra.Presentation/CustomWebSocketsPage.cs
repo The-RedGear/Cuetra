@@ -6,7 +6,7 @@ using Cuetra.Core.Tools;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Connections > Custom WebSockets: your own WebSocket servers (for overlays and tools) and the
+/// Dev tools > Custom WebSockets: your own WebSocket servers (for overlays and tools) and the
 /// WebSocket clients Cuetra connects with (to games and apps), like Streamer.bot's.
 /// </summary>
 public sealed class CustomWebSocketsPage : PageViewModel, IPageMenu
