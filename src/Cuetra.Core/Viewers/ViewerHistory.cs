@@ -179,6 +179,9 @@ public sealed class ViewerHistory : IDisposable
     /// <summary>Whether simulated events count. The host ties this to Settings > Simulations change stats.</summary>
     public Func<bool> IncludeSimulated { get; set; } = () => false;
 
+    /// <summary>Takes viewers off the Leaderboard everywhere (history, watch time, points). Set by the host, for the Remove viewer step.</summary>
+    public Func<IReadOnlyCollection<ViewerKey>, string?, string>? RemoveEverywhere { get; set; }
+
     /// <summary>Logins that are never recorded, like the chat bots.</summary>
     public Func<string, bool> Ignore { get; set; } = _ => false;
 
@@ -275,6 +278,61 @@ public sealed class ViewerHistory : IDisposable
         lock (_gate) return _stats.TryGetValue(key, out var s) ? pick(s) : null;
     }
 
+    /// <summary>Viewers whose id starts with sim-: fake ones the chat simulator or a test made.</summary>
+    public IReadOnlyList<ViewerKey> SimulatedViewers()
+    {
+        lock (_gate) return _stats.Keys.Concat(_entries.Keys).Where(k => k.UserId.StartsWith(Recipes.Simulation.IdPrefix, StringComparison.Ordinal)).Distinct().ToList();
+    }
+
+    /// <summary>
+    /// Takes viewers off the Leaderboard for good: their totals and every line of their history.
+    /// history.jsonl is rewritten without their lines. Returns how many of them were known.
+    /// </summary>
+    public int Forget(IReadOnlyCollection<ViewerKey> viewers)
+    {
+        if (viewers.Count == 0) return 0;
+        var gone = new HashSet<ViewerKey>(viewers);
+        int known;
+        lock (_gate)
+        {
+            if (_disposed) return 0;
+            known = gone.Count(k => _stats.ContainsKey(k) || _entries.ContainsKey(k));
+            foreach (var k in gone) { _stats.Remove(k); _entries.Remove(k); }
+            try
+            {
+                _writer.Flush();
+                _writer.Dispose();
+                var kept = new System.Text.StringBuilder();
+                long lines = 0;
+                if (File.Exists(_historyPath))
+                {
+                    foreach (var line in File.ReadLines(_historyPath))
+                    {
+                        if (string.IsNullOrWhiteSpace(line)) continue;
+                        ViewerHistoryEntry? e = null;
+                        try { e = JsonSerializer.Deserialize<ViewerHistoryEntry>(line, Json.Compact); } catch (JsonException) { }
+                        if (e is not null && gone.Contains(e.Viewer)) continue;
+                        kept.AppendLine(line);
+                        lines++;
+                    }
+                }
+                AtomicFile.WriteAllText(_historyPath, kept.ToString());
+                _lines = lines;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _activity.Error("viewers", $"Could not take viewers out of {_historyPath}: {ex.Message}. Their totals are gone, but their old lines stay in the file until this works.");
+            }
+            finally
+            {
+                _writer = OpenWriter();
+            }
+            SaveLocked();
+        }
+        try { Changed?.Invoke(); } catch { }
+        return known;
+    }
+
     /// <summary>A viewer's kept history, oldest first.</summary>
     public IReadOnlyList<ViewerHistoryEntry> Entries(ViewerKey key)
     {
@@ -298,6 +356,8 @@ public sealed class ViewerHistory : IDisposable
         login = (login ?? "").Trim().TrimStart('@');
         if (string.IsNullOrWhiteSpace(userId)) userId = login.ToLowerInvariant();
         if (userId.Length == 0 || Ignore(login)) return null;
+        // Fake viewers from the chat simulator and test runs never go on the Leaderboard.
+        if (userId.StartsWith(Recipes.Simulation.IdPrefix, StringComparison.Ordinal)) return null;
         ViewerHistoryEntry entry;
         lock (_gate)
         {

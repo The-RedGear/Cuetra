@@ -25,6 +25,10 @@ public sealed class EventBus
     {
         // Raised by something a run from simulated chat is doing: simulated as well, whichever service raised it.
         if (!ev.Practice && Recipes.PracticeScope.Current is not null) ev = ev with { Simulated = true, Practice = true };
+        // A fake viewer (an id starting sim-) is never real, whatever sent the event. One that came in
+        // unmarked is treated as practice, so nothing counts it. The simulator's own events keep their
+        // marks, so "Update stats live" still decides for them.
+        if (!ev.Simulated && Recipes.Simulation.IsSimulated(ev.Actor)) ev = ev with { Simulated = true, Practice = true };
         var handlers = _handlers; // snapshot, safe without the lock
         foreach (var h in handlers.Items)
         {

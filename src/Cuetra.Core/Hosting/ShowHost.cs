@@ -155,6 +155,8 @@ public sealed class ShowHost : IAsyncDisposable
         } : null)).OfType<ShowEvent>().ToList(), Points.LedgerPath);
         Points.Recorded += ViewerHistory.OnPoints;
         Variables.VariableChanged += ViewerHistory.OnVariable;
+        ViewerHistory.RemoveEverywhere = RemoveViewers;
+        RemoveSimulatedViewers();
         _runtimeSubscription = Bus.Subscribe("recipes", Runtime.HandleEventAsync);
 
         // Before the starters: a folder with only a first-version leftover counts as empty now, not at the next start.
@@ -633,6 +635,48 @@ public sealed class ShowHost : IAsyncDisposable
     {
         var actor = SimulatedViewer(login, platform, roles);
         return Chat.IngestAsync(new ChatMessage(Guid.NewGuid().ToString("n"), platform, channel, actor, text, DateTimeOffset.UtcNow, Simulated: true));
+    }
+
+    /// <summary>
+    /// Takes viewers off the Leaderboard for good: their history and totals, their watch time and their
+    /// point balances (set to 0 in the ledger, so the change is written down). Returns a sentence
+    /// saying what was removed, which is also written to Activity.
+    /// </summary>
+    public string RemoveViewers(IReadOnlyCollection<ViewerKey> viewers, string? runId = null)
+    {
+        if (viewers.Count == 0) return "No viewers to remove.";
+        var names = new List<string>();
+        var points = 0;
+        foreach (var v in viewers)
+        {
+            var login = ViewerHistory.Find(v)?.Login is { Length: > 0 } l ? l
+                : Points.KnownViewers().FirstOrDefault(k => k.Viewer == v).Login is { Length: > 0 } pl ? pl : v.UserId;
+            names.Add(login);
+            // Points first: zeroing writes a ledger line, which history would otherwise count again.
+            foreach (var c in Points.Currencies)
+                if (Points.Get(v, c.Id) != 0) { Points.Set(v, c.Id, 0, "removed from the Leaderboard", login, runId); points++; }
+            WatchTime.Forget(v.Platform, v.UserId, login);
+        }
+        ViewerHistory.Forget(viewers);
+        var who = names.Count <= 3 ? string.Join(", ", names) : $"{string.Join(", ", names.Take(3))} and {names.Count - 3} more";
+        var text = $"Removed {who} from the Leaderboard: their history, totals and watch time{(points > 0 ? ", and their points" : "")}.";
+        Activity.Info("viewers", text, runId);
+        return text;
+    }
+
+    /// <summary>
+    /// Fake viewers (ids starting sim-) that older versions or test tools left in viewer history, watch
+    /// time or points are taken out once at startup. Nothing real is touched.
+    /// </summary>
+    void RemoveSimulatedViewers()
+    {
+        var fake = ViewerHistory.SimulatedViewers()
+            .Concat(Points.KnownViewers().Select(k => k.Viewer).Where(k => k.UserId.StartsWith(Simulation.IdPrefix, StringComparison.Ordinal) && Points.Currencies.Any(c => Points.Get(k, c.Id) != 0)))
+            .Concat(WatchTime.All().Where(w => w.UserId.StartsWith(Simulation.IdPrefix, StringComparison.Ordinal)).Select(w => new ViewerKey(w.Platform, w.UserId)))
+            .Distinct().ToList();
+        if (fake.Count == 0) return;
+        RemoveViewers(fake);
+        Activity.Info("viewers", $"Those were simulated viewers from the chat simulator or test runs. Simulated viewers no longer reach the Leaderboard.");
     }
 
     /// <summary>The fake viewer that Simulate as a viewer chats and clicks quick actions as.</summary>

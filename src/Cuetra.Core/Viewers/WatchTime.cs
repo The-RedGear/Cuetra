@@ -163,6 +163,20 @@ public sealed class WatchTimeService : IDisposable
     }
 
     /// <summary>Every viewer with watch time, most first.</summary>
+    /// <summary>Takes a viewer's watch time away for good. Returns true when they had any.</summary>
+    public bool Forget(string platform, string userId, string? login = null)
+    {
+        bool gone;
+        lock (_gate)
+        {
+            var v = FindLocked(platform, userId, login ?? "");
+            gone = v is not null && _viewers.Remove(Key(v.Platform, v.UserId, v.Login));
+            if (gone) Write();
+        }
+        if (gone) Raise();
+        return gone;
+    }
+
     public IReadOnlyList<WatchViewer> All()
     {
         lock (_gate) return _viewers.Values.OrderByDescending(v => v.TotalSeconds).ThenBy(v => v.Login, StringComparer.OrdinalIgnoreCase).Select(v => v.Copy()).ToList();
@@ -321,7 +335,7 @@ public sealed class WatchTimeService : IDisposable
         var counted = 0;
         foreach (var p in present.Values)
         {
-            if (Skip(p.Login)) continue;
+            if (Skip(p.Login) || p.UserId.StartsWith(Recipes.Simulation.IdPrefix, StringComparison.Ordinal)) continue;
             var v = FindLocked(p.Platform, p.UserId, p.Login);
             if (v is null)
             {

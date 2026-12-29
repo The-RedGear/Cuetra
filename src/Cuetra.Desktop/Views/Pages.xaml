@@ -2075,6 +2075,7 @@
                     <Button Content="Notes" Command="{Binding EditNotes}" Margin="0,0,8,0" ToolTip="Your own notes and fields for this viewer" />
                     <Button Content="Open in a window" Command="{Binding OpenWindow}" Margin="0,0,8,0" Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVisible}}" />
                     <Button Content="Refresh" Command="{Binding Reload}" />
+                    <Button Content="Remove" Command="{Binding Remove}" Margin="8,0,0,0" ToolTip="Take this viewer off the Leaderboard for good" />
                 </StackPanel>
                 <Button DockPanel.Dock="Left" Content="Back" Command="{Binding BackCommand}" VerticalAlignment="Top" Margin="0,4,14,0"
                         Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVisible}}" ToolTip="Back to the Leaderboard" />
@@ -7120,7 +7121,7 @@
                     <CheckBox DockPanel.Dock="Right" IsChecked="{Binding AffectStats}" VerticalAlignment="Center" />
                     <StackPanel Margin="0,0,12,0">
                         <TextBlock Text="Update leaderboards and stats live" Style="{StaticResource OptionTitle}" />
-                        <TextBlock Text="For every simulation. Off: points, leaderboards and variables never change. On: they do, so you can watch them update. Chat is never posted either way, and quick actions you click on simulated chat never change them." Style="{StaticResource OptionText}" />
+                        <TextBlock Text="For every simulation. Off: points, leaderboards and variables never change. On: they do, so you can watch them update. Simulated viewers themselves never show on the Leaderboard. Chat is never posted either way, and quick actions you click on simulated chat never change them." Style="{StaticResource OptionText}" />
                     </StackPanel>
                 </DockPanel>
             </Border>

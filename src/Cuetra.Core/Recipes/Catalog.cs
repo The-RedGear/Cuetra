@@ -199,6 +199,7 @@ public static class Catalog
         ("watchtime.reset", "Viewers", "Watch time"),
         ("viewer.stats", "Viewers", "Stats"),
         ("viewer.top", "Viewers", "Stats"),
+        ("viewer.remove", "Viewers", "Stats"),
         ("viewer.profile-image", "Viewers", "Stats"),
 
         ("text.replace", "Text and math", "Text"),

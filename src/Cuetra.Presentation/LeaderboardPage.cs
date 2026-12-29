@@ -343,7 +343,7 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
 
     public void EndAudit() => Profile = null;
 
-    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is LeaderRow r ? ViewerProfilePage.Menu(_s, _ui, r.Board.Key, r.Login, () => Show(r.Board.Key)) : null;
+    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is LeaderRow r ? ViewerProfilePage.Menu(_s, _ui, r.Board.Key, r.Login, () => Show(r.Board.Key), Refresh) : null;
 }
 
 /// <summary>A stat on the profile's Stats tab.</summary>
@@ -476,8 +476,12 @@ public sealed class ViewerProfilePage : PageViewModel, IRowMenus
         EditNotes = new RelayCommand(() => _ui.ShowDialog(new ViewerProfileDialog(_s, new ViewerRow(0, Login, _key.Platform, _key.UserId, 0))));
         Reload = new RelayCommand(Load);
         ExportHistory = new RelayCommand(DoExportHistory);
+        Remove = new RelayCommand(() => { if (AskToRemove(_s, _ui, _key, Login)) BackCommand?.Execute(null); });
         Load();
     }
+
+    /// <summary>Takes this viewer off the Leaderboard after asking, then goes back to the table.</summary>
+    public RelayCommand Remove { get; }
 
     public override string Title => Name;
     public override string? Subtitle => Line;
@@ -597,7 +601,22 @@ public sealed class ViewerProfilePage : PageViewModel, IRowMenus
     }
 
     /// <summary>The right-click menu for a viewer, on the Leaderboard and on their profile.</summary>
-    public static IReadOnlyList<MenuEntry> Menu(AppSession s, IShellServices ui, ViewerKey key, string login, Action? open)
+    /// <summary>
+    /// Asks first, then takes a viewer off the Leaderboard for good: history, totals, watch time and
+    /// points. Returns true when it was removed.
+    /// </summary>
+    public static bool AskToRemove(AppSession s, IShellServices ui, ViewerKey key, string login)
+    {
+        var name = login.Length > 0 ? login : key.UserId;
+        var c = new ConfirmDialog("Remove from the Leaderboard",
+            $"Remove {name}? Their history, totals, watch time and points are deleted. This cannot be undone. If they chat again, they start over.", "Remove");
+        ui.ShowDialog(c);
+        if (!c.Accepted) return false;
+        s.Host.RemoveViewers(new[] { key });
+        return true;
+    }
+
+    public static IReadOnlyList<MenuEntry> Menu(AppSession s, IShellServices ui, ViewerKey key, string login, Action? open, Action? removed = null)
     {
         var groups = s.Host.Groups;
         bool IsMember(Core.Viewers.ViewerGroup g) => g.Members.Any(m => m.Platform == key.Platform && (m.UserId == key.UserId || string.Equals(m.Login, login, StringComparison.OrdinalIgnoreCase)));
@@ -617,6 +636,8 @@ public sealed class ViewerProfilePage : PageViewModel, IRowMenus
         list.Add(MenuEntry.Sub("Add to group", Glyphs.People, groups.Custom.Count == 0
             ? new[] { MenuEntry.Do("Make a group on the Viewer Groups page first", () => { }, null, false) }
             : groups.Custom.Select(g => MenuEntry.Check(g.Name, IsMember(g), () => Toggle(g.Name))).ToArray()));
+        list.Add(MenuEntry.Separator);
+        list.Add(MenuEntry.Do("Remove from the Leaderboard", () => { if (AskToRemove(s, ui, key, login)) removed?.Invoke(); }, Glyphs.Delete));
         return list;
     }
 

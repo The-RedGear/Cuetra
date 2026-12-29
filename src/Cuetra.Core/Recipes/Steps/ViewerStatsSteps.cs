@@ -44,6 +44,10 @@ public static class ViewerStatsSteps
             new("period", "Counting", ArgKind.Choice, Default: "All time", Choices: BoardPeriod.Choices.Select(c => c.Title).ToArray(), Help: "This stream, today, this week (from Monday), this month or this year count only what happened then. Watch time counts this stream or all time."),
             new("into", "Save as", ArgKind.Text, Default: "top", Help: "The variable for the list. The places use the same name, like %top1User%."),
         }),
+        new("viewer.remove", Area, "Remove viewer from the Leaderboard", "Takes a viewer off the Leaderboard for good: their history, totals, watch time and points. It cannot be undone. A test run only says who it would remove. Sets %viewerRemoved% (true or false).", new ArgSpec[]
+        {
+            new("user", "Viewer", ArgKind.Text, true, "A name, like %input0% for a command like !forget bob. The viewer who started the recipe works too, with %user%."),
+        }),
     };
 
     public static IEnumerable<IStepHandler> All(ViewerHistory? history, WatchTimeService? watch, ViewerGroups? groups) =>
@@ -96,8 +100,32 @@ public static class ViewerStatsSteps
             var h = history ?? throw new StepException($"{info.Title}: viewer stats are not available here. Run it in Cuetra.");
             if (Validate(step).FirstOrDefault() is { } problem) throw new StepException(problem);
             if (Kind == "viewer.stats") Stats(step, ctx, h);
+            else if (Kind == "viewer.remove") Remove(step, ctx, h);
             else Top(step, ctx, h);
             return Task.FromResult(StepOutcome.Continue);
+        }
+
+        void Remove(Step step, RunContext ctx, ViewerHistory h)
+        {
+            var who = GroupSteps.Who(step, ctx, info.Title);
+            var row = ViewerBoard.Build(h, ctx.Points, watch, groups, h.Now)
+                .FirstOrDefault(r => who.UserId is { Length: > 0 } id ? r.Key == new ViewerKey(who.Platform, id)
+                    : r.Key.Platform == who.Platform && string.Equals(r.Login, who.Login, StringComparison.OrdinalIgnoreCase));
+            if (row is null)
+            {
+                ctx.Vars["viewerRemoved"] = false;
+                ctx.Activity.Info("recipe", $"{info.Title}: {who.Login} is not on the Leaderboard, so nothing was removed.", ctx.RunId, simulated: ctx.Simulated);
+                return;
+            }
+            if (ctx.Simulated)
+            {
+                ctx.Vars["viewerRemoved"] = true;
+                ctx.Activity.Info("recipe", $"{info.Title}: would remove {row.Name} from the Leaderboard. A test run removes nobody.", ctx.RunId, simulated: true);
+                return;
+            }
+            var remove = h.RemoveEverywhere ?? throw new StepException($"{info.Title}: removing viewers is not available here. Run it in Cuetra.");
+            remove(new[] { row.Key }, ctx.RunId);
+            ctx.Vars["viewerRemoved"] = true;
         }
 
         void Stats(Step step, RunContext ctx, ViewerHistory h)

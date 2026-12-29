@@ -183,6 +183,8 @@ public static class ViewerBoard
         var rows = new List<BoardRow>();
         foreach (var key in keys)
         {
+            // Fake viewers from the chat simulator and test runs are never on the board, even if an old file still has them.
+            if (key.UserId.StartsWith(Recipes.Simulation.IdPrefix, StringComparison.Ordinal)) continue;
             var s = stats.GetValueOrDefault(key) ?? new ViewerStats { Platform = key.Platform, UserId = key.UserId };
             var login = s.Login.Length > 0 ? s.Login : logins.GetValueOrDefault(key) ?? key.UserId;
             var name = s.Name.Length > 0 ? s.Name : watched.GetValueOrDefault(key)?.Name is { Length: > 0 } wn ? wn : login;
