@@ -145,7 +145,7 @@ public static class Compiler
         return list;
     }
 
-    static List<MetadataReference> BaseReferences()
+    internal static List<MetadataReference> BaseReferences()
     {
         if (_references is not null) return _references;
         var runtime = System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory();

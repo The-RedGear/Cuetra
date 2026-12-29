@@ -331,6 +331,8 @@ public static class Glyphs
     public const string Network = "\uF22C";
     public const string Sliders = "\uE9E9";
     public const string Gear = "\uE713";
+    /// <summary>A puzzle piece: Modded, the add-ons people make.</summary>
+    public const string Puzzle = "\uEA86";
     public const string Overlay = "\uE7F4";   // monitor: the Overlays place     // speech bubble: the Voice place
 
     /// <summary>Glyph for a RecipeIcons name. Unknown names (like old "mdi:" ids) get the lightning bolt.</summary>
@@ -365,6 +367,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     static readonly NavGroup CommunityGroup = new("Community", "The people in your chat: who they are, what they take part in, what they earn, and how you keep chat clean.");
     static readonly NavGroup LookGroup = new("Look and sound", "Everything your viewers see or hear on stream.");
     static readonly NavGroup SetUpGroup = new("Set up", "Things you link once and rarely open again.");
+    static readonly NavGroup ModdedGroup = new("Add-ons", "Pages your mods add, and the Mods page where you turn each mod on or off.");
 
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -534,6 +537,13 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // Links for your own scripts and tools, and the place to look when something is wrong.
         var devToolsPlace = new NavNode("Dev tools", "", webhooksNode.Page, webhooksNode, webSocketNode, httpNode, udpNode, socketsNode, consoleNode) { Drawing = Drawings.Code, Group = SetUpGroup };
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, AboutNode) { Pinned = true };
+        // Modded: the Mods page, then every page an installed mod adds (from its mod.json, so it shows while the mod is off and says so).
+        Mods = new ModsPage(session.Host, ui);
+        var modsNode = new NavNode("Mods", Glyphs.Puzzle, Mods);
+        var modPageNodes = session.Host.Mods.Mods.Where(m => m.Manifest is not null)
+            .SelectMany(m => m.Manifest!.Pages.Select(p => new NavNode(p.Title, Glyphs.Document, new ModPageView(session.Host, ui, m.Id, p))))
+            .ToArray();
+        var moddedPlace = new NavNode("Modded", Glyphs.Puzzle, Mods, modPageNodes.Prepend(modsNode).ToArray()) { Group = ModdedGroup };
 
         ConnectionCard Card(string glyph, string line, NavNode node, PlatformStatus status, bool canHide = false) => new(glyph, line, node, status, Layout, canHide);
         connectionsHub.Fill(new[]
@@ -571,7 +581,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         session.Obs.DockCard.AttachUi(ui);
         session.Obs.DockCard.OpenSettings = () => Go(chatSettingsNode);
         Nav = new[] { home, live, goalsNode, recipesPlace, commandsPlace, timersNode, controlsPlace, viewersPlace, activitiesPlace, rewardsPlace, moderationPlace,
-            overlaysPlace, voicePlace, ConnectionsPlace, devToolsPlace };
+            overlaysPlace, voicePlace, ConnectionsPlace, devToolsPlace, moddedPlace };
         BottomNav = new[] { SettingsNode };
         // One place is unfolded at a time, so the menu stays short.
         foreach (var place in Places)
@@ -882,6 +892,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public RecipesViewModel Recipes { get; }
     public TimersViewModel Timers { get; }
     public GoalsViewModel Goals { get; }
+    /// <summary>Modded > Mods: turn mods on and off.</summary>
+    public ModsPage Mods { get; }
     public UserDataViewModel UserData { get; }
     public VariablesViewModel Variables { get; }
     public FirstWordsViewModel FirstWords { get; private set; } = null!;

@@ -14,6 +14,7 @@ namespace Cuetra.Scripting.Worker;
 /// Cuetra.CSharpWorker check   reads code, writes {"line", "message"} for the first mistake, or {}.
 ///                             Each "--ref path" after check adds a DLL the code may use.
 /// Cuetra.CSharpWorker format  reads code, writes it formatted.
+/// Cuetra.CSharpWorker mod     runs one mod over mod contract version 1 (docs/mods.md) until Cuetra stops it.
 /// </summary>
 static class Program
 {
@@ -34,8 +35,10 @@ static class Program
                 return 0;
             case "run":
                 return await RunAsync(input, output);
+            case "mod":
+                return ModRunner.Run(input, output);
             default:
-                Console.Error.WriteLine("Use run, check or format.");
+                Console.Error.WriteLine("Use run, check, format or mod.");
                 return 2;
         }
     }
@@ -172,7 +175,7 @@ static class Program
     }
 
     /// <summary>Written to a temporary name, then moved, so a half-written file is never loaded.</summary>
-    static void Save(string dll, string pdb, byte[] image, byte[] symbols)
+    internal static void Save(string dll, string pdb, byte[] image, byte[] symbols)
     {
         try
         {

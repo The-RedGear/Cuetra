@@ -1,0 +1,95 @@
+{
+  // Vouchers and Discounts: the example mod. Copy this folder into UserData/Mods to use it.
+  "id": "vouchers",
+  "name": "Vouchers and Discounts",
+  "version": "1.0.0",
+  "author": "RedGear",
+  "description": "Vouchers are free uses of an item you give viewers: up to 3 each, gone after 24 hours. Discount coupons take a percent off one item, and their timer starts the first time the viewer uses them.",
+  "api": 1,
+  "needs": ["chat", "variables", "viewers"],
+  "steps": [
+    {
+      "id": "give",
+      "title": "Give voucher",
+      "description": "Gives the viewer a voucher for an item. When they already hold the most allowed, it is voided instead. Sets %voucherGiven% (true or false), %voucherItem%, %voucherCount% and %voucherTotal%.",
+      "settings": [
+        { "name": "item", "label": "Item", "required": true, "help": "Any name, like Hydrate or Spin the wheel. %input0% is the first word after the command." },
+        { "name": "count", "label": "How many", "type": "number", "default": "1" },
+        { "name": "hours", "label": "Gone after (hours)", "type": "number", "help": "Empty uses the hours on the Vouchers page (24 to start)." },
+        { "name": "viewer", "label": "Viewer", "help": "A name, like %targetUser%. Empty gives it to the viewer who started the recipe." },
+        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" }
+      ]
+    },
+    {
+      "id": "use",
+      "title": "Use voucher",
+      "description": "Uses one of the viewer's vouchers for an item, the one that runs out first. Sets %voucherUsed% to true, or false when they have none, so an If step can charge points instead.",
+      "settings": [
+        { "name": "item", "label": "Item", "required": true }
+      ]
+    },
+    {
+      "id": "list",
+      "title": "List vouchers",
+      "description": "Sets %voucherList% (like Hydrate x2 | Spin x1) and %voucherTotal% for the viewer, and can say it in chat.",
+      "settings": [
+        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" }
+      ]
+    },
+    {
+      "id": "give-everyone",
+      "title": "Give voucher to everyone here",
+      "description": "Gives a voucher to everyone in chat now, skipping those who hold the most allowed. Undo give to everyone takes it back. Sets %voucherGivenTo%.",
+      "settings": [
+        { "name": "item", "label": "Item", "required": true },
+        { "name": "count", "label": "How many", "type": "number", "default": "1" },
+        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" }
+      ]
+    },
+    {
+      "id": "undo-everyone",
+      "title": "Undo give to everyone",
+      "description": "Takes back the last Give voucher to everyone here. Sets %voucherRestored% to how many viewers it put back.",
+      "settings": []
+    },
+    {
+      "id": "give-discount",
+      "title": "Give discount coupon",
+      "description": "Gives the viewer a coupon for a percent off one item. It replaces a coupon they had. Its timer starts the first time they use it, and an unused coupon is gone after a day.",
+      "settings": [
+        { "name": "item", "label": "Item", "required": true },
+        { "name": "percent", "label": "Percent off", "type": "number", "default": "25", "help": "1 to 90." },
+        { "name": "minutes", "label": "Lasts (minutes)", "type": "number", "default": "12", "help": "From the first use, up to 30." },
+        { "name": "viewer", "label": "Viewer", "help": "Empty gives it to the viewer who started the recipe." }
+      ]
+    },
+    {
+      "id": "price",
+      "title": "Price with discount",
+      "description": "Works out what the viewer pays for an item: their coupon or the channel sale, whichever takes more off. Sets %discountPrice%, %discountPercent%, %discountSaved% and %discountSource% (coupon, sale or none). Then use Spend points with %discountPrice%.",
+      "settings": [
+        { "name": "item", "label": "Item", "required": true },
+        { "name": "price", "label": "Full price", "type": "number", "required": true },
+        { "name": "start", "label": "Start the coupon's timer", "type": "switch", "default": "true", "help": "Off only checks the price, for a !price command." }
+      ]
+    },
+    {
+      "id": "discount-status",
+      "title": "Discount coupon status",
+      "description": "Sets %discountStatus% to a sentence about the viewer's coupon and can say it in chat, like a !discount command.",
+      "settings": [
+        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" }
+      ]
+    }
+  ],
+  "triggers": [
+    { "id": "voucher-given", "title": "Voucher given", "description": "A viewer got a voucher.", "variables": ["voucherItem", "voucherCount", "voucherTotal"] },
+    { "id": "voucher-voided", "title": "Voucher voided", "description": "A voucher was not given because the viewer holds the most allowed.", "variables": ["voucherItem", "voucherTotal"] },
+    { "id": "voucher-used", "title": "Voucher used", "description": "A viewer used a voucher.", "variables": ["voucherItem", "voucherLeft"] },
+    { "id": "discount-given", "title": "Discount coupon given", "description": "A viewer got a discount coupon.", "variables": ["discountItem", "discountPercent", "discountMinutes"] }
+  ],
+  "pages": [
+    { "id": "vouchers", "title": "Vouchers", "description": "Who holds vouchers, and give or take them back." },
+    { "id": "discounts", "title": "Discounts", "description": "Discount coupons and the channel sale." }
+  ]
+}

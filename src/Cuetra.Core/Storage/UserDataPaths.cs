@@ -37,6 +37,10 @@ public sealed class UserDataPaths
     public string Voice => Path.Combine(Root, "Voice");
     /// <summary>Live: how scenes and audio inputs are grouped, with their icons and colors, one file per stream-app connection.</summary>
     public string Live => Path.Combine(Root, "Live");
+    /// <summary>Mods: one folder per mod, with its mod.json and .cs files (docs/mods.md).</summary>
+    public string Mods => Path.Combine(Root, "Mods");
+    /// <summary>What each mod saves, one folder per mod, kept apart so replacing a mod's folder keeps its data.</summary>
+    public string ModData => Path.Combine(Root, "ModData");
 
     /// <param name="backups">Where backups go. Null keeps them inside the show folder.</param>
     public UserDataPaths(string root, string? backups = null)
@@ -65,6 +69,7 @@ public sealed class UserDataPaths
         Ensure(Goals, "Goals: goals.json lists your goals. progress.json is how far each one is. history.jsonl has every finished day, week, stream or run of a goal, one per line. Change goals on the Goals page.");
         Ensure(Voice, "Voice: your voices from the Voice page (name, color, icon, speed, pitch, volume) and the Output tab, in voices.json. Edit them on the Voice page.");
         Ensure(Live, "Live: how scenes and audio inputs are grouped on the Live page, with the icon and color you picked, one file per stream-app connection. A look stays when a scene or input leaves the app, so it comes back the same. Edit them on Live.");
+        Ensure(Mods, "Mods: add-ons that give Cuetra new steps, triggers and pages. One folder per mod, with a mod.json and its .cs files. A new mod starts turned off: turn it on on the Mods page, under Modded, after reading what it may do. Each mod's saved data is in ModData, so replacing a mod's folder keeps it. See docs/mods.md.");
         Ensure(Chat, "Chat: your saved chat, one folder per platform and month, one .txt per day that you can open in any text editor. The .jsonl beside it is the copy Cuetra reads: do not edit it. Choose how long chat is kept, or delete it, in Chat settings > Chat history.",
             replaces: "Chat: history.jsonl is your chat history (the last 2000 lines of chat and events), so the Chat window and the OBS dock are not empty after a restart. Type /clear in the Chat window to wipe it. Do not edit it by hand.");
         Ensure(Icons, "Icons: icons you imported, one .svg file each. Add them in Edit recipe > Import icon. The file name is the icon's name.");

@@ -1,0 +1,253 @@
+# Mods
+
+A mod adds things to Cuetra that are not built in: its own steps for recipes, its own triggers, its own pages under **Modded** in the left bar, its own saved data, and code that reacts to what happens on stream. Use one when a system is too big for a Run C# step but is not something every streamer needs, like a voucher system or a discount system.
+
+The example mod, **Vouchers and Discounts**, is in the `mods/vouchers` folder of this repository. Read it next to this page.
+
+## Using a mod
+
+1. Copy the mod's folder into `UserData/Mods`, so you have `UserData/Mods/vouchers/mod.json`.
+2. In Cuetra, open **Modded > Mods** and press **Read mods again** (or restart Cuetra).
+3. Read what the mod may do and what it adds, then turn its switch on. Cuetra asks once more, listing what it may do.
+4. Its steps show in the recipe editor under **Add > Modded**, its triggers under **Add trigger > Modded**, and its pages under **Modded** in the left bar.
+
+Pages from a mod you just added show in the left bar after Cuetra restarts. Its steps and triggers work at once.
+
+A new mod always starts turned off. Turning one off stops it at once, and Cuetra remembers it stays off. Each mod's saved data lives in `UserData/ModData/<mod id>`, so replacing a mod's folder with a newer version keeps it. Deleting a mod's folder leaves its data alone.
+
+### What a mod may do
+
+A mod lists what it needs in `mod.json`. It can only do what is on that list, and only after you turn it on and say yes:
+
+| Need | On the Mods page | Lets it |
+|---|---|---|
+| `chat` | Send chat messages | Send a message to chat |
+| `variables` | Read and change your variables | Read and set global variables and viewer variables |
+| `points` | Read and change viewers' points | Read, add and take away points |
+| `viewers` | See who is in chat | List the viewers in chat now, and find a viewer by name |
+| `events` | See everything that happens on stream | Get every event it asks for (chat, subs, raids and more) |
+
+Every mod may also keep its own saved data and fire its own triggers without asking.
+
+When a new version of a mod asks for something it did not before, Cuetra keeps it off and says so in Activity. Turn it on again on the Mods page to allow it.
+
+A mod is C# code that runs on your PC, in its own process, with your Windows account's rights. The list above is what Cuetra lets it do through Cuetra, not a sandbox: a mod could still read files or reach the internet on its own. Turn on only mods from people you trust, the same as any program you download.
+
+### When a mod breaks
+
+A broken mod never takes Cuetra down. It stops, and Activity says which mod and why, under **mods**:
+
+- A `mod.json` with a mistake: "The mod in Mods/vouchers cannot load: two steps are called "give"." Fix the file and press **Read mods again**.
+- Code that does not compile: the file and line, like "Vouchers.cs line 40: ...".
+- A mod that crashes or stops answering for 10 seconds is stopped. Its steps fail with a readable message until you press **Start again** on the Mods page.
+- A mod that tries something it did not ask for: "Vouchers and Discounts may not send chat messages: add "chat" to "needs" in mod.json, then turn the mod on again."
+- A recipe that uses a step of a mod that is off fails that step: "Vouchers and Discounts: Give voucher: The mod Vouchers and Discounts is turned off. Turn it on on the Mods page."
+
+### Simulate
+
+When a recipe is simulated, its mod steps run, but nothing is kept: chat is simulated, and setting variables, changing points or saving data each write a "[simulated] ... would ..." line to Activity instead. Triggers a mod fires during a simulated run are simulated too.
+
+## Making a mod
+
+A mod is a folder in `UserData/Mods` with a `mod.json` and one or more `.cs` files (subfolders are fine). Cuetra compiles them itself the first time the mod starts, and again after any file changes. You do not need Visual Studio.
+
+```
+UserData/Mods/
+  vouchers/
+    mod.json
+    Vouchers.cs
+    Discounts.cs
+```
+
+### mod.json
+
+`mod.json` is JSON. `//` comments are allowed.
+
+```json
+{
+  "id": "vouchers",
+  "name": "Vouchers and Discounts",
+  "version": "1.0.0",
+  "author": "RedGear",
+  "description": "What it does, in a sentence or two for a streamer.",
+  "api": 1,
+  "needs": ["chat", "variables", "viewers"],
+  "events": [],
+  "steps": [
+    {
+      "id": "give",
+      "title": "Give voucher",
+      "description": "What it does and which %variables% it sets.",
+      "settings": [
+        { "name": "item", "label": "Item", "required": true, "help": "Shown behind a ? icon." },
+        { "name": "count", "label": "How many", "type": "number", "default": "1" },
+        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" },
+        { "name": "mode", "label": "Mode", "type": "choice", "choices": ["Add", "Replace"] }
+      ]
+    }
+  ],
+  "triggers": [
+    { "id": "voucher-given", "title": "Voucher given", "description": "A viewer got a voucher.", "variables": ["voucherItem"] }
+  ],
+  "pages": [
+    { "id": "vouchers", "title": "Vouchers", "description": "Who holds vouchers." }
+  ]
+}
+```
+
+| Field | What it is |
+|---|---|
+| `id` | Small letters, numbers and `-`, up to 40. Empty uses the folder name. It names the mod's data folder, so do not change it later |
+| `name` | What streamers see. Required |
+| `version`, `author`, `description` | Shown on the Mods page |
+| `api` | The mod contract it was made for. This Cuetra speaks `1`. A mod made for a newer contract does not load and says to update Cuetra |
+| `needs` | What it may do, from the table above |
+| `events` | Events it wants, like `"chat-message"`, `"twitch:raid"` or `"*"` for all. Needs `"events"` in `needs` |
+| `steps` | Its steps. In recipe files their kind is `mod.<mod id>.<step id>`, like `mod.vouchers.give` |
+| `steps[].settings` | Boxes in the step editor. `type` is `text` (the default), `longtext`, `number`, `switch` or `choice`. Values may hold `%variables%`, filled in before your code gets them |
+| `triggers` | Its triggers. In recipe files: source `mod.<mod id>`, type the trigger's id. `variables` lists what the trigger gives a recipe |
+| `pages` | Pages under Modded in the left bar |
+
+### The code
+
+Write one class that inherits `CuetraMod` and override what you need. Every file already has `using System`, `System.Collections.Generic`, `System.IO`, `System.Linq`, `System.Text`, `System.Threading.Tasks`, `System.Globalization` and `Cuetra.Mods`, and can use Newtonsoft.Json like a Run C# step.
+
+```csharp
+public class HelloMod : CuetraMod
+{
+    public override void Start() => Show.Log("Hello is running.");
+
+    public override void RunStep(StepCall step)
+    {
+        switch (step.Step)
+        {
+            case "greet":
+                var who = step.Viewer?.Login ?? "friend";
+                step.Set("greeting", $"Hello, {who}!");
+                Show.Say($"Hello, @{who}!");
+                break;
+            default:
+                base.RunStep(step);
+                break;
+        }
+    }
+
+    public override Page GetPage(PageCall page)
+    {
+        var p = new Page().Stats(("Greetings", Show.Data.Load<Counter>("count").Value));
+        p.Buttons(new Button("reset", "Start again", Confirm: "Set the count back to 0?"));
+        return p;
+    }
+
+    public override string? OnButton(PageCall page)
+    {
+        if (page.Action == "reset") Show.Data.Save("count", new Counter());
+        return "The count is back to 0.";
+    }
+}
+
+public class Counter { public long Value { get; set; } }
+```
+
+Calls run one at a time, so a mod never needs locks. Throw `ModFailed("what went wrong")` to fail a step or a button with your own message: the recipe's step fails with it, or the page shows it.
+
+#### CuetraMod
+
+| Member | When Cuetra calls it |
+|---|---|
+| `Show` | Everything your mod can do through Cuetra (below) |
+| `Start()` | Once, when the mod starts |
+| `Stop()` | When the mod is turned off or Cuetra closes. Keep it short |
+| `RunStep(StepCall step)` | A recipe reached one of your steps |
+| `OnEvent(ModEvent ev)` | Something you listed in `events` happened |
+| `GetPage(PageCall page)` | One of your pages is opened, or needs drawing again |
+| `OnButton(PageCall page)` | A button on one of your pages was pressed. Return a line to show, or null. The page is drawn again after |
+
+#### StepCall
+
+| Member | What it is |
+|---|---|
+| `Step` | The step id from mod.json |
+| `Setting(name, fallback)`, `Number(name, fallback)`, `Switch(name, fallback)` | The step's settings, with `%variables%` already filled in |
+| `Get<T>(name, fallback)`, `Set(name, value)` | The recipe's variables. What you set is there for the next steps |
+| `Viewer` | The viewer who started the recipe, or null |
+| `Recipe`, `Simulated` | The recipe's name, and whether it is a simulated run |
+| `Stop()` | Stops the recipe after this step, like the Stop step |
+
+#### ModEvent
+
+`Source`, `Type`, `Text`, `Viewer`, `Simulated` and `Data` (the event's own values). A mod never gets the events it fires itself.
+
+#### PageCall
+
+`Page` (the page id), `Action` and `Arg` (the button pressed and its `Arg`), and `Value(name)`, `Number(name)` and `Values` for what was typed into a form.
+
+#### Show
+
+| Member | Needs | What it does |
+|---|---|---|
+| `Id`, `Name` | | The mod's id and name |
+| `Now` | | Cuetra's clock. Use it instead of `DateTimeOffset.Now`, so tests can move time |
+| `Simulated` | | True while answering a simulated run |
+| `Log(text)`, `Warn(text)`, `Error(text)` | | A line in Activity, named after your mod |
+| `Data` | | Your saved data (below) |
+| `Say(text)` | chat | Sends a chat message. Returns false when it could not be sent |
+| `GetGlobal(name)`, `GetGlobalNumber(name)`, `SetGlobal(name, value, remember)` | variables | Global variables. `remember: false` keeps it only until Cuetra closes |
+| `GetViewerVar(viewer, name)`, `SetViewerVar(viewer, name, value)` | variables | A viewer's own variables |
+| `GetPoints(viewer, currency)`, `AddPoints(viewer, amount, currency, reason)` | points | Points. A negative amount takes points away, and fails when the viewer has too few |
+| `PresentViewers()` | viewers | Everyone in chat now |
+| `FindViewer(login, platform)` | viewers | A viewer by name: in chat now, or seen before. Null when unknown |
+| `Trigger(id, data, viewer)` | | Fires one of your triggers. `data` (an object or a dictionary) becomes the recipe's variables |
+
+#### Saved data
+
+`Show.Data.Save("holders", value)` and `Show.Data.Load<T>("holders")` keep any object as JSON in `UserData/ModData/<mod id>/holders.json`. `LoadText`, `SaveText` and `List()` work with plain text. Names are letters, numbers, `-` and `_`. Each file is written safely, so a crash never leaves half a file. Up to 4 MB a file.
+
+#### Pages
+
+A mod says what is on a page and Cuetra draws it, so it matches the rest of the app in light and dark.
+
+```csharp
+var page = new Page("Vouchers", "Who holds vouchers right now.");
+page.Stats(("Viewers", 4), ("Vouchers", 9));
+var table = page.Table("Holders", "Viewer", "Item", "Left").Empty("Nobody holds a voucher.");
+table.Row("bo", "Hydrate", 2).With(new Button("take", "Take one back", Arg: "twitch:11:Hydrate"));
+page.Form("Give a voucher", "give", "Give")
+    .Text("viewer", "Viewer")
+    .Text("item", "Item")
+    .Number("count", "How many", 1)
+    .Switch("announce", "Say it in chat", true)
+    .Choice("hours", "Gone after", new[] { "1", "24" }, "24", help: "Hours.");
+page.Buttons(new Button("undo", "Undo give to everyone", Confirm: "Take back the last give to everyone?"));
+page.Paragraph("Vouchers run out after 24 hours.", "How it works");
+```
+
+A table shows up to 500 rows. A button with `Primary: true` uses the accent color, and one with `Confirm` asks first.
+
+## Mod contract v1
+
+This is how Cuetra and a mod talk. You only need it to write a mod in something other than C#, which Cuetra does not support yet, or to work on Cuetra itself.
+
+Each turned-on mod runs as `Cuetra.CSharpWorker mod`, one process per mod. They talk in JSON, one object per line, on standard input and output. Every object has `op`.
+
+1. Cuetra sends `{"v":1,"op":"start","mod":"vouchers","name":"...","now":"...","cache":"...","files":[{"name":"Vouchers.cs","code":"..."}]}`.
+2. The mod answers `{"op":"ready"}`, or `{"op":"error","message":"...","file":"Vouchers.cs","line":40}`.
+3. Cuetra sends one request at a time, each with an `id` and the current time in `now`:
+   - `{"op":"step","step":"give","settings":{...},"vars":{...},"simulated":false,"recipe":"..."}`
+   - `{"op":"event","event":{"source":"twitch","type":"raid","text":null,"simulated":false,"platform":"twitch","userId":"11","user":"bo","userName":"Bo","data":{...}}}`
+   - `{"op":"page","page":"vouchers"}`
+   - `{"op":"action","page":"vouchers","action":"give","arg":null,"values":{"item":"Hydrate"}}`
+4. While working on a request the mod may send `{"op":"call","id":7,"fn":"chat.say","args":{"text":"hi"}}` and wait for `{"op":"reply","id":7,"ok":true,"value":true}` (or `"ok":false,"error":"..."`). Functions: `chat.say`, `global.get`, `global.set`, `viewer.get`, `viewer.set`, `points.get`, `points.add`, `viewers.present`, `viewers.find`, `trigger`, `data.load`, `data.save`, `data.list`.
+5. It answers each request with `{"op":"result","id":...,"ok":true}`, plus `vars` (the recipe's variables after a step), `stop` (stop the recipe), `page` (a page) or `message` (after a button). A failure is `"ok":false,"error":"...","file":"...","line":...`.
+6. `{"op":"log","level":"info","text":"..."}` writes to Activity at any time.
+7. `{"op":"stop"}` asks the mod to finish. A mod that has not ended within a few seconds is closed.
+
+An answer that takes longer than 10 seconds, an unknown `op`, a line that is not JSON, or the process ending stops that mod and writes why to Activity.
+
+New things will be added to contract 1 in ways old mods ignore. Anything that would break a mod made for 1 becomes contract 2, and Cuetra says so when it loads an older mod.
+
+## Not built yet
+
+- Pages from a mod added while Cuetra is open show after a restart.
+- Mods can only be written in C#.
+- Mods cannot add new kinds of sound filters, overlay widgets or platform connections yet. Ask on the issue tracker if you need one.

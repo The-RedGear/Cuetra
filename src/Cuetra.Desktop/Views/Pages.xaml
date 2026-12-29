@@ -13405,4 +13405,234 @@
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>
+
+    <!-- Modded > Mods: each mod folder, what it may do, what it adds, and its switch -->
+    <DataTemplate DataType="{x:Type vm:ModsPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <DockPanel Margin="0,0,0,10">
+                    <Button DockPanel.Dock="Right" Content="Read mods again" Command="{Binding Reload}" Margin="8,0,0,0"
+                            ToolTip="Reads the Mods folder again. Pages from a newly added mod show after Cuetra restarts." />
+                    <Button DockPanel.Dock="Right" Content="Open folder" Command="{Binding OpenFolder}" />
+                    <TextBlock Text="{Binding Folder}" Style="{StaticResource Muted}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Folder}" />
+                </DockPanel>
+                <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
+                           Style="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,8" TextWrapping="Wrap" />
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding NoMods, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel>
+                        <TextBlock Text="No mods yet" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Put a mod's folder in the Mods folder, then press Read mods again." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <ItemsControl ItemsSource="{Binding Mods}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" IsEnabled="{Binding CanTurnOn}"
+                                                  VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}" ToolTip="On, and on again when Cuetra opens" />
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" />
+                                            <TextBlock Text="{Binding Byline}" Style="{StaticResource RowText}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Description}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                               Visibility="{Binding HasDescription, Converter={StaticResource BoolToVisible}}" />
+                                    <TextBlock Text="{Binding State}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="It may" Style="{StaticResource PanelTitle}" FontSize="13" Margin="0,10,0,2" />
+                                    <ItemsControl ItemsSource="{Binding Access}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding StringFormat=- {0}}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="It adds" Style="{StaticResource PanelTitle}" FontSize="13" Margin="0,10,0,2" />
+                                    <ItemsControl ItemsSource="{Binding Adds}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding StringFormat=- {0}}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                        <Button Content="Start again" Command="{Binding StartAgain}" Margin="0,0,8,0" Style="{StaticResource PrimaryButton}"
+                                                Visibility="{Binding CanStartAgain, Converter={StaticResource BoolToVisible}}" />
+                                        <Button Content="Open its folder" Command="{Binding OpenFolder}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- A button on a mod page. Primary ones use the accent color. -->
+    <DataTemplate x:Key="ModButton">
+        <Grid Margin="0,0,8,0">
+            <Button Content="{Binding Label}" Command="{Binding Command}" Style="{StaticResource PrimaryButton}"
+                    Visibility="{Binding Primary, Converter={StaticResource BoolToVisible}}" />
+            <Button Content="{Binding Label}" Command="{Binding Command}"
+                    Visibility="{Binding Primary, Converter={StaticResource InverseBoolToVisible}}" />
+        </Grid>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ModTextView}">
+        <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="{Binding Title}" Style="{StaticResource PanelTitle}" Margin="0,0,0,4" Visibility="{Binding HasTitle, Converter={StaticResource BoolToVisible}}" />
+                <TextBlock Text="{Binding Text}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ModStatsView}">
+        <StackPanel Margin="0,0,0,8">
+            <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Visibility="{Binding HasTitle, Converter={StaticResource BoolToVisible}}" />
+            <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource Panel}" Padding="16,12" Margin="0,0,8,8" MinWidth="150">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Value}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock Text="{Binding Label}" Style="{StaticResource RowText}" />
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ModTableView}">
+        <StackPanel Margin="0,0,0,8">
+            <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Visibility="{Binding HasTitle, Converter={StaticResource BoolToVisible}}" />
+            <Border Style="{StaticResource Panel}" Padding="16,10">
+                <StackPanel>
+                    <ItemsControl ItemsSource="{Binding Columns}" Focusable="False" Margin="0,0,0,6">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><UniformGrid Rows="1" Columns="{Binding ColumnCount}" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" Style="{StaticResource Muted}" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding Empty}" Style="{StaticResource RowText}" Margin="0,4" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />
+                    <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,6">
+                                    <DockPanel>
+                                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Buttons}" ItemTemplate="{StaticResource ModButton}" Focusable="False"
+                                                      Visibility="{Binding HasButtons, Converter={StaticResource BoolToVisible}}" VerticalAlignment="Center">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                        <ItemsControl ItemsSource="{Binding Cells}" Focusable="False" VerticalAlignment="Center">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><UniformGrid Rows="1" Columns="{Binding ColumnCount}" /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" Foreground="{DynamicResource TextBrush}" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ModButtonsView}">
+        <StackPanel Margin="0,0,0,8">
+            <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Visibility="{Binding HasTitle, Converter={StaticResource BoolToVisible}}" />
+            <ItemsControl ItemsSource="{Binding Buttons}" ItemTemplate="{StaticResource ModButton}" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ModFormView}">
+        <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="{Binding Title}" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" Visibility="{Binding HasTitle, Converter={StaticResource BoolToVisible}}" />
+                <ItemsControl ItemsSource="{Binding Fields}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    <ToggleButton Style="{StaticResource HelpButton}" Content="{Binding Help}" Margin="6,0,0,0"
+                                                  Visibility="{Binding HasHelp, Converter={StaticResource BoolToVisible}}" />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Label}"
+                                         Visibility="{Binding IsText, Converter={StaticResource BoolToVisible}}" />
+                                <TextBox Grid.Column="1" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Label}"
+                                         AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" VerticalContentAlignment="Top"
+                                         Visibility="{Binding IsLongText, Converter={StaticResource BoolToVisible}}" />
+                                <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IsOn}" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Label}"
+                                          Visibility="{Binding IsSwitch, Converter={StaticResource BoolToVisible}}" />
+                                <ComboBox Grid.Column="1" ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" AutomationProperties.Name="{Binding Label}"
+                                          Visibility="{Binding IsChoice, Converter={StaticResource BoolToVisible}}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ContentPresenter Content="{Binding Submit}" ContentTemplate="{StaticResource ModButton}" HorizontalAlignment="Left" Margin="0,4,0,0" />
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
+    <!-- A page a mod adds: the mod says what is on it, Cuetra draws it -->
+    <DataTemplate DataType="{x:Type vm:ModPageView}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" FontSize="12.5" Margin="0,0,0,10" TextWrapping="Wrap">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="Loading..." Style="{StaticResource Muted}" Margin="0,0,0,8" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisible}}" />
+                <ItemsControl ItemsSource="{Binding Blocks}" Focusable="False" />
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
 </ResourceDictionary>

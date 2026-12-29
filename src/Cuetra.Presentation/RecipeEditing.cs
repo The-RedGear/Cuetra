@@ -526,7 +526,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         }
         menu.Add(MenuEntry.Separator);
         // YouTube and Kick steps show once that platform is turned on (Home > platforms), like everywhere else.
-        foreach (var area in Catalog.Steps.GroupBy(s => s.Category).Where(a => a.Key switch { "YouTube" => _s.Platforms.IsOn("youtube"), "Kick" => _s.Platforms.IsOn("kick"), _ => true }))
+        foreach (var area in Catalog.AllSteps.GroupBy(s => s.Category).Where(a => a.Key switch { "YouTube" => _s.Platforms.IsOn("youtube"), "Kick" => _s.Platforms.IsOn("kick"), _ => true }))
         {
             var loose = area.Where(s => s.Group is null).Select(Item);
             var groups = area.Where(s => s.Group is not null).GroupBy(s => s.Group!).Select(g => MenuEntry.Sub(g.Key, null, g.Select(Item).ToArray()));
@@ -557,6 +557,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         "Files and web" => Glyphs.Folder,
         "This PC" => Glyphs.Platforms,
         "Stream Deck" => Glyphs.Sliders,
+        Core.Mods.ModHost.Area => Glyphs.Puzzle,
         _ => null,
     };
 
@@ -582,7 +583,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
                 return hits.Length > 0 ? hits : new[] { MenuEntry.Label("No triggers match. Try fewer words.") };
             }),
         };
-        var recent = RecentTriggers.Kinds.Select(id => Catalog.Triggers.FirstOrDefault(t => t.Id == id)).OfType<TriggerInfo>().Where(t => !_s.Platforms.Hides(t.Category)).ToList();
+        var recent = RecentTriggers.Kinds.Select(id => Catalog.AllTriggers.FirstOrDefault(t => t.Id == id)).OfType<TriggerInfo>().Where(t => !_s.Platforms.Hides(t.Category)).ToList();
         if (recent.Count > 0)
         {
             menu.Add(MenuEntry.Separator);
@@ -590,7 +591,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             menu.AddRange(recent.Select(t => MenuEntry.Do($"{Title(t)}   {t.Category}", () => Pick(t))));
         }
         menu.Add(MenuEntry.Separator);
-        foreach (var area in Catalog.Triggers.Where(t => !_s.Platforms.Hides(t.Category)).GroupBy(t => t.Category))
+        foreach (var area in Catalog.AllTriggers.Where(t => !_s.Platforms.Hides(t.Category)).GroupBy(t => t.Category))
         {
             var loose = area.Where(t => t.Group is null).Select(Item);
             var groups = area.Where(t => t.Group is not null).GroupBy(t => t.Group!)
@@ -606,6 +607,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         "Chat" => Glyphs.Chat,
         "Twitch" or "YouTube" or "Kick" => Glyphs.Twitch,
         "Cuetra" => Glyphs.Recipes,
+        Core.Mods.ModHost.Area => Glyphs.Puzzle,
         "OBS Studio" or "Meld Studio" or "Streamlabs Desktop" => Glyphs.Live,
         "Integrations" => Glyphs.Plug,
         "Elgato" => Glyphs.Platforms,
@@ -1914,10 +1916,10 @@ public sealed class ScenarioDialog : DialogViewModel, IRowMenus
     public override double Width => 540;
 
     /// <summary>Which kind of trigger the scenario fires, shown as "Twitch > Raid".</summary>
-    public IReadOnlyList<TriggerInfo> TriggerChoices => Catalog.Triggers;
+    public IReadOnlyList<TriggerInfo> TriggerChoices => Catalog.AllTriggers;
     public TriggerInfo? TriggerChoice
     {
-        get => Catalog.Triggers.FirstOrDefault(t => t.Id == _trigger);
+        get => Catalog.AllTriggers.FirstOrDefault(t => t.Id == _trigger);
         set { if (value is not null && Set(ref _trigger, value.Id, nameof(Trigger))) { Raise(); Raise(nameof(Hint)); } }
     }
     public string Trigger => _trigger;

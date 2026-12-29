@@ -1137,7 +1137,41 @@ public static class Catalog
     /// <summary>The catalog entry for a Streamer.bot trigger number, if Cuetra has one.</summary>
     public static TriggerInfo? ForStreamerBot(int code) => Triggers.FirstOrDefault(t => t.StreamerBotCode == code);
 
-    public static StepInfo? Step(string kind) => Steps.FirstOrDefault(s => string.Equals(s.Kind, kind, StringComparison.OrdinalIgnoreCase));
+    public static StepInfo? Step(string kind) => Steps.FirstOrDefault(s => string.Equals(s.Kind, kind, StringComparison.OrdinalIgnoreCase))
+        ?? ModSteps.FirstOrDefault(s => string.Equals(s.Kind, kind, StringComparison.OrdinalIgnoreCase));
+
+    // ------------------------------------------------------------------ steps and triggers from mods
+
+    static readonly object ModGate = new();
+    static Dictionary<string, (IReadOnlyList<StepInfo> Steps, IReadOnlyList<TriggerInfo> Triggers)> _mods = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Steps installed mods add (Mods/&lt;mod&gt;/mod.json), under Modded in the Add menu. Kept apart from the built-in Steps.</summary>
+    public static IReadOnlyList<StepInfo> ModSteps { get { lock (ModGate) return _mods.Values.SelectMany(m => m.Steps).ToArray(); } }
+
+    /// <summary>Triggers installed mods add, under Modded in the Add menu.</summary>
+    public static IReadOnlyList<TriggerInfo> ModTriggers { get { lock (ModGate) return _mods.Values.SelectMany(m => m.Triggers).ToArray(); } }
+
+    /// <summary>The built-in steps, then the ones mods add: what the Add menu and search list.</summary>
+    public static IReadOnlyList<StepInfo> AllSteps => Steps.Concat(ModSteps).ToArray();
+
+    /// <summary>The built-in triggers, then the ones mods add.</summary>
+    public static IReadOnlyList<TriggerInfo> AllTriggers => Triggers.Concat(ModTriggers).ToArray();
+
+    /// <summary>Sets what one mod adds, replacing what it added before. ModHost calls it for each mod it reads.</summary>
+    public static void SetModEntries(string mod, IReadOnlyList<StepInfo> steps, IReadOnlyList<TriggerInfo> triggers)
+    {
+        lock (ModGate) _mods = new(_mods, StringComparer.OrdinalIgnoreCase) { [mod] = (steps, triggers) };
+    }
+
+    public static void RemoveModEntries(string mod)
+    {
+        lock (ModGate)
+        {
+            var copy = new Dictionary<string, (IReadOnlyList<StepInfo>, IReadOnlyList<TriggerInfo>)>(_mods, StringComparer.OrdinalIgnoreCase);
+            copy.Remove(mod);
+            _mods = copy;
+        }
+    }
 
     /// <summary>Which catalog entry a trigger is (null for one written by hand that matches none).</summary>
     /// <summary>True for triggers that fire at a time they name in At, like Subathon time left reached.</summary>
@@ -1211,17 +1245,17 @@ public static class Catalog
     static TriggerInfo? EventEntry(Trigger t)
     {
         // Many platforms use the same type names (chat.message on YouTube and Kick), so the source decides.
-        var same = Triggers.Where(i => i.Kind == TriggerKind.Event && string.Equals(i.Type, t.Type, StringComparison.OrdinalIgnoreCase)).ToList();
+        var same = AllTriggers.Where(i => i.Kind == TriggerKind.Event && string.Equals(i.Type, t.Type, StringComparison.OrdinalIgnoreCase)).ToList();
         return same.FirstOrDefault(i => string.Equals(i.Source, t.Source, StringComparison.OrdinalIgnoreCase))
                ?? same.FirstOrDefault(i => i.Source is null)
                ?? same.FirstOrDefault();
     }
 
     /// <summary>Search by words, matching title, category, kind and description. Best matches first.</summary>
-    public static IReadOnlyList<StepInfo> SearchSteps(string query) => Search(Steps, query, s => (s.Title, s.Group is null ? s.Category : $"{s.Category} {s.Group}", s.Kind, s.Description));
+    public static IReadOnlyList<StepInfo> SearchSteps(string query) => Search(AllSteps, query, s => (s.Title, s.Group is null ? s.Category : $"{s.Category} {s.Group}", s.Kind, s.Description));
 
     public static IReadOnlyList<TriggerInfo> SearchTriggers(string query) =>
-        Search(Triggers, query, t => (t.Title, t.Group is null ? t.Category : $"{t.Category} {t.Group}", t.Type ?? t.Id, t.Description));
+        Search(AllTriggers, query, t => (t.Title, t.Group is null ? t.Category : $"{t.Category} {t.Group}", t.Type ?? t.Id, t.Description));
 
     static IReadOnlyList<T> Search<T>(IEnumerable<T> items, string query, Func<T, (string Title, string Category, string Kind, string Description)> text)
     {

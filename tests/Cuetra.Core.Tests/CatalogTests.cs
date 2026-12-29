@@ -55,7 +55,8 @@ public class CatalogTests
         Assert.Empty(Catalog.SearchSteps("zzz"));
         Assert.Equal("raid", Catalog.SearchTriggers("raid").First().Id);
         Assert.Equal("chat.first", Catalog.SearchTriggers("first").First().Id);
-        Assert.Equal(Catalog.Triggers.Count, Catalog.SearchTriggers("").Count);
+        // Mod tests running at the same time may add their triggers, so only the built-in ones are counted.
+        Assert.Equal(Catalog.Triggers.Count, Catalog.SearchTriggers("").Count(t => !t.Id.StartsWith("mod.", StringComparison.Ordinal)));
     }
 
     [Fact]

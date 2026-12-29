@@ -358,6 +358,8 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 
 **StreamElements and Streamlabs:** Part. Tip and Donation, Connected and Disconnected are live, over each service's own WebSocket with the token from its website (TipTests). No: StreamElements Merch, Streamlabs Merchandise and Charity Donation, which stay simulate only.
 
+**Mods (a Cuetra extra, not in the totals):** Streamer.bot has no add-on system. Cuetra mods add their own steps, triggers, pages and saved data, each in its own process with a permission list (docs/mods.md; ModTests, VoucherModTests, ModPagesTests).
+
 **Integrations, none built yet:** Crowd Control, DonorDrive, Elgato (Camera Hub, Wave Link, Studio, Control Center), Fourthwall, HypeRate, IFTTT, Ko-fi, Lumia Stream, Pally.gg, Patreon, Pulsoid, Shopify, Speaker.bot, StreamFog, StreamLoots, Throne, TipeeeStream, T.I.T.S., TreatStream, Voicemod, VTube Studio, OBSBOT, PolyPop, Mtion. Several of these reach Streamer.bot through its own website; Cuetra connects to each service's public API or webhooks directly. The Stream Deck plugin is built (docs/stream-deck.md).
 
 ## Order of work

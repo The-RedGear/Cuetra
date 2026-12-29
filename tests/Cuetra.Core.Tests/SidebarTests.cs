@@ -27,11 +27,11 @@ public class SidebarTests
 
             var recipes = shell.Nav.Single(n => n.Title == "Recipes");
             Assert.Equal("Automate", recipes.Caption!.Title);
-            Assert.Equal(new[] { "Home: During the show", "Recipes: Automate", "Viewers: Community", "Overlays: Look and sound", "Connections: Set up" },
+            Assert.Equal(new[] { "Home: During the show", "Recipes: Automate", "Viewers: Community", "Overlays: Look and sound", "Connections: Set up", "Modded: Add-ons" },
                 shell.Nav.Where(n => n.HasCaption).Select(n => $"{n.Title}: {n.Caption!.Title}"));
             Assert.All(shell.Nav.Where(n => n.HasCaption), n => Assert.EndsWith(".", n.Caption!.Text));
             // Folded, a line stands between the groups: none above the first one.
-            Assert.Equal(new[] { "Recipes", "Viewers", "Overlays", "Connections" }, shell.Nav.Where(n => n.HasDivider).Select(n => n.Title));
+            Assert.Equal(new[] { "Recipes", "Viewers", "Overlays", "Connections", "Modded" }, shell.Nav.Where(n => n.HasDivider).Select(n => n.Title));
             Assert.False(recipes.IsExpanded);
             shell.Go(shell.Find("Run History"));
             Assert.True(recipes.IsExpanded); // opening a page unfolds its place
@@ -86,8 +86,8 @@ public class SidebarTests
         await using (session) using (d)
         {
             foreach (var title in new[] { "Viewers", "Overlays", "Voice" }) shell.Layout.SetOn(shell.Nav.Single(n => n.Title == title), false);
-            Assert.Equal(new[] { "Home", "Recipes", "Activities", "Connections" }, shell.ShownNav.Where(n => n.HasCaption).Select(n => n.Title));
-            Assert.Equal(new[] { "Recipes", "Activities", "Connections" }, shell.ShownNav.Where(n => n.HasDivider).Select(n => n.Title));
+            Assert.Equal(new[] { "Home", "Recipes", "Activities", "Connections", "Modded" }, shell.ShownNav.Where(n => n.HasCaption).Select(n => n.Title));
+            Assert.Equal(new[] { "Recipes", "Activities", "Connections", "Modded" }, shell.ShownNav.Where(n => n.HasDivider).Select(n => n.Title));
         }
     }
 

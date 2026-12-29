@@ -42,6 +42,8 @@ If this loop is not reliable, nothing else matters. Everything else feeds it or 
 
 **Nothing fails silently.** Unknown step kinds and missing args are caught at load. Unknown variables are left visible in the output and warned about. Every failure is an Activity error naming the recipe and the reason.
 
+**Mods run out of process.** A mod (`Core/Mods`, docs/mods.md) is compiled and run by Cuetra.CSharpWorker in its own long-lived process, one per turned-on mod, speaking mod contract v1 in JSON lines. Cuetra sends one request at a time (step, event, page, button) and answers the mod's calls (chat, variables, points, viewers, triggers, saved data), checking each against the needs the streamer allowed. Out of process means a crash or an endless loop stops that mod and never Cuetra, and it reuses the Roslyn runner that Run C# already ships. Mod pages are data (`ModPage`) that Presentation turns into view models, so mods never touch WPF. Mod steps register before recipes load, even for mods that are off, so a recipe that uses one loads and fails readably at run time.
+
 ## Where a page goes
 
 The left menu is a list of places in groups (`ShellViewModel.Nav`). Each has one rule, so a streamer can guess where something is:

@@ -91,6 +91,8 @@ public sealed class ShowHost : IAsyncDisposable
         LeaderboardOutputs = new LeaderboardOutputs(ViewerHistory, Points, WatchTime, Groups, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter, goals: Goals);
         Steps.Register(Overlay);
+        // Before the recipes load, so recipes that use a mod's steps load too, even while that mod is off.
+        Mods = new global::Cuetra.Core.Mods.ModHost(Paths, Activity, Bus, Chat, Points, () => Variables, () => WatchTime.PresentViewers(), Steps, time);
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
         Timers = new TimerService(Paths.Timers, Bus, Activity, time, runTickLoop: time is null);
@@ -161,6 +163,7 @@ public sealed class ShowHost : IAsyncDisposable
         if (writeLogFiles) Http.Start();
         if (writeLogFiles) Udp.Start();
         if (writeLogFiles) StreamDeck.Start();
+        _ = Mods.StartEnabledAsync();
         _ = PublishCuetraAsync("cuetra-started", null);
         if (time is null) GroupRules.Start();
     }
@@ -336,6 +339,8 @@ public sealed class ShowHost : IAsyncDisposable
     /// <summary>Which theme each built-in overlay wears, and the themes you saved.</summary>
     public Overlays.OverlayThemes OverlayThemes { get; }
     public StepRegistry Steps { get; }
+    /// <summary>Mods from UserData/Mods: their steps, triggers, pages and saved data (docs/mods.md).</summary>
+    public global::Cuetra.Core.Mods.ModHost Mods { get; }
     readonly Recipes.Steps.SubathonControl _subathonControl = new();
     public RecipeStore Store { get; }
     public RecipeRuntime Runtime { get; }
@@ -593,6 +598,7 @@ public sealed class ShowHost : IAsyncDisposable
     {
         _runtimeSubscription.Dispose();
         _historySubscription.Dispose();
+        await Mods.DisposeAsync().ConfigureAwait(false);
         _scriptWatcher?.Dispose();
         _scriptDebounce?.Dispose();
         FirstWords.Dispose();
