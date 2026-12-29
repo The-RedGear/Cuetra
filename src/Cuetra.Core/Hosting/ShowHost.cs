@@ -64,6 +64,8 @@ public sealed class ShowHost : IAsyncDisposable
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
         PowerUps = new Rewards.PowerUpService(Paths.Rewards, Bus, Activity);
         Polls = new Rewards.PollService(Paths.Rewards, Twitch, Bus, Activity, time);
+        Ads = new global::Cuetra.Core.Ads.AdService(Bus, Activity, Twitch, time, runLoop: time is null);
+        AdOutputs = new global::Cuetra.Core.Ads.AdOutputs(Ads, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         WatchTime = new WatchTimeService(Paths.Services, Bus, Chat, Activity, time, runLoop: time is null);
         // Counts before the recipes run, so a recipe a sub sets off reads the goal with that sub in it.
         Goals = new GoalService(Paths.Goals, Bus, Activity, time, runLoop: time is null) { CountSimulated = () => Runtime?.SimulationsAffectStats == true };
@@ -127,6 +129,7 @@ public sealed class ShowHost : IAsyncDisposable
         Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name);
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
+        Ads.Marks = () => global::Cuetra.Core.Ads.AdService.MarksIn(Runtime.Recipes);
         Goals.Marks = id => GoalService.MarksIn(Runtime.Recipes, id);
         WatchTime.Marks = () => WatchTimeService.MarksIn(Runtime.Recipes);
         Runtime.RecipeMatched += ViewerHistory.OnRecipe;
@@ -360,6 +363,9 @@ public sealed class ShowHost : IAsyncDisposable
 
     /// <summary>Twitch polls and predictions run by hand, and the saved ones.</summary>
     public Rewards.PollService Polls { get; }
+    /// <summary>Twitch ads: the schedule, the ad running now, and the ad triggers Cuetra works out.</summary>
+    public global::Cuetra.Core.Ads.AdService Ads { get; }
+    public global::Cuetra.Core.Ads.AdOutputs AdOutputs { get; }
     /// <summary>Cooldowns, held points, giveaways and request lists behind the show tool steps.</summary>
     public Tools.ShowTools Tools { get; }
     /// <summary>The channel's quotes, for the quote steps.</summary>
@@ -600,6 +606,8 @@ public sealed class ShowHost : IAsyncDisposable
         Rewards.Dispose();
         PowerUps.Dispose();
         Polls.Dispose();
+        AdOutputs.Dispose();
+        await Ads.DisposeAsync().ConfigureAwait(false);
         FakeChat.Dispose();
         WatchTime.Dispose();
         LeaderboardOutputs.Dispose();

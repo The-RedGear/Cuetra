@@ -14,6 +14,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Views/Pages.xaml" />
+                <ResourceDictionary Source="Views/AdsPage.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <!-- Rail: one place. Icon with a small label under it, so nobody has to guess. -->

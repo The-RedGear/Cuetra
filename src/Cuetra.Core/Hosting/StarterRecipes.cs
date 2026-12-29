@@ -17,13 +17,13 @@ namespace Cuetra.Core.Hosting;
 public sealed record StarterRecipe(string Id, string Page, string Title, string Blurb, string Icon, string Group, Func<ShowHost, Recipe> Make);
 
 /// <summary>
-/// Starter recipes for beginners, by page: Voice, Sounds, Points, Timers, Quotes, Rewards, Commands and Goals.
+/// Starter recipes for beginners, by page: Voice, Sounds, Points, Timers, Quotes, Rewards, Commands, Goals and Ads.
 /// Each one is an ordinary recipe once added. Adding never overwrites a recipe that is already there,
 /// and Settings > Show starter recipes hides them all.
 /// </summary>
 public static class StarterRecipes
 {
-    public const string Voice = "voice", Sounds = "sounds", Points = "points", Timers = "timers", Quotes = "quotes", Rewards = "rewards", Commands = "commands", Goals = "goals";
+    public const string Voice = "voice", Sounds = "sounds", Points = "points", Timers = "timers", Quotes = "quotes", Rewards = "rewards", Commands = "commands", Goals = "goals", Ads = "ads";
 
     /// <summary>The currency points starters use: Cog Coins when it is there, else your first currency.</summary>
     public const string DefaultCurrency = "cogCoins";
@@ -136,6 +136,50 @@ public static class StarterRecipes
                 S("chat.send", ("text", "Everyone talks as %swapVoice% for 2 minutes!")),
             },
         });
+
+        // ---------------------------------------------------------------- Ads
+        yield return new("ads-warn-chat", Ads, "Warn chat before an ad",
+            "A minute before your next scheduled ad, tells chat it is coming.", "chat", "Ads", _ => new Recipe
+            {
+                Name = "Warn chat before an ad",
+                Triggers = { new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = Core.Ads.AdService.CountdownType, At = "1m" } },
+                Steps = { S("chat.send", ("text", "Ad break in 1 minute. Grab a drink, we will be right back!")) },
+            });
+
+        yield return new("ads-thanks", Ads, "Thank chat after an ad",
+            "When an ad break ends, thanks everyone for sticking around.", "smile", "Ads", _ => new Recipe
+            {
+                Name = "Thank chat after an ad",
+                Triggers = { new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = Core.Ads.AdService.EndedType } },
+                Steps = { S("chat.send", ("text", "Thanks for sticking through the ads, we are back!")) },
+            });
+
+        yield return new("ads-hype-snooze", Ads, "Snooze ads during a hype train",
+            "If an ad is a minute away while a hype train runs, snoozes it when you have a snooze left.", "clock", "Ads", _ => new Recipe
+            {
+                Name = "Snooze ads during a hype train",
+                Triggers =
+                {
+                    new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = "hype-train.start" },
+                    new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = "hype-train.end" },
+                    new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = Core.Ads.AdService.CountdownType, At = "1m" },
+                },
+                Steps =
+                {
+                    If("%eventType%", "equals", "hype-train.start",
+                        [S("global.set", ("name", "hypeTrainRunning"), ("value", "true"), ("remember", "false"))],
+                        [
+                            If("%eventType%", "equals", "hype-train.end",
+                                [S("global.set", ("name", "hypeTrainRunning"), ("value", "false"), ("remember", "false"))],
+                                [
+                                    If("%global.hypeTrainRunning%", "isTrue",
+                                        [new Step { Kind = "twitch.ad-if-snoozes", Args = { ["count"] = "1" },
+                                            Then = [S("twitch.ad-snooze"), S("chat.send", ("text", "Hype train! The ad is snoozed for 5 minutes."))] }],
+                                        []),
+                                ]),
+                        ]),
+                },
+            });
 
         // ---------------------------------------------------------------- Sounds
         yield return new("sound-follow", Sounds, "Sound when someone follows",

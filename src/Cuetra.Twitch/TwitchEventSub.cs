@@ -421,6 +421,9 @@ public sealed class TwitchEventSub : IAsyncDisposable
         }
     }
 
+    /// <summary>Each ad schedule read while live, for Core's AdService. Set by the integration.</summary>
+    public Action<Cuetra.Core.Ads.AdSchedule>? AdScheduleRead { get; set; }
+
     /// <summary>Minutes before an ad break when Upcoming Ad fires, once each per break.</summary>
     public static readonly int[] AdWarnings = { 5, 1 };
     long _adWarnedFor;
@@ -437,6 +440,8 @@ public sealed class TwitchEventSub : IAsyncDisposable
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
         if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array || data.GetArrayLength() == 0) return;
         var ad = data[0];
+        try { AdScheduleRead?.Invoke(TwitchApi.ReadSchedule(ad)); }
+        catch (Exception ex) { _activity.Error("ads", $"Could not use Twitch's ad schedule: {ex.Message}"); }
         var next = At(ad, "next_ad_at") is { ValueKind: JsonValueKind.Number } n && n.TryGetInt64(out var at) ? at : 0;
         if (next <= 0) return;
         if (next != _adWarnedFor) { _adWarnedFor = next; _adWarned.Clear(); }
@@ -561,7 +566,11 @@ public sealed class TwitchEventSub : IAsyncDisposable
                 break;
             case "channel.ad_break.begin":
                 var seconds = Int(e, "duration_seconds");
-                yield return Ev("ads.ad-run", null, ("adLength", seconds), ("adLengthMs", seconds * 1000), ("adScheduled", Bool(e, "is_automatic")));
+                // Twitch's start time; the end is Cuetra's sum of start and length (Twitch sends no Ad ended).
+                var startedAt = DateTimeOffset.TryParse(Str(e, "started_at"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var began) ? began.ToUniversalTime() : DateTimeOffset.UtcNow;
+                yield return Ev("ads.ad-run", null, ("adLength", seconds), ("adLengthMs", seconds * 1000), ("adScheduled", Bool(e, "is_automatic")),
+                    ("adStartedAt", startedAt.ToString("o", CultureInfo.InvariantCulture)), ("adEndsAt", startedAt.AddSeconds(seconds).ToString("o", CultureInfo.InvariantCulture)),
+                    ("adRequester", Str(e, "requester_user_name")), ("adRequesterUserName", Str(e, "requester_user_login")), ("adRequesterUserId", Str(e, "requester_user_id")));
                 break;
             case "channel.goal.begin":
             case "channel.goal.progress":

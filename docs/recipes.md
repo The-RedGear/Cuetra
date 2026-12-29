@@ -338,6 +338,8 @@ Every subathon step has `subathon` first: the subathon's name or id. Empty or `*
 
 The Custom event trigger (Custom > General) listens for a name from Fire custom event, saved in the trigger's `eventName` field; empty or `*` takes any name. Its recipe gets `%eventName%`, the values the step added and, unless the step turned it off, the variables of the run that fired it.
 
+Twitch ad triggers (Twitch > Ads). Ad Run comes from Twitch's EventSub (`channel.ad_break.begin`) with `%adLength%`, `%adLengthMs%`, `%adScheduled%`, `%adStartedAt%`, `%adEndsAt%` and who asked for it (`%adRequester%`). Upcoming Ad fires 5 minutes and 1 minute before a scheduled ad. The rest are worked out by Cuetra from Twitch's ad schedule, read once a minute while live and after every ad step: Ad ended (Twitch sends no such event: start plus length, `%adStartedAt%`, `%adEndedAt%`); Ad coming up, which takes a time in `at` like `1m` or `30s` and fires again after a snooze (`%adCountdownMark%`, `%nextAdIn%`, `%nextAdInText%`); Ad schedule changed (`%oldNextAdAt%`, `%adMovedSeconds%`, `%snoozed%`); Ad snoozes changed (`%snoozesLeft%`, `%oldSnoozesLeft%`, `%snoozeUsed%`); and Preroll free time changed, when you earn more or it runs out (`%prerollFreeSeconds%`, `%prerollFree%`). On stream: `Overlays/Text/ads.txt` reads "Ad in 4:30" or "Ad running, back in 1:30" and is empty otherwise; `/ads` is a browser source (`before`, `soon`, `running`, `size`, `color`, `font`), `/ads.json` and the `ads` event give the same to your own pages. The ad steps need the `channel:edit:commercial`, `channel:manage:ads` and `channel:read:ads` permissions; a sign-in from before them is asked to sign in again.
+
 Subathon triggers (Core > Subathon) listen to one subathon, saved in the trigger's `timer` field, or to any (`*` or empty). They all give the subathon variables, `%subathonId%` and `%subathonName%` included: Subathon started, paused, resumed and ended; Subathon time added (`%subathonAdded%`, `%subathonAddedDisplay%` like `+5:00`, `%subathonReason%`); Happy hour started and ended; and two that take a time in `at`: Subathon time left reached (fires when the time left counts down to it, again if time is added and it comes back down) and Subathon running for (once per subathon, not counting pauses). Both give `%subathonMark%`. Times can be typed as `1:00:00`, `90m` or `1h30m`.
 
 Giveaways and request lists are kept in UserData/Services (`giveaways.json`, `request-lists.json`), so a restart keeps them. Scoreboards are in `scores.json`. Votes and No repeats rounds last until Cuetra closes. The Vote ended trigger (Core) fires when a vote closes, by Close vote or when its time runs out, with the same variables as `vote.close`. Points held by `points.reserve` are in `reservations.json` until the run ends. Simulated runs work on their own copy and change nothing real.
@@ -411,9 +413,13 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.shoutout` | `channel` (default `%targetUser%`) | |
 | `twitch.raid` | `channel` | `%raidTarget%` |
 | `twitch.raid-cancel` | none | |
-| `twitch.ad` | `length`: 30, 60, 90, 120, 150 or 180 seconds | `%adLength%`, `%adRetryAfter%` |
-| `twitch.ad-snooze` | none | `%adSnoozes%`, `%nextAdAt%` |
-| `twitch.ad-schedule` | none | `%nextAdAt%`, `%lastAdAt%`, `%adDuration%`, `%prerollFreeSeconds%`, `%adSnoozes%` |
+| `twitch.ad` | `length`: 1 to 180 seconds (30, 60, 90, 120, 150 or 180 work best; takes a %variable%). Twitch gets as close as it can, up to the channel's most. A second ad within Twitch's wait (usually 8 minutes) fails with how long is left | `%adLength%` (what Twitch ran), `%adRetryAfter%` (seconds before the next), `%adMessage%` |
+| `twitch.ad-snooze` | none. Pushes the next scheduled ad back 5 minutes. Fails with a readable reason when no snoozes are left or you are not live | `%adSnoozes%` (left), `%nextAdAt%`, `%nextAdIn%`, `%nextAdInText%`, `%adSnoozeRefreshAt%` |
+| `twitch.ad-schedule` | none | `%nextAdAt%`, `%nextAdIn%` (seconds, 0 when none), `%nextAdInText%` (like 4:30), `%lastAdAt%`, `%adDuration%`, `%prerollFreeSeconds%`, `%prerollFreeText%`, `%adSnoozes%`, `%adSnoozeRefreshAt%`. Times are ISO 8601 in UTC, empty for none |
+| `twitch.ad-if-running` | none. Then and Else. Twitch has no way to ask, so Cuetra works it out from Twitch's Ad Run event (or Run ad break) and the ad's length | `%adRunning%`, `%adEndsIn%`, `%adEndsInText%` |
+| `twitch.ad-if-snoozes` | `count` (at least, default 1). Then and Else. Asks Twitch first | `%adSnoozes%`, `%adSnoozeRefreshAt%` |
+| `twitch.ad-if-soon` | `within`: a time like `2m`, `90s` or `1:30`. Then and Else. Asks Twitch first; no ad scheduled runs Else | `%nextAdIn%`, `%nextAdInText%` |
+| `twitch.ad-wait` | optional `max`: a time like `3m`. Waits while an ad runs; goes on at once when none is | `%adWaited%` (seconds) |
 | `twitch.followers` | none | `%followerCount%`, `%latestFollower%` |
 | `twitch.follow-age` | `user` | `%followedAt%`, `%followDays%` (empty if they do not follow), `%targetUser%` |
 | `twitch.subscribers` | none | `%subscriberCount%`, `%subscriberPoints%` |

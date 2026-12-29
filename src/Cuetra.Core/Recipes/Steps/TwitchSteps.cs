@@ -16,7 +16,11 @@ public class PlatformControl
 }
 
 /// <summary>Set by the Twitch integration while the streamer is signed in.</summary>
-public sealed class TwitchControl : PlatformControl;
+public sealed class TwitchControl : PlatformControl
+{
+    /// <summary>The ad tracker, for the ad If and Wait steps. Set by the host.</summary>
+    public Ads.AdService? Ads { get; set; }
+}
 
 /// <summary>
 /// Steps that change your Twitch channel through Twitch's API: title and category, clips and
@@ -74,9 +78,10 @@ internal sealed class TwitchStep(StepInfo info, PlatformControl? control) : ISte
         // Raids and ads
         new("twitch.raid", Cat, "Start raid", "This sends your viewers to another channel. Twitch shows the raid countdown.", [Text("channel", "Channel")]),
         new("twitch.raid-cancel", Cat, "Cancel raid", "Stop a raid that has not gone yet.", []),
-        new("twitch.ad", Cat, "Run ad break", "Start an ad break now. Sets %adLength% and %adRetryAfter%.", [Choice("length", "Seconds", "60", "30", "60", "90", "120", "150", "180")]),
-        new("twitch.ad-snooze", Cat, "Snooze next ad", "Push your next scheduled ad back five minutes.", []),
-        new("twitch.ad-schedule", Cat, "Get ad schedule", "Sets %nextAdAt%, %adSnoozes%, %prerollFreeSeconds% and %lastAdAt%.", []),
+        new("twitch.ad", Cat, "Run ad break", "Start an ad break now. Twitch gets as close to the length as it can, up to your channel's most. Sets %adLength% (what Twitch ran), %adRetryAfter% (seconds before you can run another) and %adMessage%.",
+            [new("length", "Seconds", ArgKind.Number, true, "1 to 180. 30, 60, 90, 120, 150 or 180 work best. Takes a %variable%.", "60") { Min = 30, Max = 180, SliderTo = 180, Step = 30, Unit = "seconds" }]),
+        new("twitch.ad-snooze", Cat, "Snooze next ad", "Push your next scheduled ad back five minutes. Uses one snooze. Sets %adSnoozes% (snoozes left), %nextAdAt%, %nextAdIn% (seconds), %nextAdInText% (like 9:30) and %adSnoozeRefreshAt%.", []),
+        new("twitch.ad-schedule", Cat, "Get ad schedule", "Reads your ad schedule from Twitch. Sets %nextAdAt%, %nextAdIn% (seconds, 0 when none is scheduled), %nextAdInText% (like 4:30), %adDuration% (seconds), %lastAdAt%, %prerollFreeSeconds%, %prerollFreeText%, %adSnoozes% (snoozes left) and %adSnoozeRefreshAt% (when you get another). Times are ISO 8601, empty when there is none.", []),
         // Polls and predictions
         new("twitch.poll-create", Cat, "Start poll", "Start a Twitch poll in your chat. Sets %pollId%.",
             [Text("title", "Question", help: "Up to 60 characters."),
@@ -144,6 +149,8 @@ internal sealed class TwitchStep(StepInfo info, PlatformControl? control) : ISte
             throw new StepException("Get viewer by number: Number in the list must be 0 or more.");
         if (Kind == "twitch.pin-time" && args.TryGetValue("seconds", out var pin) && long.Parse(pin) is < 30 or > 1800)
             throw new StepException("Change pinned message time: Seconds must be from 30 to 1800, or empty for until the stream ends.");
+        if (Kind == "twitch.ad" && long.Parse(args["length"]) is < 1 or > Ads.AdService.MaxLength)
+            throw new StepException($"Run ad break: Seconds must be from 1 to {Ads.AdService.MaxLength}, not {args["length"]}.");
         if (Kind == "twitch.timeout" && long.Parse(args["seconds"]) is < 1 or > 1209600)
             throw new StepException("Timeout viewer: choose from 1 to 1209600 seconds (two weeks).");
         if (Kind == "twitch.tags" && args["action"] != "clear" && !args.ContainsKey("tags"))

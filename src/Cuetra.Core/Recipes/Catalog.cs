@@ -340,6 +340,10 @@ public static class Catalog
         ("twitch.ad", "Twitch", "Ads"),
         ("twitch.ad-snooze", "Twitch", "Ads"),
         ("twitch.ad-schedule", "Twitch", "Ads"),
+        ("twitch.ad-if-running", "Twitch", "Ads"),
+        ("twitch.ad-if-snoozes", "Twitch", "Ads"),
+        ("twitch.ad-if-soon", "Twitch", "Ads"),
+        ("twitch.ad-wait", "Twitch", "Ads"),
         ("twitch.poll-create", "Twitch", "Polls and predictions"),
         ("twitch.poll-end", "Twitch", "Polls and predictions"),
         ("twitch.poll-get", "Twitch", "Polls and predictions"),
@@ -1017,6 +1021,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchGuestStarSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.TwitchPowerUpSteps.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.AdSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SubCounterStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PlatformSteps.YouTube)
      .Concat(global::Cuetra.Core.Recipes.Steps.YouTubeSteps.Definitions)
@@ -1069,6 +1074,7 @@ public static class Catalog
         foreach (var t in SubathonTriggers()) yield return t;
         foreach (var t in GoalTriggers()) yield return t;
         foreach (var t in SpeechTriggers()) yield return t;
+        foreach (var t in AdTriggers()) yield return t;
         string[] watch = { "milestone", "milestoneSeconds", "watchTime", "watchTimeDisplay", "watchTimeHours", "streamWatchTime", "streamWatchTimeDisplay" };
         yield return new(global::Cuetra.Core.Viewers.WatchTimeService.ReachedType, "Core", "Watch time reached", "A viewer's watch time, all time, reached a milestone you pick, like 10h. Once per viewer: your own drops and rewards for regulars.", TriggerKind.Event, global::Cuetra.Core.Viewers.WatchTimeService.ReachedType, global::Cuetra.Core.Viewers.WatchTimeService.Source)
             { Group = "Watch time", Variables = watch, Shared = user };
@@ -1142,7 +1148,29 @@ public static class Catalog
     /// <summary>Which catalog entry a trigger is (null for one written by hand that matches none).</summary>
     /// <summary>True for triggers that fire at a time they name in At, like Subathon time left reached.</summary>
     public static bool NeedsAt(string? type) => type is Timers.Subathon.TimeLeftType or Timers.Subathon.RunningForType
-        or global::Cuetra.Core.Viewers.WatchTimeService.ReachedType or global::Cuetra.Core.Viewers.WatchTimeService.StreamReachedType;
+        or global::Cuetra.Core.Viewers.WatchTimeService.ReachedType or global::Cuetra.Core.Viewers.WatchTimeService.StreamReachedType
+        or Ads.AdService.CountdownType;
+
+    /// <summary>
+    /// Twitch ad triggers Cuetra works out itself, on top of Twitch's Ad Run and Upcoming Ad. Twitch says
+    /// when an ad starts and what the schedule is; the end, the countdown and the changes come from Cuetra.
+    /// </summary>
+    static IEnumerable<TriggerInfo> AdTriggers()
+    {
+        string[] user = { "TwitchBroadcaster" };
+        TriggerInfo T(string type, string title, string description, params string[] vars) =>
+            new(type, "Twitch", title, description, TriggerKind.Event, type, Ads.AdService.Source) { Group = "Ads", Variables = vars, Shared = user };
+        yield return T(Ads.AdService.EndedType, "Ad ended", "An ad break finished. Twitch does not send this: Cuetra works it out from when the ad started and how long it was.",
+            "adLength", "adLengthMs", "adStartedAt", "adEndedAt", "adScheduled");
+        yield return T(Ads.AdService.CountdownType, "Ad coming up", "Your next scheduled ad is a time you pick away, like 1m or 30s. Cuetra counts down from Twitch's schedule, so it fires again after a snooze.",
+            "adCountdownMark", "nextAdIn", "nextAdInText", "nextAdAt", "adLength", "snoozesLeft");
+        yield return T(Ads.AdService.ScheduleChangedType, "Ad schedule changed", "Your next ad moved: a snooze, an ad that just ran, or a change in Twitch's Ads Manager. %adMovedSeconds% is how far.",
+            "nextAdAt", "oldNextAdAt", "adMovedSeconds", "nextAdIn", "nextAdInText", "adLength", "snoozed", "snoozesLeft");
+        yield return T(Ads.AdService.SnoozesChangedType, "Ad snoozes changed", "You used a snooze, or Twitch gave you another one.",
+            "snoozesLeft", "oldSnoozesLeft", "snoozeUsed", "snoozeRefreshAt");
+        yield return T(Ads.AdService.PrerollChangedType, "Preroll free time changed", "You earned pre-roll free time by running an ad, or it ran out. %prerollFree% is false when it ran out.",
+            "prerollFreeSeconds", "prerollFreeText", "oldPrerollFreeSeconds", "prerollFree");
+    }
 
     static IEnumerable<TriggerInfo> SpeechTriggers()
     {

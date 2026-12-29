@@ -35,6 +35,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>Every goal as /goals gives it, for a page that just opened. Set by GoalOutputs.</summary>
     public Func<object>? GoalsState { get; set; }
 
+    /// <summary>Your Twitch ads as /ads.json gives them: next ad, running ad, snoozes. Set by AdOutputs.</summary>
+    public Func<object>? AdsState { get; set; }
+
     /// <summary>What is being said now, as /voice.json gives it to the captions page. Set by SpeechOutputs.</summary>
     public Func<object>? SpeechState { get; set; }
 
@@ -265,6 +268,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             case "/voice/captions": return Themed("captions");
             case "/voice.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(SpeechState?.Invoke() ?? new { speaking = false }));
             case "/timers": return Text("200 OK", "application/json", JsonSerializer.Serialize(TimersState?.Invoke() ?? Array.Empty<object>()));
+            case "/ads": return Text("200 OK", "text/html", AdsPage);
+            case "/ads.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(AdsState?.Invoke() ?? new { status = "unknown" }));
             case "/goal": return Themed("goal");
             case "/goals": return Text("200 OK", "application/json", JsonSerializer.Serialize(GoalsState?.Invoke() ?? Array.Empty<object>()));
             case "/events":
@@ -464,6 +469,48 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// Its look can be set from outside with the --cuetra-... values. A bar color picked for the goal or in the
     /// address comes before those, and the goal's usual color after.
     /// </summary>
+    /// <summary>
+    /// Your Twitch ads for a browser source: /ads. Shows "Ad in 1:30" before an ad and "Back in 0:45" during
+    /// one, counting by itself. Optional: before (seconds ahead to start showing, 300; 0 hides the warning),
+    /// soon and running (the words, {time} is the countdown), size, color, font.
+    /// </summary>
+    const string AdsPage = """
+        <!doctype html>
+        <meta charset="utf-8">
+        <title>Cuetra ads</title>
+        <style>
+          html, body { margin: 0; background: transparent; overflow: hidden; }
+          #a { display: inline-block; margin: 10px; padding: .3em .7em; font: 700 var(--size, 32px)/1.3 var(--font, system-ui, sans-serif); color: var(--color, white);
+               text-shadow: 0 2px 6px rgba(0,0,0,.7); font-variant-numeric: tabular-nums; }
+        </style>
+        <div id="a" hidden></div>
+        <script src="/cuetra.js"></script>
+        <script>
+          const q = new URLSearchParams(location.search), a = document.getElementById("a");
+          const before = Number(q.get("before") ?? 300), soon = q.get("soon") || "Ad in {time}", running = q.get("running") || "Back in {time}";
+          if (q.get("size")) a.style.setProperty("--size", q.get("size") + "px");
+          if (q.get("color")) a.style.setProperty("--color", /^[0-9a-f]{3,8}$/i.test(q.get("color")) ? "#" + q.get("color") : q.get("color"));
+          if (q.get("font")) a.style.setProperty("--font", q.get("font"));
+          let s = null, skew = 0;
+          const clock = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = t % 60;
+            return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
+          function take(state) { s = state; skew = state.now - Date.now(); draw(); }
+          function draw() {
+            const now = Date.now() + skew;
+            let text = "";
+            if (s && s.endsAt && s.endsAt > now) text = running.replace("{time}", clock(s.endsAt - now));
+            else if (s && s.nextAdAt && s.nextAdAt > now && s.nextAdAt - now <= before * 1000) text = soon.replace("{time}", clock(s.nextAdAt - now));
+            a.textContent = text;
+            a.hidden = text === "";
+          }
+          const read = () => fetch("/ads.json", { cache: "no-store" }).then(r => r.json()).then(take).catch(() => {});
+          read();
+          setInterval(read, 30000);
+          setInterval(draw, 250);
+          Cuetra.on("ads", take);
+        </script>
+        """;
+
     const string GoalPage = """
         <!doctype html>
         <meta charset="utf-8">

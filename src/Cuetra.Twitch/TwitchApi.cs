@@ -123,6 +123,8 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps, ITwitch
             return await GuestStarAsync(kind, a, id, mod, ct).ConfigureAwait(false);
         if (kind.StartsWith("twitch.power-up-", StringComparison.Ordinal))
             return await PowerUpsAsync(kind, a, id, ct).ConfigureAwait(false);
+        if (kind is "twitch.ad" or "twitch.ad-snooze" or "twitch.ad-schedule")
+            return await AdsAsync(kind, a, me, id, ct).ConfigureAwait(false);
         switch (kind)
         {
             case "twitch.title":
@@ -278,25 +280,6 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps, ITwitch
             case "twitch.raid-cancel":
                 await Send(HttpMethod.Delete, $"raids?broadcaster_id={id}", null, ct);
                 return Nothing;
-            case "twitch.ad":
-            {
-                var ad = First(await Send(HttpMethod.Post, "channels/commercial", new { broadcaster_id = me.UserId, length = int.Parse(a["length"]) }, ct));
-                return new Dictionary<string, string> { ["adLength"] = Str(ad, "length"), ["adRetryAfter"] = Str(ad, "retry_after") };
-            }
-            case "twitch.ad-snooze":
-            {
-                var snooze = First(await Send(HttpMethod.Post, $"channels/ads/schedule/snooze?broadcaster_id={id}", null, ct));
-                return new Dictionary<string, string> { ["adSnoozes"] = Str(snooze, "snooze_count"), ["nextAdAt"] = Str(snooze, "next_ad_at") };
-            }
-            case "twitch.ad-schedule":
-            {
-                var s = First(await Send(HttpMethod.Get, $"channels/ads?broadcaster_id={id}", null, ct));
-                return new Dictionary<string, string>
-                {
-                    ["nextAdAt"] = Str(s, "next_ad_at"), ["lastAdAt"] = Str(s, "last_ad_at"), ["adDuration"] = Str(s, "duration"),
-                    ["prerollFreeSeconds"] = Str(s, "preroll_free_time"), ["adSnoozes"] = Str(s, "snooze_count"),
-                };
-            }
             case "twitch.followers":
             {
                 var reply = await Send(HttpMethod.Get, $"channels/followers?broadcaster_id={id}&first=1", null, ct);
@@ -850,6 +833,7 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps, ITwitch
             if (res.IsSuccessStatusCode)
                 return text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
             var message = Message(text);
+            if (AdsRefused(path, res.StatusCode, message) is { } adProblem) throw new StepException(adProblem);
             if (missingIsGone && res.StatusCode == HttpStatusCode.NotFound) throw new TwitchRewardGoneException(message);
             if (res.StatusCode == HttpStatusCode.Unauthorized && attempt == 0 && !message.Contains("scope", StringComparison.OrdinalIgnoreCase)) continue;
             throw new StepException(res.StatusCode switch
