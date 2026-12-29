@@ -149,8 +149,8 @@
     <DataTemplate DataType="{x:Type vm:LiveRoomViewModel}">
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MinWidth="360" />
-                <ColumnDefinition Width="340" />
+                <ColumnDefinition Width="*" MinWidth="200" />
+                <ColumnDefinition Width="240" MinWidth="160" />
             </Grid.ColumnDefinitions>
 
             <!-- Left: the app you stream with -->
@@ -224,30 +224,27 @@
                             </ItemsControl>
                         </StackPanel>
 
-                        <!-- Connected: scenes and audio -->
+                        <!-- Connected: scenes and audio, grouped like Commands -->
                         <StackPanel Visibility="{Binding HasApp, Converter={StaticResource BoolToVisible}}">
-                            <TextBlock Text="Scenes" Style="{StaticResource SectionTitle}" Margin="0,0,0,10" />
-                            <ItemsControl ItemsSource="{Binding Scenes}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource SceneTile}" Command="{Binding Show}" AutomationProperties.Name="{Binding Name}" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Text="Audio" Style="{StaticResource SectionTitle}" Margin="0,14,0,10" />
-                            <ItemsControl ItemsSource="{Binding Audio}" Visibility="{Binding HasAudio, Converter={StaticResource BoolToVisible}}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource AudioTile}" Command="{Binding Toggle}" AutomationProperties.Name="{Binding Name}" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <DockPanel Margin="0,0,0,8">
+                                <Button DockPanel.Dock="Right" Content="New category" Command="{Binding NewSceneCategory}" Height="28" Padding="10,0" />
+                                <TextBlock Text="Scenes" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding NestingNote}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                       Visibility="{Binding HasNestingNote, Converter={StaticResource BoolToVisible}}" />
+                            <Border Style="{StaticResource Panel}" Padding="0" MinHeight="80">
+                                <ListBox ItemsSource="{Binding SceneList.Rows}" Style="{StaticResource GroupedList}" views:RowMenu.List="scenes" views:DragRows.List="True"
+                                         ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Scenes" />
+                            </Border>
+                            <DockPanel Margin="0,14,0,8">
+                                <Button DockPanel.Dock="Right" Content="New category" Command="{Binding NewAudioCategory}" Height="28" Padding="10,0"
+                                        Visibility="{Binding HasAudio, Converter={StaticResource BoolToVisible}}" />
+                                <TextBlock Text="Audio" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <Border Style="{StaticResource Panel}" Padding="0" MinHeight="80" Visibility="{Binding HasAudio, Converter={StaticResource BoolToVisible}}">
+                                <ListBox ItemsSource="{Binding AudioList.Rows}" Style="{StaticResource GroupedList}" views:RowMenu.List="audio" views:DragRows.List="True"
+                                         ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Audio" />
+                            </Border>
                             <TextBlock Text="No audio to show for this connection yet." Style="{StaticResource RowText}"
                                        Visibility="{Binding HasAudio, Converter={StaticResource InverseBoolToVisible}}" />
                         </StackPanel>
@@ -618,6 +615,76 @@
                 <Setter TargetName="FolderIcon" Property="Visibility" Value="Visible" />
             </DataTrigger>
         </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- Live: a scene row. Click to switch. On air stays obvious after a color is set. -->
+    <DataTemplate DataType="{x:Type vm:LiveSceneRow}">
+        <Button Command="{Binding Show}" Cursor="Hand" Focusable="False" AutomationProperties.Name="{Binding Name}" Padding="0" Background="Transparent" BorderThickness="0">
+            <Grid Height="40" Margin="8,0,8,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <DockPanel>
+                    <views:DragGrip DockPanel.Dock="Left" Width="{Binding Indent}" Padding="0,0,5,0" DotsAlignment="Right" />
+                    <Border DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="5" VerticalAlignment="Center"
+                            views:Tile.Color="{Binding Color}" views:Tile.Bare="{Binding Image.IsNone}">
+                        <views:IconView Icon="{Binding Image}" Size="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="{Binding Name}" FontSize="13.5" VerticalAlignment="Center"
+                               Margin="10,0,8,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </DockPanel>
+                <Border Grid.Column="1" Background="{DynamicResource AccentBrush}" CornerRadius="4" Padding="8,2" VerticalAlignment="Center"
+                        Visibility="{Binding IsCurrent, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="On air" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource OnAccentBrush}" />
+                </Border>
+            </Grid>
+        </Button>
+    </DataTemplate>
+
+    <!-- Live: an audio input. Click to mute. Muted stays obvious after a color is set. -->
+    <DataTemplate DataType="{x:Type vm:LiveAudioRow}">
+        <Button Command="{Binding Toggle}" Cursor="Hand" Focusable="False" AutomationProperties.Name="{Binding Name}" Padding="0" Background="Transparent" BorderThickness="0">
+            <Grid Height="40" Margin="8,0,8,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <DockPanel>
+                    <views:DragGrip DockPanel.Dock="Left" Width="{Binding Indent}" Padding="0,0,5,0" DotsAlignment="Right" />
+                    <Border DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="5" VerticalAlignment="Center"
+                            views:Tile.Color="{Binding Color}" views:Tile.Bare="{Binding Image.IsNone}">
+                        <views:IconView Icon="{Binding Image}" Size="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"
+                               Margin="10,0,8,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                </DockPanel>
+                <TextBlock Grid.Column="1" Text="{Binding State}" FontSize="12" VerticalAlignment="Center" Margin="8,0,4,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Muted}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </Button>
     </DataTemplate>
 
     <!-- The same category bar and folder line for Timers, Commands and Queues. -->

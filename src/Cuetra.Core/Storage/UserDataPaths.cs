@@ -35,6 +35,8 @@ public sealed class UserDataPaths
     public string Files => Path.Combine(Root, "Files");
     /// <summary>The Voice page: your voices and the Output tab in voices.json.</summary>
     public string Voice => Path.Combine(Root, "Voice");
+    /// <summary>Live: how scenes and audio inputs are grouped, with their icons and colors, one file per stream-app connection.</summary>
+    public string Live => Path.Combine(Root, "Live");
 
     /// <param name="backups">Where backups go. Null keeps them inside the show folder.</param>
     public UserDataPaths(string root, string? backups = null)
@@ -62,6 +64,7 @@ public sealed class UserDataPaths
         Ensure(Rewards, "Rewards: your rewards in rewards.json (Twitch Channel Points, Cuetra points, or both) and the redemption queue in redemptions.json. polls.json holds your saved polls and predictions. Edit them on the Rewards pages.");
         Ensure(Goals, "Goals: goals.json lists your goals. progress.json is how far each one is. history.jsonl has every finished day, week, stream or run of a goal, one per line. Change goals on the Goals page.");
         Ensure(Voice, "Voice: your voices from the Voice page (name, color, icon, speed, pitch, volume) and the Output tab, in voices.json. Edit them on the Voice page.");
+        Ensure(Live, "Live: how scenes and audio inputs are grouped on the Live page, with the icon and color you picked, one file per stream-app connection. A look stays when a scene or input leaves the app, so it comes back the same. Edit them on Live.");
         Ensure(Chat, "Chat: your saved chat, one folder per platform and month, one .txt per day that you can open in any text editor. The .jsonl beside it is the copy Cuetra reads: do not edit it. Choose how long chat is kept, or delete it, in Chat settings > Chat history.",
             replaces: "Chat: history.jsonl is your chat history (the last 2000 lines of chat and events), so the Chat window and the OBS dock are not empty after a restart. Type /clear in the Chat window to wipe it. Do not edit it by hand.");
         Ensure(Icons, "Icons: icons you imported, one .svg file each. Add them in Edit recipe > Import icon. The file name is the icon's name.");

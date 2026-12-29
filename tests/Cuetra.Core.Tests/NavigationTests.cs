@@ -173,11 +173,16 @@ public class NavigationTests
     }
 
     [Fact]
-    public async Task Live_Settings_and_Connections_always_show_and_a_place_with_no_pages_hides()
+    public async Task Home_Live_Settings_and_Connections_always_show_and_a_place_with_no_pages_hides()
     {
         var (session, shell, _, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
+            var home = shell.Settings.Navigation.Single(r => r.Title == "Home");
+            Assert.False(home.CanHide);
+            home.On = false;
+            Assert.True(home.On);
+            Assert.Contains(shell.HomeNode, shell.ShownNav);
             var live = shell.Settings.Navigation.Single(r => r.Title == "Live");
             Assert.False(live.CanHide);
             live.On = false;

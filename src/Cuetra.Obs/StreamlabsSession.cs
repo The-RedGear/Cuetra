@@ -258,8 +258,10 @@ public sealed class StreamlabsSession(ConnectionProfile profile, string? token, 
                 ? items.EnumerateArray().Select(i => i.TryGetProperty("name", out var nm) ? nm.GetString() ?? "" : "").Where(x => x.Length > 0).ToList()
                 : []);
             var scenes = await call("ScenesService", "getScenes", []);
+            var sceneModels = scenes.ValueKind == JsonValueKind.Array ? scenes.EnumerateArray().ToList() : [];
             if (scenes.ValueKind == JsonValueKind.Array)
-                listener.Scenes(scenes.EnumerateArray().Select(x => x.TryGetProperty("name", out var nm) ? nm.GetString() ?? "" : "").Where(x => x.Length > 0).ToList());
+                listener.Scenes(sceneModels.Select(x => x.TryGetProperty("name", out var nm) ? nm.GetString() ?? "" : "").Where(x => x.Length > 0).ToList());
+            await ShowNestsAsync(sceneModels, call);
             var audio = await call("AudioService", "getSourcesForCurrentScene", []);
             if (audio.ValueKind == JsonValueKind.Array)
                 listener.Audio(audio.EnumerateArray()
@@ -267,6 +269,54 @@ public sealed class StreamlabsSession(ConnectionProfile profile, string? token, 
                     .Where(x => x.Name.Length > 0).ToList());
         }
         catch (Exception) { }
+    }
+
+    /// <summary>
+    /// Streamlabs can tell nested scenes: a source whose type is scene, used inside another scene.
+    /// If it cannot list sources, Live says so and the streamer groups scenes by hand.
+    /// </summary>
+    async Task ShowNestsAsync(List<JsonElement> scenes, Func<string, string, object[], Task<JsonElement>> call)
+    {
+        try
+        {
+            var sources = await call("SourcesService", "getSources", []);
+            if (sources.ValueKind != JsonValueKind.Array)
+            {
+                listener.NestedScenes(new Dictionary<string, IReadOnlyList<string>>(), false);
+                return;
+            }
+            var sceneSources = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var source in sources.EnumerateArray())
+            {
+                var type = source.TryGetProperty("type", out var t) ? t.GetString() : null;
+                var sid = source.TryGetProperty("sourceId", out var id) ? id.GetString()
+                    : source.TryGetProperty("id", out var id2) ? id2.GetString() : null;
+                var name = source.TryGetProperty("name", out var nm) ? nm.GetString() : null;
+                if (type == "scene" && sid is { Length: > 0 } && name is { Length: > 0 }) sceneSources[sid] = name;
+            }
+            var kids = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+            foreach (var scene in scenes)
+            {
+                var parent = scene.TryGetProperty("name", out var nm) ? nm.GetString() ?? "" : "";
+                var sid = scene.TryGetProperty("id", out var id) ? id.GetString() : null;
+                if (parent.Length == 0 || sid is null) continue;
+                var items = await call($"Scene[\"{sid}\"]", "getItems", []);
+                var nested = new List<string>();
+                if (items.ValueKind == JsonValueKind.Array)
+                    foreach (var item in items.EnumerateArray())
+                    {
+                        var sourceId = item.TryGetProperty("sourceId", out var src) ? src.GetString() : null;
+                        if (sourceId is not null && sceneSources.TryGetValue(sourceId, out var child) && child != parent && !nested.Contains(child, StringComparer.Ordinal))
+                            nested.Add(child);
+                    }
+                kids[parent] = nested;
+            }
+            listener.NestedScenes(kids, true);
+        }
+        catch (Exception)
+        {
+            listener.NestedScenes(new Dictionary<string, IReadOnlyList<string>>(), false);
+        }
     }
 
     static async Task Run(string kind, Dictionary<string, string> args, Func<string, string, object[], Task<JsonElement>> call)

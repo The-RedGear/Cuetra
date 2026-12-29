@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Windows.Input;
 using Cuetra.Core.Events;
 using Cuetra.Core.Recipes;
+using Cuetra.Core.Storage;
 
 namespace Cuetra.Presentation;
 
@@ -11,6 +12,67 @@ public sealed record SceneButton(string Name, bool IsCurrent, ICommand Show);
 public sealed record AudioButton(string Name, bool Muted, ICommand Toggle)
 {
     public string State => Muted ? "Muted" : "On";
+}
+
+/// <summary>One scene on Live: click to switch, right-click to group, icon and color.</summary>
+public sealed class LiveSceneRow : ObservableObject, IGroupedItem, IHasMenu
+{
+    readonly LiveRoomViewModel _page;
+    public LiveSceneRow(LiveRoomViewModel page, string name, bool current, bool nested, string group, string folder, string? color, IconImage image, ICommand show)
+    {
+        _page = page;
+        Name = name;
+        IsCurrent = current;
+        Nested = nested;
+        Group = group;
+        Folder = folder;
+        Color = color;
+        Image = image;
+        Show = show;
+    }
+
+    public string Name { get; }
+    public bool IsCurrent { get; }
+    /// <summary>Shown under the scene that contains it.</summary>
+    public bool Nested { get; }
+    public string Group { get; }
+    public string Folder { get; }
+    public string? Color { get; }
+    public IconImage Image { get; }
+    public ICommand Show { get; }
+    public double Indent { get; set; }
+    public ListLook Look => ListLook.Of(Group, Image.IsNone ? null : Image.Id, Color, Folder);
+    public string State => IsCurrent ? "On air" : Nested ? "Inside another scene" : "";
+    public IReadOnlyList<MenuEntry> BuildMenu() => _page.MenuFor(this) ?? [];
+}
+
+/// <summary>One audio input on Live: click to mute or unmute, right-click to group, icon and color.</summary>
+public sealed class LiveAudioRow : ObservableObject, IGroupedItem, IHasMenu
+{
+    readonly LiveRoomViewModel _page;
+    public LiveAudioRow(LiveRoomViewModel page, string name, bool muted, string group, string folder, string? color, IconImage image, ICommand toggle)
+    {
+        _page = page;
+        Name = name;
+        Muted = muted;
+        Group = group;
+        Folder = folder;
+        Color = color;
+        Image = image;
+        Toggle = toggle;
+    }
+
+    public string Name { get; }
+    public bool Muted { get; }
+    public string Group { get; }
+    public string Folder { get; }
+    public string? Color { get; }
+    public IconImage Image { get; }
+    public ICommand Toggle { get; }
+    public double Indent { get; set; }
+    public ListLook Look => ListLook.Of(Group, Image.IsNone ? null : Image.Id, Color, Folder);
+    public string State => Muted ? "Muted" : "On";
+    public IReadOnlyList<MenuEntry> BuildMenu() => _page.MenuFor(this) ?? [];
 }
 
 /// <summary>A recipe that ran because of a feed entry.</summary>
@@ -71,7 +133,7 @@ public sealed class FeedEntry : ObservableObject
 /// feed of what just happened with what Cuetra did about it. Nothing reacted? Automate makes a
 /// recipe for it. A recipe failed? Fix opens it.
 /// </summary>
-public sealed class LiveRoomViewModel : PageViewModel, IPageMenu
+public sealed class LiveRoomViewModel : PageViewModel, IPageMenu, IRowMenus, IListMenus, IDragRows
 {
     const int MaxFeed = 60;
     // Not worth a line: chat has its own window, and raw app events repeat what the named ones say.
@@ -85,6 +147,12 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu
     AppLink? _app;
     string? _chosenId;
     string? _problem;
+    string? _listId;
+    LiveLooks? _looks;
+    GroupedList<LiveSceneRow>? _scenes;
+    GroupedList<LiveAudioRow>? _audio;
+    List<LiveSceneRow> _sceneItems = [];
+    List<LiveAudioRow> _audioItems = [];
 
     public LiveRoomViewModel(AppSession s, IShellServices ui, ShellViewModel shell, IReadOnlyList<GuideItem> guide)
     {
@@ -97,6 +165,8 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu
         ToggleRecord = new AsyncCommand(ToggleRecordAsync, Fail);
         OpenConnections = new RelayCommand(() => shell.OpenConnections.Execute(null));
         Choose = new RelayCommand(p => { if (p is AppLink link) { _chosenId = link.Profile.Id; Refresh(); } });
+        NewSceneCategory = new RelayCommand(() => _scenes?.NewCategory());
+        NewAudioCategory = new RelayCommand(() => _audio?.NewCategory());
 
         foreach (var page in _pages)
         {
@@ -146,6 +216,15 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu
     public string StreamText => IsStreaming ? "End stream" : "Go live";
     public string RecordText => IsRecording ? "Stop recording" : "Record";
     public IReadOnlyList<GuideItem> Guide { get; }
+    public GroupedList<LiveSceneRow>? SceneList => _scenes;
+    public GroupedList<LiveAudioRow>? AudioList => _audio;
+    public IReadOnlyList<LiveSceneRow> SceneItems => _sceneItems;
+    public IReadOnlyList<LiveAudioRow> AudioItems => _audioItems;
+    public RelayCommand NewSceneCategory { get; }
+    public RelayCommand NewAudioCategory { get; }
+    /// <summary>Shown when the connected app cannot tell nested scenes apart.</summary>
+    public string? NestingNote { get; private set; }
+    public bool HasNestingNote => NestingNote is not null;
 
     /// <summary>The last thing that went wrong with a button here, in words a streamer can act on.</summary>
     public string? Problem { get => _problem; private set { if (Set(ref _problem, value)) Raise(nameof(HasProblem)); } }
@@ -177,7 +256,8 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu
     void OnLinkChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(AppLink.Scene) or nameof(AppLink.Scenes) or nameof(AppLink.Audio) or nameof(AppLink.Streaming)
-            or nameof(AppLink.Recording) or nameof(AppLink.Profile) or nameof(AppLink.IsDefault))
+            or nameof(AppLink.Recording) or nameof(AppLink.Profile) or nameof(AppLink.IsDefault)
+            or nameof(AppLink.NestedScenes) or nameof(AppLink.NestingKnown) or nameof(AppLink.NestingReported))
             _ui.Post(Refresh);
     }
 
@@ -196,9 +276,168 @@ public sealed class LiveRoomViewModel : PageViewModel, IPageMenu
             new AsyncCommand(() => Do(() => app.SwitchSceneAsync(name)), Fail))).ToList();
         Audio = app is null ? [] : app.Audio.Select(a => new AudioButton(a.Name, a.Muted,
             new AsyncCommand(() => Do(() => app.ToggleMuteAsync(a)), Fail))).ToList();
+        BindLists(app);
+        RebuildLists(app);
         foreach (var name in new[] { nameof(Scenes), nameof(Audio), nameof(HasAudio), nameof(IsStreaming), nameof(IsRecording),
-            nameof(StreamText), nameof(RecordText), nameof(HasManyApps), nameof(AppName), nameof(PickedApp) }) Raise(name);
+            nameof(StreamText), nameof(RecordText), nameof(HasManyApps), nameof(AppName), nameof(PickedApp),
+            nameof(SceneList), nameof(AudioList), nameof(SceneItems), nameof(AudioItems), nameof(NestingNote), nameof(HasNestingNote) }) Raise(name);
     }
+
+    void BindLists(AppLink? app)
+    {
+        if (app is null)
+        {
+            _listId = null;
+            _looks = null;
+            _scenes = null;
+            _audio = null;
+            return;
+        }
+        if (_listId == app.Profile.Id && _looks is not null) return;
+        _listId = app.Profile.Id;
+        var folder = _s.Host.Paths.Live;
+        Directory.CreateDirectory(folder);
+        _looks = new LiveLooks(LiveLooks.FileFor(folder, app.Profile.Id), _s.Host.Activity);
+        _scenes = new GroupedList<LiveSceneRow>(new ListGroups(LiveLooks.GroupsFile(folder, app.Profile.Id, "scenes"), _s.Host.Activity),
+            "scene", "scenes", _s, _ui, (row, group, folderName) => SaveScene(row.Name, group, folderName, LookOfScene(row.Name).Icon, LookOfScene(row.Name).Color),
+            m => Problem = m, () => Refresh());
+        _audio = new GroupedList<LiveAudioRow>(new ListGroups(LiveLooks.GroupsFile(folder, app.Profile.Id, "audio"), _s.Host.Activity),
+            "input", "inputs", _s, _ui, (row, group, folderName) => SaveAudio(row.Name, group, folderName, LookOfAudio(row.Name).Icon, LookOfAudio(row.Name).Color),
+            m => Problem = m, () => Refresh());
+    }
+
+    void RebuildLists(AppLink? app)
+    {
+        _sceneItems = [];
+        _audioItems = [];
+        NestingNote = null;
+        if (app is null || _looks is null || _scenes is null || _audio is null) return;
+
+        var nestedKids = app.NestingKnown ? app.NestedScenes : new Dictionary<string, IReadOnlyList<string>>();
+        var nestedOnly = new HashSet<string>(nestedKids.Values.SelectMany(v => v), StringComparer.Ordinal);
+        if (app.NestingReported && !app.NestingKnown)
+            NestingNote = AppTitle(app) + " cannot tell nested scenes apart. Group those scenes by hand.";
+
+        foreach (var name in app.Scenes)
+        {
+            var look = LookOfScene(name);
+            var filed = look.Group is not null || look.Folder is not null || look.Icon is not null || look.Color is not null;
+            if (app.NestingKnown && nestedOnly.Contains(name) && !filed) continue;
+            _sceneItems.Add(MakeScene(app, name, nested: false, look));
+        }
+        _scenes.Build(_sceneItems);
+        if (app.NestingKnown) InsertNested(app, nestedKids);
+
+        foreach (var input in app.Audio)
+            _audioItems.Add(MakeAudio(app, input, LookOfAudio(input.Name)));
+        _audio.Build(_audioItems);
+    }
+
+    void InsertNested(AppLink app, IReadOnlyDictionary<string, IReadOnlyList<string>> kids)
+    {
+        var rows = _scenes!.Rows;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (rows[i] is not LiveSceneRow parent) continue;
+            i = InsertKids(app, kids, rows, parent, i);
+        }
+    }
+
+    int InsertKids(AppLink app, IReadOnlyDictionary<string, IReadOnlyList<string>> kids, ObservableCollection<object> rows, LiveSceneRow parent, int at, HashSet<string>? seen = null)
+    {
+        seen ??= new HashSet<string>(StringComparer.Ordinal) { parent.Name };
+        if (!kids.TryGetValue(parent.Name, out var nested) || nested.Count == 0) return at;
+        foreach (var child in nested)
+        {
+            if (!app.Scenes.Contains(child, StringComparer.Ordinal) || !seen.Add(child)) continue;
+            var row = MakeScene(app, child, nested: true, LookOfScene(child));
+            row.Indent = parent.Indent + 18;
+            rows.Insert(++at, row);
+            at = InsertKids(app, kids, rows, row, at, seen);
+            seen.Remove(child);
+        }
+        return at;
+    }
+
+    LiveSceneRow MakeScene(AppLink app, string name, bool nested, LiveLook look) =>
+        new(this, name, name == app.Scene, nested, look.Group ?? "", look.Folder ?? "", look.Color,
+            ListLooks.Image(look.Icon, Glyphs.Live, _s),
+            new AsyncCommand(() => Do(() => app.SwitchSceneAsync(name)), Fail));
+
+    LiveAudioRow MakeAudio(AppLink app, AudioSource input, LiveLook look) =>
+        new(this, input.Name, input.Muted, look.Group ?? "", look.Folder ?? "", look.Color,
+            ListLooks.Image(look.Icon, Glyphs.Speaker, _s),
+            new AsyncCommand(() => Do(() => app.ToggleMuteAsync(input)), Fail));
+
+    LiveLook LookOfScene(string name) => _looks?.Scene(name) ?? new LiveLook();
+    LiveLook LookOfAudio(string name) => _looks?.Audio(name) ?? new LiveLook();
+
+    void SaveScene(string name, string? group, string? folder, string? icon, string? color)
+    {
+        if (_looks is null) throw new InvalidOperationException("Connect a stream app first.");
+        _looks.SetScene(name, group, folder, icon, color);
+    }
+
+    void SaveAudio(string name, string? group, string? folder, string? icon, string? color)
+    {
+        if (_looks is null) throw new InvalidOperationException("Connect a stream app first.");
+        _looks.SetAudio(name, group, folder, icon, color);
+    }
+
+    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row switch
+    {
+        LiveSceneRow scene when _scenes is not null => SceneMenu(scene),
+        LiveAudioRow audio when _audio is not null => AudioMenu(audio),
+        _ => null,
+    };
+
+    IReadOnlyList<MenuEntry> SceneMenu(LiveSceneRow scene) =>
+        new[] { MenuEntry.Do("Switch to this scene", () => scene.Show.Execute(null), Glyphs.Live) }
+            .Concat(_scenes!.ItemEntries(scene))
+            .Concat(ListLooks.Entries(scene.Name, scene.Look, _sceneItems.Select(i => i.Look.Group), Glyphs.Live, _s, _ui,
+                look => { SaveScene(scene.Name, look.Group, look.Folder, look.Icon, look.Color); Refresh(); }, m => Problem = m, groupMenus: false).Skip(1))
+            .ToArray();
+
+    IReadOnlyList<MenuEntry> AudioMenu(LiveAudioRow audio) =>
+        new[] { MenuEntry.Do(audio.Muted ? "Unmute" : "Mute", () => audio.Toggle.Execute(null), Glyphs.Speaker) }
+            .Concat(_audio!.ItemEntries(audio))
+            .Concat(ListLooks.Entries(audio.Name, audio.Look, _audioItems.Select(i => i.Look.Group), Glyphs.Speaker, _s, _ui,
+                look => { SaveAudio(audio.Name, look.Group, look.Folder, look.Icon, look.Color); Refresh(); }, m => Problem = m, groupMenus: false).Skip(1))
+            .ToArray();
+
+    public IReadOnlyList<MenuEntry>? ListMenu(string key) => key switch
+    {
+        "scenes" when _scenes is not null => _scenes.ListEntries().ToArray(),
+        "audio" when _audio is not null => _audio.ListEntries().ToArray(),
+        _ => null,
+    };
+
+    public bool CanDrag(object row) => row switch
+    {
+        LiveSceneRow { Nested: true } => false,
+        LiveSceneRow => _scenes?.CanDrag(row) == true,
+        LiveAudioRow => _audio?.CanDrag(row) == true,
+        ListHeaderRow or ListFolderRow => _scenes?.CanDrag(row) == true || _audio?.CanDrag(row) == true,
+        _ => false,
+    };
+
+    public DropPlace? DropAt(object dragged, object target, DropPlace wanted) => dragged switch
+    {
+        LiveSceneRow => _scenes?.DropAt(dragged, target, wanted),
+        LiveAudioRow => _audio?.DropAt(dragged, target, wanted),
+        ListHeaderRow or ListFolderRow when SceneListHas(dragged) => _scenes?.DropAt(dragged, target, wanted),
+        ListHeaderRow or ListFolderRow => _audio?.DropAt(dragged, target, wanted),
+        _ => null,
+    };
+
+    public void Drop(object dragged, object target, DropPlace place)
+    {
+        if (dragged is LiveSceneRow || dragged is ListHeaderRow or ListFolderRow && SceneListHas(dragged))
+            _scenes?.Drop(dragged, target, place);
+        else _audio?.Drop(dragged, target, place);
+    }
+
+    bool SceneListHas(object row) => _scenes?.Rows.Contains(row) == true;
 
     async Task Do(Func<Task> action)
     {

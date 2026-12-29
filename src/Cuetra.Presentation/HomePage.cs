@@ -8,10 +8,13 @@ public sealed record GuideItem(string Glyph, string Title, string Description, R
 /// Home is a front door, not a dashboard: what Cuetra is, the four places you will spend time,
 /// and a short getting-started list. Live state lives on its own pages.
 /// </summary>
-public sealed class HomeViewModel : PageViewModel
+public sealed class HomeViewModel : PageViewModel, IPageMenu
 {
+    readonly ShellViewModel _shell;
+
     public HomeViewModel(AppSession s, IShellServices ui, ShellViewModel shell, NavNode recipes, NavNode commands, NavNode twitch, NavNode timers)
     {
+        _shell = shell;
         Cards = new[]
         {
             new QuickCard(Glyphs.Recipes, "Recipes", "What happens when something happens on stream", recipes),
@@ -23,7 +26,7 @@ public sealed class HomeViewModel : PageViewModel
         {
             new GuideItem(Glyphs.Twitch, "Sign in with Twitch", "One sign-in connects your channel. Add a bot account if you want recipes to speak as someone else.",
                 new RelayCommand(() => shell.Go(twitch))),
-            new GuideItem(Glyphs.Simulate, "Try your recipes without going live", "Pick a recipe and press Simulate, or right-click a trigger. Nothing reaches chat or OBS.",
+            new GuideItem(Glyphs.Simulate, "Try your recipes without going live", "Pick a recipe and press Simulate, or right-click a trigger. Chat is not sent. Scenes and the other steps on this PC still run.",
                 new RelayCommand(() => shell.Go(recipes))),
             new GuideItem(Glyphs.Data, "Look through your User Data", "Recipes, currencies, timers, backups and logs, right here in the app.",
                 new RelayCommand(() => shell.Go(shell.UserDataNode))),
@@ -36,6 +39,15 @@ public sealed class HomeViewModel : PageViewModel
     public string Version => AppSession.VersionLabel;
     public IReadOnlyList<QuickCard> Cards { get; }
     public IReadOnlyList<GuideItem> Guide { get; }
+
+    /// <summary>The right-click menu for this page.</summary>
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Open Live", () => _shell.Go(_shell.LiveNode), Glyphs.Live),
+        MenuEntry.Do("Open chat in a window", () => _shell.OpenChat.Execute(null), Glyphs.Window),
+        MenuEntry.Separator,
+        MenuEntry.Do("Open Connections", () => _shell.OpenConnections.Execute(null), Glyphs.Link),
+    };
 }
 
 public sealed class AboutViewModel(AppSession s, IShellServices ui) : PageViewModel

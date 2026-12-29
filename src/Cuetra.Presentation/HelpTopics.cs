@@ -18,10 +18,13 @@ public static class HelpTopics
 
     static readonly Dictionary<string, HelpTopic> ByPage = new()
     {
-        ["LiveRoomViewModel"] = T("Live", "Your show at a glance while you stream: what is connected, what just happened, and buttons for the things you do most.", "Keep this page open on a second screen during a stream.",
-            "Check the connection lights at the top before you go live.",
-            "Watch recent events and recipe runs as they come in.",
-            "Use the quick buttons to run a recipe by hand."),
+        ["HomeViewModel"] = T("Home", "The front door: what Cuetra is, the places you will spend time, and a short getting-started list.", "Live is the page for scenes, audio, Go live and Record.",
+            "Open Recipes, Commands, Connections or Timers from the four cards.",
+            "Follow Get started to sign in, try a recipe, and see Activity."),
+        ["LiveRoomViewModel"] = T("Live", "Your show right now: scenes, audio, Go live, Record, and what just happened.", "Keep this page open on a second screen during a stream. Right-click a scene or an input to put it in a category, or to pick an icon and a color.",
+            "Connect OBS, Streamlabs Desktop or Meld Studio, then switch scenes and mute inputs from here.",
+            "Put scenes and audio inputs in categories and folders, the same way as Commands.",
+            "Watch recent events and recipe runs as they come in."),
         ["RecipesViewModel"] = T("Recipes", "A recipe is what Cuetra does when something happens. Each one has triggers (when) and steps (what).", "Right-click a recipe, category or folder for everything you can do with it.",
             "Press New recipe and give it a name.",
             "Add a trigger, like a chat command, a follow or a reward.",

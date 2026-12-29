@@ -37,6 +37,7 @@ public sealed class UserDataViewModel : PageViewModel, IRowMenus, IPageMenu
             new DataFolder("Currencies", Glyphs.Coin, "Currencies and the ledger of every point change", p.Currencies, false),
             new DataFolder("Timers", Glyphs.Timer, "Countdowns, stopwatches and schedules", p.Timers, false),
             new DataFolder("Connections", Glyphs.Plug, "Platform settings, no tokens", p.Connections, false),
+            new DataFolder("Live", Glyphs.Live, "How scenes and audio inputs are grouped, with icons and colors", p.Live, false),
             new DataFolder("Backups", Glyphs.Archive, "Zips of your whole show. To put one back, close Cuetra first", p.Backups, false),
             new DataFolder("Logs", Glyphs.Activity, "One Activity file per day", p.Logs, false),
             new DataFolder("Secrets", Glyphs.Lock, "Encrypted sign-ins. Never shown", p.Secrets, true),

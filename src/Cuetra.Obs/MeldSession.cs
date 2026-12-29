@@ -28,6 +28,8 @@ public sealed class MeldSession(ConnectionProfile profile, AppListener listener)
     {
         listener.Scene(CurrentScene(session) ?? "");
         listener.Scenes(Items(session).Where(i => Is(i.Item, "scene")).Select(i => Text(i.Item, "name") ?? "").Where(n => n.Length > 0).ToList());
+        var nests = MeldNests(session);
+        listener.NestedScenes(nests, nests.Values.Any(v => v.Count > 0));
         // Global tracks only: the ones in Meld's mixer, not the audio inside each layer.
         listener.Audio(Items(session).Where(i => Is(i.Item, "track") && !i.Item.TryGetProperty("parent", out _))
             .Select(i => (Name: Text(i.Item, "name") ?? "", Muted: Flag(i.Item, "muted"))).Where(a => a.Name.Length > 0).ToList());
@@ -52,6 +54,34 @@ public sealed class MeldSession(ConnectionProfile profile, AppListener listener)
         item.TryGetProperty("type", out var t) && t.GetString() == type;
     static string? Text(JsonElement item, string key) => item.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     static bool Flag(JsonElement item, string key) => item.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.True;
+
+    static bool IsLayerScene(JsonElement item) =>
+        item.TryGetProperty("kind", out var k) && k.GetString() is "scene" or "Scene"
+        || item.TryGetProperty("layerType", out var t) && t.GetString() is "scene" or "Scene";
+
+    /// <summary>
+    /// Meld's published session lists scenes and layers. A nested scene is a layer that names another
+    /// scene. When no layer says that, Meld has not reported nesting.
+    /// </summary>
+    static IReadOnlyDictionary<string, IReadOnlyList<string>> MeldNests(JsonElement session)
+    {
+        var scenes = Items(session).Where(i => Is(i.Item, "scene")).ToDictionary(i => i.Id, i => Text(i.Item, "name") ?? "", StringComparer.Ordinal);
+        var kids = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var name in scenes.Values.Where(n => n.Length > 0)) kids[name] = [];
+        foreach (var (_, item) in Items(session))
+        {
+            if (!Is(item, "layer")) continue;
+            var parentId = Text(item, "parent");
+            if (parentId is null || !scenes.TryGetValue(parentId, out var parent) || parent.Length == 0) continue;
+            string? child = null;
+            if (Text(item, "scene") is { Length: > 0 } named) child = named;
+            else if (Text(item, "sceneId") is { Length: > 0 } sid && scenes.TryGetValue(sid, out var byId)) child = byId;
+            else if (IsLayerScene(item) && Text(item, "name") is { Length: > 0 } layerName && scenes.Values.Contains(layerName)) child = layerName;
+            if (child is { Length: > 0 } && child != parent && !kids[parent].Contains(child, StringComparer.Ordinal))
+                kids[parent].Add(child);
+        }
+        return kids.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)p.Value, StringComparer.Ordinal);
+    }
     static string Find(JsonElement session, string type, string name, string? parent, string what)
     {
         foreach (var (id, item) in Items(session))

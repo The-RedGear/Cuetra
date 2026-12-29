@@ -10,7 +10,8 @@ public static class PageNames
 
     static readonly Dictionary<string, (string[] Was, string Words)> ByTitle = new()
     {
-        ["Live"] = ([], "home dashboard scene mute record"),
+        ["Home"] = ([], "dashboard landing start"),
+        ["Live"] = ([], "scene mute record"),
         ["Goals"] = ([], "sub follower tips bar"),
         ["Recipes"] = ([], "actions triggers steps"),
         ["Run History"] = ([], "log"),

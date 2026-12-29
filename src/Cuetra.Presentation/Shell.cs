@@ -178,7 +178,7 @@ public sealed class NavNode : ObservableObject
     /// <summary>Unfolded, with its pages in view, so the open page carries the full mark and the place only a bold name.</summary>
     public bool ShowsPages => IsExpanded && Unfolds;
 
-    /// <summary>Cannot be hidden in Settings > Navigation (Live, Settings).</summary>
+    /// <summary>Cannot be hidden in Settings > Navigation (Home, Live, Settings).</summary>
     public bool Pinned { get; init; }
 
     /// <summary>A platform page (twitch, youtube, kick): shown while that platform is on in Settings > Platforms.</summary>
@@ -491,6 +491,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         // The menu, top to bottom. A place with more than one page unfolds to them and lists them as tabs.
         // Every group and place has one rule for what belongs in it: docs/ARCHITECTURE.md, "Where a page goes".
         Live = new LiveRoomViewModel(session, ui, this, Home.Guide);
+        var home = new NavNode("Home", Glyphs.Home, Home) { Pinned = true, Group = ShowGroup };
         var live = new NavNode("Live", Glyphs.Live, Live) { Pinned = true, Group = ShowGroup };
         // Recipes is what happens, with the queues their runs line up in. Commands and timers are the two
         // things streamers make most, so each has its own entry (subathons and hype trains are timer types).
@@ -569,7 +570,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Chat.OpenSettings = () => Go(chatSettingsNode);
         session.Obs.DockCard.AttachUi(ui);
         session.Obs.DockCard.OpenSettings = () => Go(chatSettingsNode);
-        Nav = new[] { live, goalsNode, recipesPlace, commandsPlace, timersNode, controlsPlace, viewersPlace, activitiesPlace, rewardsPlace, moderationPlace,
+        Nav = new[] { home, live, goalsNode, recipesPlace, commandsPlace, timersNode, controlsPlace, viewersPlace, activitiesPlace, rewardsPlace, moderationPlace,
             overlaysPlace, voicePlace, ConnectionsPlace, devToolsPlace };
         BottomNav = new[] { SettingsNode };
         // One place is unfolded at a time, so the menu stays short.
@@ -579,6 +580,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         ApplyLayout();
         Settings.FillNavigation(Nav.Select(n => new NavPlaceSwitch(n, Layout, m => Settings.NavigationMessage = m)).ToList(), Layout);
         LiveNode = live;
+        HomeNode = home;
         // The dot on Save: any page holding edits that are not on disk yet.
         foreach (var p in AllPages.OfType<ISavesEdits>().Distinct().OfType<PageViewModel>())
             p.PropertyChanged += (_, e) => { if (e.PropertyName != nameof(HasUnsaved)) Raise(nameof(HasUnsaved)); };
@@ -601,9 +603,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Rewards.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         Search = new CommandPalette(PaletteItems);
 
-        _current = Live;
-        live.IsSelected = true;
-        _place = live;
+        _current = Home;
+        home.IsSelected = true;
+        _place = home;
 
         Navigate = new RelayCommand(p => { if (p is NavNode n) Go(n, fromSidebar: true); });
         ToggleActivity = new RelayCommand(() => ActivityOpen = !ActivityOpen);
@@ -715,7 +717,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     /// <summary>Settings > Navigation: which places and pages show.</summary>
     public NavigationLayout Layout { get; }
 
-    /// <summary>The places the rail and the menu show, in order. Live and Settings always do.</summary>
+    /// <summary>The places the rail and the menu show, in order. Home, Live and Settings always do.</summary>
     public ObservableCollection<NavNode> ShownNav { get; } = new();
 
     /// <summary>The Connections page: every group of cards.</summary>
@@ -925,6 +927,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public bool ShowsBackToConnections => _place?.IsHub == true && _current != _place.Page;
 
     public NavNode LiveNode { get; }
+    public NavNode HomeNode { get; }
     public NavNode ConnectionsPlace { get; }
 
     /// <summary>Ctrl+K: jump to or run anything.</summary>

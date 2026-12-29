@@ -26,6 +26,9 @@ public sealed class ListGroups
 
     public string Path => _path;
 
+    /// <summary>True when the file could not be read. Saving is refused so a broken file is never written over.</summary>
+    public bool Broken { get; private set; }
+
     /// <summary>"No category" folded. Saved too, so a folded list stays folded.</summary>
     public bool NoCategoryCollapsed { get; set; }
 
@@ -58,16 +61,24 @@ public sealed class ListGroups
             var file = AtomicFile.ReadJson<FileShape>(_path) ?? new();
             _groups = file.Groups.Where(g => !string.IsNullOrWhiteSpace(g.Name)).ToList();
             NoCategoryCollapsed = file.NoCategoryCollapsed;
+            Broken = false;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            _activity.Error("lists", $"Could not read {System.IO.Path.GetFileName(_path)}: {ex.Message}. Categories start unfolded; your items keep their categories.");
+            Broken = true;
+            _activity.Error("lists", $"Could not read {System.IO.Path.GetFileName(_path)}: {ex.Message}. Categories start unfolded; your items keep their categories. The file is left as it is.");
         }
     }
 
     /// <summary>Saves now. A failure is said in Activity and thrown, so the page can say it too.</summary>
     public void Save()
     {
+        if (Broken)
+        {
+            var problem = $"Could not save {System.IO.Path.GetFileName(_path)}: the file could not be read, so Cuetra left it as it is. Fix or delete it, then try again.";
+            _activity.Error("lists", problem);
+            throw new InvalidOperationException(problem);
+        }
         FileShape shape;
         lock (_gate) shape = new FileShape { Groups = _groups.ToList(), NoCategoryCollapsed = NoCategoryCollapsed };
         try
