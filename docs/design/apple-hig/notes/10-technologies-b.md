@@ -314,7 +314,7 @@ Collecting data
 - Minimize requests; explain why you need extra data and display what you received.
 - State clearly whether data is required (legal or contractual: terms acceptance, region, birth date, real-identity laws) or optional (and what benefit it gives).
 - Never ask for a password unless they stopped using Sign in with Apple.
-- Respect private relay addresses; do not ask for a personal email. For support or retail flows: show the relay address in your app, point to Settings > Apple Account > Password & Security > Apps using Apple Account, or use other IDs like order or phone number.
+- Respect private relay addresses; do not ask for a personal email. For support or retail flows: show the relay address in your app, point to the "Apps using Apple Account" list in the Apple Account settings (under Password & Security), or use other IDs like order or phone number.
 - Ask for optional data later, in context (phone number for text updates, social info for playing with friends). Declining must never block features.
 - Be transparent: greet them with the name or email they shared; if you do not visibly use data you asked for, people wonder why.
 

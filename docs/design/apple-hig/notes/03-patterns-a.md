@@ -350,7 +350,7 @@ Deleting accounts:
 
 TV provider accounts:
 - Use system-level TV Provider Authentication when sign-in is required.
-- Avoid a sign-out option when people are signed in at system level; if you must have one, it should direct people to Settings > TV Provider.
+- Avoid a sign-out option when people are signed in at system level; if you must have one, it should send people to the TV Provider page of the system settings.
 - Never tell people to sign out via the privacy controls; those govern which apps can access the account, not sign-out.
 
 Platform notes:
