@@ -612,6 +612,9 @@ static class UiAudit
             await Settle();
             total += await ViewerCardAsync(window, chat, host, dark ? "dark" : "light", folder, report);
         }
+        // The typing and redraw checks below take a minute or more on a busy PC. Save what is known so far,
+        // so a run that is stopped there still leaves a report; the end of the audit writes the full one.
+        File.WriteAllText(Path.Combine(folder, "report.txt"), $"Cuetra Chat window audit, {DateTime.Now:yyyy-MM-dd HH:mm}. Not finished: it stopped before the typing, redraw and animated emote checks. {total} findings so far.\n\n" + report);
         // Typing must keep up with the keyboard with a full chat history (2000 lines) and a big emote list.
         // Judged on the work the window's thread does for each key (layout, drawing, bindings); the
         // time until the next frame shows depends on how busy the PC is, so it is reported only.
@@ -641,13 +644,17 @@ static class UiAudit
                 window.Dispatcher.Hooks.OperationCompleted += end;
                 var work = new List<double>();
                 var shown = new List<double>();
+                var stuck = 0;
                 foreach (var ch in message)
                 {
                     var before = busy;
                     var clock = System.Diagnostics.Stopwatch.StartNew();
                     typeBox.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, typeBox, ch.ToString())) { RoutedEvent = TextCompositionManager.TextInputEvent });
                     var input = clock.Elapsed.TotalMilliseconds;
-                    await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    // Waiting for the window to go idle can take seconds on a busy PC, so each key waits at most
+                    // half a second. Without that cap 33 keys took over a minute and a stopped run left no report.
+                    var idle = window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle).Task;
+                    if (await Task.WhenAny(idle, Task.Delay(500)) != idle) stuck++;
                     shown.Add(clock.Elapsed.TotalMilliseconds);
                     work.Add(input + busy - before);
                 }
@@ -656,7 +663,7 @@ static class UiAudit
                 work.Sort();
                 shown.Sort();
                 var typedOk = chat.Draft == message;
-                var line = $"typing with {host.Chat.History.Count} chat lines and 900 extra emotes: {work[work.Count / 2]:0.0} ms of work a key, the slowest {work[^1]:0.0} ms (on screen after {shown[shown.Count / 2]:0} ms, the slowest {shown[^1]:0} ms).";
+                var line = $"typing with {host.Chat.History.Count} chat lines and 900 extra emotes: {work[work.Count / 2]:0.0} ms of work a key, the slowest {work[^1]:0.0} ms (on screen after {shown[shown.Count / 2]:0} ms, the slowest {shown[^1]:0} ms{(stuck > 0 ? $", {stuck} keys not on screen within 500 ms" : "")}).";
                 var slow = work[work.Count / 2] >= 8 || work[^1] >= 30;
                 report.AppendLine(!typedOk ? $"[BROKEN] Message box: typed \"{message}\" but the draft is \"{chat.Draft}\"."
                     : slow ? "[SLOW] Message box: " + line + " Aim: under 8 ms, none over 30 ms." : "Message box: " + line);
