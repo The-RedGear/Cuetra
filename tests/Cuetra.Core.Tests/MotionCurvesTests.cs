@@ -156,3 +156,22 @@ public class NumberRollTests
         Assert.Equal("4 of 10, 40%", roll.At(0.5));
     }
 }
+
+public class GlideStartTests
+{
+    [Fact]
+    public void A_mark_glides_only_from_a_place_seen_just_now_moved_by_scrolling_and_on_screen()
+    {
+        var now = TimeSpan.FromMilliseconds(40);
+        Assert.Equal(120, GlideStart.Top(120, now, 0, 600, 32));
+        // Scrolled down 50 since: the old line is now 50 higher.
+        Assert.Equal(70, GlideStart.Top(120, now, 50, 600, 32));
+        // Seen a while ago: no glide, the mark appears in place.
+        Assert.Null(GlideStart.Top(120, TimeSpan.FromSeconds(3), 0, 600, 32));
+        // Off screen, below or above: no glide from there.
+        Assert.Null(GlideStart.Top(780, now, 0, 600, 32));
+        Assert.Null(GlideStart.Top(20, now, 100, 600, 32));
+        // Partly showing still counts.
+        Assert.Equal(-20, GlideStart.Top(30, now, 50, 600, 32));
+    }
+}

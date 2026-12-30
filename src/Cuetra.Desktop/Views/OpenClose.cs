@@ -610,20 +610,36 @@ public static class Glide
     public static bool GetScope(DependencyObject o) => (bool)o.GetValue(ScopeProperty);
     public static void SetScope(DependencyObject o, bool v) => o.SetValue(ScopeProperty, v);
 
+    /// <summary>A mark's size when it was last drawn, for when it is asked about after it has collapsed.</summary>
+    static readonly DependencyProperty SizeProperty = DependencyProperty.RegisterAttached(
+        "Size", typeof(Size?), typeof(Glide), new PropertyMetadata(null));
+
+    /// <summary>Where a mark was last seen: its place in the scope, when, and the list it scrolls in with how far it was scrolled.</summary>
+    internal sealed record Seen(Rect At, DateTime When, ScrollViewer? List, double Scrolled);
+
     /// <summary>Where each kind of mark was last seen, per scope.</summary>
     static readonly DependencyProperty LastProperty = DependencyProperty.RegisterAttached(
-        "Last", typeof(Dictionary<string, Rect>), typeof(Glide), new PropertyMetadata(null));
+        "Last", typeof(Dictionary<string, Seen>), typeof(Glide), new PropertyMetadata(null));
 
     static void OnKey(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not FrameworkElement el || e.OldValue is not null) return;
+        el.SizeChanged += (_, s) => { if (s.NewSize.Width > 0 && s.NewSize.Height > 0) el.SetValue(SizeProperty, (Size?)s.NewSize); };
         el.IsVisibleChanged += (_, a) =>
         {
             if (GetKey(el) is not { } key || ScopeOf(el) is not { } scope) return;
             if (a.NewValue is false)
             {
-                // Still laid out where it was: remember that, for the next mark to start from.
-                if (PresentationSource.FromVisual(el) is not null && el.ActualWidth > 0) Last(scope)[key] = Bounds(el, scope);
+                // Remember where it was, for the next mark to start from. By the time this runs a collapsed mark can
+                // already have no size, so its size comes from when it was last drawn; its place is still where it was.
+                if (PresentationSource.FromVisual(el) is not null)
+                {
+                    var size = el.ActualWidth > 0 ? new Size(el.ActualWidth, el.ActualHeight) : el.GetValue(SizeProperty) as Size? ?? Size.Empty;
+                    if (size.IsEmpty || size.Width < 1) return;
+                    var list = ListOf(el, scope);
+                    var at = Bounds(el, scope);
+                    Last(scope)[key] = new Seen(new Rect(at.X, at.Y, size.Width, size.Height), DateTime.UtcNow, list, list?.VerticalOffset ?? 0);
+                }
                 return;
             }
             if (!Motion.On) return;
@@ -632,10 +648,18 @@ public static class Glide
         };
     }
 
-    static Dictionary<string, Rect> Last(FrameworkElement scope)
+    internal static Dictionary<string, Seen> Last(FrameworkElement scope)
     {
-        if (scope.GetValue(LastProperty) is not Dictionary<string, Rect> d) scope.SetValue(LastProperty, d = new());
+        if (scope.GetValue(LastProperty) is not Dictionary<string, Seen> d) scope.SetValue(LastProperty, d = new());
         return d;
+    }
+
+    /// <summary>The scrolling list between the mark and its scope, if any.</summary>
+    static ScrollViewer? ListOf(DependencyObject el, DependencyObject scope)
+    {
+        for (var d = VisualTreeHelper.GetParent(el); d is not null && d != scope; d = VisualTreeHelper.GetParent(d))
+            if (d is ScrollViewer sv) return sv;
+        return null;
     }
 
     static FrameworkElement? ScopeOf(DependencyObject el)
@@ -653,7 +677,7 @@ public static class Glide
         return new Rect(at.X - move.X, at.Y - move.Y, el.ActualWidth, el.ActualHeight);
     }
 
-    static void Play(FrameworkElement el, FrameworkElement scope, Rect from)
+    static void Play(FrameworkElement el, FrameworkElement scope, Seen seen)
     {
         if (!el.IsVisible || PresentationSource.FromVisual(el) is null) return;
         scope.UpdateLayout();
@@ -662,6 +686,10 @@ public static class Glide
         move.BeginAnimation(TranslateTransform.YProperty, null);
         move.X = move.Y = 0;
         var to = Bounds(el, scope);
+        // Only from a place seen just now, moved by any scrolling since, and on screen: otherwise it appears in place.
+        var scrolled = seen.List is { } list && ReferenceEquals(list, ListOf(el, scope)) ? list.VerticalOffset - seen.Scrolled : 0;
+        if (GlideStart.Top(seen.At.Y, DateTime.UtcNow - seen.When, scrolled, scope.ActualHeight, to.Height) is not { } top) return;
+        var from = seen.At with { Y = top };
         if (to.Width < 1 || to.Height < 1 || Math.Abs(from.X - to.X) + Math.Abs(from.Y - to.Y) < 0.5) return;
         el.RenderTransformOrigin = new Point(0, 0);
         var time = Motion.Layout;

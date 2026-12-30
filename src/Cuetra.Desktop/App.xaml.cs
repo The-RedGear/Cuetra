@@ -148,6 +148,12 @@ public partial class App : Application
             await Views.UiAudit.LooksAsync(shell, _session, _services, looksAudit);
             return;
         }
+        // --ui-audit-glide folder: clicks sidebar pages with motion on and checks the chosen mark on every frame.
+        if (ArgValue(e.Args, "--ui-audit-glide") is { } glideAudit)
+        {
+            await Views.GlideAudit.RunAsync(shell, glideAudit);
+            return;
+        }
         // --ui-audit-obs-pickers folder: a pretend local OBS and the OBS filter step's Scene box, typed into letter by letter.
         if (ArgValue(e.Args, "--ui-audit-obs-pickers") is { } pickersAudit)
         {

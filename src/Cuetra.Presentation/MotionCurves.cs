@@ -22,6 +22,28 @@ public static class MotionCurves
 }
 
 /// <summary>
+/// Where a selection mark glides from. The last mark's place is only worth gliding from if it was seen just
+/// now, is moved by any scrolling since, and is on screen: a stale or off-screen start would draw the mark on
+/// some other line first. Null means the new mark just appears in place.
+/// </summary>
+public static class GlideStart
+{
+    public static readonly TimeSpan Fresh = TimeSpan.FromMilliseconds(500);
+
+    /// <param name="top">The last mark's top, measured when it was seen.</param>
+    /// <param name="seenAgo">How long ago that was.</param>
+    /// <param name="scrolledSince">How far the list scrolled down since (its offset now minus then).</param>
+    /// <param name="height">The height of the area the marks are drawn in.</param>
+    /// <param name="markHeight">The new mark's height.</param>
+    public static double? Top(double top, TimeSpan seenAgo, double scrolledSince, double height, double markHeight)
+    {
+        if (seenAgo < TimeSpan.Zero || seenAgo > Fresh) return null;
+        var now = top - scrolledSince;
+        return now + markHeight < 0 || now > height ? null : now;
+    }
+}
+
+/// <summary>
 /// A timing curve set by two control points, the same as CSS cubic-bezier(x1, y1, x2, y2).
 /// The x values must be between 0 and 1; the y values may go outside to overshoot.
 /// </summary>
