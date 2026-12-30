@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Cuetra.Core.Activity;
 using Cuetra.Core.Storage;
+using Cuetra.Core.Voice;
 
 namespace Cuetra.Core.PngTuber;
 
@@ -10,7 +11,7 @@ namespace Cuetra.Core.PngTuber;
 /// The mic is only open while the PNG Tuber page is on screen or a browser source is showing the
 /// avatar. Browser sources ask /pngtuber/live and get an answer the moment talking starts or stops.
 /// </summary>
-public sealed class PngTuberService : IDisposable
+public sealed class PngTuberService : IPlaybackWatcher, IDisposable
 {
     public const string Category = "pngtuber";
     public const string Quiet = "quiet", Talking = "talking";
@@ -20,11 +21,19 @@ public sealed class PngTuberService : IDisposable
     /// <summary>A browser source that asked within this long still counts as showing the avatar.</summary>
     const long SourceGoneMs = 4000;
     const long TestTalkMs = 1500;
+    /// <summary>A voice or sound louder than this moves the mouth. Read from the clip itself, before the volume, so it does not depend on the mic.</summary>
+    public const double ClipTalkAtDb = -40;
+    const int StepMs = 20;
 
     readonly ActivityLog _activity;
     readonly Func<long> _now;
     readonly object _gate = new();
     readonly TalkDetector _talk = new();
+    readonly TalkDetector _clipTalk = new() { TalkAtDb = ClipTalkAtDb };
+    readonly List<Clip> _clips = new();
+    readonly bool _timers;
+    Timer? _clipTimer;
+    string _clipFrom = "";
     readonly Timer? _watch;
     PngAvatar _avatar;
     long _v;
@@ -49,6 +58,7 @@ public sealed class PngTuberService : IDisposable
         _now = now ?? (() => Environment.TickCount64);
         _avatar = Load();
         Apply();
+        _timers = watch;
         if (watch) _watch = new Timer(_ => CheckMic(), null, 500, 500);
     }
 
@@ -73,8 +83,14 @@ public sealed class PngTuberService : IDisposable
     /// <summary>The newest mic level in dB.</summary>
     public double Level { get { lock (_gate) return _level; } }
 
-    /// <summary>True while you are talking, or while Test talk runs.</summary>
-    public bool IsTalking { get { lock (_gate) return _talk.Talking || _now() < _testUntil; } }
+    /// <summary>True while you are talking, a Cuetra voice or sound is, or Test talk runs.</summary>
+    public bool IsTalking { get { lock (_gate) return TalkingNow(); } }
+
+    /// <summary>What is talking now: mic, voice, sound, test, or empty when the mouth is shut.</summary>
+    public string TalkingFrom { get { lock (_gate) return FromNow(); } }
+
+    bool TalkingNow() => _talk.Talking || _clipTalk.Talking || _now() < _testUntil;
+    string FromNow() => _talk.Talking ? "mic" : _clipTalk.Talking ? _clipFrom : _now() < _testUntil ? "test" : "";
 
     /// <summary>Changes each time the avatar is saved, so browser sources read it again.</summary>
     public int Rev { get { lock (_gate) return _rev; } }
@@ -115,6 +131,7 @@ public sealed class PngTuberService : IDisposable
         {
             _talk.TalkAtDb = _avatar.Voice.TalkAtDb;
             _talk.StayOpenMs = Math.Max(0, _avatar.Voice.StayOpenMs);
+            _clipTalk.StayOpenMs = _talk.StayOpenMs;
         }
     }
 
@@ -212,6 +229,81 @@ public sealed class PngTuberService : IDisposable
         _ = Task.Delay(TimeSpan.FromMilliseconds(TestTalkMs + 20)).ContinueWith(_ => Bump(), TaskScheduler.Default);
     }
 
+    // ------------------------------------------------------------------ Cuetra's voices and sounds
+
+    /// <summary>One voice or sound playing, and how loud it is every 20 ms.</summary>
+    sealed class Clip(bool sound, long started)
+    {
+        public readonly bool Sound = sound;
+        public readonly long Started = started;
+        public double[]? Levels;   // null until worked out, off the queue's thread
+        public long PausedAt = -1, PausedFor;
+        public bool Done;
+    }
+
+    /// <summary>The speech queue calls this as each voice or sound starts. Hands back a playback that tells the avatar about pauses and stops.</summary>
+    public IPlayback Watch(IPlayback playback, SpeechAudio audio, bool sound)
+    {
+        var voice = _avatar.Voice;
+        if (sound ? !voice.Sounds : !voice.Voices) return playback;
+        var clip = new Clip(sound, _now());
+        lock (_gate)
+        {
+            if (_disposed) return playback;
+            _clips.Add(clip);
+            if (_timers) _clipTimer ??= new Timer(_ => Tick(), null, StepMs, StepMs);
+        }
+        _ = Task.Run(() => { var levels = MicLevel.Envelope(audio, StepMs); lock (_gate) clip.Levels = levels; });
+        _ = playback.Finished.ContinueWith(_ => { lock (_gate) clip.Done = true; }, TaskScheduler.Default);
+        return new WatchedPlayback(playback, this, clip);
+    }
+
+    /// <summary>Moves the mouth with the voices and sounds playing now. A timer calls it every 20 ms while any play; tests call it themselves.</summary>
+    internal void Tick()
+    {
+        bool changed;
+        lock (_gate)
+        {
+            var now = _now();
+            var loudest = MicLevel.Silence;
+            foreach (var c in _clips)
+            {
+                if (c.Done || c.PausedAt >= 0 || c.Levels is not { } levels) continue;   // paused: the mouth shuts
+                var at = now - c.Started - c.PausedFor;
+                var i = (int)(at / StepMs);
+                if (i < 0 || i >= levels.Length) continue;
+                if (levels[i] > loudest) { loudest = levels[i]; if (loudest > ClipTalkAtDb) _clipFrom = c.Sound ? "sound" : "voice"; }
+            }
+            _clips.RemoveAll(c => c.Done || (c.Levels is { } l && c.PausedAt < 0 && now - c.Started - c.PausedFor >= (long)l.Length * StepMs));
+            changed = _clipTalk.Hear(loudest, now);
+            if (_clips.Count == 0 && !_clipTalk.Talking) { _clipTimer?.Dispose(); _clipTimer = null; }
+        }
+        if (changed) Bump();
+    }
+
+    void Paused(Clip clip, bool paused)
+    {
+        lock (_gate)
+        {
+            var now = _now();
+            if (paused && clip.PausedAt < 0) clip.PausedAt = now;
+            else if (!paused && clip.PausedAt >= 0) { clip.PausedFor += now - clip.PausedAt; clip.PausedAt = -1; }
+        }
+        Tick();
+    }
+
+    void Stopped(Clip clip) { lock (_gate) clip.Done = true; Tick(); }
+
+    /// <summary>The queue's playback, so the avatar sees pauses and stops.</summary>
+    sealed class WatchedPlayback(IPlayback inner, PngTuberService owner, Clip clip) : IPlayback
+    {
+        public Task Finished => inner.Finished;
+        public void Pause() { inner.Pause(); owner.Paused(clip, true); }
+        public void Resume() { inner.Resume(); owner.Paused(clip, false); }
+        public void Stop() { inner.Stop(); owner.Stopped(clip); }
+        public void Dispose() { inner.Dispose(); owner.Stopped(clip); }
+    }
+
     /// <summary>Opens the mic when something shows the avatar, closes it when nothing does, and follows a mic change.</summary>
     public void CheckMic()
     {
@@ -272,11 +364,11 @@ public sealed class PngTuberService : IDisposable
         try { Changed?.Invoke(); } catch { }
     }
 
-    /// <summary>What /pngtuber/live answers: {"v":7,"talking":true,"rev":3}.</summary>
+    /// <summary>What /pngtuber/live answers: {"v":7,"talking":true,"from":"voice","rev":3}. From is mic, voice, sound, test or empty.</summary>
     public string LiveJson()
     {
         lock (_gate)
-            return JsonSerializer.Serialize(new { v = _v, talking = _talk.Talking || _now() < _testUntil, rev = _rev });
+            return JsonSerializer.Serialize(new { v = _v, talking = TalkingNow(), from = FromNow(), rev = _rev });
     }
 
     /// <summary>
@@ -328,7 +420,7 @@ public sealed class PngTuberService : IDisposable
     public void Dispose()
     {
         IDisposable? stop;
-        lock (_gate) { _disposed = true; stop = _listening; _listening = null; }
+        lock (_gate) { _disposed = true; stop = _listening; _listening = null; _clipTimer?.Dispose(); _clipTimer = null; _clips.Clear(); }
         _watch?.Dispose();
         stop?.Dispose();
     }

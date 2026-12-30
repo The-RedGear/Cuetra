@@ -48,6 +48,22 @@ public static class MicLevel
         var rms = Math.Sqrt(sum / samples.Length) / 32768.0;
         return rms <= 0 ? Silence : Math.Max(Silence, 20 * Math.Log10(rms));
     }
+
+    /// <summary>
+    /// The level of a clip in dB, one value for every <paramref name="stepMs"/> of it, every channel
+    /// together. How loud a voice or sound is at each moment as it plays.
+    /// </summary>
+    public static double[] Envelope(Voice.SpeechAudio audio, int stepMs = 20)
+    {
+        if (audio.SampleRate <= 0 || audio.Channels <= 0 || audio.Pcm.Length == 0) return [];
+        var plain = audio.BitsPerSample == 16 ? audio : audio.To(audio.SampleRate, audio.Channels);
+        var samples = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(plain.Pcm.AsSpan(0, plain.Pcm.Length & ~1));
+        var step = Math.Max(1, plain.SampleRate * stepMs / 1000 * plain.Channels);
+        var levels = new double[(samples.Length + step - 1) / step];
+        for (var i = 0; i < levels.Length; i++)
+            levels[i] = Db(samples.Slice(i * step, Math.Min(step, samples.Length - i * step)));
+        return levels;
+    }
 }
 
 /// <summary>A microphone. The desktop app gives Cuetra one; the headless runner has none.</summary>

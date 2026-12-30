@@ -1,13 +1,15 @@
 using System.Text.Json;
 using Cuetra.Core.Activity;
 using Cuetra.Core.PngTuber;
+using Cuetra.Core.Hosting;
 using Cuetra.Core.Recipes.Steps;
+using Cuetra.Core.Voice;
 using Cuetra.Presentation;
 using Xunit;
 
 namespace Cuetra.Core.Tests;
 
-/// <summary>PNG Tuber slice 1: the avatar file, hearing the mic, and the /pngtuber browser source over a real socket.</summary>
+/// <summary>PNG Tuber: the avatar file, hearing the mic and Cuetra's own voices and sounds, and the /pngtuber browser source over a real socket.</summary>
 public class PngTuberTests
 {
     /// <summary>The first bytes of a PNG this size: enough for Cuetra to read its size.</summary>
@@ -48,6 +50,117 @@ public class PngTuberTests
     }
 
     static short[] Tone(short amplitude) => Enumerable.Range(0, 320).Select(i => i % 2 == 0 ? amplitude : (short)-amplitude).ToArray();
+
+    /// <summary>16 kHz mono: loud for <paramref name="loudMs"/>, then silent for <paramref name="quietMs"/>.</summary>
+    static SpeechAudio Clip(int loudMs, int quietMs)
+    {
+        var samples = (loudMs + quietMs) * 16;
+        var pcm = new byte[samples * 2];
+        for (var i = 0; i < loudMs * 16; i++)
+        {
+            var v = (short)(i % 2 == 0 ? 16000 : -16000);
+            pcm[i * 2] = (byte)v; pcm[i * 2 + 1] = (byte)(v >> 8);
+        }
+        return new SpeechAudio(pcm, 16000, 1, 16);
+    }
+
+    static async Task Until(Func<bool> condition, string what)
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > until) throw new TimeoutException("Waited too long for: " + what);
+            await Task.Delay(5);
+        }
+    }
+
+    [Fact]
+    public void A_clip_has_a_level_for_every_twenty_ms()
+    {
+        var levels = MicLevel.Envelope(Clip(100, 100));
+        Assert.Equal(10, levels.Length);
+        Assert.All(levels.Take(5), l => Assert.True(l > -10, $"loud part read {l} dB"));
+        Assert.All(levels.Skip(5), l => Assert.Equal(MicLevel.Silence, l));
+        Assert.Empty(MicLevel.Envelope(new SpeechAudio([], 16000, 1, 16)));
+        var stereo8 = new SpeechAudio(Enumerable.Repeat((byte)255, 16000 * 2 / 10).ToArray(), 16000, 2, 8);   // 8-bit is read too
+        Assert.Equal(5, MicLevel.Envelope(stereo8).Length);
+    }
+
+    [Fact]
+    public async Task A_voice_moves_the_mouth_while_it_is_loud_and_a_pause_shuts_it()
+    {
+        using var d = new TempUserData();
+        long now = 1000;
+        using var tuber = new PngTuberService(d.Paths.PngTuber, new ActivityLog(), () => now, watch: false);
+        var play = new FakePlay("hi", null, 100);
+        var watched = tuber.Watch(play, Clip(200, 400), sound: false);
+        Assert.NotSame(play, watched);
+        await Until(() => { tuber.Tick(); return tuber.IsTalking; }, "the voice to open the mouth");
+        Assert.Equal("voice", tuber.TalkingFrom);
+        Assert.Contains("\"from\":\"voice\"", tuber.LiveJson());
+        now += 100; tuber.Tick();
+        Assert.True(tuber.IsTalking);
+        now += 300; tuber.Tick();                 // 400 ms in: quiet for longer than Stay open
+        Assert.False(tuber.IsTalking);
+
+        var second = new FakePlay("again", null, 100);
+        var w2 = tuber.Watch(second, Clip(500, 0), sound: false);
+        await Until(() => { tuber.Tick(); return tuber.IsTalking; }, "the second voice to open the mouth");
+        now += 100;
+        w2.Pause();
+        Assert.True(second.Paused);               // the queue's pause still reaches the player
+        now += 200; tuber.Tick();
+        Assert.False(tuber.IsTalking);            // paused: the mouth shuts after Stay open
+        now += 5000;
+        w2.Resume();
+        Assert.True(tuber.IsTalking);             // it goes on from the loud spot it paused at
+        w2.Stop();
+        Assert.True(second.Stopped);
+        now += 200; tuber.Tick();
+        Assert.False(tuber.IsTalking);
+    }
+
+    [Fact]
+    public async Task Sounds_move_the_mouth_only_when_switched_on_and_voices_can_be_switched_off()
+    {
+        using var d = new TempUserData();
+        long now = 1000;
+        using var tuber = new PngTuberService(d.Paths.PngTuber, new ActivityLog(), () => now, watch: false);
+        var play = new FakePlay("boom", null, 100);
+        Assert.Same(play, tuber.Watch(play, Clip(200, 0), sound: true));   // off by default
+        tuber.Avatar.Voice.Sounds = true;
+        tuber.Avatar.Voice.Voices = false;
+        tuber.Save();
+        Assert.Same(play, tuber.Watch(play, Clip(200, 0), sound: false));
+        tuber.Watch(play, Clip(200, 0), sound: true);
+        await Until(() => { tuber.Tick(); return tuber.IsTalking; }, "the sound to open the mouth");
+        Assert.Equal("sound", tuber.TalkingFrom);
+        play.Finish();
+        await Until(() => { now += 300; tuber.Tick(); return !tuber.IsTalking; }, "the mouth to shut when the sound ends");
+    }
+
+    sealed class SeenWatcher : IPlaybackWatcher
+    {
+        public readonly List<bool> Sounds = new();
+        public IPlayback Watch(IPlayback playback, SpeechAudio audio, bool sound) { lock (Sounds) Sounds.Add(sound); return playback; }
+    }
+
+    [Fact]
+    public async Task The_speech_queue_shows_each_voice_it_plays_to_the_png_tuber()
+    {
+        using var temp = new TempUserData();
+        var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        await using var _ = host;
+        Assert.Same(host.PngTuber, host.Speech.Watcher);
+        var output = new FakeOutput { AutoFinish = true };
+        host.Speech.AddEngine(new FakeVoices());
+        host.Speech.Output = output;
+        var seen = new SeenWatcher();
+        host.Speech.Watcher = seen;
+        var m = host.Speech.Speak(new SpeechAsk("hello there"));
+        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal([false], seen.Sounds);
+    }
 
     [Fact]
     public void Talking_starts_at_the_line_and_stays_open_between_words()
@@ -241,6 +354,15 @@ public class PngTuberTests
             foreach (var tick in ui.Tickers.ToList()) { tick(); tick(); tick(); }   // the save waits a moment after the last change
             Assert.Contains("\"talkAtDb\": -30", File.ReadAllText(tuber.AvatarFile));
             Assert.Equal(PngTuberPage.DefaultMic, page.Mics.First());
+
+            Assert.True(page.TalkWithVoices);
+            Assert.False(page.TalkWithSounds);
+            page.TalkWithSounds = true;
+            page.TalkWithVoices = false;
+            var saved = File.ReadAllText(tuber.AvatarFile);
+            Assert.Contains("\"sounds\": true", saved);
+            Assert.Contains("\"voices\": false", saved);
+            Assert.Equal("Talking", page.TalkingText);
 
             page.CopyUrl.Execute(null);
             Assert.EndsWith("/pngtuber", ui.Clipboard);

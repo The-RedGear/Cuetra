@@ -362,6 +362,16 @@ public interface IAudioOutput
     IPlayback Play(SpeechAudio audio, string? device, int volume);
 }
 
+/// <summary>
+/// Sees each voice and sound as it starts playing for the show, the way the PNG Tuber moves its mouth
+/// with Cuetra's voices. Previews on the Voice pages are not shown to it.
+/// </summary>
+public interface IPlaybackWatcher
+{
+    /// <summary>Returns the playback to use in its place, so the watcher sees pauses and stops too.</summary>
+    IPlayback Watch(IPlayback playback, SpeechAudio audio, bool sound);
+}
+
 /// <summary>One clip playing.</summary>
 public interface IPlayback : IDisposable
 {

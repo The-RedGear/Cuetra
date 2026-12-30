@@ -9914,11 +9914,11 @@
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                         <StackPanel Margin="0,0,10,0">
                             <Grid>
-                                <Button Style="{StaticResource PngSlot}" Command="{Binding PickQuiet}" views:PngTuberViews.DropAs="quiet"
+                                <Button Style="{StaticResource PngSlot}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Command="{Binding PickQuiet}" views:PngTuberViews.DropAs="quiet"
                                     AutomationProperties.Name="Quiet picture" ToolTip="Shown while you are quiet. Click or drop a picture here">
                                 <Grid>
                                     <Image Source="{Binding QuietFile, Converter={StaticResource FilePicture}}" Stretch="Uniform" />
-                                    <TextBlock Text="+" FontSize="22" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    <TextBlock Text="+" FontSize="24" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                Visibility="{Binding QuietFile, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}" />
                                 </Grid>
                             </Button>
@@ -9933,11 +9933,11 @@
                         </StackPanel>
                         <StackPanel Margin="0,0,10,0">
                             <Grid>
-                                <Button Style="{StaticResource PngSlot}" Command="{Binding PickTalking}" views:PngTuberViews.DropAs="talking"
+                                <Button Style="{StaticResource PngSlot}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Command="{Binding PickTalking}" views:PngTuberViews.DropAs="talking"
                                     AutomationProperties.Name="Talking picture" ToolTip="Shown while you talk. Click or drop a picture here">
                                 <Grid>
                                     <Image Source="{Binding TalkingFile, Converter={StaticResource FilePicture}}" Stretch="Uniform" />
-                                    <TextBlock Text="+" FontSize="22" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    <TextBlock Text="+" FontSize="24" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                Visibility="{Binding TalkingFile, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}" />
                                 </Grid>
                             </Button>
@@ -9988,7 +9988,7 @@
                                     <RadioButton Style="{StaticResource Segment}" Content="Dark" IsChecked="{Binding Background, Converter={StaticResource IndexToBool}, ConverterParameter=2}" />
                                     <Border CornerRadius="12" Padding="10,3" Margin="4,0,8,0" VerticalAlignment="Center" Background="{DynamicResource OkSoftBrush}"
                                             Visibility="{Binding IsTalking, Converter={StaticResource BoolToVisible}}">
-                                        <TextBlock Text="Talking" FontSize="12" Foreground="{DynamicResource OkTextBrush}" />
+                                        <TextBlock Text="{Binding TalkingText}" FontSize="12" Foreground="{DynamicResource OkTextBrush}" />
                                     </Border>
                                 </StackPanel>
                                 </Border>
@@ -10017,6 +10017,17 @@
                                 </DockPanel>
                                 <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="1000" SmallChange="10" LargeChange="50" Value="{Binding StayOpenMs}"
                                         AutomationProperties.Name="Stay open" ToolTip="How long the mouth stays open between words" />
+                                <TextBlock Text="Also talks with" Style="{StaticResource RowText}" FontSize="13" Margin="0,12,0,6" />
+                                <DockPanel Margin="0,0,0,6">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding TalkWithVoices}" VerticalAlignment="Center"
+                                              AutomationProperties.Name="Talks with Cuetra voices" />
+                                    <TextBlock Text="Cuetra voices" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <DockPanel>
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding TalkWithSounds}" VerticalAlignment="Center"
+                                              AutomationProperties.Name="Talks with sound effects" />
+                                    <TextBlock Text="Sound effects" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                </DockPanel>
                             </StackPanel>
                         </Border>
 

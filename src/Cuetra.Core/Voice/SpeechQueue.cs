@@ -198,6 +198,11 @@ public sealed class SpeechQueue : IAsyncDisposable
     /// <summary>Where audio plays. The desktop app sets it; null means speech cannot be heard here.</summary>
     public IAudioOutput? Output { get; set; }
 
+    /// <summary>Sees each voice and sound that plays for the show, like the PNG Tuber. Null: nobody watches.</summary>
+    public IPlaybackWatcher? Watcher { get; set; }
+
+    IPlayback Watched(IPlayback playback, SpeechAudio audio, bool sound) => Watcher?.Watch(playback, audio, sound) ?? playback;
+
     public void AddEngine(ISpeechEngine engine) { lock (_gate) _engines[engine.Id] = engine; }
     public ISpeechEngine? Engine(string id) { lock (_gate) return _engines.GetValueOrDefault(id); }
     public IReadOnlyList<ISpeechEngine> Engines { get { lock (_gate) return _engines.Values.ToList(); } }
@@ -453,7 +458,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             var named => named,
         };
         _ = _publish(SoundStartedType, data);
-        var playback = output.Play(pick.Audio, where, speechVolume ? settings.Volume : 100);
+        var playback = Watched(output.Play(pick.Audio, where, speechVolume ? settings.Volume : 100), pick.Audio, sound: true);
         // A recipe sound played right now takes over from the one before, like Play sound always has.
         IPlayback? before;
         lock (_gate) { before = _now; _now = playback; _nowPractice = practice is not null; }
@@ -1020,7 +1025,7 @@ public sealed class SpeechQueue : IAsyncDisposable
                 lock (_gate)
                 {
                     ct.ThrowIfCancellationRequested();
-                    playback = output.Play(audio, device, PlayVolume(part.Voice, settings));
+                    playback = Watched(output.Play(audio, device, PlayVolume(part.Voice, settings)), audio, sound: part.Sound is not null);
                     _playing = playback;
                     _currentPart = part;
                     _clipStart = _time.GetUtcNow();

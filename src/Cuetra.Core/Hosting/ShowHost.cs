@@ -86,6 +86,7 @@ public sealed class ShowHost : IAsyncDisposable
         VoiceServices.Failed += (service, error) => Speech.PublishServiceProblem(service.Id, service.Title, error);
         SpeechOutputs = new Voice.SpeechOutputs(Speech, Voices, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         PngTuber = new global::Cuetra.Core.PngTuber.PngTuberService(Paths.PngTuber, Activity);
+        Speech.Watcher = PngTuber;   // Cuetra's voices and sounds move the avatar's mouth
         Overlay.PngTuberState = PngTuber.Data;
         Overlay.PngTuberFolder = PngTuber.AvatarFolder;
         Overlay.PngTuberLive = (after, ct) => PngTuber.WaitAsync(after, TimeSpan.FromSeconds(10), ct);

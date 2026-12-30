@@ -307,4 +307,4 @@ Overlays > PNG Tuber makes your avatar. Press Copy browser source and paste it i
 For your own page:
 
 - `/pngtuber.json` is the avatar: `width`, `height`, `motion` (`talkHop`, `hopPixels`) and `parts`. Each part has `x` and `y` (its middle on the canvas), `scale`, `rotation` and `variants`, each with `when` (`quiet` or `talking`), `url`, `width` and `height`.
-- `/pngtuber/live?after=N` waits until talking starts or stops (or 10 seconds pass) and answers `{"v":8,"talking":true,"rev":3}`. Ask again with `after` set to `v`. Start with `after=-1`. When `rev` changes, read `/pngtuber.json` again.
+- `/pngtuber/live?after=N` waits until talking starts or stops (or 10 seconds pass) and answers `{"v":8,"talking":true,"from":"voice","rev":3}`. `from` is `mic`, `voice` (a Cuetra voice), `sound` (a sound effect), `test` (Test talk) or empty when the mouth is shut. Ask again with `after` set to `v`. Start with `after=-1`. When `rev` changes, read `/pngtuber.json` again.

@@ -70,6 +70,10 @@ public sealed class PngVoice
     public double TalkAtDb { get; set; } = -34;
     /// <summary>How long the mouth stays open after the last loud moment, so it does not flicker between words.</summary>
     public int StayOpenMs { get; set; } = 180;
+    /// <summary>Cuetra's text to speech voices move the mouth too.</summary>
+    public bool Voices { get; set; } = true;
+    /// <summary>Sound effects Cuetra plays move the mouth too.</summary>
+    public bool Sounds { get; set; }
 }
 
 /// <summary>How the avatar moves.</summary>

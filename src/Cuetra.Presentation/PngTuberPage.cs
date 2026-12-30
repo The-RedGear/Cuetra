@@ -233,6 +233,22 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
     public string LevelText => _level <= Floor ? "Quiet" : _level.ToString("0", CultureInfo.InvariantCulture) + " dB";
 
     public bool IsTalking => Tuber.IsTalking;
+    /// <summary>The pill on the stage: who is moving the mouth.</summary>
+    public string TalkingText => Tuber.TalkingFrom switch { "voice" => "Voice talking", "sound" => "Sound playing", _ => "Talking" };
+
+    /// <summary>Cuetra's text to speech voices move the mouth.</summary>
+    public bool TalkWithVoices
+    {
+        get => Tuber.Avatar.Voice.Voices;
+        set { if (value == Tuber.Avatar.Voice.Voices) return; Tuber.Avatar.Voice.Voices = value; Tuber.Save(); Raise(); }
+    }
+
+    /// <summary>Sound effects Cuetra plays move the mouth.</summary>
+    public bool TalkWithSounds
+    {
+        get => Tuber.Avatar.Voice.Sounds;
+        set { if (value == Tuber.Avatar.Voice.Sounds) return; Tuber.Avatar.Voice.Sounds = value; Tuber.Save(); Raise(); }
+    }
 
     /// <summary>"Listening", or why not.</summary>
     public string MicStatus => !HasMic ? "No mic here" : Tuber.Listening ? "Listening" : "Mic off";
@@ -312,6 +328,7 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
     void OnChanged()
     {
         Raise(nameof(IsTalking));
+        Raise(nameof(TalkingText));
         Raise(nameof(ShownFile));
         RaiseStage();
     }
