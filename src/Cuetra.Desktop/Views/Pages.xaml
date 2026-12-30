@@ -8424,6 +8424,41 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <DataTemplate x:Key="KeyRowPanel">
+        <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,12">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,4">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource PanelTitle}" />
+                </DockPanel>
+                <TextBlock Text="{Binding Hint}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Save" Command="{Binding Save}" Style="{StaticResource PrimaryButton}" MinWidth="70" />
+                    <PasswordBox views:SecretInput.Enabled="True" Margin="0,0,8,0" AutomationProperties.Name="{Binding Name}" />
+                </DockPanel>
+                <WrapPanel Margin="0,10,0,0">
+                    <Button Content="Test" Command="{Binding Test}" Margin="0,0,8,0" Visibility="{Binding HasKey, Converter={StaticResource BoolToVisible}}" />
+                    <Button Content="Forget" Command="{Binding Forget}" ToolTip="Deletes it from this PC" Visibility="{Binding HasKey, Converter={StaticResource BoolToVisible}}" />
+                </WrapPanel>
+                <TextBlock Text="{Binding Note}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,8,0,0" />
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:LightsAndAppsPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <TextBlock Text="Lumia Stream" Style="{StaticResource SectionTitle}" />
+                <ContentPresenter Content="{Binding Lumia}" ContentTemplate="{StaticResource KeyRowPanel}" />
+                <TextBlock Text="IFTTT" Style="{StaticResource SectionTitle}" />
+                <ContentPresenter Content="{Binding Ifttt}" ContentTemplate="{StaticResource KeyRowPanel}" />
+                <Button Content="Open IFTTT Webhooks" Command="{Binding OpenIfttt}" HorizontalAlignment="Left" Margin="0,0,0,12" />
+                <TextBlock Text="Treat both like passwords. Cuetra keeps them encrypted on this PC and leaves them out of backups." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:DiscordPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">

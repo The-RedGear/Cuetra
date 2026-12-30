@@ -57,6 +57,7 @@ public static class PageNames
         ["StreamElements"] = (["StreamElements tips"], "integrations tips donations"),
         ["Streamlabs tips"] = ([], "integrations donations"),
         ["Discord"] = ([], "integrations webhook"),
+        ["Lumia and IFTTT"] = (["Lumia Stream", "IFTTT"], "lights smart lights hue integrations applet"),
         ["Voice services"] = ([], "integrations tts elevenlabs azure google polly watson"),
         ["AI services"] = ([], "integrations openrouter claude chatgpt personalities"),
         ["AI apps"] = ([], "integrations claude cursor mcp"),

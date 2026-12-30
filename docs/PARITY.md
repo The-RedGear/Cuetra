@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 434 | 267 | 9 | 158 |
+| Sub-actions (steps) | 434 | 270 | 11 | 153 |
 | Triggers that fire from the real platform | 439 | 179 | | 260 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 6 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only; StreamElements: tips; Streamlabs: donations) | 22 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
@@ -285,11 +285,13 @@ Yes: Set Title (`streamdeck.set-title`), Set Background (`streamdeck.set-backgro
 
 No: the nine Stream Deck MCP sub-actions (Execute MCP Action, MCP Get Action Info, MCP Get Device Info, MCP Get Visible Page, MCP Set Action Icon, MCP Set Action State, MCP Set Action Title, MCP Set Device Brightness, MCP Switch Profile). Camera Hub (EpocCam, Prompter, Webcam), Control Center (Brightness, Power, Temperature), Studio (Open Storage Location, Preview, Recording, Take Snapshot), Wave Link 3 (Channels, Inputs, Mixes, Outputs), Wave Link (16: filter state and bypass, input, microphone and output info, mute input, microphone and output, input and output volume, microphone balance, gain and output volume, monitor device).
 
-### Integrations (45): Yes 2, No 43
+### Integrations (45): Yes 5, Part 2, No 38
 
-Yes: Discord Basic Webhook, `discord.send` (DiscordTests); Pronouns Add Pronouns for User, `pronouns.get` Get pronouns, with the same variables and Variable Prefix, from alejo.io, kept for an hour (PronounsTests).
+Yes: Discord Basic Webhook, `discord.send` (DiscordTests); Pronouns Add Pronouns for User, `pronouns.get` Get pronouns, with the same variables and Variable Prefix, from alejo.io, kept for an hour (PronounsTests); Lumia Stream Send Command (`lumia.command`, chat command, chatbot command or alert, with a list of your Lumia commands) and Set To Default (`lumia.default`); IFTTT Notification (Basic) as Send IFTTT event (`ifttt.send`), through IFTTT's Webhooks service with your own key instead of the Streamer.bot website (LightsAndAppsTests, against a pretend Lumia and IFTTT).
 
-IFTTT Notification (Basic, Advanced); Lumia Stream (Send Command, Set Color, Set To Default); Mtion (Get Active Clubhouse, Send Trigger); OBSBOT (Gimbal, Power, Take Snapshot, Zoom); Streamfog (Backgrounds, Lenses, Outfits); Streamlabs Spin Wheel; T.I.T.S. (6 trigger and throw items); Voicemod (12: voices, sounds, background effect, censor, hear my voice, mute, voice changer); VTube Studio (10: color tint, current model, load model, move model, reset tints, raw request, expression, hotkeys).
+Part: Lumia Stream Set Color (`lumia.color`: color, brightness, fade, duration; no picking single lights and no Skip Queue), IFTTT Notification (Advanced) as Send IFTTT event with fields (`ifttt.send-json`, your own JSON fields, not Streamer.bot's Argument1Name ingredients).
+
+Mtion (Get Active Clubhouse, Send Trigger); OBSBOT (Gimbal, Power, Take Snapshot, Zoom); Streamfog (Backgrounds, Lenses, Outfits); Streamlabs Spin Wheel; T.I.T.S. (6 trigger and throw items); Voicemod (12: voices, sounds, background effect, censor, hear my voice, mute, voice changer); VTube Studio (10: color tint, current model, load model, move model, reset tints, raw request, expression, hotkeys).
 
 ### Smaller apps and Streamer.bot's own (25): Yes 1, No 24
 

@@ -230,6 +230,7 @@ public static class HelpTopics
             "Copy your Socket API Token from Streamlabs, Settings, API Settings, and press Connect.",
             "Press New recipe for tips and pick what happens.",
             "Test it with Simulate, or send a test tip from Streamlabs."),
+        ["LightsAndAppsPage"] = T("Lumia and IFTTT", "Change your smart lights with Lumia Stream and start IFTTT applets from recipes.", null, "Paste your Lumia token or IFTTT key and press Save.", "Press Test, then use the Lumia and IFTTT steps in a recipe."),
         ["DiscordPage"] = T("Discord", "Post to your Discord server from recipes through a webhook.", null, "Make a webhook in your Discord channel settings.", "Paste it here and give it a name."),
         ["WebhooksPage"] = T("Webhooks", "An address other apps, like Ko-fi or Stream Deck, can call to start your recipes.", null, "Make a webhook and copy its address.", "Add a recipe with the Webhook trigger."),
         ["WebSocketPage"] = T("WebSocket server", "A live link for Stream Deck, Touch Portal and scripts: run recipes and hear events.", null, "Turn it on.", "Set a password if other PCs connect."),

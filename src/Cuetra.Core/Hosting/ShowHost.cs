@@ -167,6 +167,8 @@ public sealed class ShowHost : IAsyncDisposable
         Steps.Register(new Recipes.Steps.ActiveWindowStep(Window));
         Pronouns = new Viewers.Pronouns(time);
         Steps.Register(new Recipes.Steps.PronounsStep(Pronouns));
+        LightsAndApps = new Tools.LightsAndApps(Secrets);
+        foreach (var info in Recipes.Steps.LightsAndAppsStep.Definitions) Steps.Register(new Recipes.Steps.LightsAndAppsStep(LightsAndApps, info.Kind));
         SpeechToText = new Voice.SpeechToText(Bus, Activity, Overlay, Path.Combine(Paths.Overlays, "Text"));
         Steps.Register(new Recipes.Steps.SpeechToTextStep(SpeechToText, Voice.SpeechToText.ListenStep));
         Steps.Register(new Recipes.Steps.SpeechToTextStep(SpeechToText, Voice.SpeechToText.StopStep));
@@ -409,6 +411,8 @@ public sealed class ShowHost : IAsyncDisposable
     public ActiveWindow Window { get; }
     /// <summary>Twitch viewers' pronouns from alejo.io, for Get pronouns.</summary>
     public Viewers.Pronouns Pronouns { get; }
+    /// <summary>Lumia Stream lights and IFTTT applets.</summary>
+    public Tools.LightsAndApps LightsAndApps { get; }
     /// <summary>Listen for speech: speech to text on demand.</summary>
     public Voice.SpeechToText SpeechToText { get; }
     public TimerService Timers { get; }

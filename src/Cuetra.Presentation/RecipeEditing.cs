@@ -826,6 +826,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
                 NameList.PngPart => h.PngTuber.Avatar.AllParts().Select(x => x.Part.Name),
                 NameList.PngMove => h.PngTuber.Avatar.Moves.Select(m => m.Name),
                 NameList.PngAvatar => h.PngTubers.All.Select(a => a.Avatar.Name),
+                NameList.LumiaCommand => h.LightsAndApps.LumiaCommands,
                 NameList.WindowProgram => h.Window.Seen().Concat(h.Processes.Processes.Select(p => p.Name)),
                 NameList.Scene => _s.Obs.Links.SelectMany(l => l.Scenes).Concat(_s.Streamlabs.Links.SelectMany(l => l.Scenes)).Concat(_s.Meld.Links.SelectMany(l => l.Scenes)),
                 NameList.AudioInput => _s.Obs.Links.SelectMany(l => l.Audio.Select(a => a.Name)).Concat(h.AudioLevels.Inputs()),

@@ -130,6 +130,11 @@ public static class Catalog
         ("chat.header.done", "Chat", null),
         ("chat.header.clear", "Chat", null),
         ("discord.send", "Chat", null),
+        ("lumia.command", "Lumia Stream", null),
+        ("lumia.color", "Lumia Stream", null),
+        ("lumia.default", "Lumia Stream", null),
+        ("ifttt.send", "IFTTT", null),
+        ("ifttt.send-json", "IFTTT", null),
 
         ("ai.reply", "AI", null),
         ("ai.ask", "AI", null),
@@ -1043,6 +1048,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.ActiveWindowStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PronounsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SpeechToTextStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.LightsAndAppsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SoundStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SpeechStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.CoreStep.Definitions)
