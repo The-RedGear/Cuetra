@@ -216,7 +216,7 @@ Not yet tried against the real Twitch, only the fake. Streamer.bot imports bring
 | Set Media State | Yes, `obs.media` |
 | Set Source Audio Track State | Yes, `obs.audio-track` |
 
-Tests for the 22 added in December 2026: `ObsStepsTests`, against a fake OBS that answers requests like OBS WebSocket 5. Not yet tried on a real OBS.
+Tests for the 22 added in December 2026: `ObsStepsTests`, against a fake OBS that answers requests like OBS WebSocket 5. Not yet tried on a real OBS. Cuetra also has Set transition, Studio Mode, Set preview scene and Transition now, which Streamer.bot does only through Raw requests.
 
 ### Streamlabs Desktop (16): Yes 16
 

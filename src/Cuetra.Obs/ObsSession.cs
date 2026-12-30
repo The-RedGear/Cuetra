@@ -569,6 +569,37 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
                 var verb = action switch { "start" => "Start", "stop" => "Stop", "toggle" => "Toggle", _ => throw new StepException("Invalid output action.") };
                 await request(verb + (kind == "obs.stream" ? "Stream" : "Record"), new { });
                 break;
+            case "obs.transition":
+            {
+                await request("SetCurrentSceneTransition", new { transitionName = args["transition"] });
+                if (args.GetValueOrDefault("duration") is { Length: > 0 } raw)
+                {
+                    if (!int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var ms) || ms is < 50 or > 20000)
+                        throw new StepException($"Set transition: Length should be 50 to 20000 milliseconds, not \"{raw}\".");
+                    await request("SetCurrentSceneTransitionDuration", new { transitionDuration = ms });
+                }
+                break;
+            }
+            case "obs.studio-mode":
+            {
+                var on = action switch
+                {
+                    "on" => true,
+                    "off" => false,
+                    "toggle" => !Bool(await request("GetStudioModeEnabled", new { }), "studioModeEnabled"),
+                    _ => throw new StepException($"Studio Mode: Action should be on, off or toggle, not \"{action}\"."),
+                };
+                await request("SetStudioModeEnabled", new { studioModeEnabled = on });
+                args["var:obsStudioMode"] = on ? "true" : "false";
+                break;
+            }
+            case "obs.preview-scene":
+            case "obs.transition-now":
+                if (!Bool(await request("GetStudioModeEnabled", new { }), "studioModeEnabled"))
+                    throw new StepException($"{(kind == "obs.preview-scene" ? "Set preview scene" : "Transition now")}: Studio Mode is off in OBS. Turn it on first, with the Studio Mode step or in OBS.");
+                if (kind == "obs.preview-scene") await request("SetCurrentPreviewScene", new { sceneName });
+                else await request("TriggerStudioModeTransition", new { });
+                break;
             case "obs.replay":
                 await request(action switch { "start" => "StartReplayBuffer", "stop" => "StopReplayBuffer", "toggle" => "ToggleReplayBuffer", _ => "SaveReplayBuffer" }, new { });
                 break;

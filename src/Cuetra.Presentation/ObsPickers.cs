@@ -74,6 +74,12 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
                 field.SetOffer(false, [], () => $"Connect {app} on Connections to pick {(role == "audio input" ? "an audio input" : "a " + (role == "source only" ? "source" : role))}. You can still type a name or a %variable%.");
                 continue;
             }
+            if (role == "transition")
+            {
+                field.SetOffer(true, WithCurrent(field.Choices, field.Value), () => "Loading transitions...");
+                _ = LoadTransitions(field, link);
+                continue;
+            }
             if (role == "filter")
             {
                 var source = FilterSource(dialog, kind);
@@ -84,6 +90,14 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
             }
             field.SetOffer(true, WithCurrent(Names(link, role), field.Value), null);
         }
+    }
+
+    async Task LoadTransitions(ArgField field, AppLink link)
+    {
+        IReadOnlyList<string> list;
+        try { list = await Task.Run(link.ListTransitionsAsync).ConfigureAwait(false); }
+        catch (Exception) { list = []; }
+        ui.Post(() => field.SetOffer(true, WithCurrent(list, field.Value), list.Count == 0 ? () => "OBS listed no transitions. You can still type a name or a %variable%." : null));
     }
 
     async Task LoadFilters(ArgField field, AppLink link, string source)
@@ -125,6 +139,7 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
         "on" => null,
         "source" or "input" or "layer" or "track" or "group" => "source",
         "filter" or "effect" => "filter",
+        "transition" => "transition",
         _ => null,
     };
 

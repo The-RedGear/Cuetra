@@ -89,6 +89,7 @@ public class ObsEditorTests
                         "GetSceneItemList" => new { sceneItems = new[] { new { sourceName = "Cam" }, new { sourceName = "Mic" } } },
                         "GetSourceFilterList" => new { filters = source == "Cam" ? new[] { new { filterName = "Blur" }, new { filterName = "Color" } }
                             : source == "Game" ? new[] { new { filterName = "Shake" } } : Array.Empty<object>() },
+                        "GetSceneTransitionList" => new { currentSceneTransitionName = "Fade", transitions = new[] { new { transitionName = "Fade" }, new { transitionName = "Stinger" } } },
                         _ => new { },
                     };
                     if (type == "GetSourceFilterList") filterAsks.Enqueue(source);
@@ -120,6 +121,20 @@ public class ObsEditorTests
             });
             page.PickStep.Execute(page.StepMatches.First(h => h.Kind == "obs.scene"));
             Assert.Equal("%obsScene%", session.Host.Runtime.Find("hello")!.Steps.Last().Arg("scene"));
+
+            page.StepSearch = "obs.transition";
+            ui.Answers.Enqueue(dlg =>
+            {
+                var e = (StepEditorDialog)dlg;
+                var transition = e.Fields.Single(f => f.Spec.Name == "transition");
+                WaitHere(() => transition.Choices.Contains("Stinger"));
+                Assert.Equal(["Fade", "Stinger"], transition.Choices);
+                transition.Value = "Stinger";
+                e.Ok.Execute(null);
+                Assert.True(e.Accepted, e.Error);
+            });
+            page.PickStep.Execute(page.StepMatches.First(h => h.Kind == "obs.transition"));
+            Assert.Equal("Stinger", session.Host.Runtime.Find("hello")!.Steps.Last().Arg("transition"));
 
             page.StepSearch = "obs.filter";
             ui.Answers.Enqueue(dlg =>

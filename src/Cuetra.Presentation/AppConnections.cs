@@ -162,6 +162,8 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
 
     /// <summary>Filters on a source or a scene, when the app can list them. Empty when it cannot, or when it is not connected.</summary>
     public virtual Task<IReadOnlyList<string>> ListFiltersAsync(string source) => Task.FromResult<IReadOnlyList<string>>([]);
+    /// <summary>The scene transitions the app has, for the Set transition list. Empty where the app has none to pick.</summary>
+    public virtual Task<IReadOnlyList<string>> ListTransitionsAsync() => Task.FromResult<IReadOnlyList<string>>([]);
 
     /// <summary>Set while connected: runs one step. The page routes steps here by connection name.</summary>
     internal volatile Func<string, Dictionary<string, string>, CancellationToken, Task>? Execute;

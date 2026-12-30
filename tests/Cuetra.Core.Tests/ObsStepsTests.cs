@@ -40,6 +40,7 @@ public class ObsStepsTests
                 "GetSceneItemTransform" => new { sceneItemTransform = new { positionX = 100.5, positionY = 50, rotation = 0, scaleX = ScaleX, scaleY = 1, width = 1920, height = 1080 } },
                 "GetSourceFilterList" => new { filters = Filters.Select(f => new { filterName = f.Key, filterEnabled = f.Value }).ToArray() },
                 "GetVersion" => new { obsVersion = "31.0.0" },
+                "GetStudioModeEnabled" => new { studioModeEnabled = StudioMode },
                 _ => new { },
             };
             if (type == "SetSceneItemEnabled")
@@ -47,6 +48,7 @@ public class ObsStepsTests
                 var name = new[] { "Cam", "Meme A", "Meme B", "Meme C" }[d.GetProperty("sceneItemId").GetInt32() - 1];
                 Visible[name] = d.GetProperty("sceneItemEnabled").GetBoolean();
             }
+            if (type == "SetStudioModeEnabled") StudioMode = d.GetProperty("studioModeEnabled").GetBoolean();
             if (type == "SetSourceFilterEnabled") Filters[Get("filterName")] = d.GetProperty("filterEnabled").GetBoolean();
             return Task.FromResult(JsonSerializer.SerializeToElement(answer));
         }
@@ -163,5 +165,35 @@ public class ObsStepsTests
         Assert.Empty(handler.Validate(S("obs.filter", ("on", "scene"), ("scene", "Main"), ("filter", "Blur"), ("action", "enable"))));
         // A step saved before Filter on existed has only a source, and still works.
         Assert.Empty(handler.Validate(S("obs.filter", ("source", "Cam"), ("filter", "Blur"), ("action", "enable"))));
+    }
+
+    [Fact]
+    public async Task Transitions_and_Studio_Mode()
+    {
+        using var temp = new TempUserData();
+        var (ok, log, host) = await Run(temp,
+            S("obs.transition", ("transition", "Stinger"), ("duration", "")),
+            S("obs.transition", ("transition", "Fade"), ("duration", "800")),
+            S("obs.studio-mode", ("action", "toggle")),
+            S("obs.preview-scene", ("scene", "Be right back")),
+            S("obs.transition-now"),
+            S("log", ("message", "studio=%obsStudioMode%")));
+        await using (host)
+        {
+            Assert.True(ok, log);
+            Assert.Equal(["SetCurrentSceneTransition", "SetCurrentSceneTransition", "SetCurrentSceneTransitionDuration"], _obs.Requests.Select(r => r.Type).Where(t => t.Contains("Transition") && !t.Contains("Studio")).ToArray());
+            Assert.Contains("\"transitionDuration\":800", _obs.Requests.Single(r => r.Type == "SetCurrentSceneTransitionDuration").Data);
+            Assert.True(_obs.StudioMode);
+            Assert.Contains("\"sceneName\":\"Be right back\"", _obs.Requests.Single(r => r.Type == "SetCurrentPreviewScene").Data);
+            Assert.Contains(_obs.Requests, r => r.Type == "TriggerStudioModeTransition");
+            Assert.Contains("studio=true", log);
+        }
+        _obs.StudioMode = false;
+        using var temp2 = new TempUserData();
+        (ok, log, host) = await Run(temp2, S("obs.transition-now"));
+        await using (host) { Assert.False(ok); Assert.Contains("Studio Mode is off in OBS", log); }
+        using var temp3 = new TempUserData();
+        (ok, log, host) = await Run(temp3, S("obs.transition", ("transition", "Fade"), ("duration", "5")));
+        await using (host) { Assert.False(ok); Assert.Contains("50 to 20000 milliseconds", log); }
     }
 }

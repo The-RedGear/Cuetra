@@ -61,6 +61,12 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
         new("obs.text", "OBS Studio", "Set text", "Changes what a Text (GDI+) or Text (FreeType 2) source shows, like %scoreTop% or a timer's %timerDisplay%.", [Name("source"), new("text", "Text", ArgKind.LongText, Help: "Empty clears the source.")]),
         new("obs.record", "OBS Studio", "Control recording", "Start or stop recording.", [Action("start","stop","toggle")]),
         new("obs.stream", "OBS Studio", "Control streaming", "This can put you live or end your stream.", [Action("start","stop","toggle")]),
+        // Transitions and Studio Mode
+        new("obs.transition", "OBS Studio", "Set transition", "Picks the transition OBS uses for the next scene switch, like Fade or a Stinger, and how long it takes.",
+            [Named("transition", "Transition", "Its name in OBS."), new("duration", "Length (ms)", ArgKind.Number, false, "Empty keeps the length set in OBS. Stingers keep their own.") { Min = 50, Max = 20000 }]),
+        new("obs.studio-mode", "OBS Studio", "Studio Mode", "Turns Studio Mode on or off. Sets %obsStudioMode%.", [Action("on","off","toggle")]),
+        new("obs.preview-scene", "OBS Studio", "Set preview scene", "In Studio Mode, puts a scene in the preview without going live with it. Transition now sends it live.", [Name("scene")]),
+        new("obs.transition-now", "OBS Studio", "Transition now", "In Studio Mode, sends the preview scene live with the current transition, like the Transition button.", []),
         // Recording, replay buffer and screenshots
         new("obs.replay", "OBS Studio", "Replay buffer", "Start, stop or save the replay buffer. Save keeps the last moments as a file.", [Action("start","stop","toggle","save")]),
         new("obs.chapter", "OBS Studio", "Add recording chapter", "Mark a chapter in the recording (OBS 30.2 or newer, Hybrid MP4).", [Named("chapter", "Chapter name", "Optional. OBS numbers it when empty.", required: false)]),

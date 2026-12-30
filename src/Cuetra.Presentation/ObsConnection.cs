@@ -61,6 +61,17 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
         _ => null,
     }, i.Active);
 
+    public override async Task<IReadOnlyList<string>> ListTransitionsAsync()
+    {
+        if (Execute is null) return [];
+        var args = new Dictionary<string, string> { ["request"] = "GetSceneTransitionList", ["data"] = "" };
+        await Execute("obs.raw", args, CancellationToken.None);
+        if (!args.TryGetValue("var:obsResponse", out var json) || string.IsNullOrWhiteSpace(json)) return [];
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("transitions", out var list) || list.ValueKind != JsonValueKind.Array) return [];
+        return list.EnumerateArray().Select(t => t.TryGetProperty("transitionName", out var n) ? n.GetString() ?? "" : "").Where(n => n.Length > 0).ToList();
+    }
+
     public override async Task<IReadOnlyList<string>> ListFiltersAsync(string source)
     {
         if (Execute is null || string.IsNullOrWhiteSpace(source) || source.Contains('%')) return [];
