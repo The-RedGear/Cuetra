@@ -46,6 +46,9 @@ public sealed record StepInfo(string Kind, string Category, string Title, string
 {
     public string? Group { get; init; }
 
+    /// <summary>Other names people search for, like Streamer.bot's (argument for Set run variable). Not shown.</summary>
+    public string? Also { get; init; }
+
     public string Path => Group is null ? $"{Category} > {Title}" : $"{Category} > {Group} > {Title}";
 }
 
@@ -778,9 +781,10 @@ public static class Catalog
         }, StepChildren.Inside),
         new("set", "Variables", "Set run variable", "Sets %name% for the rest of this run.", new ArgSpec[]
         {
-            new("name", "Name", ArgKind.Text, true, "Without percent signs, like greeting."),
+            new("name", "Name", ArgKind.Text, true, "Like greeting. Percent signs are fine too."),
             new("value", "Value", ArgKind.LongText),
-        }),
+            new("autoType", "Auto type", ArgKind.Bool, Default: "true", Help: "Stores 5 as a number and true as yes or no, so code and math get the real thing. Off keeps it as text."),
+        }) { Also = "argument arg set argument" },
         new("global.set", "Variables", "Set global variable", "Sets %global.name%, shared by every recipe.", new ArgSpec[]
         {
             new("name", "Name", ArgKind.Text, true, "Without percent signs, like deaths."),
@@ -1289,7 +1293,7 @@ public static class Catalog
     }
 
     /// <summary>Search by words, matching title, category, kind and description. Best matches first.</summary>
-    public static IReadOnlyList<StepInfo> SearchSteps(string query) => Search(AllSteps, query, s => (s.Title, s.Group is null ? s.Category : $"{s.Category} {s.Group}", s.Kind, s.Description));
+    public static IReadOnlyList<StepInfo> SearchSteps(string query) => Search(AllSteps, query, s => (s.Title, s.Group is null ? s.Category : $"{s.Category} {s.Group}", s.Also is null ? s.Kind : $"{s.Kind} {s.Also}", s.Description));
 
     public static IReadOnlyList<TriggerInfo> SearchTriggers(string query) =>
         Search(AllTriggers, query, t => (t.Title, t.Group is null ? t.Category : $"{t.Category} {t.Group}", t.Type ?? t.Id, t.Description));

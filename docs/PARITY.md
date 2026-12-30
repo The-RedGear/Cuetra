@@ -49,7 +49,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | | Set Action State | Yes, `recipe.state` (saved, lasts after a restart) |
 | | Set Sub-Action State | Yes, `step.state` by step number, saved |
 | | Set Sub-Action Weight | Yes, `step.weight`, saved; right-click > Weight on a step in a random group or recipe |
-| Arguments | Set Argument | Yes, `set` |
+| Arguments | Set Argument | Yes, `set` (Set run variable), with Auto Type; imports keep it |
 | Commands | Get Command Group State | Yes, `command.group.if` |
 | | Get Command State | Yes, `command.if` |
 | | Get Commands | Yes, `command.list` (%commands%, %commandCount%, by group) |

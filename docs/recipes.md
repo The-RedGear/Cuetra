@@ -242,7 +242,7 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `ai.moderate` | optional `message` (default `%rawInput%`), `rules` (default: no hate, slurs, harassment, sexual content, spam or scam links). An If / else: `then` runs for a flagged message, `else` for one that is fine. When Claude answers neither OK nor FLAG the step fails and nothing runs, so it never guesses. Cuetra takes no action itself | `%aiFlagged%`, `%aiReason%` |
 | `log` | `message` | |
 | `wait` | `amount` (a number or `%variable%`; empty or 0: no pause) and `unit` (`milliseconds`, `seconds`, `minutes` or `hours`; default `seconds`). Up to 24 hours. Recipes saved with only `ms` still wait that many milliseconds. Cancelling the run stops the wait | |
-| `set` | `name`, `value` | `%name%` |
+| `set` | `name` (percent signs are fine), `value`, `autoType` (default true: a value like 5, 2.5 or true is stored as a number or yes/no, but only when it prints back exactly as typed, so 007 stays text). Search "argument" to find it, like Streamer.bot's Set Argument | `%name%` |
 | `if` | `left`, `op`, `right`, plus `then` and/or `else` step lists | |
 | `group` | `steps` list | |
 | `switch` | `value`, and a `steps` list of `case` steps only. Runs the first case whose `values` (commas) equal the value, ignoring capitals (numbers compare as numbers), else the case with `otherwise: true` | `%switchMatched%` |

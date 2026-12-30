@@ -276,7 +276,7 @@ public static class StreamerBotImport
                 }
 
                 case 123: // Set Argument
-                    return Make("set", ("name", Str(s, "variableName")?.Trim('%') ?? "value"), ("value", Text(Str(s, "value"))));
+                    return Make("set", ("name", Str(s, "variableName")?.Trim('%') ?? "value"), ("value", Text(Str(s, "value"))), ("autoType", Bool(s, "autoType") ? "true" : "false"));
 
                 case 120: // If/Else
                 {

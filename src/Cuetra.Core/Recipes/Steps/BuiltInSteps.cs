@@ -218,7 +218,11 @@ sealed class WaitStep : IStepHandler
         decimal.TryParse(text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out n);
 }
 
-/// <summary>set: name, value. Sets a run variable usable as %name% in later steps.</summary>
+/// <summary>
+/// set: name, value, autoType. Sets a run variable usable as %name% in later steps, like Streamer.bot's
+/// Set Argument. With autoType (on unless turned off) a value that reads as a number or true/false is
+/// stored as one, but only when it prints back exactly as typed, so 007 and 1.50 stay text.
+/// </summary>
 sealed class SetStep : IStepHandler
 {
     public string Kind => "set";
@@ -227,9 +231,28 @@ sealed class SetStep : IStepHandler
 
     public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
-        var name = ctx.RequireArg(step, "name");
-        ctx.Vars[name] = ctx.OptionalArg(step, "value") ?? "";
+        // %greeting% on its own means the name greeting; score_%user% still fills in the viewer.
+        var raw = (step.Arg("name") ?? "").Trim();
+        var name = (IsWrapped(raw) ? raw[1..^1] : ctx.RequireArg(step, "name")).Trim();
+        if (name.Length == 0) throw new StepException("Set run variable needs a name, like greeting.");
+        var value = ctx.OptionalArg(step, "value") ?? "";
+        var autoType = KitSteps.Bool(ctx, step, "autoType", true);
+        ctx.Vars[name] = autoType ? AutoType(value) : value;
         return Task.FromResult(StepOutcome.Continue);
+    }
+
+    static bool IsWrapped(string s) => s.Length > 2 && s[0] == '%' && s[^1] == '%' && s.IndexOf('%', 1) == s.Length - 1;
+
+    internal static object AutoType(string text)
+    {
+        var t = text.Trim();
+        if (t.Equals("true", StringComparison.OrdinalIgnoreCase)) return true;
+        if (t.Equals("false", StringComparison.OrdinalIgnoreCase)) return false;
+        if (long.TryParse(t, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole)
+            && whole.ToString(CultureInfo.InvariantCulture) == t) return whole;
+        if (double.TryParse(t, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var d)
+            && double.IsFinite(d) && d.ToString(CultureInfo.InvariantCulture) == t) return d;
+        return text;
     }
 }
 
