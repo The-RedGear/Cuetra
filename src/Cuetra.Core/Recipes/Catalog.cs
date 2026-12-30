@@ -1112,6 +1112,7 @@ public static class Catalog
             { Group = "WebSocket server", Variables = new[] { "websocketClient", "websocketFrom" } };
         yield return new("obs.audio-level", "OBS Studio", "Audio level", "An OBS audio input, like your mic, gets louder than a level you pick (or quieter, with Goes below) and stays there for a moment. Fires once, then again only after the level crosses back.", TriggerKind.Event, global::Cuetra.Core.Hosting.AudioLevels.Type, global::Cuetra.Core.Hosting.AudioLevels.Source)
             { Group = "General", Via = "obs-websocket", Live = true, Variables = new[] { "audioInput", "audioLevel", "audioThreshold", "audioDirection", "obs.name" } };
+        foreach (var t in WatchTriggers()) yield return t;
         foreach (var t in SubathonTriggers()) yield return t;
         foreach (var t in GoalTriggers()) yield return t;
         foreach (var t in PngTuberTriggers()) yield return t;
@@ -1138,6 +1139,22 @@ public static class Catalog
             { Variables = new[] { "aiApp", "aiTool", "aiAction", "aiSwitch" } };
         yield return new("ai.recipe-saved", "AI", "AI app saved a recipe", "An AI app created or changed a recipe. New ones start turned off.", TriggerKind.Event, AiEvents.RecipeSaved, "cuetra")
             { Variables = new[] { "aiApp", "aiRecipeId", "aiRecipeName", "isNew" } };
+    }
+
+    /// <summary>Triggers that watch the show over time (Hosting.ShowWatch). Cuetra's own, so no Streamer.bot code.</summary>
+    static IEnumerable<TriggerInfo> WatchTriggers()
+    {
+        const string w = global::Cuetra.Core.Hosting.ShowWatch.Source;
+        yield return new(global::Cuetra.Core.Hosting.ShowWatch.ChatQuietType, "Chat", "Chat went quiet", "Nobody has chatted for a time you pick while you are live, like 5m. Ask a question or start a vote. Fires once, then again after someone chats.", TriggerKind.Event, global::Cuetra.Core.Hosting.ShowWatch.ChatQuietType, w)
+            { Group = "Chat activity", Variables = new[] { "quietFor", "quietSeconds" } };
+        yield return new(global::Cuetra.Core.Hosting.ShowWatch.ChatBusyType, "Chat", "Chat is busy", "Chat gets at least the number of messages a minute you pick. Good for hype alerts or a clip reminder. Fires once, then again after chat calms down below that.", TriggerKind.Event, global::Cuetra.Core.Hosting.ShowWatch.ChatBusyType, w)
+            { Group = "Chat activity", Variables = new[] { "chatPerMinute", "chatBusyAt" } };
+        yield return new(global::Cuetra.Core.Hosting.ShowWatch.ViewersReachedType, "Core", "Viewer count reached", "Your viewer count, added up across Twitch and Kick, reaches a number you pick. Fires once, then again after it drops below and comes back.", TriggerKind.Event, global::Cuetra.Core.Hosting.ShowWatch.ViewersReachedType, w)
+            { Group = "Viewer count", Variables = new[] { "viewerCount", "viewerMark" } };
+        yield return new(global::Cuetra.Core.Hosting.ShowWatch.ViewersBelowType, "Core", "Viewer count dropped below", "Your viewer count drops below a number you pick after it was at or above it. Fires once, then again after it comes back up.", TriggerKind.Event, global::Cuetra.Core.Hosting.ShowWatch.ViewersBelowType, w)
+            { Group = "Viewer count", Variables = new[] { "viewerCount", "viewerMark" } };
+        yield return new(global::Cuetra.Core.Hosting.ShowWatch.SceneOnForType, "Core", "Scene on for a while", "A scene in OBS, Streamlabs Desktop or Meld has been showing for a time you pick, like Starting Soon for 10m. Pick one scene or any. Fires once each time the scene comes on.", TriggerKind.Event, global::Cuetra.Core.Hosting.ShowWatch.SceneOnForType, w)
+            { Group = "Scenes", Variables = new[] { "sceneName", "sceneApp", "sceneOnFor", "sceneOnSeconds" } };
     }
 
     static IEnumerable<TriggerInfo> LoadTriggerFile()

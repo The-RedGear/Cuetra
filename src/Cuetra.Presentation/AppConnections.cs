@@ -81,7 +81,7 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
 
     // What the app is doing right now, for the live panel. Updated from the connection's own thread.
     public string Version { get => _version; protected internal set => Set(ref _version, value); }
-    public string Scene { get => _scene; protected internal set => Set(ref _scene, value); }
+    public string Scene { get => _scene; protected internal set { if (Set(ref _scene, value)) Host.Watch.SetScene(StepPrefix, value ?? ""); } }
     public string Streaming
     {
         get => _streaming;

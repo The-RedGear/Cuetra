@@ -44,6 +44,9 @@ internal static class TriggerMatcher
                 // An Audio level trigger runs only for the rule it set: its input, above or below, its level and hold.
                 if (string.Equals(trigger.Type, Hosting.AudioLevels.Type, StringComparison.OrdinalIgnoreCase)
                     && Hosting.AudioLevels.RuleOf(trigger)?.Key != ev.Data.GetValueOrDefault(Hosting.AudioLevels.RuleKey)?.ToString()) return Result.No;
+                // Chat went quiet, chat is busy, viewer count and scene on for a while: only the rule it set.
+                if (Hosting.ShowWatch.IsType(trigger.Type)
+                    && Hosting.ShowWatch.RuleOf(trigger)?.Key != ev.Data.GetValueOrDefault(Hosting.ShowWatch.RuleKey)?.ToString()) return Result.No;
                 // A custom event trigger listens for one name, from Fire custom event.
                 if (string.Equals(trigger.Type, Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } wanted && wanted.Trim() != "*"
                     && !string.Equals(wanted.Trim(), ev.Data.GetValueOrDefault(Steps.CustomEventStep.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;

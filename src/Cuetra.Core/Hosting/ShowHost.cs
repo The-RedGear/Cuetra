@@ -161,6 +161,7 @@ public sealed class ShowHost : IAsyncDisposable
 
         Mods.RunSteps = (name, steps, simulated) => Runtime.RunStepsAsync(name, steps, null, simulated);
         AudioLevels = new AudioLevels(Runtime, Bus, time);
+        Watch = new ShowWatch(Runtime, Bus, () => WatchTime.IsLive, time, runLoop: time is null);
         Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels));
         Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets) ?? PngTubers.Variable(name);
         Runtime.RunEnded += Tools.RunEnded;
@@ -393,6 +394,8 @@ public sealed class ShowHost : IAsyncDisposable
     public RecipeRuntime Runtime { get; }
     /// <summary>Live OBS audio levels and the Audio level triggers that watch them.</summary>
     public AudioLevels AudioLevels { get; }
+    /// <summary>Chat went quiet, chat is busy, viewer count and scene on for a while.</summary>
+    public ShowWatch Watch { get; }
     public TimerService Timers { get; }
     public VariableStore Variables { get; }
     public IconLibrary Icons { get; }
@@ -742,6 +745,7 @@ public sealed class ShowHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _runtimeSubscription.Dispose();
+        Watch.Dispose();
         _historySubscription.Dispose();
         await Mods.DisposeAsync().ConfigureAwait(false);
         _scriptWatcher?.Dispose();

@@ -83,7 +83,7 @@ public class AllTriggersTests
     public void Every_streamer_bot_trigger_is_in_the_list()
     {
         // 33 built in (3 of them for AI apps, 1 for the spam filter, 1 for chat votes, 9 for the subathon, 2 for watch time, 1 for rewards, 4 for chat quick actions, 1 for webhooks, 2 for the WebSocket server), plus 439 from docs/streamerbot-triggers.md.
-        Assert.Equal(507, Catalog.Triggers.Count);   // 473, the sixteen Voice triggers, the four for goals, the five for ads, Chat header done, the seven for the PNG Tuber and OBS Audio level
+        Assert.Equal(512, Catalog.Triggers.Count);   // 473, the sixteen Voice triggers, the four for goals, the five for ads, Chat header done, the seven for the PNG Tuber, OBS Audio level, and the five that watch chat, viewers and scenes
         Assert.Equal(260, Catalog.Triggers.Count(t => !t.Live));
         Assert.Equal(180, Catalog.Triggers.Count(t => t.Via is not null));
         Assert.Equal(3, Catalog.Triggers.Count(t => t.Via == "stream-deck"));

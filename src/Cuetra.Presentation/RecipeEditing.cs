@@ -826,6 +826,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
                 NameList.PngPart => h.PngTuber.Avatar.AllParts().Select(x => x.Part.Name),
                 NameList.PngMove => h.PngTuber.Avatar.Moves.Select(m => m.Name),
                 NameList.PngAvatar => h.PngTubers.All.Select(a => a.Avatar.Name),
+                NameList.Scene => _s.Obs.Links.SelectMany(l => l.Scenes).Concat(_s.Streamlabs.Links.SelectMany(l => l.Scenes)).Concat(_s.Meld.Links.SelectMany(l => l.Scenes)),
                 NameList.AudioInput => _s.Obs.Links.SelectMany(l => l.Audio.Select(a => a.Name)).Concat(h.AudioLevels.Inputs()),
                 _ => [],
             };
@@ -1899,7 +1900,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
         Gesture = trigger.Gesture ?? "";
         _at = trigger.At ?? "";
         _eventName = trigger.EventName ?? "";
-        if (trigger.Level is { } level) _audioLevel = level.ToString(CultureInfo.InvariantCulture);
+        if (trigger.Level is { } level) _audioLevel = _count = level.ToString(CultureInfo.InvariantCulture);
         if (trigger.HoldMs is { } hold) _audioHold = hold.ToString(CultureInfo.InvariantCulture);
         _audioDirection = AudioDirections[trigger.LevelBelow ? 1 : 0];
         _source = string.IsNullOrEmpty(trigger.Source) || trigger.Source == "*" ? "Any" : trigger.Source;
@@ -2033,11 +2034,18 @@ public sealed class TriggerEditorDialog : DialogViewModel
     string _gif = "Any message";
     public string TextContainsLabel => IsSpeechMessage ? "Only when what is read contains" : "Only when the message contains";
     // Subathon and Voice triggers have no viewer in chat, so bots and roles do not apply to them.
-    public bool HasViewer => !IsTimer && !IsHotkey && !IsSubathon && !IsVoice && !IsWatcher && !IsGoal && !IsAudioLevel && _info is not { Via: "streamelements-astro" or "streamlabs-socket" };
+    public bool HasViewer => !IsTimer && !IsHotkey && !IsSubathon && !IsVoice && !IsWatcher && !IsGoal && !IsAudioLevel && !Cuetra.Core.Hosting.ShowWatch.IsType(Type.Trim()) && _info is not { Via: "streamelements-astro" or "streamlabs-socket" };
     public bool IsSubathon => IsEvent && Type.Trim().StartsWith("subathon.", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Triggers that fire at a time, like Subathon time left reached, ask for it.</summary>
-    public bool HasAt => IsEvent && (Catalog.NeedsAt(Type.Trim()) || IsPercent);
+    public bool HasAt => IsEvent && (Catalog.NeedsAt(Type.Trim()) || IsPercent || Cuetra.Core.Hosting.ShowWatch.NeedsTime(Type.Trim()));
+
+    /// <summary>Chat is busy and the viewer count triggers take a number.</summary>
+    public bool HasCount => IsEvent && Cuetra.Core.Hosting.ShowWatch.NeedsCount(Type.Trim());
+    public string CountLabel => Type.Trim() == Cuetra.Core.Hosting.ShowWatch.ChatBusyType ? "Messages a minute" : "Viewers";
+    public string Count { get => _count; set => Set(ref _count, value); }
+    string _count = "";
+    bool IsSceneOnFor => IsEvent && string.Equals(Type.Trim(), Cuetra.Core.Hosting.ShowWatch.SceneOnForType, StringComparison.OrdinalIgnoreCase);
     bool IsPercent => IsEvent && Catalog.NeedsPercent(Type.Trim());
     public string AtHint => IsPercent ? "50" : "1:00:00, 30m or 1h30m";
     public string AtLabel => Type.Trim() switch
@@ -2046,13 +2054,15 @@ public sealed class TriggerEditorDialog : DialogViewModel
         Cuetra.Core.Timers.Subathon.RunningForType => "When the subathon has run for",
         Cuetra.Core.Viewers.WatchTimeService.ReachedType => "When a viewer has watched, all time, for",
         Cuetra.Core.Viewers.WatchTimeService.StreamReachedType => "When a viewer has watched this stream for",
+        Cuetra.Core.Hosting.ShowWatch.ChatQuietType => "When nobody has chatted for",
+        Cuetra.Core.Hosting.ShowWatch.SceneOnForType => "When the scene has been on for",
         _ => "When the time left reaches",
     };
     public string At { get => _at; set => Set(ref _at, value); }
     string _at = "";
 
     /// <summary>Custom event triggers listen for one name from Fire custom event.</summary>
-    public bool IsCustomEvent => IsEvent && (string.Equals(Type.Trim(), Cuetra.Core.Recipes.Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) || IsWebhook || IsWatcher || IsAudioLevel);
+    public bool IsCustomEvent => IsEvent && (string.Equals(Type.Trim(), Cuetra.Core.Recipes.Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) || IsWebhook || IsWatcher || IsAudioLevel || IsSceneOnFor);
 
     /// <summary>Audio level: which OBS input, louder or quieter than a level, for how long.</summary>
     public bool IsAudioLevel => IsEvent && string.Equals(Type.Trim(), Cuetra.Core.Hosting.AudioLevels.Type, StringComparison.OrdinalIgnoreCase);
@@ -2069,7 +2079,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
     bool IsSocket => Type.Trim().StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) || Type.Trim().StartsWith("websocket.custom-server.", StringComparison.OrdinalIgnoreCase);
     /// <summary>Webhook received triggers pick one webhook by name, in the same box.</summary>
     public bool IsWebhook => IsEvent && string.Equals(Type.Trim(), Cuetra.Core.Tools.WebhookInbox.ReceivedType, StringComparison.OrdinalIgnoreCase);
-    public string EventNameLabel => IsAudioLevel ? "Which audio input, by its name in OBS's audio mixer (empty for any)"
+    public string EventNameLabel => IsSceneOnFor ? "Which scene (empty for any)"
+        : IsAudioLevel ? "Which audio input, by its name in OBS's audio mixer (empty for any)"
         : IsWebhook ? "Which webhook, by its name on Dev tools > Webhooks (empty for any)"
         : IsSocket && IsEvent ? (Type.Trim().StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) ? "Which client, by its name on Dev tools > Custom WebSockets (empty for any)" : "Which server, by its name on Dev tools > Custom WebSockets (empty for any)")
         : IsProcess && IsEvent ? "Which program, like obs64.exe (empty for any on Recipes > Watchers)"
@@ -2082,7 +2093,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public Func<NameList, IReadOnlyList<string>>? Names { get; init; }
 
     /// <summary>Which list the Which box offers: webhooks, clients, servers, programs, tails, watchers or custom events.</summary>
-    internal NameList EventNameList => IsAudioLevel ? NameList.AudioInput
+    internal NameList EventNameList => IsSceneOnFor ? NameList.Scene
+        : IsAudioLevel ? NameList.AudioInput
         : IsWebhook ? NameList.IncomingWebhook
         : IsSocket ? (Type.Trim().StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) ? NameList.SocketClient : NameList.SocketServer)
         : IsProcess ? NameList.ProcessWatcher
@@ -2124,7 +2136,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
     public string Gesture { get; set; } = "";
-    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsGoal)); Raise(nameof(AtHint)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(EventNameChoices)); Raise(nameof(IsAudioLevel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel)); Raise(nameof(HasGif));
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsGoal)); Raise(nameof(AtHint)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(EventNameChoices)); Raise(nameof(IsAudioLevel)); Raise(nameof(HasCount)); Raise(nameof(CountLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel)); Raise(nameof(HasGif));
                     RefreshVoiceList(); } } }
     public string Source { get => _source; set => Set(ref _source, value); }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }
@@ -2197,6 +2209,12 @@ public sealed class TriggerEditorDialog : DialogViewModel
             t.At = At.Trim();
         }
         if (IsCustomEvent) t.EventName = EventName.Trim() is { Length: > 0 } en && en != "*" ? en : null;
+        if (HasCount)
+        {
+            if (!int.TryParse(Count.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) || count < 1)
+            { Error = $"{CountLabel}: type a whole number of 1 or more, like 50."; return false; }
+            t.Level = count;
+        }
         if (IsAudioLevel)
         {
             if (!double.TryParse(AudioLevel.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var db) || db > 0 || db < Cuetra.Core.Hosting.AudioLevels.Silence)
