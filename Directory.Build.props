@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Company>RedGear</Company>
     <Product>Cuetra</Product>
-    <Version>0.1.0-alpha.22</Version>
+    <Version>0.1.0-alpha.23</Version>
     <!-- Keep the version Cuetra shows free of a git commit suffix, so it matches the GitHub tag. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- CS9057: analyzers inside the Roslyn package (for people writing compiler add-ons) expect another compiler version. They reach every project that uses the C# runner and touch no Cuetra code. -->
