@@ -27,6 +27,13 @@ public sealed class AudioFilter
     public AudioFilter Copy() => new() { Type = Type, On = On, Settings = new(Settings, StringComparer.OrdinalIgnoreCase), Weight = Weight };
 
     public const string PresetType = "preset";
+    /// <summary>
+    /// The clean sound, as a choice among weighted filters: { "type": "original", "weight": "2" }. Picked,
+    /// none of the weighted filters runs this time. Without a weight it does nothing.
+    /// </summary>
+    public const string OriginalType = "original";
+    public static AudioFilter Original(string weight) => new() { Type = OriginalType, Weight = weight };
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsOriginal => string.Equals(Type, OriginalType, StringComparison.OrdinalIgnoreCase);
     public static AudioFilter Preset(string name) => new() { Type = PresetType, Settings = new(StringComparer.OrdinalIgnoreCase) { ["preset"] = name } };
 
     /// <summary>A new filter of this kind with its default settings.</summary>
@@ -205,7 +212,7 @@ public static class AudioFilterChain
                 throw new InvalidOperationException($"{what}: {Name(f)} weight should be a number from 0 to {MaxWeight}, not \"{raw}\".");
             weights[f] = w;
         }
-        if (weights.Count == 0) return on;
+        if (weights.Count == 0) return on.Where(f => !f.IsOriginal).ToList();
         AudioFilter? picked = null;
         var total = weights.Values.Sum();
         if (total > 0)
@@ -219,10 +226,10 @@ public static class AudioFilterChain
                 if ((roll -= w) < 0) break;
             }
         }
-        return on.Where(f => !weights.ContainsKey(f) || ReferenceEquals(f, picked)).ToList();
+        return on.Where(f => !f.IsOriginal && (!weights.ContainsKey(f) || ReferenceEquals(f, picked))).ToList();
     }
 
-    static string Name(AudioFilter f) => string.Equals(f.Type, AudioFilter.PresetType, StringComparison.OrdinalIgnoreCase)
+    static string Name(AudioFilter f) => f.IsOriginal ? "Original sound" : string.Equals(f.Type, AudioFilter.PresetType, StringComparison.OrdinalIgnoreCase)
         ? "the preset " + (f.Settings.GetValueOrDefault("preset") ?? "")
         : AudioFilterKinds.Find(f.Type)?.Name ?? f.Type;
 
@@ -287,7 +294,7 @@ public static class AudioFilterChain
 
     /// <summary>"Reverb, Echo" for Activity and the folded preset row.</summary>
     public static string Names(IEnumerable<AudioFilter> filters, AudioFilterPresets? presets = null) =>
-        string.Join(", ", filters.Select(f => string.Equals(f.Type, AudioFilter.PresetType, StringComparison.OrdinalIgnoreCase)
+        string.Join(", ", filters.Where(f => !f.IsOriginal).Select(f => string.Equals(f.Type, AudioFilter.PresetType, StringComparison.OrdinalIgnoreCase)
             ? (presets?.Find(f.Settings.GetValueOrDefault("preset"))?.Name ?? f.Settings.GetValueOrDefault("preset") ?? "Preset")
             : AudioFilterKinds.Find(f.Type)?.Name ?? f.Type));
 
@@ -339,6 +346,7 @@ public static class AudioFilterChain
         foreach (var f in list)
         {
             if (f.On is { } on && !on.Contains('%') && !bool.TryParse(on, out _)) yield return $"{what}: a filter's on switch should be true or false.";
+            if (f.IsOriginal) continue;
             if (string.Equals(f.Type, AudioFilter.PresetType, StringComparison.OrdinalIgnoreCase))
             {
                 var name = f.Settings.GetValueOrDefault("preset")?.Trim() ?? "";

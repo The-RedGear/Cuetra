@@ -504,5 +504,28 @@ public class AudioFilterTests
         Assert.Equal("echo", said.Parts[1].TagFilters.Single().Type);
         Assert.Equal("plain words with an echo", said.Text.Replace("[echo] ", ""));
     }
+
+    [Fact]
+    public void The_original_sound_can_take_turns_with_weighted_filters()
+    {
+        // Original 2, Echo 1: clean about two times in three. Unweighted filters still always run.
+        var chain = new List<AudioFilter> { new() { Type = "reverb" }, new() { Type = "echo", Weight = "1" }, AudioFilter.Original("%clean%") };
+        var rng = new Random(3);
+        var clean = 0;
+        for (var i = 0; i < 3000; i++)
+        {
+            var ready = AudioFilterChain.Prepare(chain, t => t.Replace("%clean%", "2"), null, rng, "Test");
+            Assert.Equal("reverb", ready[0].Kind.Id);
+            if (ready.Count == 1) clean++;
+        }
+        Assert.InRange(clean / 3000.0, 0.62, 0.71);
+        // Without a weight, or with no weighted filters, it changes nothing and never fails.
+        Assert.Equal(new[] { "echo" }, AudioFilterChain.Prepare([new AudioFilter { Type = "echo" }, new AudioFilter { Type = AudioFilter.OriginalType }], null, null, rng, "Test").Select(r => r.Kind.Id));
+        Assert.Empty(AudioFilterChain.Check(chain, null, "Test"));
+        Assert.Equal("Reverb, Echo", AudioFilterChain.Names(chain));
+        var json = AudioFilter.ToJson([AudioFilter.Original("2")]);
+        Assert.DoesNotContain("isOriginal", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("2", AudioFilter.Parse(json, "t").Single(f => f.IsOriginal).Weight);
+    }
 }
 

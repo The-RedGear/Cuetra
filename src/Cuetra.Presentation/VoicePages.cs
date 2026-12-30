@@ -173,7 +173,28 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
     public override string Title => "Speak";
     public override string? Subtitle => null;
 
-    public string Text { get => _text; set { if (Set(ref _text, value)) { Raise(nameof(CountText)); Raise(nameof(TooLong)); } } }
+    public string Text { get => _text; set { if (Set(ref _text, value)) { Raise(nameof(CountText)); Raise(nameof(TooLong)); Raise(nameof(FilterHint)); Raise(nameof(HasFilterHint)); } } }
+
+    /// <summary>
+    /// Under the tag lists once a [filter] tag is still on at the end: "Echo is on to the end. Write [/echo] where it should stop."
+    /// Empty when no filter tag is left on.
+    /// </summary>
+    public string FilterHint
+    {
+        get
+        {
+            if (!_text.Contains('[')) return "";
+            var tags = FilterTag.All(_host.FilterPresets);
+            var start = new VoiceAlias { Name = "" };
+            // A stand-in word at the end, so a tag just added (nothing after it yet) already counts.
+            var last = Core.Voice.VoiceTags.Split(_text + " end", start, "", Store.All.Where(v => v.Enabled).ToList(), Store.Sounds.Where(s => s.Enabled).ToList(), tags).LastOrDefault();
+            if (last is null || last.Filters.Count == 0) return "";
+            var names = last.Filters.Select(f => tags.FirstOrDefault(t => ReferenceEquals(t.Filter, f) || t.Filter.Type == f.Type && (f.Type != AudioFilter.PresetType || t.Filter.Settings.GetValueOrDefault("preset") == f.Settings.GetValueOrDefault("preset")))?.Name ?? f.Type).ToList();
+            var closing = string.Join(" ", names.Select(n => "[/" + n.ToLowerInvariant() + "]"));
+            return $"{string.Join(" and ", names)} {(names.Count == 1 ? "is" : "are")} on to the end. Write {closing} where it should stop.";
+        }
+    }
+    public bool HasFilterHint => FilterHint.Length > 0;
     public string CountText => $"{SpeechQueue.Readable(_text).Length} character{(SpeechQueue.Readable(_text).Length == 1 ? "" : "s")}";
     public bool TooLong => SpeechQueue.Readable(_text).Length > SpeechQueue.MaxLength;
     public IReadOnlyList<VoiceChoice> VoiceChoices { get => _choices; private set => Set(ref _choices, value); }

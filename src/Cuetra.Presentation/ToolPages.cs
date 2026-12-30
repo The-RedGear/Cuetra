@@ -155,7 +155,12 @@ public sealed class UserDataViewModel : PageViewModel, IRowMenus, IPageMenu
 
 // ======================================================================= Console
 
-public sealed record ConsoleLine(string Time, string Text, string Kind);
+public sealed record ConsoleLine(string Time, string Text, string Kind)
+{
+    /// <summary>How many times in a row this same line came in. Repeats fold into one line, like "x40".</summary>
+    public int Count { get; init; } = 1;
+    public string Shown => Count > 1 ? $"{Text}  x{Count}" : Text;
+}
 
 /// <summary>
 /// Services > Console: a live, terminal-style view of everything happening (Activity, events,
@@ -184,7 +189,7 @@ public sealed class ConsoleViewModel : PageViewModel, IPageMenu
         {
             ui.Post(() =>
             {
-                if (_showEvents) Write($"event        {ev.Source}/{ev.Type}{(ev.Actor is { } a ? " from " + a.Login : "")}{(ev.Text is { } t ? ": " + t : "")}{(ev.Simulated ? " [sim]" : "")}", "event");
+                if (_showEvents) Write(EventText(ev), "event");
             });
             return Task.CompletedTask;
         });
@@ -217,10 +222,30 @@ public sealed class ConsoleViewModel : PageViewModel, IPageMenu
     public RelayCommand Clear { get; }
     public RelayCommand PreviousCommand { get; }
 
-    void Write(string text, string kind)
+    /// <summary>
+    /// An event as one line. OBS and other apps send many of their own events under one name, so the
+    /// line names the app's own event, like obs/InputActiveStateChanged, not just obs/event.
+    /// </summary>
+    internal static string EventText(Cuetra.Core.Events.ShowEvent ev)
+    {
+        var type = ev.Type;
+        if (type is "event" or "vendor-event")
+            foreach (var key in new[] { "obsVendorEvent.event", "obsEvent.eventType", "meld.event" })
+                if (ev.Data.TryGetValue(key, out var v) && v?.ToString() is { Length: > 0 } name) { type = name; break; }
+        return $"event        {ev.Source}/{type}{(ev.Actor is { } a ? " from " + a.Login : "")}{(ev.Text is { } t ? ": " + t : "")}{(ev.Simulated ? " [sim]" : "")}";
+    }
+
+    internal void Write(string text, string kind)
     {
         if (_paused && kind is not ("command" or "result")) return;
-        Lines.Add(new ConsoleLine(DateTime.Now.ToString("HH:mm:ss"), text, kind));
+        var time = DateTime.Now.ToString("HH:mm:ss");
+        // The same line again folds into the last one with a count, so a burst cannot push everything else out.
+        if (kind is not ("command" or "result") && Lines.Count > 0 && Lines[^1] is { } last && last.Text == text && last.Kind == kind)
+        {
+            Lines[^1] = last with { Time = time, Count = last.Count + 1 };
+            return;
+        }
+        Lines.Add(new ConsoleLine(time, text, kind));
         while (Lines.Count > Max) Lines.RemoveAt(0);
     }
 

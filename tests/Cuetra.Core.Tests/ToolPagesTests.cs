@@ -60,6 +60,17 @@ public class ToolPagesTests
 
             console.PreviousCommand.Execute(null);
             Assert.Equal("sim Gear !hello", console.Input);
+
+            // OBS sends many events, all named "event": each line names OBS's own event, and repeats fold into one line.
+            var before = console.Lines.Count;
+            for (var i = 0; i < 40; i++)
+                await session.Host.Bus.PublishAsync(new Cuetra.Core.Events.ShowEvent { Source = "obs", Type = "event", Data = new Dictionary<string, object?> { ["obsEvent.eventType"] = "InputActiveStateChanged" } });
+            await session.Host.Bus.PublishAsync(new Cuetra.Core.Events.ShowEvent { Source = "obs", Type = "event", Data = new Dictionary<string, object?> { ["obsEvent.eventType"] = "SceneItemSelected" } });
+            await Until(() => console.Lines.Any(l => l.Text.Contains("obs/SceneItemSelected")));
+            var burst = console.Lines.Skip(before).ToList();
+            Assert.Equal(2, burst.Count);
+            Assert.Equal("event        obs/InputActiveStateChanged  x40", burst[0].Shown);
+            Assert.Equal(1, burst[1].Count);
         }
     }
 

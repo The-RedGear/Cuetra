@@ -142,7 +142,7 @@ public sealed class ShowHost : IAsyncDisposable
         if (Runtime.StateBook.LoadError is { } stateError)
             Activity.Warn("recipes", $"Could not read which state your switch and cycle recipes were in (Services/recipe-states.json), so they start over: {stateError}");
 
-        Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name);
+        Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets);
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
         Ads.Marks = () => global::Cuetra.Core.Ads.AdService.MarksIn(Runtime.Recipes);

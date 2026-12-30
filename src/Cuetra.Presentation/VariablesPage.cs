@@ -300,6 +300,7 @@ public sealed class VariablesViewModel : PageViewModel, IPageMenu
         new RunVariableInfo("voices", "Plankton, Spongebob", "Your voices that are on (voiceCount, voiceTags)"),
         new RunVariableInfo("viewerVoices", "Plankton", "Voices viewers can pick in chat (viewerVoiceCount)"),
         new RunVariableInfo("sounds", "boom, horn", "Your sounds that are on (soundCount, soundTags)"),
+        new RunVariableInfo("filters", "Cave, Echo, Reverb", "Filters a [tag] can turn on: your presets, then the built-in ones (filterCount, filterTags)"),
     };
 
     public ObservableCollection<GlobalVariableRow> Globals { get; } = new();

@@ -304,6 +304,13 @@ public class ViewerVoiceTests
         speak.PickedTag = speak.SoundTags[0];
         Assert.Equal("hi [boom] ", speak.Text);
 
+        // A filter tag still on at the end says how to stop it; closed, the hint goes.
+        speak.PickedTag = speak.FilterTags.First(t => t.Tag == "[echo]");
+        Assert.Equal("hi [boom] [echo] ", speak.Text);
+        Assert.Equal("Echo is on to the end. Write [/echo] where it should stop.", speak.FilterHint);
+        speak.Text += "loud [/echo] quiet";
+        Assert.False(speak.HasFilterHint);
+
         var viewers = new VoiceViewersPage(s.Host, ui);
         Assert.True(viewers.HasNone);
         Assert.Equal(4, viewers.RoleRows.Count);

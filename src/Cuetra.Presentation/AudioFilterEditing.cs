@@ -52,7 +52,14 @@ public sealed class FiltersEditor : ObservableObject
     {
         _presets = offerPresets ? presets : null;
         AllowsVariables = variables;
-        foreach (var f in start ?? []) Rows.Add(new FilterRow(this, f.Copy(), expanded: false));
+        foreach (var f in start ?? [])
+        {
+            if (f.IsOriginal) { _original = string.IsNullOrWhiteSpace(f.Weight) ? "0" : f.Weight.Trim(); continue; }
+            Rows.Add(new FilterRow(this, f.Copy(), expanded: false));
+        }
+        _originalVar = variables && !int.TryParse(_original, out _);
+        OriginalMore = new RelayCommand(() => OriginalNumber += 1);
+        OriginalLess = new RelayCommand(() => OriginalNumber -= 1);
         Rows.CollectionChanged += (_, _) => Touch();
         AddFilter = new RelayCommand(() => { Search = ""; PickerOpen = !PickerOpen; });
         RaiseChances();
@@ -76,24 +83,71 @@ public sealed class FiltersEditor : ObservableObject
         Changed?.Invoke();
     }
 
-    /// <summary>Some filter has a weight: a line under the chain says how weights work.</summary>
+    /// <summary>Some filter has a weight: a line under the chain says how weights work, and Original sound gets a weight too.</summary>
     public bool HasWeights => Rows.Any(r => r.HasWeight);
+
+    // ---- Original sound: takes turns with the weighted filters. Picked, none of them runs. 0, the default, is never.
+    string _original = "0";
+    bool _originalVar;
+    string _originalChance = "";
+    public string OriginalWeight
+    {
+        get => _original;
+        set
+        {
+            if (value is null || value == _original) return;
+            _original = value;
+            Raise(); Raise(nameof(OriginalNumber));
+            Touch();
+        }
+    }
+    public int OriginalNumber
+    {
+        get => int.TryParse(_original.Trim(), out var w) ? Math.Clamp(w, 0, AudioFilterChain.MaxWeight) : 0;
+        set => OriginalWeight = Math.Clamp(value, 0, AudioFilterChain.MaxWeight).ToString(CultureInfo.InvariantCulture);
+    }
+    public bool OriginalVariable
+    {
+        get => _originalVar;
+        set
+        {
+            if (!AllowsVariables || !Set(ref _originalVar, value)) return;
+            if (!value && !int.TryParse(_original.Trim(), out _)) OriginalWeight = "0";
+            Raise(nameof(OriginalIsStepper));
+        }
+    }
+    public bool OriginalIsStepper => !_originalVar;
+    public RelayCommand OriginalMore { get; }
+    public RelayCommand OriginalLess { get; }
+    /// <summary>Chance the clean sound plays this time, like "33%", "never" or "?".</summary>
+    public string OriginalChance { get => _originalChance; private set => Set(ref _originalChance, value); }
+    /// <summary>The Original sound weight as saved: only when some filter has a weight and it is not 0.</summary>
+    bool SavesOriginal => HasWeights && _original.Trim() is { Length: > 0 } w && w != "0";
 
     /// <summary>Each weighted filter's chance this time: its weight over the weights of the weighted filters that are on.</summary>
     void RaiseChances()
     {
+        static double? Number(string text) => double.TryParse(text.Trim(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out var w) ? w : null;
         var weighted = Rows.Where(r => r.HasWeight && r.On).ToList();
-        var numbers = weighted.Select(r => double.TryParse(r.Weight.Trim(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out var w) ? w : (double?)null).ToList();
-        var known = numbers.All(n => n is not null);
-        var total = known ? numbers.Sum(n => n!.Value) : 0;
+        var numbers = weighted.Select(r => Number(r.Weight)).ToList();
+        var original = Number(_original);
+        var known = numbers.All(n => n is not null) && original is not null;
+        var total = known ? numbers.Sum(n => n!.Value) + original!.Value : 0;
+        string Chance(double? n) => !known ? "?" : n is 0 or null || total <= 0 ? "never" : (100 * n.Value / total).ToString("0", CultureInfo.InvariantCulture) + "%";
         foreach (var r in Rows)
         {
             var at = weighted.IndexOf(r);
-            r.SetChance(at < 0 ? null : !known ? "?" : numbers[at] is 0 or null || total <= 0 ? "never" : (100 * numbers[at]!.Value / total).ToString("0", CultureInfo.InvariantCulture) + "%");
+            r.SetChance(at < 0 ? null : Chance(numbers[at]));
         }
+        OriginalChance = weighted.Count == 0 ? "" : Chance(original);
     }
 
-    public List<AudioFilter> ToList() => Rows.Select(r => r.ToFilter()).ToList();
+    public List<AudioFilter> ToList()
+    {
+        var list = Rows.Select(r => r.ToFilter()).ToList();
+        if (SavesOriginal) list.Add(AudioFilter.Original(_original.Trim()));
+        return list;
+    }
     public string ToJson() => AudioFilter.ToJson(ToList());
 
     /// <summary>The picker: your presets first, then the built-in filters by group. Already added ones are grayed.</summary>

@@ -265,5 +265,29 @@ public sealed class AudioFilterEditorTests
         // A preset folds open too, for its weight.
         Assert.True(new FiltersEditor([AudioFilter.Preset("x")], null, variables: false).Rows[0].CanExpand);
     }
+
+    [Fact]
+    public void Original_sound_gets_a_weight_beside_the_weighted_filters()
+    {
+        var editor = new FiltersEditor([new AudioFilter { Type = "echo", Weight = "1" }, AudioFilter.Original("2")], null, variables: true);
+        Assert.Single(editor.Rows);   // the original is not a filter row
+        Assert.Equal(2, editor.OriginalNumber);
+        Assert.Equal(("33%", "67%"), (editor.Rows[0].Chance, editor.OriginalChance));
+        Assert.Equal(new[] { "echo", "original" }, editor.ToList().Select(f => f.Type));
+
+        editor.OriginalLess.Execute(null);
+        editor.OriginalLess.Execute(null);
+        Assert.Equal(("100%", "never"), (editor.Rows[0].Chance, editor.OriginalChance));
+        Assert.Equal(new[] { "echo" }, editor.ToList().Select(f => f.Type));   // 0 is not saved
+
+        editor.OriginalVariable = true;
+        editor.OriginalWeight = "%clean%";
+        Assert.Equal("?", editor.OriginalChance);
+        Assert.Equal("%clean%", editor.ToList()[1].Weight);
+        // No weighted filters left: the original weight has nothing to take turns with, so it is not saved.
+        editor.Rows[0].HasWeight = false;
+        Assert.Equal("", editor.OriginalChance);
+        Assert.Equal(new[] { "echo" }, editor.ToList().Select(f => f.Type));
+    }
 }
 

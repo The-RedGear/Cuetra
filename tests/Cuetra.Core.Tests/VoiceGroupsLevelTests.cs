@@ -231,6 +231,10 @@ public class VoiceGroupsLevelTests
         Assert.Equal("boom", s.Host.Runtime.HostValues!("SOUNDS"));
         Assert.Equal(1, s.Host.Runtime.HostValues!("soundCount"));
         Assert.Null(s.Host.Runtime.HostValues!("nope"));
+        s.Host.FilterPresets.Save(new AudioFilterPreset { Name = "Cave" });
+        Assert.StartsWith("Cave, Pitch, Speed, ", (string)s.Host.Runtime.HostValues!("filters")!);
+        Assert.StartsWith("[Cave], [Pitch]", (string)s.Host.Runtime.HostValues!("filterTags")!);
+        Assert.Equal(AudioFilterKinds.All.Count + 1, s.Host.Runtime.HostValues!("filterCount"));
 
         var steps = new List<Cuetra.Core.Recipes.Step> { new() { Kind = "global.set", Args = new() { ["name"] = "said", ["value"] = "Voices (%voiceCount%): %voices%" } } };
         var run = await s.Host.Runtime.RunStepsAsync("Voice list", steps, null, simulated: false);

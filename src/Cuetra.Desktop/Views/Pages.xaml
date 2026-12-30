@@ -5454,7 +5454,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="{Binding Time}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Foreground="{DynamicResource FaintBrush}" Margin="0,0,10,0" />
-                                <TextBlock x:Name="Body" Grid.Column="1" Text="{Binding Text}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock x:Name="Body" Grid.Column="1" Text="{Binding Shown}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
                             </Grid>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding Kind}" Value="command"><Setter TargetName="Body" Property="Foreground" Value="{DynamicResource AccentTextBrush}" /></DataTrigger>
@@ -10223,7 +10223,7 @@
                         </StackPanel>
                         <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="False" TextWrapping="Wrap" MinHeight="96" Margin="0,12,0,0" Padding="12,10"
                                  VerticalContentAlignment="Top" Tag="Type a message to speak..." AutomationProperties.Name="What to say"
-                                 ToolTip="[Voice name] tags switch voices and [sound] tags play sounds, like [Plankton] Hi! [boom]">
+                                 ToolTip="[Voice name] switches voices, [sound] plays a sound, [echo] turns a filter on and [/echo] off, like [Plankton] Hi! [boom]">
                             <TextBox.InputBindings>
                                 <KeyBinding Key="Enter" Command="{Binding Speak}" />
                             </TextBox.InputBindings>
@@ -10259,6 +10259,8 @@
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
+                        <TextBlock Text="{Binding FilterHint}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="2,6,0,0"
+                                   Visibility="{Binding HasFilterHint, Converter={StaticResource BoolToVisible}}" />
                         <DockPanel Margin="0,12,0,0">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding CountText}" FontSize="13" VerticalAlignment="Center" Margin="0,0,16,0">
@@ -10767,6 +10769,34 @@
                 <TextBlock Text="No filters. It plays as it is." Style="{StaticResource Muted}" FontSize="12.5" />
             </Border>
             <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" />
+            <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Margin="0,0,0,6" Padding="14,10" Visibility="{Binding HasWeights, Converter={StaticResource BoolToVisible}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Original sound" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                        <TextBlock Text="Takes turns with the weighted filters. When it is picked, none of them runs." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="{Binding OriginalIsStepper, Converter={StaticResource BoolToVisible}}">
+                        <Button Style="{StaticResource IconButton}" Command="{Binding OriginalLess}" Width="22" Height="22" AutomationProperties.Name="Play the original sound less often">
+                            <TextBlock Text="&#xE738;" Style="{StaticResource Glyph}" FontSize="9" />
+                        </Button>
+                        <TextBlock Text="{Binding OriginalNumber}" FontSize="12.5" Width="28" TextAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                        <Button Style="{StaticResource IconButton}" Command="{Binding OriginalMore}" Width="22" Height="22" AutomationProperties.Name="Play the original sound more often">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="9" />
+                        </Button>
+                        <TextBlock Text="{Binding OriginalChance}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" MinWidth="36" VerticalAlignment="Center" ToolTip="Chance it plays clean" />
+                    </StackPanel>
+                    <TextBox Grid.Column="1" Text="{Binding OriginalWeight, UpdateSourceTrigger=PropertyChanged}" Tag="%weight%" MinHeight="28" Width="140" Margin="12,0,0,0" VerticalAlignment="Center"
+                             AutomationProperties.Name="Original sound weight" Visibility="{Binding OriginalVariable, Converter={StaticResource BoolToVisible}}" />
+                    <ToggleButton Grid.Column="2" Style="{StaticResource VariableToggle}" IsChecked="{Binding OriginalVariable}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                  ToolTip="Use a variable" AutomationProperties.Name="Use a variable for the original sound weight"
+                                  Visibility="{Binding AllowsVariables, Converter={StaticResource BoolToVisible}}" />
+                </Grid>
+            </Border>
             <TextBlock Text="Filters with a weight take turns: one of them is picked each time. The rest always run." Style="{StaticResource FieldHint}" TextWrapping="Wrap"
                        Margin="2,0,0,0" Visibility="{Binding HasWeights, Converter={StaticResource BoolToVisible}}" />
         </StackPanel>

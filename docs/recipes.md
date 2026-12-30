@@ -584,6 +584,7 @@ See [scripting.md](scripting.md) for what code can do and how errors show.
 | `%voices%`, `%voiceTags%`, `%voiceCount%` | Every recipe: your voices that are on, like `Plankton, Spongebob`, the same as tags (`[Plankton], [Spongebob]`), and how many |
 | `%viewerVoices%`, `%viewerVoiceCount%` | Every recipe: the voices viewers can pick, from the Viewer voices page, and how many. For a `!voice list` reply |
 | `%sounds%`, `%soundTags%`, `%soundCount%` | Every recipe: your sounds that are on, the same way |
+| `%filters%`, `%filterTags%`, `%filterCount%` | Every recipe: the filters a [tag] can turn on in anything read aloud, your presets first, like `Cave, Pitch, Speed, Reverb` |
 
 A step that sets a run variable called `voices` or `sounds` wins over these for the rest of that run.
 
@@ -755,7 +756,7 @@ Personalities live in `Connections/ai-replies.json` under `personalities` (each 
 
 A setting left out uses its default. A value out of range, a preset that does not exist, or more than 20 filters fails the step with the recipe's name.
 
-A filter can also have a `weight` (a number from 0 to 1000, or a %variable%). It is left out by default, and then the filter always runs. Filters with a weight take turns: each time, one of them is picked by weight and the rest are skipped; 0 is never picked. Filters without a weight still always run.
+A filter can also have a `weight` (a number from 0 to 1000, or a %variable%). It is left out by default, and then the filter always runs. Filters with a weight take turns: each time, one of them is picked by weight and the rest are skipped; 0 is never picked. Filters without a weight still always run. To sometimes play the clean sound, add `{ "type": "original", "weight": "2" }`: it takes turns with the weighted filters, and when it is picked none of them runs. With Echo at 1, that plays clean about two times in three.
 
 ```json
 [
