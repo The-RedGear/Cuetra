@@ -30,7 +30,7 @@ public class MenuTidyTests
             // A line before each group: Chat and sound, then platforms and apps, and so on.
             var lines = add.Select(m => m.IsSeparator ? "|" : m.Children is not null ? m.Header : null).OfType<string>().ToList();
             var groups = string.Join(" ", lines).Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            Assert.Equal("Chat Sound Voice Overlays AI", groups[0]);
+            Assert.Equal("Chat Sound Voice Overlays PNG Tuber AI", groups[0]);
             Assert.StartsWith("Twitch OBS Studio", groups[1]);
             Assert.Equal("Files and web This PC Code", groups[^1]);
 
@@ -93,7 +93,7 @@ public class MenuTidyTests
             var json = System.Text.Json.JsonDocument.Parse(prefs).RootElement;
             again.Load(json.GetProperty("stepMenuOrder").EnumerateArray().Select(e => e.GetString()!), json.GetProperty("stepMenuHidden").EnumerateArray().Select(e => e.GetString()!), (_, _) => { });
             Assert.True(again.IsHidden("Code"));
-            Assert.Equal(new[] { "Chat", "Voice", "Sound", "Overlays", "AI" }, again.Groups[0]);
+            Assert.Equal(new[] { "Chat", "Voice", "Sound", "Overlays", "PNG Tuber", "AI" }, again.Groups[0]);
 
             // Reset in the popup brings back Cuetra's order.
             ui.Answers.Enqueue(dlg => { var m = (MenuLayoutDialog)dlg; m.Reset.Execute(null); m.Ok.Execute(null); });

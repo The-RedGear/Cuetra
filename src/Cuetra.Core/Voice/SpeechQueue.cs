@@ -201,7 +201,7 @@ public sealed class SpeechQueue : IAsyncDisposable
     /// <summary>Sees each voice and sound that plays for the show, like the PNG Tuber. Null: nobody watches.</summary>
     public IPlaybackWatcher? Watcher { get; set; }
 
-    IPlayback Watched(IPlayback playback, SpeechAudio audio, bool sound) => Watcher?.Watch(playback, audio, sound) ?? playback;
+    IPlayback Watched(IPlayback playback, SpeechAudio audio, bool sound, string? who) => Watcher?.Watch(playback, audio, sound, who) ?? playback;
 
     public void AddEngine(ISpeechEngine engine) { lock (_gate) _engines[engine.Id] = engine; }
     public ISpeechEngine? Engine(string id) { lock (_gate) return _engines.GetValueOrDefault(id); }
@@ -458,7 +458,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             var named => named,
         };
         _ = _publish(SoundStartedType, data);
-        var playback = Watched(output.Play(pick.Audio, where, speechVolume ? settings.Volume : 100), pick.Audio, sound: true);
+        var playback = Watched(output.Play(pick.Audio, where, speechVolume ? settings.Volume : 100), pick.Audio, sound: true, sound.Id);
         // A recipe sound played right now takes over from the one before, like Play sound always has.
         IPlayback? before;
         lock (_gate) { before = _now; _now = playback; _nowPractice = practice is not null; }
@@ -1025,7 +1025,7 @@ public sealed class SpeechQueue : IAsyncDisposable
                 lock (_gate)
                 {
                     ct.ThrowIfCancellationRequested();
-                    playback = Watched(output.Play(audio, device, PlayVolume(part.Voice, settings)), audio, sound: part.Sound is not null);
+                    playback = Watched(output.Play(audio, device, PlayVolume(part.Voice, settings)), audio, sound: part.Sound is not null, part.Sound?.Id ?? part.Voice.Id);
                     _playing = playback;
                     _currentPart = part;
                     _clipStart = _time.GetUtcNow();

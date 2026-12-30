@@ -10,7 +10,8 @@ public sealed class HotkeyBindings(Func<int, Hotkey, bool> register, Action<int>
 
     public Hotkey? Lookup(int id) => active.GetValueOrDefault(id);
 
-    public void Refresh(IEnumerable<Recipe> recipes)
+    /// <param name="more">Shortcuts other parts of Cuetra want, like PNG Tuber expressions, with who wants each.</param>
+    public void Refresh(IEnumerable<Recipe> recipes, IEnumerable<(Hotkey Chord, string Owner)>? more = null)
     {
         if (disposed) return;
         var wanted = new Dictionary<Hotkey, string>();
@@ -22,6 +23,8 @@ public sealed class HotkeyBindings(Func<int, Hotkey, bool> register, Action<int>
                 wanted.TryAdd(chord, recipe.Id);
             else error($"{recipe.Id}: Edit Key Press and choose Cuetra. {Hotkey.Hint}");
         }
+        foreach (var (chord, owner) in more ?? [])
+            wanted.TryAdd(chord, owner);
         foreach (var (id, chord) in active.ToArray())
         {
             if (wanted.Remove(chord)) continue;

@@ -27,7 +27,7 @@ public static class PngTuberSource
         <div id="help">Add your pictures on the PNG Tuber page in Cuetra.</div>
         <script>
           const canvas = document.getElementById('canvas'), av = document.getElementById('av'), help = document.getElementById('help');
-          let avatar = null, rev = null, v = -1, talking = false;
+          let avatar = null, rev = null, v = -1, talking = false, expression = null;
           function fit() {
             if (!avatar) return;
             const s = Math.min(innerWidth / avatar.width, innerHeight / avatar.height);
@@ -43,6 +43,7 @@ public static class PngTuberSource
               const img = new Image();
               img.alt = '';
               img.dataset.when = pic.when;
+              img.dataset.expression = pic.expression || 'default';
               if (pic.width) { img.width = pic.width; img.height = pic.height; }
               img.src = pic.url;
               el.appendChild(img);
@@ -50,11 +51,13 @@ public static class PngTuberSource
             into.appendChild(el);
             for (const c of p.parts || []) addPart(c, el);
           }
-          // Talking shows the Talking picture when there is one, otherwise Quiet, otherwise the first.
+          // The expression's Talking picture while talking, else its Quiet one, else the first expression's.
           function show() {
+            const first = (avatar && avatar.first) || 'default';
             for (const el of av.querySelectorAll('.part')) {
               const pics = [...el.children].filter(c => c.tagName === 'IMG');
-              const pick = (talking && pics.find(i => i.dataset.when === 'talking')) || pics.find(i => i.dataset.when === 'quiet') || pics[0];
+              const of = e => (talking && pics.find(i => i.dataset.expression === e && i.dataset.when === 'talking')) || pics.find(i => i.dataset.expression === e && i.dataset.when === 'quiet');
+              const pick = of(expression || first) || of(first) || pics[0];
               for (const i of pics) i.classList.toggle('on', i === pick);
             }
           }
@@ -80,7 +83,10 @@ public static class PngTuberSource
             try {
               const r = await (await fetch('/pngtuber/live?after=' + v, { cache: 'no-store' })).json();
               if (r.rev !== rev) await load();
+              const changedLook = r.expression !== expression;
+              expression = r.expression;
               if (r.talking !== talking) { talking = r.talking; show(); if (talking) hop(); }
+              else if (changedLook) show();
               v = r.v;
               setTimeout(live, 0);
             } catch (x) { setTimeout(live, 1000); }   // Cuetra is closed or restarting

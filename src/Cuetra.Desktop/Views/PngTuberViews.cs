@@ -25,6 +25,63 @@ public static class PngTuberViews
     public static bool GetStage(DependencyObject d) => (bool)d.GetValue(StageProperty);
     public static void SetStage(DependencyObject d, bool value) => d.SetValue(StageProperty, value);
 
+    /// <summary>
+    /// On a ScrollViewer of same-width tiles: it shows only whole tiles (so no name is cut in half), the
+    /// mouse wheel moves it a tile at a time, and the buttons beside it tagged "back" and "more" show only
+    /// when tiles are hidden that way. The value is one tile's width with its gap.
+    /// </summary>
+    public static readonly DependencyProperty TileRowProperty = DependencyProperty.RegisterAttached(
+        "TileRow", typeof(double), typeof(PngTuberViews), new PropertyMetadata(0.0, OnTileRow));
+    public static double GetTileRow(DependencyObject d) => (double)d.GetValue(TileRowProperty);
+    public static void SetTileRow(DependencyObject d, double value) => d.SetValue(TileRowProperty, value);
+
+    static void OnTileRow(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not System.Windows.Controls.ScrollViewer sv || e.NewValue is not double tile || tile <= 0) return;
+        sv.HorizontalAlignment = HorizontalAlignment.Left;
+        System.Windows.Controls.Primitives.ButtonBase? back = null, more = null;
+        void Find()
+        {
+            if (back is not null || sv.Parent is not System.Windows.Controls.Panel row) return;
+            foreach (var b in row.Children.OfType<FrameworkElement>().SelectMany(c => c is System.Windows.Controls.Panel p ? p.Children.OfType<FrameworkElement>() : [c]))
+            {
+                if (b is not System.Windows.Controls.Primitives.ButtonBase button) continue;
+                if (Equals(button.Tag, "back")) { back = button; button.Click += (_, _) => Move(-1); }
+                if (Equals(button.Tag, "more")) { more = button; button.Click += (_, _) => Move(1); }
+            }
+        }
+        void Move(int tiles) => sv.ScrollToHorizontalOffset(Math.Round((sv.HorizontalOffset + tiles * tile) / tile) * tile);
+        void Fit()
+        {
+            Find();
+            if (sv.Parent is not FrameworkElement row || row.ActualWidth <= 0) return;
+            // Room beside the rest of the row. The arrows take room only when some tiles do not fit.
+            var others = 0.0;
+            if (row is System.Windows.Controls.Panel panel)
+                foreach (var c in panel.Children.OfType<FrameworkElement>().Where(c => c != sv && c != more?.Parent && c.Visibility == Visibility.Visible))
+                    others += c.ActualWidth + c.Margin.Left + c.Margin.Right;
+            var room = row.ActualWidth - others;
+            var all = (sv.Content as FrameworkElement)?.DesiredSize.Width ?? 0;
+            if (all > room + 0.5) room -= 62;
+            sv.MaxWidth = Math.Max(tile, Math.Floor(room / tile) * tile);
+        }
+        void Arrows()
+        {
+            Find();
+            var hidden = sv.ScrollableWidth > 0.5;
+            if (back is not null) { back.Visibility = hidden ? Visibility.Visible : Visibility.Collapsed; back.IsEnabled = sv.HorizontalOffset > 0.5; }
+            if (more is not null) { more.Visibility = hidden ? Visibility.Visible : Visibility.Collapsed; more.IsEnabled = sv.HorizontalOffset < sv.ScrollableWidth - 0.5; }
+        }
+        sv.Loaded += (_, _) => { if (sv.Parent is FrameworkElement row) row.SizeChanged += (_, _) => Fit(); Fit(); Arrows(); };
+        sv.ScrollChanged += (_, c) => { if (c.ExtentWidthChange != 0) Fit(); Arrows(); };   // a tile added or removed
+        sv.PreviewMouseWheel += (_, w) =>
+        {
+            if (sv.ScrollableWidth <= 0) return;   // nothing hidden: the page scrolls as usual
+            Move(w.Delta > 0 ? -1 : 1);
+            w.Handled = true;
+        };
+    }
+
     public static readonly DependencyProperty DropAsProperty = DependencyProperty.RegisterAttached(
         "DropAs", typeof(string), typeof(PngTuberViews), new PropertyMetadata(null, OnDropAs));
     public static string? GetDropAs(DependencyObject d) => (string?)d.GetValue(DropAsProperty);

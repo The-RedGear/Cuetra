@@ -49,7 +49,26 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
         OpenPreview = new RelayCommand(() => ui.OpenUrl(Url));
         OpenFolder = new RelayCommand(() => { Directory.CreateDirectory(Tuber.AvatarFolder); ui.OpenFolder(Tuber.AvatarFolder); });
         CenterPart = new RelayCommand(() => { Part.X = CanvasWidth / 2.0; Part.Y = CanvasHeight / 2.0; RaiseStage(); Tuber.Save(); });
+        AddExpression = new RelayCommand(() =>
+        {
+            if (Tuber.AddExpression() is { } e) { Tuber.SetExpression(e.Id, 0, "page"); Message = $"Added {e.Name}. Give it a Quiet picture, a name and a hotkey."; }
+            else Message = $"That is {PngTuberService.MostExpressions} expressions, the most there can be.";
+            RaiseExpressions();
+        });
+        DeleteExpression = new RelayCommand(() =>
+        {
+            var e = Editing;
+            var ask = new ConfirmDialog("Delete expression", $"Delete {e.Name} and its pictures? This can not be undone.", "Delete");
+            _ui.ShowDialog(ask);
+            if (!ask.Accepted) return;
+            Tuber.RemoveExpression(e.Id);
+            Message = $"Deleted {e.Name}.";
+            RaiseExpressions();
+        }, () => Editing != Tuber.Avatar.Default());
+        _s.Host.Voices.Changed += () => ui.Post(RebuildLooks);
         RefreshMics();
+        RebuildExpressions();
+        RebuildLooks();
     }
 
     PngTuberService Tuber => _s.Host.PngTuber;
@@ -63,7 +82,7 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
     // ------------------------------------------------------------------ pictures
 
     string? FileOf(string when) =>
-        Part.For(when) is { File.Length: > 0 } v ? Path.Combine(Tuber.AvatarFolder, v.File) : null;
+        Part.For(Editing.Id, when) is { File.Length: > 0 } v ? Path.Combine(Tuber.AvatarFolder, v.File) : null;
 
     public string? QuietFile => FileOf(PngTuberService.Quiet);
     public string? TalkingFile => FileOf(PngTuberService.Talking);
@@ -71,7 +90,7 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
     public bool HasNoPicture => !HasPicture;
 
     /// <summary>The picture on the stage now: Talking while you talk, when there is one.</summary>
-    public string? ShownFile => Part.Showing(IsTalking) is { File.Length: > 0 } v ? Path.Combine(Tuber.AvatarFolder, v.File) : null;
+    public string? ShownFile => Part.Showing(Tuber.Expression, IsTalking) is { File.Length: > 0 } v ? Path.Combine(Tuber.AvatarFolder, v.File) : null;
 
     public RelayCommand PickQuiet { get; }
     public RelayCommand PickTalking { get; }
@@ -83,7 +102,7 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
 
     void Pick(string when)
     {
-        var file = _ui.PickOpenFile(when == PngTuberService.Talking ? "Pick the Talking picture" : "Pick the Quiet picture", PictureFilter);
+        var file = _ui.PickOpenFile($"Pick the {(when == PngTuberService.Talking ? "Talking" : "Quiet")} picture for {Editing.Name}", PictureFilter);
         if (file is null) return;
         AddPicture(when, file);
     }
@@ -91,7 +110,7 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
     /// <summary>Adds a picture, from the picker or dropped on a slot.</summary>
     public void AddPicture(string when, string file)
     {
-        try { Message = Tuber.AddPicture(when, file); }
+        try { Message = Tuber.AddPicture(Editing.Id, when, file); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Message = $"Could not add {Path.GetFileName(file)}: {e.Message}";
@@ -102,9 +121,135 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
 
     void Remove(string when)
     {
-        Tuber.RemovePicture(when);
+        Tuber.RemovePicture(Editing.Id, when);
         Message = when == PngTuberService.Talking ? "Talking picture removed. The Quiet picture shows all the time." : "Quiet picture removed.";
         RaisePictures();
+    }
+
+    // ------------------------------------------------------------------ expressions
+
+    /// <summary>The expression the slots and the settings below edit: the one picked last.</summary>
+    PngExpression Editing => Tuber.Avatar.FindExpression(Tuber.PickedExpression) ?? Tuber.Avatar.Default();
+
+    public ObservableCollection<PngExpressionTile> Expressions { get; } = new();
+    public RelayCommand AddExpression { get; }
+    public RelayCommand DeleteExpression { get; }
+
+    /// <summary>"Pictures for Happy", over the slots.</summary>
+    public string EditingTitle => Tuber.Avatar.Expressions.Count > 1 ? $"Pictures for {Editing.Name}" : "Pictures";
+
+    public string ExpressionName
+    {
+        get => Editing.Name;
+        set
+        {
+            var name = (value ?? "").Trim();
+            if (name.Length == 0 || name == Editing.Name) return;
+            if (Tuber.Avatar.FindExpression(name) is { } other && other != Editing) { Message = $"There is already an expression called {name}."; Raise(); return; }
+            Editing.Name = name;
+            Tuber.Save();
+            RaiseExpressions();
+        }
+    }
+
+    public string ExpressionHotkey
+    {
+        get => Editing.Hotkey;
+        set
+        {
+            var problem = Tuber.SetHotkey(Editing, value);
+            Message = problem ?? (string.IsNullOrWhiteSpace(value) ? $"{Editing.Name} has no hotkey now." : $"{Editing.Hotkey} switches to {Editing.Name}, even while Cuetra is in the background.");
+            RaiseExpressions();
+        }
+    }
+
+    /// <summary>The hotkey rule, under the box.</summary>
+    public static string HotkeyHint => Core.Recipes.Hotkey.Hint;
+
+    /// <summary>Seconds before going back to the first expression, 0 for never.</summary>
+    public double BackAfterSeconds
+    {
+        get => Editing.BackAfterSeconds;
+        set
+        {
+            var v = (int)Math.Clamp(Math.Round(value), 0, 120);
+            if (v == Editing.BackAfterSeconds) return;
+            Editing.BackAfterSeconds = v;
+            Raise(); Raise(nameof(BackAfterText));
+            SaveSoon();
+        }
+    }
+
+    public string BackAfterText => Editing.BackAfterSeconds == 0 ? "Never" : $"{Editing.BackAfterSeconds} s";
+    public bool IsFirstExpression => Editing == Tuber.Avatar.Default();
+    public bool CanEditBackAfter => !IsFirstExpression;
+
+    /// <summary>A tile was clicked: switch to it, on stream too, and edit it.</summary>
+    internal void Pick(PngExpression e)
+    {
+        Flush();
+        Tuber.SetExpression(e.Id, 0, "page");
+        RaiseExpressions();
+    }
+
+    void RebuildExpressions()
+    {
+        var shown = Tuber.Expression;
+        var editing = Editing;
+        var list = Tuber.Avatar.Expressions.Select(e =>
+        {
+            var pic = Part.For(e.Id, PngTuberService.Quiet) ?? Part.For(e.Id, PngTuberService.Talking);
+            return new PngExpressionTile(this, e, pic is { File.Length: > 0 } ? Path.Combine(Tuber.AvatarFolder, pic.File) : null, e == editing, e.Id == shown);
+        }).ToList();
+        Expressions.Clear();
+        foreach (var t in list) Expressions.Add(t);
+    }
+
+    void RaiseExpressions()
+    {
+        RebuildExpressions();
+        Raise(nameof(EditingTitle)); Raise(nameof(ExpressionName)); Raise(nameof(ExpressionHotkey)); Raise(nameof(BackAfterSeconds)); Raise(nameof(BackAfterText));
+        Raise(nameof(IsFirstExpression)); Raise(nameof(CanEditBackAfter));
+        DeleteExpression.NotifyCanExecuteChanged();
+        RebuildLooks();
+        RaisePictures();
+    }
+
+    // ------------------------------------------------------------------ looks for voices
+
+    public const string NoLook = "No change";
+
+    /// <summary>Each voice from Voice > Voices with the expression it shows while it talks.</summary>
+    public ObservableCollection<PngVoiceLookRow> VoiceLooks { get; } = new();
+    public bool HasVoices => VoiceLooks.Count > 0;
+
+    /// <summary>"No change", then every expression's name: what a look can be.</summary>
+    public IReadOnlyList<string> LookChoices => [NoLook, .. Tuber.Avatar.Expressions.Select(e => e.Name)];
+
+    public string SoundLook
+    {
+        get => Tuber.Avatar.FindExpression(Tuber.Avatar.Voice.SoundExpression)?.Name ?? NoLook;
+        set
+        {
+            var id = value is null || value == NoLook ? "" : Tuber.Avatar.FindExpression(value)?.Id ?? "";
+            if (id == Tuber.Avatar.Voice.SoundExpression) return;
+            Tuber.Avatar.Voice.SoundExpression = id;
+            Tuber.Save();
+            Raise();
+        }
+    }
+
+    internal string LookName(string voiceId) => Tuber.Avatar.FindExpression(Tuber.LookFor(voiceId))?.Name ?? NoLook;
+
+    internal void SetLook(string voiceId, string? name) =>
+        Tuber.SetLook(voiceId, name is null || name == NoLook ? "" : Tuber.Avatar.FindExpression(name)?.Id ?? "");
+
+    void RebuildLooks()
+    {
+        var rows = _s.Host.Voices.All.Where(v => v.Enabled).Select(v => new PngVoiceLookRow(this, v.Id, v.Name)).ToList();
+        VoiceLooks.Clear();
+        foreach (var r in rows) VoiceLooks.Add(r);
+        Raise(nameof(HasVoices)); Raise(nameof(LookChoices)); Raise(nameof(SoundLook));
     }
 
     // ------------------------------------------------------------------ stage
@@ -115,7 +260,7 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
 
     (double W, double H) Natural()
     {
-        var v = Part.Showing(IsTalking);
+        var v = Part.Showing(Tuber.Expression, IsTalking);
         return v is { Width: > 0, Height: > 0 } ? (v.Width, v.Height) : (CanvasWidth * 0.6, CanvasHeight * 0.6);
     }
 
@@ -282,6 +427,7 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
         MenuEntry.Do("Copy the browser source address", () => CopyUrl.Execute(null), Glyphs.Copy),
         MenuEntry.Do("Open it in your browser", () => OpenPreview.Execute(null), Glyphs.Globe),
         MenuEntry.Do("Test talk", () => TestTalk.Execute(null), Glyphs.Play),
+        MenuEntry.Do("Add an expression", () => AddExpression.Execute(null), Glyphs.Add),
         MenuEntry.Separator,
         MenuEntry.Do("Copy the data address for your own page", () => CopyJsonUrl.Execute(null), Glyphs.Copy),
         MenuEntry.Do("Open the avatar's folder", () => OpenFolder.Execute(null), Glyphs.Folder),
@@ -325,8 +471,16 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
         if (!Tuber.Listening && _level > MicLevel.Silence) { _level = MicLevel.Silence; Raise(nameof(LevelFraction)); Raise(nameof(LevelText)); }
     }
 
+    string _lastShown = "", _lastPicked = "";
+
     void OnChanged()
     {
+        if (Tuber.Expression != _lastShown || Tuber.PickedExpression != _lastPicked)
+        {
+            _lastShown = Tuber.Expression;
+            _lastPicked = Tuber.PickedExpression;
+            RaiseExpressions();
+        }
         Raise(nameof(IsTalking));
         Raise(nameof(TalkingText));
         Raise(nameof(ShownFile));
@@ -344,5 +498,49 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
     void RaiseStage()
     {
         Raise(nameof(PartWidth)); Raise(nameof(PartHeight)); Raise(nameof(PartLeft)); Raise(nameof(PartTop)); Raise(nameof(SizePercent));
+    }
+}
+
+/// <summary>One expression on the PNG Tuber page's row: its picture, name and hotkey.</summary>
+public sealed class PngExpressionTile
+{
+    internal PngExpressionTile(PngTuberPage page, PngExpression e, string? picture, bool editing, bool shown)
+    {
+        Name = e.Name;
+        Hotkey = e.Hotkey;
+        Picture = picture;
+        IsEditing = editing;
+        IsShown = shown;
+        Pick = new RelayCommand(() => page.Pick(e));
+    }
+
+    public string Name { get; }
+    public string Hotkey { get; }
+    public bool HasHotkey => Hotkey.Length > 0;
+    /// <summary>The badge on the tile: just the key, like F1 for Ctrl+Shift+F1. The tooltip has the whole hotkey.</summary>
+    public string Key => Hotkey.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "";
+    public string? Picture { get; }
+    public bool HasNoPicture => Picture is null;
+    public bool IsEditing { get; }
+    /// <summary>On stream now, which a voice's own look can make different from the one being edited.</summary>
+    public bool IsShown { get; }
+    public string Tip => (IsShown ? $"{Name} is on stream now." : $"Switch to {Name}.") + (HasHotkey ? $" Hotkey {Hotkey}." : "");
+    public RelayCommand Pick { get; }
+}
+
+/// <summary>One voice and the expression the avatar shows while it talks.</summary>
+public sealed class PngVoiceLookRow : ObservableObject
+{
+    readonly PngTuberPage _page;
+    readonly string _id;
+
+    internal PngVoiceLookRow(PngTuberPage page, string id, string name) { _page = page; _id = id; Name = name; }
+
+    public string Name { get; }
+    public IReadOnlyList<string> Choices => _page.LookChoices;
+    public string Look
+    {
+        get => _page.LookName(_id);
+        set { if (value != Look) { _page.SetLook(_id, value); Raise(); } }
     }
 }

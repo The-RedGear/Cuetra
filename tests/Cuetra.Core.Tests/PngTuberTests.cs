@@ -2,6 +2,7 @@ using System.Text.Json;
 using Cuetra.Core.Activity;
 using Cuetra.Core.PngTuber;
 using Cuetra.Core.Hosting;
+using Cuetra.Core.Recipes;
 using Cuetra.Core.Recipes.Steps;
 using Cuetra.Core.Voice;
 using Cuetra.Presentation;
@@ -142,7 +143,8 @@ public class PngTuberTests
     sealed class SeenWatcher : IPlaybackWatcher
     {
         public readonly List<bool> Sounds = new();
-        public IPlayback Watch(IPlayback playback, SpeechAudio audio, bool sound) { lock (Sounds) Sounds.Add(sound); return playback; }
+        public readonly List<string?> Who = new();
+        public IPlayback Watch(IPlayback playback, SpeechAudio audio, bool sound, string? who) { lock (Sounds) { Sounds.Add(sound); Who.Add(who); } return playback; }
     }
 
     [Fact]
@@ -160,6 +162,169 @@ public class PngTuberTests
         var m = host.Speech.Speak(new SpeechAsk("hello there"));
         await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal([false], seen.Sounds);
+    }
+
+    [Fact]
+    public async Task Expressions_have_their_own_pictures_switch_go_back_and_fire_triggers()
+    {
+        using var d = new TempUserData();
+        var fired = new List<(string Type, Dictionary<string, object?> Data)>();
+        using var tuber = new PngTuberService(d.Paths.PngTuber, new ActivityLog(), watch: false)
+        {
+            Publish = (type, data) => { lock (fired) fired.Add((type, data)); return Task.CompletedTask; },
+        };
+        Assert.Equal("Normal", tuber.Avatar.Default().Name);
+        tuber.AddPicture(PngTuberService.Quiet, Temp("calm.png", Png(400, 400)));
+        tuber.AddPicture(PngTuberService.Talking, Temp("calm-open.png", Png(400, 400)));
+        var happy = tuber.AddExpression("Happy")!;
+        Assert.Equal("Added as the Quiet picture for Happy.", tuber.AddPicture(happy.Id, PngTuberService.Quiet, Temp("smile.png", Png(400, 400))));
+        Assert.True(File.Exists(Path.Combine(tuber.AvatarFolder, happy.Id + "-quiet.png")));
+        Assert.Equal("Happy 2", tuber.AddExpression("Happy")!.Name);   // names stay apart
+
+        var part = tuber.Avatar.Main();
+        Assert.Equal(happy.Id + "-quiet.png", part.Showing(happy.Id, talking: true)!.File);   // only a Quiet picture: it shows while talking too
+        Assert.Equal("talking.png", part.Showing("nobody", talking: true)!.File);           // unknown: the first expression's
+
+        Assert.Same(happy, tuber.SetExpression("happy", by: "test"));   // by name, any case
+        Assert.Equal(happy.Id, tuber.Expression);
+        Assert.Contains($"\"expression\":\"{happy.Id}\"", tuber.LiveJson());
+        Assert.Null(tuber.SetExpression("Grumpy"));
+        var change = Assert.Single(fired, f => f.Type == PngTuberService.ExpressionType);
+        Assert.Equal(("Happy", "Normal", "test"), ((string)change.Data["pngExpression"]!, (string)change.Data["pngExpressionBefore"]!, (string)change.Data["pngExpressionBy"]!));
+
+        tuber.SetExpression(happy.Id, backAfterSeconds: 1);
+        await Until(() => tuber.Expression == "default", "going back to the first expression after a second");
+        Assert.Equal("time", (string)fired.Last(f => f.Type == PngTuberService.ExpressionType).Data["pngExpressionBy"]!);
+
+        tuber.TalkFor(50);
+        Assert.Contains(fired, f => f.Type == PngTuberService.StartedTalkingType && (string)f.Data["pngTalkingFrom"]! == "test");
+        await Until(() => fired.Any(f => f.Type == PngTuberService.StoppedTalkingType), "the mouth to shut");
+
+        // The browser source gets each expression and which pictures belong to it.
+        var data = JsonSerializer.Serialize(tuber.Data());
+        Assert.Contains("\"name\":\"Happy\"", data);
+        Assert.Contains($"\"expression\":\"{happy.Id}\"", data);
+
+        Assert.True(tuber.RemoveExpression(happy.Id));
+        Assert.False(File.Exists(Path.Combine(tuber.AvatarFolder, happy.Id + "-quiet.png")));
+        Assert.False(tuber.RemoveExpression("default"));   // the first one stays
+    }
+
+    [Fact]
+    public void Expression_hotkeys_are_checked_kept_apart_and_switch_when_pressed()
+    {
+        using var d = new TempUserData();
+        using var tuber = new PngTuberService(d.Paths.PngTuber, new ActivityLog(), watch: false);
+        var changed = 0;
+        tuber.HotkeysChanged += () => changed++;
+        var angry = tuber.AddExpression("Angry")!;
+        Assert.Contains("is not a shortcut", tuber.SetHotkey(angry, "F2"));   // a modifier is needed, like every Cuetra hotkey
+        Assert.Null(tuber.SetHotkey(angry, "ctrl+shift+2"));
+        Assert.Equal("Ctrl+Shift+2", angry.Hotkey);
+        Assert.Equal(1, changed);
+        Assert.Contains("already picks Angry", tuber.SetHotkey(tuber.Avatar.Default(), "Ctrl+Shift+2"));
+        Assert.True(tuber.Pressed("Ctrl+Shift+2"));
+        Assert.Equal(angry.Id, tuber.Expression);
+        Assert.False(tuber.Pressed("Ctrl+Shift+9"));
+        Assert.Equal("Ctrl+Shift+2", Assert.Single(tuber.Hotkeys()).Chord.ToString());
+    }
+
+    [Fact]
+    public async Task A_voice_with_its_own_look_shows_it_while_it_talks_then_goes_back()
+    {
+        using var d = new TempUserData();
+        long now = 1000;
+        using var tuber = new PngTuberService(d.Paths.PngTuber, new ActivityLog(), () => now, watch: false);
+        var robot = tuber.AddExpression("Robot")!;
+        tuber.SetLook("bot-voice", robot.Id);
+        Assert.Equal(robot.Id, tuber.LookFor("BOT-VOICE"));
+        tuber.Avatar.Voice.Voices = false;   // the look still works when voices do not move the mouth
+        tuber.Save();
+        var play = new FakePlay("beep", null, 100);
+        var watched = tuber.Watch(play, Clip(200, 0), sound: false, who: "bot-voice");
+        Assert.NotSame(play, watched);
+        tuber.Tick();
+        Assert.Equal(robot.Id, tuber.Expression);
+        Assert.Equal("default", tuber.PickedExpression);
+        Assert.False(tuber.IsTalking);
+        play.Finish();
+        await Until(() => { tuber.Tick(); return tuber.Expression == "default"; }, "the look to end with the voice");
+        Assert.Same(play, tuber.Watch(play, Clip(200, 0), sound: false, who: "plain-voice"));   // no look, no mouth: left alone
+        tuber.RemoveExpression(robot.Id);
+        Assert.Equal("", tuber.LookFor("bot-voice"));
+    }
+
+    [Fact]
+    public async Task Steps_switch_expressions_change_every_setting_and_read_variables()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var tuber = host.PngTuber;
+        var happy = tuber.AddExpression("Happy")!;
+        var voice = host.Voices.Save(new Cuetra.Core.Voice.VoiceAlias { Name = "Robo", Engine = "windows", EngineVoice = "x" });
+        host.Store.Save(new Recipe { Id = "p", Name = "Png", Steps =
+        {
+            Make.Step("pngtuber.expression", ("expression", "%face%"), ("seconds", "0")),
+            Make.Step("log", ("message", "E=%pngExpression% B=%pngExpressionBefore% L=%pngExpressions% N=%pngExpressionCount%")),
+            Make.Step("pngtuber.setting", ("setting", "talk at"), ("value", "-40")),
+            Make.Step("pngtuber.setting", ("setting", "talk at"), ("value", "+5")),
+            Make.Step("pngtuber.setting", ("setting", "size"), ("value", "150")),
+            Make.Step("pngtuber.setting", ("setting", "move by"), ("value", "10,-20")),
+            Make.Step("pngtuber.setting", ("setting", "hop"), ("value", "toggle")),
+            Make.Step("pngtuber.setting", ("setting", "sounds move the mouth"), ("value", "on")),
+            Make.Step("pngtuber.setting", ("setting", "sound expression"), ("value", "Happy")),
+            Make.Step("pngtuber.expression-setting", ("expression", "Happy"), ("setting", "hotkey"), ("value", "Ctrl+Alt+H")),
+            Make.Step("pngtuber.expression-setting", ("expression", "Happy"), ("setting", "go back after"), ("value", "12")),
+            Make.Step("pngtuber.add-expression", ("name", "Sleepy")),
+            Make.Step("pngtuber.voice-look", ("voice", "Robo"), ("expression", "Sleepy")),
+            Make.Step("pngtuber.next"),
+            Make.Step("pngtuber.get"),
+            Make.Step("log", ("message", "NOW=%pngExpression% TALK=%pngTalkAt% SIZE=%pngSize% HOP=%pngHop%")),
+        } });
+        host.Store.Save(new Recipe { Id = "bad", Name = "Bad", Steps = { Make.Step("pngtuber.expression", ("expression", "Grumpy")) } });
+        host.Store.Save(new Recipe { Id = "bad2", Name = "Bad2", Steps = { Make.Step("pngtuber.setting", ("setting", "hop"), ("value", "maybe")) } });
+        host.ReloadRecipes();
+        var x = tuber.Avatar.Main().X;
+        var r = await host.Runtime.RunAsync("p", new Dictionary<string, object?> { ["face"] = "happy" });
+        Assert.True(r.Success, r.Error);
+        var log = string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
+        Assert.Contains("E=Happy B=Normal L=Normal, Happy N=2", log);
+        Assert.Contains("NOW=Sleepy TALK=-35 SIZE=150 HOP=false", log);   // Next went from Happy to the new Sleepy
+        var a = tuber.Avatar;
+        Assert.Equal(x + 10, a.Main().X);
+        Assert.True(a.Voice.Sounds);
+        Assert.Equal(happy.Id, a.Voice.SoundExpression);
+        Assert.Equal(("Ctrl+Alt+H", 12), (happy.Hotkey, happy.BackAfterSeconds));
+        Assert.Equal(a.FindExpression("Sleepy")!.Id, tuber.LookFor(voice.Id));
+        Assert.Contains("\"talkAtDb\": -35", File.ReadAllText(tuber.AvatarFile));   // saved
+
+        Assert.Contains("no expression called \"Grumpy\"", (await host.Runtime.RunAsync("bad")).Error);
+        Assert.Contains("on, off or toggle", (await host.Runtime.RunAsync("bad2")).Error);
+        host.Store.Save(new Recipe { Id = "sim", Name = "Sim", Steps =
+        {
+            Make.Step("pngtuber.expression", ("expression", "Normal")),
+            Make.Step("pngtuber.setting", ("setting", "size"), ("value", "50")),
+            Make.Step("pngtuber.remove-expression", ("expression", "Happy")),
+        } });
+        host.ReloadRecipes();
+        var sim = await host.Runtime.RunAsync("sim", simulated: true);
+        Assert.True(sim.Success, sim.Error);
+        Assert.Equal(1.5, a.Main().Scale);                // simulated: nothing changed
+        Assert.NotNull(a.FindExpression("Happy"));
+    }
+
+    [Fact]
+    public void The_png_tuber_lists_its_steps_triggers_and_variables()
+    {
+        foreach (var kind in new[] { "pngtuber.expression", "pngtuber.reset", "pngtuber.talk", "pngtuber.next", "pngtuber.setting", "pngtuber.expression-setting", "pngtuber.add-expression", "pngtuber.remove-expression", "pngtuber.picture", "pngtuber.voice-look", "pngtuber.get" })
+            Assert.Contains(Catalog.Steps, s => s.Kind == kind && s.Category == "PNG Tuber");
+        foreach (var type in new[] { PngTuberService.ExpressionType, PngTuberService.StartedTalkingType, PngTuberService.StoppedTalkingType })
+            Assert.Contains(Catalog.Triggers, t => t.Type == type && t.Group == "PNG Tuber");
+        using var d = new TempUserData();
+        using var tuber = new PngTuberService(d.Paths.PngTuber, new ActivityLog(), watch: false);
+        foreach (var name in PngTuberService.VariableNames) Assert.NotNull(tuber.Variable(name));
+        Assert.Equal("Normal", tuber.Variable("PNGEXPRESSION"));
+        Assert.Null(tuber.Variable("pngNothing"));
     }
 
     [Fact]
@@ -224,11 +389,11 @@ public class PngTuberTests
         }
         using var again = new PngTuberService(d.Paths.PngTuber, activity, watch: false);
         Assert.Equal(123, again.Avatar.Main().X);
-        Assert.Equal("talking.png", again.Avatar.Main().For(PngTuberService.Talking)!.File);
-        Assert.Equal(1600, again.Avatar.Main().For(PngTuberService.Quiet)!.Width);
+        Assert.Equal("talking.png", again.Avatar.Main().For("default", PngTuberService.Talking)!.File);
+        Assert.Equal(1600, again.Avatar.Main().For("default", PngTuberService.Quiet)!.Width);
         again.RemovePicture(PngTuberService.Talking);
         Assert.False(File.Exists(Path.Combine(again.AvatarFolder, "talking.png")));
-        Assert.Equal("quiet.png", again.Avatar.Main().Showing(talking: true)!.File);   // no Talking picture: Quiet shows while talking
+        Assert.Equal("quiet.png", again.Avatar.Main().Showing("default", talking: true)!.File);   // no Talking picture: Quiet shows while talking
     }
 
     [Fact]
@@ -363,6 +528,27 @@ public class PngTuberTests
             Assert.Contains("\"sounds\": true", saved);
             Assert.Contains("\"voices\": false", saved);
             Assert.Equal("Talking", page.TalkingText);
+
+            // Expressions: a tile each, the slots edit the one picked, and its hotkey and name save.
+            Assert.Equal("Pictures", page.EditingTitle);
+            page.AddExpression.Execute(null);
+            Assert.Equal(2, page.Expressions.Count);
+            Assert.True(page.Expressions[1].IsEditing);
+            Assert.Null(page.QuietFile);                       // the new one has no pictures yet
+            page.ExpressionName = "Happy";
+            Assert.Equal("Pictures for Happy", page.EditingTitle);
+            page.ExpressionHotkey = "Ctrl+Shift+H";
+            Assert.Equal("Ctrl+Shift+H", page.Expressions[1].Hotkey);
+            Assert.Equal("H", page.Expressions[1].Key);   // the tile's badge
+            page.ExpressionHotkey = "H";
+            Assert.Contains("not a shortcut", page.Message);
+            page.Expressions[0].Pick.Execute(null);
+            Assert.Equal("default", tuber.PickedExpression);
+            Assert.NotNull(page.QuietFile);
+            Assert.False(page.DeleteExpression.CanExecute(null));   // the first one stays
+            Assert.Equal([PngTuberPage.NoLook, "Normal", "Happy"], page.LookChoices);
+            page.SoundLook = "Happy";
+            Assert.Equal(tuber.Avatar.FindExpression("Happy")!.Id, tuber.Avatar.Voice.SoundExpression);
 
             page.CopyUrl.Execute(null);
             Assert.EndsWith("/pngtuber", ui.Clipboard);

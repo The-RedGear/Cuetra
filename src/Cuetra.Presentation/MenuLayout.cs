@@ -16,7 +16,7 @@ public sealed class MenuLayout(string name, string[][] defaults)
     /// </summary>
     public static readonly string[][] StepGroups =
     [
-        ["Chat", "Sound", "Voice", "Overlays", "AI"],
+        ["Chat", "Sound", "Voice", "Overlays", "PNG Tuber", "AI"],
         ["Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Stream Deck"],
         ["Viewers", "Points and timers", "Giveaways and lists"],
         ["Flow", "On and off", "Variables", "Text and math"],

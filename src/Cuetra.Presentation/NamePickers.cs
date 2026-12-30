@@ -34,6 +34,7 @@ public sealed class NamePickers(Func<NameList, IReadOnlyList<string>> names)
         NameList.MidiOutput => "No MIDI outputs yet. Add one on Controls > MIDI.",
         NameList.VoiceCommand => "No voice commands yet. Add one on Controls > Voice control.",
         NameList.CSharpStep => "No Run C# steps with a Name yet. Give one a Name, then pick it here.",
+        NameList.PngExpression => "Add expressions on Overlays > PNG Tuber.",
         _ => "None yet. Type a new name, or a %variable%.",
     };
 }

@@ -30,6 +30,8 @@ public static class PracticeSteps
         "overlay.alert", "overlay.send", "credits.roll", "notify.show", "chat.header.show", "chat.header.done", "chat.header.clear",
         "sound.play", "sound.stop", "sound.keyword", SoundStep.OldFolder, SoundStep.OldVoiceSound,
         "tts.speak", "tts.read-chat", "tts.stop", "tts.control", "tts.wait",
+        // A face or a moving mouth for a moment, like an alert
+        "pngtuber.expression", "pngtuber.reset", "pngtuber.next", "pngtuber.talk",
     };
 
     static readonly HashSet<string> Silent = new(StringComparer.OrdinalIgnoreCase)
@@ -45,7 +47,7 @@ public static class PracticeSteps
         // Reading what is here
         "global.get", "goals.get", "points.get", "points.check", "points.currency", "points.multiplier", "points.top", "score.get", "score.top",
         "group.if", "group.list", "list.show", "quote.get", "quote.count", "credits.get", "subathon.get", "watchtime.get", "watchtime.if",
-        "viewer.stats", "viewer.top", "tts.queue", "tts.voices", "file.read", "file.exists", "rewards.get",
+        "viewer.stats", "viewer.top", "tts.queue", "tts.voices", "file.read", "file.exists", "rewards.get", "pngtuber.get",
         "command.if", "command.list", "command.group.if", "recipe.if", "recipe.group.if", "queue.if", "queue.count", "state.if",
     };
 
@@ -82,6 +84,7 @@ public static class PracticeSteps
         ("list.", "Your real lists did not change."),
         ("quote.", "Your real quotes did not change."),
         ("credits.", "Your real credits did not change."),
+        ("pngtuber.", "Your PNG Tuber's settings did not change."),
         ("file.", "No file was written."),
         ("tts.save", "No file was written."),
         ("tts.viewer-voice", "Nobody's voice changed."),

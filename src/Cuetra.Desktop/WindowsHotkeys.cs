@@ -31,7 +31,8 @@ internal static class WindowsHotkeys
         {
             if (!UnregisterHotKey(handle, id)) Error("Windows could not release a shortcut. Restart Cuetra.");
         }, Error);
-        void Refresh() => window.Dispatcher.InvokeAsync(() => bindings.Refresh(host.Runtime.Recipes));
+        void Refresh() => window.Dispatcher.InvokeAsync(() => bindings.Refresh(host.Runtime.Recipes,
+            host.PngTuber.Hotkeys().Select(h => (h.Chord, $"PNG Tuber expression {h.Expression.Name}"))));
         void Message(ref MSG msg, ref bool handled)
         {
             if (msg.hwnd != handle || msg.message != 0x312 || bindings.Lookup((int)msg.wParam) is not { } chord) return;
@@ -45,10 +46,12 @@ internal static class WindowsHotkeys
         }
         ComponentDispatcher.ThreadPreprocessMessage += Message;
         host.Runtime.RecipesLoaded += Refresh;
+        host.PngTuber.HotkeysChanged += Refresh;
         Refresh();
         window.Closed += (_, _) =>
         {
             host.Runtime.RecipesLoaded -= Refresh;
+            host.PngTuber.HotkeysChanged -= Refresh;
             ComponentDispatcher.ThreadPreprocessMessage -= Message;
             bindings.Dispose();
         };

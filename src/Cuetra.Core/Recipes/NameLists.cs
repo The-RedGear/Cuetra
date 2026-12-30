@@ -5,7 +5,7 @@ public enum NameList
 {
     RecipeGroup, CommandGroup, Command, Queue, Global, ViewerVariable, Signal, Cooldown, CustomEvent,
     Giveaway, RequestList, Vote, Scoreboard, CreditsSection, Reward, FileWatcher, FileTail, ProcessWatcher,
-    SocketClient, SocketServer, MidiOutput, VoiceCommand, CSharpStep, Voice, HeaderName, RandomRound, DailyRoll, IncomingWebhook, RewardGroup,
+    SocketClient, SocketServer, MidiOutput, VoiceCommand, CSharpStep, Voice, HeaderName, RandomRound, DailyRoll, IncomingWebhook, RewardGroup, PngExpression,
 }
 
 /// <summary>
@@ -47,6 +47,7 @@ public static class NameLists
         ("chat.header.show" or "chat.header.done", "name") => NameList.HeaderName,
         ("random.pick", "round") => NameList.RandomRound,
         ("random.daily", "name") => NameList.DailyRoll,
+        (_, "expression") when stepKind.StartsWith("pngtuber.", StringComparison.Ordinal) => NameList.PngExpression,
         _ => null,
     };
 
@@ -59,7 +60,7 @@ public static class NameLists
         "user" or "viewer" or "who" or "to" or "from" or "by" or "username" or "channel" => true,
         "into" or "saveAs" or "result" or "fallback" or "default" => true,
         "session" or "id" or "message" or "redemption" or "reservation" or "powerUp" or "buttonId" => true,
-        "name" when stepKind is "set" or "foreach" or "timer.create" or "credits.add" or "viewer.stats" or "viewer.top" or "code.python" or "code.csharp" or "code.javascript" => true,
+        "name" when stepKind is "set" or "foreach" or "timer.create" or "credits.add" or "pngtuber.add-expression" or "viewer.stats" or "viewer.top" or "code.python" or "code.csharp" or "code.javascript" => true,
         "trigger" or "step" or "state" => true,   // numbers in the picked recipe; Switch to and State have their own lists
         _ => false,
     };

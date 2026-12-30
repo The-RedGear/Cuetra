@@ -562,6 +562,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         "Voice" => Glyphs.Voice,
         "Sound" => Glyphs.Sound,
         "Overlays" => Glyphs.Window,
+        "PNG Tuber" => Glyphs.Smile,
         "Code" => Glyphs.Console,
         "On and off" => Glyphs.Sliders,
         "Giveaways and lists" => Glyphs.List,
@@ -821,6 +822,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
                 NameList.VoiceCommand => h.VoiceControl.Settings.Commands.Select(c => c.Name),
                 NameList.Voice => h.Speech.VoiceNames(),
                 NameList.IncomingWebhook => h.Webhooks.All.Select(w => w.Name),
+                NameList.PngExpression => h.PngTuber.Avatar.Expressions.Select(e => e.Name),
                 _ => [],
             };
         }

@@ -465,6 +465,17 @@ public static class Catalog
         ("sound.keyword", "Sound", null),
         ("overlay.send", "Overlays", null),
         (global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.StepKind, "Overlays", null),
+        ("pngtuber.expression", "PNG Tuber", null),
+        ("pngtuber.reset", "PNG Tuber", null),
+        ("pngtuber.talk", "PNG Tuber", null),
+        ("pngtuber.next", "PNG Tuber", null),
+        ("pngtuber.setting", "PNG Tuber", null),
+        ("pngtuber.expression-setting", "PNG Tuber", null),
+        ("pngtuber.add-expression", "PNG Tuber", null),
+        ("pngtuber.remove-expression", "PNG Tuber", null),
+        ("pngtuber.picture", "PNG Tuber", null),
+        ("pngtuber.voice-look", "PNG Tuber", null),
+        ("pngtuber.get", "PNG Tuber", null),
 
         ("web.fetch", "Files and web", null),
         ("file.read", "Files and web", null),
@@ -1016,6 +1027,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.CoreStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.QuoteStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.CreditsStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.PngTuberSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatcherStep.Definitions)
      .Concat([global::Cuetra.Core.Recipes.Steps.ProcessWatcherStep.Definition])
      .Concat(global::Cuetra.Core.Recipes.Steps.CustomWebSocketSteps.Definitions)
@@ -1087,6 +1099,7 @@ public static class Catalog
             { Group = "WebSocket server", Variables = new[] { "websocketClient", "websocketFrom" } };
         foreach (var t in SubathonTriggers()) yield return t;
         foreach (var t in GoalTriggers()) yield return t;
+        foreach (var t in PngTuberTriggers()) yield return t;
         foreach (var t in SpeechTriggers()) yield return t;
         foreach (var t in AdTriggers()) yield return t;
         string[] watch = { "milestone", "milestoneSeconds", "watchTime", "watchTimeDisplay", "watchTimeHours", "streamWatchTime", "streamWatchTimeDisplay" };
@@ -1249,6 +1262,16 @@ public static class Catalog
 
     /// <summary>True for Goal milestone, which fires at a percentage it names in At.</summary>
     public static bool NeedsPercent(string? type) => string.Equals(type, Goals.GoalService.MilestoneType, StringComparison.OrdinalIgnoreCase);
+
+    static IEnumerable<TriggerInfo> PngTuberTriggers()
+    {
+        TriggerInfo T(string type, string title, string description, params string[] vars) =>
+            new(type, "Core", title, description, TriggerKind.Event, type, "cuetra") { Group = "PNG Tuber", Variables = vars };
+        yield return T(PngTuber.PngTuberService.ExpressionType, "PNG Tuber expression changed", "Your PNG Tuber switched expression: from the page, a hotkey, a recipe, a voice with its own look, or going back after a while. %pngExpressionBy% says which.",
+            "pngExpression", "pngExpressionId", "pngExpressionBefore", "pngExpressionBy");
+        yield return T(PngTuber.PngTuberService.StartedTalkingType, "PNG Tuber started talking", "Your PNG Tuber's mouth opened. %pngTalkingFrom% is mic, voice, sound or test. It fires often, once a sentence or so.", "pngExpression", "pngTalkingFrom");
+        yield return T(PngTuber.PngTuberService.StoppedTalkingType, "PNG Tuber stopped talking", "Your PNG Tuber's mouth shut after Stay open.", "pngExpression", "pngTalkingFrom");
+    }
 
     static IEnumerable<TriggerInfo> GoalTriggers()
     {

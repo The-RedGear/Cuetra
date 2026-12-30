@@ -368,8 +368,11 @@ public interface IAudioOutput
 /// </summary>
 public interface IPlaybackWatcher
 {
-    /// <summary>Returns the playback to use in its place, so the watcher sees pauses and stops too.</summary>
-    IPlayback Watch(IPlayback playback, SpeechAudio audio, bool sound);
+    /// <summary>
+    /// Returns the playback to use in its place, so the watcher sees pauses and stops too. Who is the
+    /// voice's id, or the sound's id for a sound.
+    /// </summary>
+    IPlayback Watch(IPlayback playback, SpeechAudio audio, bool sound, string? who);
 }
 
 /// <summary>One clip playing.</summary>

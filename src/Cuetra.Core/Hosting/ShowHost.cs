@@ -87,6 +87,14 @@ public sealed class ShowHost : IAsyncDisposable
         SpeechOutputs = new Voice.SpeechOutputs(Speech, Voices, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         PngTuber = new global::Cuetra.Core.PngTuber.PngTuberService(Paths.PngTuber, Activity);
         Speech.Watcher = PngTuber;   // Cuetra's voices and sounds move the avatar's mouth
+        PngTuber.Publish = PublishCuetraAsync;
+        // An expression's hotkey: the desktop app reserves it with Windows and publishes the press like any Key Press.
+        _pngTuberSubscription = Bus.Subscribe("pngtuber", (ev, _) =>
+        {
+            if (ev.Source == "cuetra" && ev.Type == Recipes.Hotkey.Type && !ev.Simulated && ev.Data.TryGetValue("hotkey", out var key))
+                PngTuber.Pressed(key?.ToString());
+            return Task.CompletedTask;
+        });
         Overlay.PngTuberState = PngTuber.Data;
         Overlay.PngTuberFolder = PngTuber.AvatarFolder;
         Overlay.PngTuberLive = (after, ct) => PngTuber.WaitAsync(after, TimeSpan.FromSeconds(10), ct);
@@ -101,7 +109,7 @@ public sealed class ShowHost : IAsyncDisposable
         // After watch time and history, which it reads, and before First Words and the recipes, so a viewer who just qualified is already in the group for them.
         GroupRules = new GroupRules(Groups, ViewerHistory, Points, WatchTime, Bus, Activity, time);
         LeaderboardOutputs = new LeaderboardOutputs(ViewerHistory, Points, WatchTime, Groups, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter, goals: Goals, header: Header);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter, goals: Goals, header: Header, pngTuber: PngTuber);
         Steps.Register(Overlay);
         // Before the recipes load, so recipes that use a mod's steps load too, even while that mod is off.
         Mods = new global::Cuetra.Core.Mods.ModHost(Paths, Activity, Bus, Chat, Points, () => Variables, () => WatchTime.PresentViewers(), Steps, time);
@@ -150,7 +158,7 @@ public sealed class ShowHost : IAsyncDisposable
         if (Runtime.StateBook.LoadError is { } stateError)
             Activity.Warn("recipes", $"Could not read which state your switch and cycle recipes were in (Services/recipe-states.json), so they start over: {stateError}");
 
-        Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets);
+        Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets) ?? PngTuber.Variable(name);
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
         Ads.Marks = () => global::Cuetra.Core.Ads.AdService.MarksIn(Runtime.Recipes);
@@ -431,6 +439,7 @@ public sealed class ShowHost : IAsyncDisposable
     /// <summary>The Subathon page: time added by subs, bits and more, and the Hype train timer.</summary>
     public Subathon Subathon { get; }
     readonly IDisposable _voteSubscription;
+    readonly IDisposable _pngTuberSubscription;
 
     /// <summary>Fetches icons from icones.js.org by code. Replaceable for tests.</summary>
     public IconifyClient Iconify { get; set; } = new(SharedHttp);
@@ -762,6 +771,7 @@ public sealed class ShowHost : IAsyncDisposable
         Dock?.Dispose();
         Overlay.Dispose();
         _voteSubscription.Dispose();
+        _pngTuberSubscription.Dispose();
         Subathon.Dispose();
         await TimerOutputs.DisposeAsync().ConfigureAwait(false);
         await Timers.DisposeAsync().ConfigureAwait(false);

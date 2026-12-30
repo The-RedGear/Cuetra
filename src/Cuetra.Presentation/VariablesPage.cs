@@ -301,6 +301,12 @@ public sealed class VariablesViewModel : PageViewModel, IPageMenu
         new RunVariableInfo("viewerVoices", "Plankton", "Voices viewers can pick in chat (viewerVoiceCount)"),
         new RunVariableInfo("sounds", "boom, horn", "Your sounds that are on (soundCount, soundTags)"),
         new RunVariableInfo("filters", "Cave, Echo, Reverb", "Filters a [tag] can turn on: your presets, then the built-in ones (filterCount, filterTags)"),
+        new RunVariableInfo("pngExpression", "Happy", "PNG Tuber: the expression on show (pngExpressionId, pngExpressionPicked, pngExpressionHotkey, pngExpressionBackAfter)"),
+        new RunVariableInfo("pngExpressions", "Normal, Happy, Angry", "PNG Tuber: every expression (pngExpressionCount)"),
+        new RunVariableInfo("pngTalking", "true", "PNG Tuber: true while the mouth is open (pngTalkingFrom: mic, voice, sound or test)"),
+        new RunVariableInfo("pngMic", "Windows default", "PNG Tuber: the mic (pngListening, pngLevel, pngTalkAt, pngStayOpen)"),
+        new RunVariableInfo("pngInObs", "true", "PNG Tuber: a browser source shows it (pngSources: how many)"),
+        new RunVariableInfo("pngSize", "100", "PNG Tuber: size in percent (pngX, pngY, pngWidth, pngHeight, pngHasPicture, pngHop, pngVoices, pngSounds)"),
     };
 
     public ObservableCollection<GlobalVariableRow> Globals { get; } = new();

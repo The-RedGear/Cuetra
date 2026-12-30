@@ -9911,7 +9911,10 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                    <DockPanel Margin="0,0,0,12">
+                    <StackPanel DockPanel.Dock="Left">
+                    <TextBlock Text="{Binding EditingTitle}" Style="{StaticResource RowText}" FontSize="12" Margin="0,0,0,6" TextTrimming="CharacterEllipsis" MaxWidth="172" HorizontalAlignment="Left" />
+                    <StackPanel Orientation="Horizontal">
                         <StackPanel Margin="0,0,10,0">
                             <Grid>
                                 <Button Style="{StaticResource PngSlot}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Command="{Binding PickQuiet}" views:PngTuberViews.DropAs="quiet"
@@ -9951,6 +9954,76 @@
                             <TextBlock Text="Talking" FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
                         </StackPanel>
                     </StackPanel>
+                    </StackPanel>
+                    <Rectangle DockPanel.Dock="Left" Width="1" Fill="{DynamicResource LineBrush}" Margin="4,0,16,0" />
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="Expressions" Style="{StaticResource RowText}" FontSize="12" Margin="0,0,0,6" />
+                        <DockPanel>
+
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="2,24,0,0">
+                            <Button Tag="back" Style="{StaticResource IconButton}" Width="28" Height="28" Padding="0" Visibility="Collapsed"
+                                    ToolTip="Earlier expressions" AutomationProperties.Name="Earlier expressions">
+                                <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" FontSize="12" />
+                            </Button>
+                            <Button Tag="more" Style="{StaticResource IconButton}" Width="28" Height="28" Padding="0" Margin="2,0,0,0" Visibility="Collapsed"
+                                    ToolTip="More expressions" AutomationProperties.Name="More expressions">
+                                <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="12" />
+                            </Button>
+                        </StackPanel>
+                        <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" views:PngTuberViews.TileRow="86">
+                            <StackPanel Orientation="Horizontal">
+                                <ItemsControl ItemsSource="{Binding Expressions}" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,10,0" Width="76">
+                                                <Grid>
+                                                    <Button Command="{Binding Pick}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                                            AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Tip}">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button" BasedOn="{StaticResource PngSlot}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                                        <Setter Property="BorderThickness" Value="2" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                        <Grid>
+                                                            <Image Source="{Binding Picture, Converter={StaticResource FilePicture}}" Stretch="Uniform" />
+                                                            <TextBlock Text="&#xE76E;" FontFamily="{StaticResource IconFont}" FontSize="20" Foreground="{DynamicResource MutedBrush}"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding HasNoPicture, Converter={StaticResource BoolToVisible}}" />
+                                                        </Grid>
+                                                    </Button>
+                                                    <Ellipse Width="8" Height="8" Fill="{DynamicResource OkBrush}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6,6,0,0"
+                                                             IsHitTestVisible="False" ToolTip="On stream now" Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}" />
+                                                    <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,4,4" Padding="4,0" CornerRadius="4" IsHitTestVisible="False"
+                                                            Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                                            Visibility="{Binding HasHotkey, Converter={StaticResource BoolToVisible}}">
+                                                        <TextBlock Text="{Binding Key}" FontSize="12" Foreground="{DynamicResource MutedBrush}" MaxWidth="62" TextTrimming="CharacterEllipsis" />
+                                                    </Border>
+                                                </Grid>
+                                                <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Width="76" Margin="0,0,10,0">
+                                    <Button Style="{StaticResource PngSlot}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Command="{Binding AddExpression}"
+                                            AutomationProperties.Name="Add an expression" ToolTip="Add an expression, like Happy or Angry">
+                                        <TextBlock Text="+" FontSize="24" Foreground="{DynamicResource MutedBrush}" />
+                                    </Button>
+                                    <TextBlock Text="Add" FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                        </DockPanel>
+                        
+                    </DockPanel>
+                    </DockPanel>
 
                     <Border Grid.Row="1" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}" ClipToBounds="True">
                         <Border.Style>
@@ -10027,6 +10100,54 @@
                                     <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding TalkWithSounds}" VerticalAlignment="Center"
                                               AutomationProperties.Name="Talks with sound effects" />
                                     <TextBlock Text="Sound effects" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <Button DockPanel.Dock="Right" Command="{Binding DeleteExpression}" Style="{StaticResource FlatButton}" Content="Delete" FontSize="13"
+                                            ToolTip="Delete this expression and its pictures" Visibility="{Binding IsFirstExpression, Converter={StaticResource InverseBoolToVisible}}" />
+                                    <TextBlock Text="Expression" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock Text="Name" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding ExpressionName, UpdateSourceTrigger=LostFocus}" FontSize="14" Margin="0,0,0,10" AutomationProperties.Name="Expression name" />
+                                <TextBlock Text="Hotkey" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding ExpressionHotkey, UpdateSourceTrigger=LostFocus}" FontSize="14" AutomationProperties.Name="Expression hotkey" ToolTip="{Binding HotkeyHint}" />
+                                <TextBlock Text="Like Ctrl+Shift+1. Empty for none." Style="{StaticResource RowText}" FontSize="12" Margin="0,4,0,10" />
+                                <StackPanel IsEnabled="{Binding CanEditBackAfter}" Visibility="{Binding IsFirstExpression, Converter={StaticResource InverseBoolToVisible}}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding BackAfterText}" Style="{StaticResource RowText}" FontSize="13" />
+                                        <TextBlock Text="Go back after" Style="{StaticResource RowText}" FontSize="13" />
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="120" SmallChange="1" LargeChange="5" Value="{Binding BackAfterSeconds}"
+                                            AutomationProperties.Name="Go back after" ToolTip="Seconds before going back to the first expression. 0 stays." />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Looks for voices" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="While a voice talks, show its own expression." Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,10" />
+                                <ItemsControl ItemsSource="{Binding VoiceLooks}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,0,0,6">
+                                                <ComboBox DockPanel.Dock="Right" Width="150" FontSize="14" ItemsSource="{Binding Choices}" SelectedItem="{Binding Look}"
+                                                          AutomationProperties.Name="{Binding Name}" />
+                                                <TextBlock Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="Add voices on Voice > Voices." Style="{StaticResource RowText}" FontSize="13"
+                                           Visibility="{Binding HasVoices, Converter={StaticResource InverseBoolToVisible}}" />
+                                <DockPanel Margin="0,6,0,0">
+                                    <ComboBox DockPanel.Dock="Right" Width="150" FontSize="14" ItemsSource="{Binding LookChoices}" SelectedItem="{Binding SoundLook}"
+                                              AutomationProperties.Name="Look for sound effects" />
+                                    <TextBlock Text="Sound effects" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
                                 </DockPanel>
                             </StackPanel>
                         </Border>
