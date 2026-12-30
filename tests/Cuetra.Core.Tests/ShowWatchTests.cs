@@ -202,4 +202,41 @@ public class ShowWatchTests
             await link.StopAsync();
         }
     }
+
+    [Fact]
+    public async Task Live_stats_show_up_as_variables_a_step_live_json_the_hype_page_and_text_files()
+    {
+        await using var show = new Show();
+        show.Pass(TimeSpan.FromSeconds(1));   // went live
+        show.Watch.SetViewers("twitch", 40);
+        show.Watch.SetViewers("kick", 2);
+        for (var i = 0; i < 10; i++) await show.Chat();
+        show.Pass(TimeSpan.FromSeconds(1));
+
+        // 10 a minute against the floor of 20 is half hype
+        var stats = show.Watch.Stats();
+        Assert.Equal((42, 40, 10, 50, 42), ((int)stats["live.viewers"]!, (int)stats["live.viewers.twitch"]!, (int)stats["live.chatPerMinute"]!, (int)stats["live.hype"]!, (int)stats["live.peakViewers"]!));
+        Assert.Equal(42, show.Host.Runtime.HostValues!("live.viewers"));
+        Assert.Equal(0, show.Host.Runtime.HostValues!("live.viewers.youtube"));   // a platform that sent nothing is 0
+
+        var run = await show.Host.Runtime.RunStepsAsync("t", [Make.Step("live.get"), Make.Step("global.set", ("name", "said"), ("value", "%live.viewers% watching, %live.chatPerMinute% a minute"))], null, simulated: false);
+        Assert.True(run.Success, run.Error);
+        Assert.Equal("42 watching, 10 a minute", show.Host.Variables.GetGlobal("said")?.Value);
+
+        var json = System.Text.Json.JsonDocument.Parse(show.Host.Overlay.Route("GET /live.json HTTP/1.1").Body).RootElement;
+        Assert.Equal(42, json.GetProperty("viewers").GetInt32());
+        Assert.Equal(2, json.GetProperty("platforms").GetProperty("kick").GetInt32());
+        Assert.Equal(0.5, json.GetProperty("hype").GetDouble());
+        Assert.Contains("/live.json", System.Text.Encoding.UTF8.GetString(show.Host.Overlay.Route("GET /hype HTTP/1.1").Body));
+
+        var text = Path.Combine(show.Data.Paths.Overlays, "Text");
+        Assert.Equal("42", File.ReadAllText(Path.Combine(text, ShowWatch.ViewersText)));
+        Assert.Equal("10", File.ReadAllText(Path.Combine(text, ShowWatch.ChatText)));
+
+        // A minute later chat has calmed down, but the peak stays
+        show.Pass(TimeSpan.FromSeconds(61));
+        stats = show.Watch.Stats();
+        Assert.Equal((0, 0, 10), ((int)stats["live.chatPerMinute"]!, (int)stats["live.hype"]!, (int)stats["live.peakChatPerMinute"]!));
+        Assert.Equal("0", File.ReadAllText(Path.Combine(text, ShowWatch.ChatText)));
+    }
 }

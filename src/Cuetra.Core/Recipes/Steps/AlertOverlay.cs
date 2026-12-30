@@ -42,6 +42,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>OBS audio input levels as /audio.json gives them. Set by AudioLevels; reading it keeps levels coming.</summary>
     public Func<object>? AudioState { get; set; }
 
+    /// <summary>Viewers, chat speed and hype now, as /live.json gives them. Set by ShowWatch.</summary>
+    public Func<object>? LiveState { get; set; }
+
     /// <summary>Your Twitch ads as /ads.json gives them: next ad, running ad, snoozes. Set by AdOutputs.</summary>
     public Func<object>? AdsState { get; set; }
 
@@ -316,6 +319,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             case "/timers": return Text("200 OK", "application/json", JsonSerializer.Serialize(TimersState?.Invoke() ?? Array.Empty<object>()));
             case "/ads": return Text("200 OK", "text/html", AdsPage);
             case "/speech-to-text.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(SpeechToTextState?.Invoke() ?? new { text = "" }));
+            case "/hype": return Text("200 OK", "text/html", HypePage);
+            case "/live.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(LiveState?.Invoke() ?? new { viewers = 0 }));
             case "/audio.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(AudioState?.Invoke() ?? new { inputs = Array.Empty<object>() }));
             case "/ads.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(AdsState?.Invoke() ?? new { status = "unknown" }));
             case "/pngtuber": return Text("200 OK", "text/html", PngTuberSource.Html);
@@ -568,6 +573,35 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           setInterval(read, 30000);
           setInterval(draw, 250);
           Cuetra.on("ads", take);
+        </script>
+        """;
+
+    /// <summary>A bar that fills as chat speeds up. ?color=, ?width= and ?height= change it; ?label=0 hides the words.</summary>
+    const string HypePage = """
+        <!doctype html>
+        <meta charset="utf-8">
+        <title>Cuetra hype</title>
+        <style>
+          html, body { margin: 0; background: transparent; overflow: hidden; font: 700 18px/1.3 var(--font, system-ui, sans-serif); color: white; }
+          #h { margin: 10px; width: var(--width, 400px); }
+          #bar { height: var(--height, 18px); border-radius: 999px; background: rgba(0,0,0,.45); overflow: hidden; }
+          #fill { height: 100%; width: 0; border-radius: inherit; background: var(--color, #FF3B6B); transition: width .8s cubic-bezier(.2,.8,.2,1); }
+          #l { margin-top: 4px; text-shadow: 0 2px 6px rgba(0,0,0,.7); font-variant-numeric: tabular-nums; }
+        </style>
+        <div id="h"><div id="bar"><div id="fill"></div></div><div id="l"></div></div>
+        <script src="/cuetra.js"></script>
+        <script>
+          const q = new URLSearchParams(location.search), h = document.getElementById("h"), fill = document.getElementById("fill"), l = document.getElementById("l");
+          if (q.get("color")) h.style.setProperty("--color", /^[0-9a-f]{3,8}$/i.test(q.get("color")) ? "#" + q.get("color") : q.get("color"));
+          if (q.get("width")) h.style.setProperty("--width", q.get("width") + "px");
+          if (q.get("height")) h.style.setProperty("--height", q.get("height") + "px");
+          if (q.get("font")) h.style.setProperty("--font", q.get("font"));
+          if (q.get("label") === "0") l.hidden = true;
+          function take(s) { fill.style.width = Math.round((s.hype || 0) * 100) + "%"; l.textContent = "Hype " + Math.round((s.hype || 0) * 100) + "%  " + (s.chatPerMinute || 0) + " a minute"; }
+          const read = () => fetch("/live.json", { cache: "no-store" }).then(r => r.json()).then(take).catch(() => {});
+          read();
+          setInterval(read, 30000);
+          Cuetra.on("live", take);
         </script>
         """;
 

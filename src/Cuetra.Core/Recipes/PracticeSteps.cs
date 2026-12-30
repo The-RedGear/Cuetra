@@ -49,7 +49,7 @@ public static class PracticeSteps
         "global.get", "goals.get", "points.get", "points.check", "points.currency", "points.multiplier", "points.top", "score.get", "score.top",
         "group.if", "group.list", "list.show", "quote.get", "quote.count", "credits.get", "subathon.get", "watchtime.get", "watchtime.if",
         "viewer.stats", "viewer.top", "tts.queue", "tts.voices", "file.read", "file.exists", "rewards.get", "pngtuber.get",
-        "pronouns.get", "window.get",
+        "pronouns.get", "window.get", "live.get",
         // A practice run never opens the microphone: it hears practice words
         "stt.listen", "stt.stop",
         "command.if", "command.list", "command.group.if", "recipe.if", "recipe.group.if", "queue.if", "queue.count", "state.if",

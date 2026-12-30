@@ -204,6 +204,7 @@ public static class Catalog
         ("watchtime.reset", "Viewers", "Watch time"),
         ("viewer.stats", "Viewers", "Stats"),
         ("viewer.top", "Viewers", "Stats"),
+        ("live.get", "Viewers", "Stats"),
         ("viewer.remove", "Viewers", "Stats"),
         ("viewer.profile-image", "Viewers", "Stats"),
 
@@ -1047,6 +1048,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.AudioLevelStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.ActiveWindowStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.LiveStatsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PronounsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SpeechToTextStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.LightsAndAppsStep.Definitions)

@@ -157,9 +157,11 @@ public sealed class ShowWatch : IDisposable
         lock (_gate)
         {
             while (_messages.Count > 0 && now - _messages.Peek() > BusyWindow) _messages.Dequeue();
-            if (live && !_wasLive) _lastMessage = now;   // the quiet clock starts when you go live
+            if (live && !_wasLive) { _lastMessage = now; _peakViewers = 0; _peakChat = 0; }   // the quiet clock and the peaks start when you go live
             _wasLive = live;
             var total = _viewers.Values.Sum();
+            _peakViewers = Math.Max(_peakViewers, total);
+            _peakChat = Math.Max(_peakChat, _messages.Count);
             foreach (var rule in _rules)
             {
                 switch (rule.Type)
@@ -199,6 +201,7 @@ public sealed class ShowWatch : IDisposable
                 }
             }
         }
+        Publish();
         foreach (var (rule, data) in fire)
         {
             data[RuleKey] = rule.Key;
@@ -209,6 +212,99 @@ public sealed class ShowWatch : IDisposable
     static Dictionary<string, object?> ViewerData(int total, Rule rule) => new() { ["viewerCount"] = total, ["viewerMark"] = rule.Count };
 
     /// <summary>Sample data for a simulated run of a trigger, so it matches only that trigger.</summary>
+    // ------------------------------------------------------------------ Live stats, from every angle
+
+    public const string StatsStep = "live.get";
+    public const string VariablePrefix = "live.";
+    public const string ViewersText = "viewers.txt", ChatText = "chat-speed.txt";
+    /// <summary>Hype is chat speed against the busiest minute this stream, but never against fewer than this many messages.</summary>
+    public const int HypeFloor = 20;
+
+    Recipes.Steps.AlertOverlay? _overlay;
+    string? _textFolder;
+    Activity.ActivityLog? _activity;
+    int _peakViewers, _peakChat;
+    string? _sent, _writtenViewers, _writtenChat;
+    bool _warned;
+
+    /// <summary>Hooks up /live.json, the live event and the text files.</summary>
+    public void Outputs(Recipes.Steps.AlertOverlay overlay, string textFolder, Activity.ActivityLog activity)
+    {
+        _overlay = overlay;
+        _textFolder = textFolder;
+        _activity = activity;
+        overlay.LiveState = Payload;
+    }
+
+    record Snapshot(int Viewers, IReadOnlyDictionary<string, int> Platforms, int ChatPerMinute, long QuietSeconds, double Hype, int PeakViewers, int PeakChat, string Scene, bool Live);
+
+    Snapshot Take()
+    {
+        var now = _time.GetUtcNow();
+        lock (_gate)
+        {
+            var chat = _messages.Count(m => now - m <= BusyWindow);
+            var total = _viewers.Values.Sum();
+            var hype = Math.Round(Math.Min(1.0, chat / (double)Math.Max(HypeFloor, _peakChat)), 3);
+            var scene = _scenes.Values.OrderByDescending(s => s.Since).Select(s => s.Scene).FirstOrDefault() ?? "";
+            return new(total, new Dictionary<string, int>(_viewers, StringComparer.OrdinalIgnoreCase), chat, _wasLive ? (long)(now - _lastMessage).TotalSeconds : 0, hype, _peakViewers, _peakChat, scene, _wasLive);
+        }
+    }
+
+    /// <summary>What /live.json and the live event give. Names are part of the overlay format.</summary>
+    public object Payload()
+    {
+        var s = Take();
+        return new { live = s.Live, viewers = s.Viewers, platforms = s.Platforms.ToDictionary(p => p.Key.ToLowerInvariant(), p => p.Value), chatPerMinute = s.ChatPerMinute, quietSeconds = s.QuietSeconds, hype = s.Hype, peakViewers = s.PeakViewers, peakChatPerMinute = s.PeakChat, scene = s.Scene };
+    }
+
+    /// <summary>What Get live stats sets, and what %live.name% reads anywhere.</summary>
+    public Dictionary<string, object?> Stats(string prefix = VariablePrefix)
+    {
+        var s = Take();
+        var vars = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        {
+            [prefix + "viewers"] = s.Viewers,
+            [prefix + "chatPerMinute"] = s.ChatPerMinute,
+            [prefix + "quietSeconds"] = s.QuietSeconds,
+            [prefix + "hype"] = (int)Math.Round(s.Hype * 100),
+            [prefix + "peakViewers"] = s.PeakViewers,
+            [prefix + "peakChatPerMinute"] = s.PeakChat,
+            [prefix + "scene"] = s.Scene,
+        };
+        foreach (var (platform, n) in s.Platforms) vars[prefix + "viewers." + platform.ToLowerInvariant()] = n;
+        return vars;
+    }
+
+    /// <summary>%live.viewers% and the rest; null for any other name.</summary>
+    public object? Variable(string name) =>
+        name.StartsWith(VariablePrefix, StringComparison.OrdinalIgnoreCase) && Stats().TryGetValue(name, out var v) ? v
+        : name.StartsWith(VariablePrefix + "viewers.", StringComparison.OrdinalIgnoreCase) ? 0
+        : null;
+
+    void Publish()
+    {
+        var s = Take();
+        var json = System.Text.Json.JsonSerializer.Serialize(Payload());
+        if (_overlay is not null && json != _sent) { _sent = json; _overlay.Send("live", Payload()); }
+        if (_textFolder is null) return;
+        var viewers = s.Viewers.ToString(CultureInfo.InvariantCulture);
+        var chat = s.ChatPerMinute.ToString(CultureInfo.InvariantCulture);
+        try
+        {
+            if (viewers != _writtenViewers || chat != _writtenChat) Directory.CreateDirectory(_textFolder);
+            if (viewers != _writtenViewers) { Storage.AtomicFile.WriteAllText(Path.Combine(_textFolder, ViewersText), viewers); _writtenViewers = viewers; }
+            if (chat != _writtenChat) { Storage.AtomicFile.WriteAllText(Path.Combine(_textFolder, ChatText), chat); _writtenChat = chat; }
+            _warned = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (_warned) return;
+            _warned = true;
+            _activity?.Warn("live", $"Could not write {ViewersText} or {ChatText} in Overlays/Text, so OBS Text sources there show old numbers: {ex.Message}");
+        }
+    }
+
     public static Dictionary<string, object?> Sample(Rule rule)
     {
         var data = rule.Type switch
