@@ -45,7 +45,7 @@ public static class HeaderMotion
         text.TextTrimming = TextTrimming.None;
         if (!SystemParameters.ClientAreaAnimation || t.Animation == HeaderAnimations.None) return;
 
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var ease = Motion.Enter;
         DoubleAnimation From(double from, double to, int ms, IEasingFunction? easing = null) =>
             new(from, to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = easing ?? ease };
 
@@ -59,7 +59,7 @@ public static class HeaderMotion
                 text.BeginAnimation(UIElement.OpacityProperty, From(0, 1, 500));
                 break;
             case HeaderAnimations.Pop:
-                var back = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.5 };
+                var back = Motion.Spring;
                 scale.BeginAnimation(ScaleTransform.ScaleXProperty, From(0.6, 1, 360, back));
                 scale.BeginAnimation(ScaleTransform.ScaleYProperty, From(0.6, 1, 360, back));
                 text.BeginAnimation(UIElement.OpacityProperty, From(0, 1, 180));

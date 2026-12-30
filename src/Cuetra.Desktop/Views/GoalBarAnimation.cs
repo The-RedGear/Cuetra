@@ -24,8 +24,7 @@ public static class GoalBarAnimation
     public static double GetShown(DependencyObject o) => (double)o.GetValue(ShownProperty);
     public static void SetShown(DependencyObject o, double v) => o.SetValue(ShownProperty, v);
 
-    static readonly IEasingFunction EaseOut = Freeze(new CubicEase { EasingMode = EasingMode.EaseOut });
-    static T Freeze<T>(T f) where T : Freezable { f.Freeze(); return f; }
+    static IEasingFunction EaseOut => Motion.Standard;
 
     static void OnEnabled(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {

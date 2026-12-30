@@ -4636,7 +4636,7 @@
                                 <Grid Grid.Column="1" Height="36" Margin="4,0" ToolTip="{Binding HeaderPageName}">
                                     <StackPanel VerticalAlignment="Center" Visibility="{Binding HeaderPage.IsBar, Converter={StaticResource BoolToVisible}, FallbackValue=Collapsed}">
                                         <DockPanel>
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding HeaderPage.Value}" FontWeight="SemiBold" FontSize="13" />
+                                            <TextBlock DockPanel.Dock="Right" views:RollingText.Text="{Binding HeaderPage.Value}" Typography.NumeralAlignment="Tabular" FontWeight="SemiBold" FontSize="13" />
                                             <views:IconView DockPanel.Dock="Left" Icon="{Binding HeaderPageIcon}" Size="12" Margin="0,0,6,0" VerticalAlignment="Center"
                                                        TextElement.Foreground="{DynamicResource MutedBrush}" Visibility="{Binding HeaderPage.HasIcon, Converter={StaticResource BoolToVisible}, FallbackValue=Collapsed}" />
                                             <TextBlock Text="{Binding HeaderPage.Label}" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -4649,19 +4649,19 @@
                                                 <Border Background="#9146FF" Width="18" Height="18" CornerRadius="4" Margin="0,0,5,0">
                                                     <Image Source="{Binding Header.TwitchPlatform, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Width="12" Height="12" />
                                                 </Border>
-                                                <TextBlock Text="{Binding Header.TwitchViewers}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="Twitch viewers" />
+                                                <TextBlock views:RollingText.Text="{Binding Header.TwitchViewers}" Typography.NumeralAlignment="Tabular" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="Twitch viewers" />
                                             </StackPanel>
                                             <StackPanel Orientation="Horizontal" Visibility="{Binding Header.ShowYouTube, Converter={StaticResource BoolToVisible}}">
                                                 <Border Background="#FF0000" Width="18" Height="18" CornerRadius="4" Margin="0,0,5,0">
                                                     <Image Source="{Binding Header.YouTubePlatform, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Width="12" Height="12" />
                                                 </Border>
-                                                <TextBlock Text="{Binding Header.YouTubeViewers}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="YouTube viewers" />
+                                                <TextBlock views:RollingText.Text="{Binding Header.YouTubeViewers}" Typography.NumeralAlignment="Tabular" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="YouTube viewers" />
                                             </StackPanel>
                                             <StackPanel Orientation="Horizontal" Visibility="{Binding Header.ShowKick, Converter={StaticResource BoolToVisible}}">
                                                 <Border Background="#0B0E0F" Width="18" Height="18" CornerRadius="4" Margin="0,0,5,0">
                                                     <Image Source="{Binding Header.KickPlatform, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Width="12" Height="12" />
                                                 </Border>
-                                                <TextBlock Text="{Binding Header.KickViewers}" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.Name="Kick viewers" />
+                                                <TextBlock views:RollingText.Text="{Binding Header.KickViewers}" Typography.NumeralAlignment="Tabular" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.Name="Kick viewers" />
                                             </StackPanel>
                                         </StackPanel>
                                         <TextBlock VerticalAlignment="Center">
@@ -12345,7 +12345,7 @@
                                                 Visibility="{Binding CanWin, Converter={StaticResource BoolToVisible}}" />
                                         <StackPanel VerticalAlignment="Center">
                                             <DockPanel>
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Percent}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" MinWidth="42" TextAlignment="Right"
+                                                <TextBlock DockPanel.Dock="Right" views:RollingText.Text="{Binding Percent}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" MinWidth="42" TextAlignment="Right"
                                                            Typography.NumeralAlignment="Tabular" />
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
                                                 <TextBlock Text="{Binding Title}" FontSize="13" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
@@ -12519,12 +12519,12 @@
             <StackPanel Grid.Column="2" VerticalAlignment="Center">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="12,0,0,0" Typography.NumeralAlignment="Tabular">
-                        <Run Text="{Binding ValueText, Mode=OneWay}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" " /><Run Text="{Binding TargetText, Mode=OneWay}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" />
+                        <Run views:RollingText.Text="{Binding ValueText, Mode=OneWay}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" " /><Run Text="{Binding TargetText, Mode=OneWay}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" />
                     </TextBlock>
                     <TextBlock Text="{Binding Name}" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" ToolTip="{Binding Name}" />
                 </DockPanel>
                 <DockPanel Margin="0,3,0,3">
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding Percent}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" MinWidth="40" TextAlignment="Right" VerticalAlignment="Center"
+                    <TextBlock DockPanel.Dock="Right" views:RollingText.Text="{Binding Percent}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" MinWidth="40" TextAlignment="Right" VerticalAlignment="Center"
                                Typography.NumeralAlignment="Tabular" />
                     <ProgressBar Style="{StaticResource GoalBar}" Value="{Binding Fill, Mode=OneWay}"
                                  Foreground="{Binding Color, Converter={StaticResource HexToBrush}}" AutomationProperties.Name="{Binding Name}" />

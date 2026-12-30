@@ -17,7 +17,7 @@ namespace Cuetra.Desktop.Views;
 public static class BoxMotion
 {
     const double GlowRest = 0.55, GlowType = 0.85, LiftBy = -2;
-    static readonly IEasingFunction Ease = Frozen(new CubicEase { EasingMode = EasingMode.EaseOut });
+    static IEasingFunction Ease => Motion.Standard;
     static T Frozen<T>(T f) where T : Freezable { f.Freeze(); return f; }
 
     public static readonly DependencyProperty StyleProperty = DependencyProperty.RegisterAttached(

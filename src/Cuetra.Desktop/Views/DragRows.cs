@@ -308,5 +308,5 @@ public sealed class DragGrip : Border
     }
 
     void Fade(double to) =>
-        _dots.BeginAnimation(OpacityProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(to > 0 ? 140 : 220)) { EasingFunction = new QuadraticEase() });
+        _dots.BeginAnimation(OpacityProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(to > 0 ? 140 : 220)) { EasingFunction = to > 0 ? Motion.Standard : Motion.Exit });
 }
