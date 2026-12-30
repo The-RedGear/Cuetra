@@ -174,6 +174,7 @@ public sealed class ShowHost : IAsyncDisposable
         SpeechToText = new Voice.SpeechToText(Bus, Activity, Overlay, Path.Combine(Paths.Overlays, "Text"));
         Steps.Register(new Recipes.Steps.SpeechToTextStep(SpeechToText, Voice.SpeechToText.ListenStep));
         Steps.Register(new Recipes.Steps.SpeechToTextStep(SpeechToText, Voice.SpeechToText.StopStep));
+        Steps.Register(new Recipes.Steps.SpeechToTextStep(SpeechToText, Voice.SpeechToText.CaptionsStep));
         Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels));
         Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels, AudioLevels.GetStep));
         Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets) ?? PngTubers.Variable(name) ?? AudioLevels.Variable(name) ?? Watch.Variable(name);
@@ -767,6 +768,7 @@ public sealed class ShowHost : IAsyncDisposable
     {
         _runtimeSubscription.Dispose();
         Watch.Dispose();
+        SpeechToText.StopCaptions();
         Window.Dispose();
         _historySubscription.Dispose();
         await Mods.DisposeAsync().ConfigureAwait(false);

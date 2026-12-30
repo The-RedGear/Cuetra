@@ -15,16 +15,37 @@ public sealed class SpeechToTextStep(SpeechToText? stt, string kind) : IStepHand
             new("language", "Language", ArgKind.Text, false, "Like en-US. Empty uses Windows' own language."),
         ]),
         new(SpeechToText.StopStep, "This PC", "Stop listening", "Ends Listen for speech right away. What you said so far still counts. Pair it with a second hotkey to let go of push to talk.", []),
+        new(SpeechToText.CaptionsStep, "This PC", "Live captions", "Turns live captions on or off. While on, Cuetra keeps listening to your microphone and shows what you say in the /captions browser source and Overlays/Text/captions.txt. Each sentence also fires Speech heard. Sets %captionsOn%.", [
+            new("state", "Captions", ArgKind.Choice, Default: "Toggle", Choices: ["On", "Off", "Toggle"]),
+            new("language", "Language", ArgKind.Text, false, "Like en-US. Empty uses Windows' own language."),
+        ]),
     ];
 
     public string Kind => kind;
-    public string Summary => kind == SpeechToText.StopStep ? "Stop listening for speech" : "Turn what you say into text";
+    public string Summary => kind == SpeechToText.StopStep ? "Stop listening for speech" : kind == SpeechToText.CaptionsStep ? "Live captions on or off" : "Turn what you say into text";
     public IEnumerable<string> Validate(Step step) => [];
 
     public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
-        var title = kind == SpeechToText.StopStep ? "Stop listening" : "Listen for speech";
+        var title = kind == SpeechToText.StopStep ? "Stop listening" : kind == SpeechToText.CaptionsStep ? "Live captions" : "Listen for speech";
         var s = stt ?? throw new StepException($"{title}: speech to text is not available here.");
+        if (kind == SpeechToText.CaptionsStep)
+        {
+            var state = (ctx.OptionalArg(step, "state") ?? "Toggle").Trim().ToLowerInvariant();
+            var on = state switch
+            {
+                "on" or "true" => true,
+                "off" or "false" => false,
+                "toggle" or "" => !s.CaptionsOn,
+                _ => throw new StepException($"{title}: Captions should be On, Off or Toggle, not \"{state}\"."),
+            };
+            if (ctx.Simulated)
+                ctx.Activity.Info("recipe", $"{title} in {ctx.Recipe.Name}: a practice run does not turn captions {(on ? "on" : "off")}.", ctx.RunId);
+            else if (on) s.StartCaptions(ctx.OptionalArg(step, "language") ?? "");
+            else s.StopCaptions();
+            ctx.Vars["captionsOn"] = ctx.Simulated ? on : s.CaptionsOn;
+            return StepOutcome.Continue;
+        }
         if (kind == SpeechToText.StopStep)
         {
             ctx.Vars["speechStopped"] = !ctx.Simulated && s.Stop();

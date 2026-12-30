@@ -51,7 +51,7 @@ public static class PracticeSteps
         "viewer.stats", "viewer.top", "tts.queue", "tts.voices", "file.read", "file.exists", "rewards.get", "pngtuber.get",
         "pronouns.get", "window.get", "live.get",
         // A practice run never opens the microphone: it hears practice words
-        "stt.listen", "stt.stop",
+        "stt.listen", "stt.stop", "stt.captions",
         "command.if", "command.list", "command.group.if", "recipe.if", "recipe.group.if", "queue.if", "queue.count", "state.if",
     };
 

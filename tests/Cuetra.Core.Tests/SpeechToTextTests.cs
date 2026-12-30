@@ -79,4 +79,59 @@ public class SpeechToTextTests
         Assert.True(practice.Success);
         Assert.Equal(1, broken.Opened);   // a practice run never opens the mic
     }
+
+    /// <summary>Says each line in turn, one per listen, then waits until stopped.</summary>
+    sealed class Talker(params string[] lines) : IDictation
+    {
+        int _next;
+        public async Task<string> ListenAsync(TimeSpan longest, string locale, CancellationToken ct)
+        {
+            var i = Interlocked.Increment(ref _next) - 1;
+            if (i < lines.Length) { await Task.Delay(5, ct); return lines[i]; }
+            try { await Task.Delay(Timeout.Infinite, ct); } catch (OperationCanceledException) { }
+            return "";
+        }
+    }
+
+    [Fact]
+    public async Task Live_captions_keep_listening_and_show_the_last_lines_until_turned_off()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.SpeechToText.Dictation = new Talker("hello chat", "welcome in", "this is a test", "last one");
+        var heard = 0;
+        host.Bus.Subscribe("t", (ev, _) => { if (ev.Type == SpeechToText.HeardType) Interlocked.Increment(ref heard); return Task.CompletedTask; });
+
+        // A practice run never turns the mic on
+        Assert.True((await host.Runtime.RunStepsAsync("t", [Make.Step("stt.captions", ("state", "On"))], null, simulated: true)).Success);
+        Assert.False(host.SpeechToText.CaptionsOn);
+
+        var run = await host.Runtime.RunStepsAsync("t", [Make.Step("stt.captions")], null, simulated: false);   // Toggle
+        Assert.True(run.Success, run.Error);
+        Assert.True(host.SpeechToText.CaptionsOn);
+        var file = Path.Combine(d.Paths.Overlays, "Text", SpeechToText.CaptionsText);
+        await PresentationTests.Until(() => File.Exists(file) && File.ReadAllText(file).Contains("last one"));
+        Assert.Equal(["welcome in", "this is a test", "last one"], File.ReadAllLines(file));   // the last three
+        await PresentationTests.Until(() => Volatile.Read(ref heard) == 4);
+        var json = System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /captions.json HTTP/1.1").Body);
+        Assert.Contains("\"on\":true", json);
+        Assert.Contains("\"text\":\"last one\"", json);
+        Assert.Contains("/captions.json", System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /captions HTTP/1.1").Body));
+
+        run = await host.Runtime.RunStepsAsync("t", [Make.Step("stt.captions", ("state", "Off"))], null, simulated: false);
+        Assert.True(run.Success, run.Error);
+        Assert.False(host.SpeechToText.CaptionsOn);
+        Assert.Contains("\"lines\":[]", System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /captions.json HTTP/1.1").Body));
+    }
+
+    [Fact]
+    public async Task Live_captions_stop_with_a_reason_when_there_is_no_microphone()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.SpeechToText.Dictation = new FakeMic { Fail = "Windows found no microphone to listen to." };
+        Assert.True(host.SpeechToText.StartCaptions(""));
+        await PresentationTests.Until(() => !host.SpeechToText.CaptionsOn);
+        Assert.Contains(host.Activity.Snapshot(), e => e.Message == "Live captions stopped: Windows found no microphone to listen to.");
+    }
 }

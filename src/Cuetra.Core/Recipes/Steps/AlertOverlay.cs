@@ -39,6 +39,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>The last words Listen for speech heard, as /speech-to-text.json gives them. Set by SpeechToText.</summary>
     public Func<object>? SpeechToTextState { get; set; }
 
+    /// <summary>The last few live captions, as /captions.json gives them. Set by SpeechToText.</summary>
+    public Func<object>? CaptionsState { get; set; }
+
     /// <summary>OBS audio input levels as /audio.json gives them. Set by AudioLevels; reading it keeps levels coming.</summary>
     public Func<object>? AudioState { get; set; }
 
@@ -318,6 +321,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             case "/voice.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(SpeechState?.Invoke() ?? new { speaking = false }));
             case "/timers": return Text("200 OK", "application/json", JsonSerializer.Serialize(TimersState?.Invoke() ?? Array.Empty<object>()));
             case "/ads": return Text("200 OK", "text/html", AdsPage);
+            case "/captions": return Text("200 OK", "text/html", LiveCaptionsPage);
+            case "/captions.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(CaptionsState?.Invoke() ?? new { on = false, lines = Array.Empty<string>(), text = "" }));
             case "/speech-to-text.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(SpeechToTextState?.Invoke() ?? new { text = "" }));
             case "/hype": return Text("200 OK", "text/html", HypePage);
             case "/live.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(LiveState?.Invoke() ?? new { viewers = 0 }));
@@ -573,6 +578,41 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           setInterval(read, 30000);
           setInterval(draw, 250);
           Cuetra.on("ads", take);
+        </script>
+        """;
+
+    /// <summary>Live captions: the last lines you said, each fading after ?hold= seconds (8). ?size=, ?color=, ?font=, ?lines=.</summary>
+    const string LiveCaptionsPage = """
+        <!doctype html>
+        <meta charset="utf-8">
+        <title>Cuetra captions</title>
+        <style>
+          html, body { margin: 0; background: transparent; overflow: hidden; }
+          #c { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+               font: 700 var(--size, 34px)/1.25 var(--font, system-ui, sans-serif); color: var(--color, white); }
+          #c div { max-width: 90%; padding: .15em .5em; border-radius: .3em; background: rgba(0,0,0,.6); text-align: center; transition: opacity .6s; }
+          #c div.gone { opacity: 0; }
+        </style>
+        <div id="c"></div>
+        <script src="/cuetra.js"></script>
+        <script>
+          const q = new URLSearchParams(location.search), c = document.getElementById("c");
+          const hold = Number(q.get("hold") ?? 8) * 1000, most = Number(q.get("lines") ?? 2);
+          if (q.get("size")) c.style.setProperty("--size", q.get("size") + "px");
+          if (q.get("color")) c.style.setProperty("--color", /^[0-9a-f]{3,8}$/i.test(q.get("color")) ? "#" + q.get("color") : q.get("color"));
+          if (q.get("font")) c.style.setProperty("--font", q.get("font"));
+          let shown = [], gen = 0;
+          function take(s) {
+            const lines = (s.lines || []).slice(-most);
+            if (!s.on || lines.length === 0) { c.replaceChildren(); shown = []; return; }
+            if (lines.join("\n") === shown.join("\n")) return;
+            shown = lines;
+            c.replaceChildren(...lines.map(t => { const d = document.createElement("div"); d.textContent = t; return d; }));
+            const g = ++gen;
+            setTimeout(() => { if (g === gen) for (const d of c.children) d.classList.add("gone"); }, hold);
+          }
+          fetch("/captions.json", { cache: "no-store" }).then(r => r.json()).then(take).catch(() => {});
+          Cuetra.on("captions", take);
         </script>
         """;
 

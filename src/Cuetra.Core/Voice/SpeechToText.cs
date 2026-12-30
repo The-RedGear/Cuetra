@@ -26,6 +26,12 @@ public sealed class SpeechToText
     public const string ListenStep = "stt.listen";
     public const string StopStep = "stt.stop";
     public const string TextName = "speech-to-text.txt";
+    public const string CaptionsStep = "stt.captions";
+    public const string CaptionsText = "captions.txt";
+    /// <summary>How many lines /captions.json and captions.txt keep.</summary>
+    public const int CaptionLines = 3;
+    /// <summary>The longest one listen inside captions waits for a sentence before starting the next.</summary>
+    public static readonly TimeSpan CaptionListen = TimeSpan.FromSeconds(30);
 
     readonly EventBus _bus;
     readonly ActivityLog _activity;
@@ -42,7 +48,103 @@ public sealed class SpeechToText
         _activity = activity;
         _overlay = overlay;
         _textFolder = textFolder;
-        if (overlay is not null) overlay.SpeechToTextState = () => new { text = Last };
+        if (overlay is not null)
+        {
+            overlay.SpeechToTextState = () => new { text = Last };
+            overlay.CaptionsState = CaptionsPayload;
+        }
+    }
+
+    // ------------------------------------------------------------------ Live captions
+
+    readonly List<string> _captions = new();
+    CancellationTokenSource? _captionsStop;
+    Task? _captionsLoop;
+
+    public bool CaptionsOn { get { lock (_gate) return _captionsLoop is { IsCompleted: false }; } }
+    public event Action? CaptionsChanged;
+
+    /// <summary>What /captions.json and the captions event give. Names are part of the overlay format.</summary>
+    public object CaptionsPayload() { lock (_gate) return new { on = _captionsLoop is { IsCompleted: false }, lines = _captions.ToList(), text = _captions.LastOrDefault() ?? "" }; }
+
+    /// <summary>Keeps listening, sentence after sentence, until StopCaptions. Each sentence is a caption and fires Speech heard.</summary>
+    public bool StartCaptions(string locale)
+    {
+        lock (_gate)
+        {
+            if (_captionsLoop is { IsCompleted: false }) return false;
+            _captionsStop = new CancellationTokenSource();
+            _captionsLoop = CaptionsAsync(locale, _captionsStop.Token);
+        }
+        _activity.Info("speech-to-text", "Live captions are on: Cuetra is listening to your microphone.");
+        _overlay?.Send("captions", CaptionsPayload());
+        CaptionsChanged?.Invoke();
+        return true;
+    }
+
+    public bool StopCaptions()
+    {
+        Task? loop;
+        lock (_gate)
+        {
+            if (_captionsLoop is not { IsCompleted: false }) return false;
+            _captionsStop?.Cancel();
+            loop = _captionsLoop;
+            if (_listening is { IsCompleted: false }) _stop?.Cancel();
+        }
+        try { loop.Wait(TimeSpan.FromSeconds(3)); } catch (AggregateException) { }
+        lock (_gate) _captions.Clear();
+        _activity.Info("speech-to-text", "Live captions are off.");
+        _overlay?.Send("captions", CaptionsPayload());
+        CaptionsChanged?.Invoke();
+        return true;
+    }
+
+    async Task CaptionsAsync(string locale, CancellationToken ct)
+    {
+        await Task.Yield();
+        while (!ct.IsCancellationRequested)
+        {
+            string text;
+            try { text = await ListenAsync(CaptionListen, locale, "captions").ConfigureAwait(false); }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                _activity.Error("speech-to-text", "Live captions stopped: " + ex.Message);
+                break;
+            }
+            if (ct.IsCancellationRequested) break;
+            if (text.Length == 0) { try { await Task.Delay(200, ct).ConfigureAwait(false); } catch (OperationCanceledException) { break; } continue; }
+            string lines;
+            lock (_gate)
+            {
+                _captions.Add(text);
+                while (_captions.Count > CaptionLines) _captions.RemoveAt(0);
+                lines = string.Join(Environment.NewLine, _captions);
+            }
+            _overlay?.Send("captions", CaptionsPayload());
+            Write(CaptionsText, lines);
+        }
+        if (!ct.IsCancellationRequested)
+        {
+            lock (_gate) _captions.Clear();
+            _overlay?.Send("captions", CaptionsPayload());
+            CaptionsChanged?.Invoke();
+        }
+    }
+
+    void Write(string name, string text)
+    {
+        if (_textFolder is null) return;
+        try
+        {
+            Directory.CreateDirectory(_textFolder);
+            AtomicFile.WriteAllText(Path.Combine(_textFolder, name), text);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _activity.Warn("speech-to-text", $"Could not write {name} in Overlays/Text, so an OBS Text source there shows old words: {ex.Message}");
+        }
     }
 
     /// <summary>Windows dictation unless something else was set.</summary>
@@ -81,18 +183,7 @@ public sealed class SpeechToText
         if (text.Length == 0) return text;
         lock (_gate) _last = text;
         _overlay?.Send("speech-to-text", new { text });
-        if (_textFolder is not null)
-        {
-            try
-            {
-                Directory.CreateDirectory(_textFolder);
-                AtomicFile.WriteAllText(TextPath!, text);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _activity.Warn("speech-to-text", $"Could not write {TextName} in Overlays/Text, so an OBS Text source there shows old words: {ex.Message}");
-            }
-        }
+        Write(TextName, text);
         _ = _bus.PublishAsync(new ShowEvent { Source = Source, Type = HeardType, Data = new Dictionary<string, object?> { ["speechText"] = text, ["speechFrom"] = from } });
         return text;
     }

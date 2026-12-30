@@ -30,7 +30,8 @@ public sealed class StepRegistry
         r.Register(new PronounsStep(null));
         foreach (var info in LightsAndAppsStep.Definitions) r.Register(new LightsAndAppsStep(null, info.Kind));
         r.Register(new SpeechToTextStep(null, Voice.SpeechToText.ListenStep));
-        r.Register(new SpeechToTextStep(null, Voice.SpeechToText.StopStep));   // ShowHost registers it again with the live levels
+        r.Register(new SpeechToTextStep(null, Voice.SpeechToText.StopStep));
+        r.Register(new SpeechToTextStep(null, Voice.SpeechToText.CaptionsStep));   // ShowHost registers it again with the live levels
         foreach (var info in SoundStep.Definitions) r.Register(new SoundStep(info, sound, speech, voices));
         var play = (SoundStep)r.Find("sound.play")!;
         r.Register(new OldSoundStep(SoundStep.OldFolder, play));

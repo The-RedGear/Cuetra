@@ -527,6 +527,7 @@ public static class Catalog
         ("window.get", "This PC", null),
         ("stt.listen", "This PC", null),
         ("stt.stop", "This PC", null),
+        ("stt.captions", "This PC", null),
         ("notify.show", "This PC", null),
 
         ("code.python", "Code", null),
