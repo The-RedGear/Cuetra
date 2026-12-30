@@ -549,6 +549,20 @@ public sealed class SpeechQueue : IAsyncDisposable
         await playback.Finished.ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Plays a whole message on the preview output, outside the queue: every voice, [sound] and [filter]
+    /// tag, as Speak would. For Preview on the Speak page.
+    /// </summary>
+    public async Task PreviewMessageAsync(SpeechAsk ask, CancellationToken ct = default)
+    {
+        var output = Output ?? throw new InvalidOperationException("Speech can only be heard in the desktop app on Windows.");
+        var audio = await RenderAsync(ask, ct).ConfigureAwait(false);
+        var settings = _voices.Settings;
+        using var playback = output.Play(audio, settings.PreviewDevice, settings.Volume);
+        using var reg = ct.Register(playback.Stop);
+        await playback.Finished.ConfigureAwait(false);
+    }
+
     /// <summary>Plays a sound effect on the preview output only, for Voice > Sounds.</summary>
     public async Task PreviewSoundAsync(VoiceSound sound, CancellationToken ct = default)
     {

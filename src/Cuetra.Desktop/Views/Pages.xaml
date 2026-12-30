@@ -10872,7 +10872,7 @@
                 <StackPanel Margin="44,0,12,8" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding Expanded}">
                     <ItemsControl ItemsSource="{Binding Settings}" Focusable="False" />
                     <!-- Weight: off by default. On, this filter joins the weighted ones and one of them is picked each time. -->
-                    <Grid Margin="0,4,0,0">
+                    <Grid Margin="0,4,0,0" Visibility="{Binding CanWeigh, Converter={StaticResource BoolToVisible}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="90" />
                             <ColumnDefinition Width="Auto" />

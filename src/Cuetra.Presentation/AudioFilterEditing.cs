@@ -48,10 +48,12 @@ public sealed class FiltersEditor : ObservableObject
 
     /// <param name="presets">Presets to offer in Add filter, or null for none (inside a preset).</param>
     /// <param name="variables">Settings get {x} for a %variable% (steps).</param>
-    public FiltersEditor(IEnumerable<AudioFilter>? start, AudioFilterPresets? presets, bool variables, bool offerPresets = true)
+    /// <param name="weights">Filters can get a weight. Off for one line of a spoken message, where every filter runs.</param>
+    public FiltersEditor(IEnumerable<AudioFilter>? start, AudioFilterPresets? presets, bool variables, bool offerPresets = true, bool weights = true)
     {
         _presets = offerPresets ? presets : null;
         AllowsVariables = variables;
+        AllowsWeights = weights;
         foreach (var f in start ?? [])
         {
             if (f.IsOriginal) { _original = string.IsNullOrWhiteSpace(f.Weight) ? "0" : f.Weight.Trim(); continue; }
@@ -67,6 +69,7 @@ public sealed class FiltersEditor : ObservableObject
 
     public ObservableCollection<FilterRow> Rows { get; } = new();
     public bool AllowsVariables { get; }
+    public bool AllowsWeights { get; }
     public bool IsEmpty => Rows.Count == 0;
     public bool HasRows => Rows.Count > 0;
     public string CountText => Rows.Count switch { 0 => "", 1 => "1", var n => $"{n}, run top to bottom" };
@@ -357,9 +360,11 @@ public sealed class FilterRow : ObservableObject, IHasMenu
         MenuEntry.Do("Move up", () => _owner.Move(this, -1), "\uE74A"),
         MenuEntry.Do("Move down", () => _owner.Move(this, 1), "\uE74B"),
         MenuEntry.Do(On ? "Turn off" : "Turn on", () => On = !On),
-        MenuEntry.Do(HasWeight ? "Remove weight" : "Give it a weight", () => { HasWeight = !HasWeight; if (HasWeight) Expanded = true; }),
+        .. (_owner.AllowsWeights ? [MenuEntry.Do(HasWeight ? "Remove weight" : "Give it a weight", () => { HasWeight = !HasWeight; if (HasWeight) Expanded = true; })] : Array.Empty<MenuEntry>()),
         MenuEntry.Do("Remove", () => _owner.Remove(this), Glyphs.Delete),
     ];
+    /// <summary>The Weight line shows in the open filter only where weights make sense.</summary>
+    public bool CanWeigh => _owner.AllowsWeights;
 }
 
 /// <summary>One slider of a filter. With {x} on it is a box for a %variable%.</summary>
