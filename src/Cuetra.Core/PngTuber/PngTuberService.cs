@@ -15,10 +15,11 @@ namespace Cuetra.Core.PngTuber;
 public sealed class PngTuberService : IPlaybackWatcher, IDisposable
 {
     public const string Category = "pngtuber";
-    public const string Quiet = "quiet", Talking = "talking";
+    public const string Quiet = "quiet", Talking = "talking", Blink = "blink";
     /// <summary>Trigger types, from source cuetra.</summary>
-    public const string ExpressionType = "pngtuber.expression", StartedTalkingType = "pngtuber.talking", StoppedTalkingType = "pngtuber.quiet", PartType = "pngtuber.part";
-    public const int MostExpressions = 40, MostParts = 200;
+    public const string ExpressionType = "pngtuber.expression", StartedTalkingType = "pngtuber.talking", StoppedTalkingType = "pngtuber.quiet", PartType = "pngtuber.part",
+        MoveStartedType = "pngtuber.move-started", MoveFinishedType = "pngtuber.move-finished";
+    public const int MostExpressions = 40, MostParts = 200, MostMoves = 60;
     public static readonly string[] PictureTypes = [".png", ".apng", ".gif", ".webp", ".jpg", ".jpeg"];
     /// <summary>The biggest picture Cuetra copies in.</summary>
     public const long MostBytes = 50L * 1024 * 1024;
@@ -46,6 +47,9 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
     string _talkFrom = "";
     string _hotkeys = "";
     readonly HashSet<string> _hidden = new(StringComparer.OrdinalIgnoreCase);
+    string _move = "";
+    bool _moveLoop;
+    int _moveSeq, _moveGen, _blinkSeq;
     readonly Timer? _watch;
     PngAvatar _avatar;
     long _v;
@@ -149,6 +153,13 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
         avatar ??= new PngAvatar();
         avatar.Main();
         avatar.Default();
+        if (avatar.Motion.TalkHop)
+        {
+            // Before motions, Hop was its own switch, on by default. It is the first part's talk motion now.
+            var main = avatar.Main();
+            if (main.Motion.Talk == "none") { main.Motion.Talk = "hop"; main.Motion.Strength = Math.Clamp(avatar.Motion.HopPixels * 100 / 30, 5, 200); }
+            avatar.Motion.TalkHop = false;
+        }
         foreach (var (part, _, _) in avatar.AllParts())
             foreach (var v in part.Variants.Where(v => v.File.Length > 0 && !File.Exists(Path.Combine(AvatarFolder, v.File))))
                 _activity.Warn(Category, $"PNG Tuber: the {v.When} picture {v.File} of {part.Name} is missing from UserData/PngTuber/default. Add it again on the PNG Tuber page.");
@@ -179,7 +190,18 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
         if (hotkeysChanged) try { HotkeysChanged?.Invoke(); } catch { }
     }
 
-    string HotkeyText() => string.Join("|", Hotkeys().Select(h => h.Chord.ToString()));
+    string HotkeyText() => string.Join("|", Hotkeys().Select(h => h.Chord.ToString()).Concat(MoveHotkeys().Select(h => "m" + h.Chord)));
+
+    /// <summary>Every move hotkey that reads as a shortcut, with the move it plays.</summary>
+    public IReadOnlyList<(Hotkey Chord, PngMove Move)> MoveHotkeys() =>
+        _avatar.Moves.Select(m => (Chord: Hotkey.Parse(m.Hotkey), Move: m)).Where(x => x.Chord is not null)
+            .Select(x => (x.Chord!, x.Move)).ToList();
+
+    /// <summary>What already uses a shortcut, other than <paramref name="except"/>: an expression or a move. Null when nothing does.</summary>
+    string? UsedBy(Hotkey chord, object except) =>
+        Hotkeys().FirstOrDefault(h => h.Chord == chord && h.Expression != except).Expression is { } e ? $"{chord} already picks {e.Name}."
+        : MoveHotkeys().FirstOrDefault(h => h.Chord == chord && h.Move != except).Move is { } m ? $"{chord} already plays {m.Name}."
+        : null;
 
     // ------------------------------------------------------------------ expressions
 
@@ -207,7 +229,102 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
                 if (now) Bump(by: "time");
             }, TaskScheduler.Default);
         Bump(by: by);
+        if (_avatar.Moves.FirstOrDefault(m => string.Equals(m.WhenExpression, e.Id, StringComparison.OrdinalIgnoreCase)) is { } starts)
+            PlayMove(starts.Id, by: "expression " + e.Name);
         return e;
+    }
+
+    // ------------------------------------------------------------------ blink and moves
+
+    /// <summary>Every browser source blinks now, if any part has a Blink picture.</summary>
+    public void BlinkNow()
+    {
+        lock (_gate) _blinkSeq++;
+        Bump();
+    }
+
+    /// <summary>The move playing now, how many moves have started (a new number means start again) and whether it loops.</summary>
+    public (PngMove? Move, int Seq, bool Loop) MoveNow
+    {
+        get { lock (_gate) return (_move.Length > 0 ? _avatar.FindMove(_move) : null, _moveSeq, _moveLoop); }
+    }
+
+    /// <summary>The move playing now, or null.</summary>
+    public PngMove? PlayingMove { get { lock (_gate) return _move.Length > 0 ? _avatar.FindMove(_move) : null; } }
+
+    /// <summary>
+    /// Plays a move by name or id on every browser source, once or looping (the move's own setting when
+    /// null). Fires the move triggers. Null when there is no such move.
+    /// </summary>
+    public PngMove? PlayMove(string nameOrId, bool? loop = null, string by = "")
+    {
+        var m = _avatar.FindMove(nameOrId);
+        if (m is null) return null;
+        int gen;
+        var looping = loop ?? m.Loop;
+        lock (_gate) { _move = m.Id; _moveLoop = looping; _moveSeq++; gen = ++_moveGen; }
+        Bump();
+        if (Publish is { } publish) Fire(publish, MoveStartedType, new() { ["pngMove"] = m.Name, ["pngMoveId"] = m.Id, ["pngMoveBy"] = by, ["pngMoveLoop"] = looping });
+        if (!looping)
+            _ = Task.Delay(TimeSpan.FromSeconds(PngAnimate.Length(m))).ContinueWith(_ =>
+            {
+                bool done;
+                lock (_gate) { done = _moveGen == gen && !_disposed; if (done) _move = ""; }
+                if (!done) return;
+                Bump();
+                if (Publish is { } p) Fire(p, MoveFinishedType, new() { ["pngMove"] = m.Name, ["pngMoveId"] = m.Id, ["pngMoveBy"] = by, ["pngMoveStopped"] = false });
+            }, TaskScheduler.Default);
+        return m;
+    }
+
+    /// <summary>Stops the move playing now, if any. Fires Move finished.</summary>
+    public void StopMove(string by = "")
+    {
+        PngMove? m;
+        lock (_gate)
+        {
+            m = _move.Length > 0 ? _avatar.FindMove(_move) : null;
+            if (_move.Length == 0) return;
+            _move = "";
+            _moveGen++;
+        }
+        Bump();
+        if (m is not null && Publish is { } publish) Fire(publish, MoveFinishedType, new() { ["pngMove"] = m.Name, ["pngMoveId"] = m.Id, ["pngMoveBy"] = by, ["pngMoveStopped"] = true });
+    }
+
+    /// <summary>Makes a new move with its own name and saves. Null when there are too many.</summary>
+    public PngMove? AddMove(string? name = null)
+    {
+        if (_avatar.Moves.Count >= MostMoves) return null;
+        var baseName = string.IsNullOrWhiteSpace(name) ? "Move" : name.Trim();
+        var title = baseName;
+        for (var n = 2; _avatar.FindMove(title) is not null; n++) title = $"{baseName} {n}";
+        var m = new PngMove { Id = "m" + Guid.NewGuid().ToString("n")[..8], Name = title };
+        _avatar.Moves.Add(m);
+        Save();
+        _activity.Info(Category, $"PNG Tuber: added the move {title}.");
+        return m;
+    }
+
+    /// <summary>Deletes a move and saves.</summary>
+    public void RemoveMove(PngMove m)
+    {
+        lock (_gate) if (_move == m.Id) { _move = ""; _moveGen++; }
+        _avatar.Moves.Remove(m);
+        Save();
+        _activity.Info(Category, $"PNG Tuber: deleted the move {m.Name}.");
+    }
+
+    /// <summary>Gives a move a hotkey, or none for empty text. Returns what is wrong, or null when it is set.</summary>
+    public string? SetMoveHotkey(PngMove m, string? text)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length == 0) { m.Hotkey = ""; Save(); return null; }
+        if (Hotkey.Parse(t) is not { } chord) return $"{t} is not a shortcut Cuetra can use. {Hotkey.Hint}";
+        if (UsedBy(chord, m) is { } taken) return taken;
+        m.Hotkey = chord.ToString();
+        Save();
+        return null;
     }
 
     /// <summary>Back to the first expression.</summary>
@@ -218,8 +335,10 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
     {
         if (Hotkey.Parse(hotkey) is not { } chord) return false;
         var hit = Hotkeys().FirstOrDefault(h => h.Chord == chord).Expression;
-        if (hit is null) return false;
-        SetExpression(hit.Id, by: "hotkey");
+        if (hit is not null) { SetExpression(hit.Id, by: "hotkey"); return true; }
+        var move = MoveHotkeys().FirstOrDefault(h => h.Chord == chord).Move;
+        if (move is null) return false;
+        PlayMove(move.Id, by: "hotkey");
         return true;
     }
 
@@ -269,8 +388,7 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
         var t = (text ?? "").Trim();
         if (t.Length == 0) { e.Hotkey = ""; Save(); return null; }
         if (Hotkey.Parse(t) is not { } chord) return $"{t} is not a shortcut Cuetra can use. {Hotkey.Hint}";
-        if (Hotkeys().FirstOrDefault(h => h.Chord == chord && h.Expression != e).Expression is { } other)
-            return $"{chord} already picks {other.Name}.";
+        if (UsedBy(chord, e) is { } taken) return taken;
         e.Hotkey = chord.ToString();
         Save();
         return null;
@@ -297,6 +415,7 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
         "pngTalking", "pngTalkingFrom", "pngListening", "pngMic", "pngTalkAt", "pngStayOpen", "pngLevel",
         "pngSources", "pngInObs", "pngHasPicture", "pngVoices", "pngSounds", "pngHop", "pngWidth", "pngHeight", "pngSize", "pngX", "pngY",
         "pngMode", "pngParts", "pngPartCount", "pngHiddenParts", "pngCanvas",
+        "pngMove", "pngMoves", "pngBlink", "pngIdleMotion", "pngTalkMotion",
     ];
 
     /// <summary>A PNG Tuber variable's value right now, or null when the name is not one of these.</summary>
@@ -330,7 +449,12 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
             "pngHasPicture" => a.AllParts().Any(x => x.Part.Variants.Any(v => v.File.Length > 0)),
             "pngVoices" => a.Voice.Voices,
             "pngSounds" => a.Voice.Sounds,
-            "pngHop" => a.Motion.TalkHop,
+            "pngHop" => part.Motion.Talk == "hop",
+            "pngMove" => PlayingMove?.Name ?? "",
+            "pngMoves" => string.Join(", ", a.Moves.Select(m => m.Name)),
+            "pngBlink" => a.Blink.On,
+            "pngIdleMotion" => part.Motion.Idle,
+            "pngTalkMotion" => part.Motion.Talk,
             "pngWidth" => a.Width,
             "pngHeight" => a.Height,
             "pngSize" => Math.Round(part.Scale * 100).ToString(c),
@@ -377,7 +501,7 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
     public string AddPicture(PngPart part, string expression, string when, string source)
     {
         var look = _avatar.FindExpression(expression) ?? throw new ArgumentException($"There is no expression {expression}.", nameof(expression));
-        if (when is not (Quiet or Talking)) throw new ArgumentException($"A picture is neutral or talking, not {when}.", nameof(when));
+        if (when is not (Quiet or Talking or Blink)) throw new ArgumentException($"A picture is neutral, talking or blink, not {when}.", nameof(when));
         if (part.IsGroup) return $"{part.Name} is a group, so it has no pictures. Pick one of its parts.";
         if (Read(source, out var bytes, out var size) is { } problem) return problem;
         var ext = Path.GetExtension(source).ToLowerInvariant();
@@ -565,6 +689,7 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
         lock (_gate) foreach (var g in gone) _hidden.Remove(g.Id);
         foreach (var g in gone)
             foreach (var f in g.Library().Select(x => x.File).ToList()) DeleteIfUnused(f);
+        foreach (var m in _avatar.Moves) m.Lanes.RemoveAll(l => gone.Any(g => string.Equals(g.Id, l.Part, StringComparison.OrdinalIgnoreCase)));
         Save();
         _activity.Info(Category, $"PNG Tuber: deleted {part.Name}.");
     }
@@ -874,7 +999,11 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
     public string LiveJson()
     {
         lock (_gate)
-            return JsonSerializer.Serialize(new { v = _v, talking = TalkingNow(), from = FromNow(), expression = ShownNow(), hidden = _hidden.ToArray(), rev = _rev });
+            return JsonSerializer.Serialize(new
+            {
+                v = _v, talking = TalkingNow(), from = FromNow(), expression = ShownNow(), hidden = _hidden.ToArray(),
+                move = _move, moveSeq = _moveSeq, moveLoop = _moveLoop, blink = _blinkSeq, rev = _rev,
+            });
     }
 
     /// <summary>
@@ -914,13 +1043,24 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
             id = p.Id, name = p.Name, x = p.X, y = p.Y, scale = p.Scale, rotation = p.Rotation,
             group = p.IsGroup, pictureX = p.PictureX, pictureY = p.PictureY, flipX = p.FlipX, flipY = p.FlipY,
             missing = p.Missing, onlyIn = p.OnlyIn,
+            motion = new { idle = p.Motion.Idle, talk = p.Motion.Talk, strength = p.Motion.Strength, speed = p.Motion.Speed },
+            springy = p.Springy, wobble = p.Wobble,
             variants = p.Variants.Where(v => v.File.Length > 0).Select(v => new { id = v.Id, expression = v.Expression, when = v.When, url = "/pngtuber/files/" + Uri.EscapeDataString(v.File) + "?r=" + rev, width = v.Width, height = v.Height }),
             parts = p.Parts.Select(PartData),
         };
         return new
         {
             rev = Rev, name = a.Name, width = a.Width, height = a.Height, mode = a.IsParts ? "parts" : "simple",
-            motion = new { talkHop = a.Motion.TalkHop, hopPixels = a.Motion.HopPixels },
+            blink = new { on = a.Blink.On, every = a.Blink.EverySeconds, shut = a.Blink.ShutMs },
+            moves = a.Moves.Select(m => new
+            {
+                id = m.Id, name = m.Name, length = PngAnimate.Length(m), loop = m.Loop,
+                lanes = m.Lanes.Where(l => l.Keys.Count > 0).Select(l => new
+                {
+                    part = l.Part,
+                    keys = l.Keys.OrderBy(k => k.T).Select(k => new { t = k.T, x = k.X, y = k.Y, turn = k.Turn, size = k.Size, ease = k.Ease }),
+                }),
+            }),
             first = a.Default().Id,
             expressions = a.Expressions.Select(e => new { id = e.Id, name = e.Name }),
             // Simple shows only the first part; the others wait for parts mode.

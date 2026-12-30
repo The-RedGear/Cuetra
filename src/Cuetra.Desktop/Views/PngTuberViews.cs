@@ -346,3 +346,48 @@ public sealed class PathDataConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>
+/// A spot on the moves timeline from a fraction of the move: fraction times (width minus the names
+/// column) plus a shift. The parameter is "names|shift", like "110|-6".
+/// </summary>
+public sealed class TimelineLeftConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (values.Length < 2 || values[0] is not double f || values[1] is not double w) return 0.0;
+        var bits = (parameter as string ?? "0|0").Split('|');
+        var names = double.Parse(bits[0], CultureInfo.InvariantCulture);
+        var shift = bits.Length > 1 ? double.Parse(bits[1], CultureInfo.InvariantCulture) : 0;
+        return Math.Max(0, w - names) * f + shift;
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>The moves timeline: a click or drag right of the names column moves the playhead.</summary>
+public sealed class PngTimeline : System.Windows.Controls.Grid
+{
+    public const double NamesWidth = 110;
+
+    public PngTimeline()
+    {
+        Background = Brushes.Transparent;
+        MouseLeftButtonDown += (_, a) =>
+        {
+            if (a.GetPosition(this).X < NamesWidth) return;
+            CaptureMouse();
+            Seek(a);
+            a.Handled = true;
+        };
+        MouseMove += (_, a) => { if (IsMouseCaptured) Seek(a); };
+        MouseLeftButtonUp += (_, _) => ReleaseMouseCapture();
+    }
+
+    void Seek(MouseEventArgs a)
+    {
+        var w = ActualWidth - NamesWidth;
+        if (w <= 0 || DataContext is not PngTuberPage page) return;
+        page.SetPlayhead((a.GetPosition(this).X - NamesWidth) / w);
+    }
+}

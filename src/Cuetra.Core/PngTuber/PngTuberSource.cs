@@ -3,7 +3,8 @@ namespace Cuetra.Core.PngTuber;
 /// <summary>
 /// The PNG Tuber browser source: /pngtuber. It reads the avatar from /pngtuber.json and asks
 /// /pngtuber/live, which answers the moment talking starts or stops, so the mouth moves with no lag
-/// from polling. The canvas is fitted into whatever size the browser source is.
+/// from polling. The canvas is fitted into whatever size the browser source is. Motion, moves, springy
+/// parts and blinking run in one animation loop that does the same sums as <see cref="PngAnimate"/>.
 /// </summary>
 public static class PngTuberSource
 {
@@ -15,8 +16,6 @@ public static class PngTuberSource
           html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
           #canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
           #av { position: absolute; inset: 0; }
-          #av.hop { animation: hop .24s ease-out; }
-          @keyframes hop { 40% { transform: translateY(calc(-1px * var(--hop, 12))); } }
           .part { position: absolute; left: 0; top: 0; }
           .part > img { position: absolute; left: 0; top: 0; visibility: hidden; }
           .part > img.on { visibility: visible; }
@@ -29,6 +28,8 @@ public static class PngTuberSource
         <script>
           const canvas = document.getElementById('canvas'), av = document.getElementById('av'), help = document.getElementById('help');
           let avatar = null, rev = null, v = -1, talking = false, expression = null, hidden = [];
+          let blinking = false, nextBlink = 0, blinkSeq = null, move = null, moveSeq = null, moveLoop = false, moveStart = 0;
+          let talk = 0, talkStart = -1e9, last = 0, els = [];
           function fit() {
             if (!avatar) return;
             const s = Math.min(innerWidth / avatar.width, innerHeight / avatar.height);
@@ -41,7 +42,9 @@ public static class PngTuberSource
             el.className = 'part';
             el.dataset.id = p.id;
             el.part = p;
-            el.style.transform = `translate(${p.x}px, ${p.y}px) rotate(${p.rotation || 0}deg) scale(${p.scale || 1})`;
+            el.spring = { x: 0, y: 0, vx: 0, vy: 0, px: null, py: null };
+            els.push(el);
+            pose(el, null);
             // The picture's middle sits at pictureX, pictureY from the turning point, flipped there.
             const place = `translate(${p.pictureX || 0}px, ${p.pictureY || 0}px) scale(${p.flipX ? -1 : 1}, ${p.flipY ? -1 : 1}) translate(-50%, -50%)`;
             for (const pic of p.group ? [] : p.variants || []) {
@@ -57,7 +60,100 @@ public static class PngTuberSource
             into.appendChild(el);
             for (const c of p.parts || []) addPart(c, el);
           }
-          // The expression's Talking picture while talking, else its Quiet one, else the first expression's,
+          // A part's place plus its pose (motion, move, spring): the same order as Cuetra's stage.
+          function pose(el, q) {
+            const p = el.part;
+            q = q || { dx: 0, dy: 0, turn: 0, sx: 1, sy: 1 };
+            const s = p.scale || 1;
+            el.style.transform = `translate(${p.x + q.dx}px, ${p.y + q.dy}px) rotate(${(p.rotation || 0) + q.turn}deg) scale(${s * q.sx}, ${s * q.sy})`;
+          }
+          const add = (a, b) => ({ dx: a.dx + b.dx, dy: a.dy + b.dy, turn: a.turn + b.turn, sx: a.sx * b.sx, sy: a.sy * b.sy });
+          const none = () => ({ dx: 0, dy: 0, turn: 0, sx: 1, sy: 1 });
+          function motion(m, t, talk, since) {
+            const q = none();
+            if (!m) return q;
+            const s = Math.min(Math.max(m.strength, 0), 200) / 100, sp = Math.min(Math.max(m.speed || 1, .25), 3), w = 2 * Math.PI * t * sp;
+            if (m.idle === 'breathe') { const f = (1 + Math.sin(w / 3.2)) / 2; q.sx *= 1 + .012 * s * f; q.sy *= 1 + .035 * s * f; }
+            else if (m.idle === 'float') q.dy += -14 * s * Math.sin(w / 3);
+            else if (m.idle === 'sway') q.turn += 5 * s * Math.sin(w / 3.4);
+            const a = Math.min(Math.max(talk, 0), 1);
+            if (m.talk === 'bounce') q.dy += -18 * s * a * Math.abs(Math.sin(w * 2.2));
+            else if (m.talk === 'shake') q.dx += 5 * s * a * Math.sin(w * 11);
+            else if (m.talk === 'squash') { const k = s * a * Math.abs(Math.sin(w * 2.2)); q.sx *= 1 + .05 * k; q.sy *= 1 - .07 * k; }
+            else if (m.talk === 'tilt') q.turn += 6 * s * a * Math.sin(w * 1.6);
+            else if (m.talk === 'hop' && since >= 0 && since < .26 / sp) q.dy += -30 * s * Math.sin(Math.PI * since * sp / .26);
+            return q;
+          }
+          function ease(e, f) {
+            f = Math.min(Math.max(f, 0), 1);
+            if (e === 'linear') return f;
+            if (e === 'snap') return f < 1 ? 0 : 1;
+            if (e === 'bounce') {
+              const n = 7.5625, d = 2.75;
+              if (f < 1 / d) return n * f * f;
+              if (f < 2 / d) { f -= 1.5 / d; return n * f * f + .75; }
+              if (f < 2.5 / d) { f -= 2.25 / d; return n * f * f + .9375; }
+              f -= 2.625 / d; return n * f * f + .984375;
+            }
+            return f * f * (3 - 2 * f);
+          }
+          function key(id, t) {
+            const lane = move && (move.lanes || []).find(l => l.part === id);
+            if (!lane || !lane.keys.length) return none();
+            const ks = lane.keys, of = k => ({ dx: k.x, dy: k.y, turn: k.turn, sx: k.size / 100, sy: k.size / 100 });
+            if (t <= ks[0].t) return of(ks[0]);
+            if (t >= ks[ks.length - 1].t) return of(ks[ks.length - 1]);
+            const i = ks.findIndex(k => k.t > t), a = ks[i - 1], b = ks[i], e = ease(b.ease, (t - a.t) / Math.max(1e-6, b.t - a.t));
+            const L = (x, y) => x + (y - x) * e, size = L(a.size, b.size) / 100;
+            return { dx: L(a.x, b.x), dy: L(a.y, b.y), turn: L(a.turn, b.turn), sx: size, sy: size };
+          }
+          // Lags behind when what it moves with is carried, then wobbles back.
+          function spring(el, p, dt, x, y) {
+            const g = el.spring;
+            if (g.px === null) { g.px = x; g.py = y; }
+            const cx = x - g.px, cy = y - g.py, d = Math.min(dt, .05), k = 120, damp = 2 * Math.sqrt(k) * (1 - Math.min(Math.max(p.wobble, 0), 100) / 100 * .85);
+            g.px = x; g.py = y;
+            if (d <= 0) return { dx: g.x * .4, dy: g.y * .4, turn: Math.min(Math.max(g.x * .35, -25), 25), sx: 1, sy: 1 };
+            g.x = Math.min(Math.max(g.x - cx, -60), 60); g.y = Math.min(Math.max(g.y - cy, -60), 60);
+            g.vx += (-k * g.x - damp * g.vx) * d; g.vy += (-k * g.y - damp * g.vy) * d;
+            g.x += g.vx * d; g.y += g.vy * d;
+            return { dx: g.x * .4, dy: g.y * .4, turn: Math.min(Math.max(g.x * .35, -25), 25), sx: 1, sy: 1 };
+          }
+          function frame(ms) {
+            requestAnimationFrame(frame);
+            if (!avatar) return;
+            const now = ms / 1000, dt = last ? now - last : 0;
+            last = now;
+            talk += ((talking ? 1 : 0) - talk) * Math.min(1, dt * 12);
+            const b = avatar.blink || {};
+            if (b.on && hasBlink && !blinking && now >= nextBlink) {
+              if (nextBlink) { blinking = true; show(); setTimeout(() => { blinking = false; show(); }, b.shut || 120); }
+              nextBlink = now + (b.every || 4) * (.6 + Math.random() * .8);
+            }
+            let mt = 0;
+            if (move) {
+              mt = now - moveStart;
+              if (moveLoop) mt %= move.length;
+              else if (mt > move.length) move = null;
+            }
+            const walk = (list, world) => {
+              for (const el of list) {
+                const p = el.part;
+                let q = add(motion(p.motion, now, talk, now - talkStart), move ? key(p.id, mt) : none());
+                if (p.springy) {
+                  const pt = world.transformPoint(new DOMPoint(p.x + q.dx, p.y + q.dy));
+                  q = add(q, spring(el, p, dt, pt.x, pt.y));
+                }
+                pose(el, q);
+                const s = p.scale || 1;
+                const mine = world.translate(p.x + q.dx, p.y + q.dy).rotate((p.rotation || 0) + q.turn).scale(s * q.sx, s * q.sy);
+                walk([...el.children].filter(c => c.classList.contains('part')), mine);
+              }
+            };
+            walk([...av.children], new DOMMatrix());
+          }
+          let hasBlink = false;
+          // The expression's Blink picture while blinking, else its Talking picture while talking, else its Neutral one, else the first expression's,
           // unless the part hides in expressions with no pictures of its own, or shows only in some.
           function show() {
             const first = (avatar && avatar.first) || 'default';
@@ -67,7 +163,8 @@ public static class PngTuberSource
               const only = p.onlyIn || [];
               el.classList.toggle('off', hidden.includes(p.id) || (only.length > 0 && !only.includes(now)));
               const pics = [...el.children].filter(c => c.tagName === 'IMG');
-              const of = e => (talking && pics.find(i => i.dataset.expression === e && i.dataset.when === 'talking')) || pics.find(i => i.dataset.expression === e && i.dataset.when === 'quiet');
+              const one = (e, w) => pics.find(i => i.dataset.expression === e && i.dataset.when === w);
+              const of = e => (blinking && one(e, 'blink')) || (talking && one(e, 'talking')) || one(e, 'quiet');
               const pick = of(now) || (p.missing === 'hide' ? null : of(first) || pics[0]);
               for (const i of pics) i.classList.toggle('on', i === pick);
             }
@@ -77,17 +174,13 @@ public static class PngTuberSource
             avatar = a;
             rev = a.rev;
             av.replaceChildren();
+            els = [];
             (a.parts || []).forEach(p => addPart(p, av));
-            av.style.setProperty('--hop', (a.motion && a.motion.hopPixels) || 12);
+            hasBlink = !!av.querySelector('img[data-when="blink"]');
+            if (move) move = (a.moves || []).find(m => m.id === move.id) || null;
             help.style.display = (a.parts || []).some(p => (p.variants || []).length) ? 'none' : 'grid';
             fit();
             show();
-          }
-          function hop() {
-            if (!avatar || !avatar.motion || !avatar.motion.talkHop) return;
-            av.classList.remove('hop');
-            void av.offsetWidth;
-            av.classList.add('hop');
           }
           // Cuetra answers when talking starts or stops, or after 10 seconds with nothing new.
           async function live() {
@@ -98,13 +191,25 @@ public static class PngTuberSource
               const changedLook = r.expression !== expression || shown !== hidden.join('|');
               expression = r.expression;
               hidden = r.hidden || [];
-              if (r.talking !== talking) { talking = r.talking; show(); if (talking) hop(); }
+              if (r.talking !== talking) { talking = r.talking; show(); if (talking) talkStart = performance.now() / 1000; }
               else if (changedLook) show();
+              // A move started, stopped, or the same one again; a step asked for a blink.
+              if (r.moveSeq !== moveSeq || !r.move) {
+                const first = moveSeq === null;
+                moveSeq = r.moveSeq;
+                move = r.move ? (avatar.moves || []).find(m => m.id === r.move) || null : null;
+                moveLoop = r.moveLoop;
+                moveStart = performance.now() / 1000;
+                if (first && move && !moveLoop) move = null;   // opened after a one-off move started
+              }
+              if (blinkSeq !== null && r.blink !== blinkSeq && hasBlink) { blinking = true; show(); setTimeout(() => { blinking = false; show(); }, (avatar.blink || {}).shut || 120); }
+              blinkSeq = r.blink;
               v = r.v;
               setTimeout(live, 0);
             } catch (x) { setTimeout(live, 1000); }   // Cuetra is closed or restarting
           }
           addEventListener('resize', fit);
+          requestAnimationFrame(frame);
           live();
         </script>
         """;

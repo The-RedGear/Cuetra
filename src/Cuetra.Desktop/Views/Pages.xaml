@@ -9802,6 +9802,27 @@
                 <views:StarsConverter x:Key="Stars" />
                 <views:AffineConverter x:Key="Affine" />
                 <views:PathDataConverter x:Key="PathData" />
+                <views:TimelineLeftConverter x:Key="TimelineLeft" />
+                <Style x:Key="PngKey" TargetType="Button">
+                    <Setter Property="Cursor" Value="Hand" />
+                    <Setter Property="Focusable" Value="False" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Button">
+                                <Grid Width="16" Height="16" Background="Transparent">
+                                    <Border x:Name="Dot" Width="10" Height="10" CornerRadius="2" Background="{DynamicResource AccentBrush}" BorderThickness="2"
+                                            BorderBrush="{DynamicResource AccentBrush}" RenderTransformOrigin="0.5,0.5">
+                                        <Border.RenderTransform><RotateTransform Angle="45" /></Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsPicked}" Value="True"><Setter TargetName="Dot" Property="Background" Value="White" /></DataTrigger>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Dot" Property="Width" Value="12" /><Setter TargetName="Dot" Property="Height" Value="12" /></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
                 <DrawingBrush x:Key="PngChecker" TileMode="Tile" Viewport="0,0,24,24" ViewportUnits="Absolute">
                     <DrawingBrush.Drawing>
                         <DrawingGroup>
@@ -9857,6 +9878,25 @@
                                 </Button>
                             </Grid>
                             <TextBlock Text="Talking" FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,0">
+                            <Grid>
+                                <Button Style="{StaticResource PngSlot}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Command="{Binding PickBlink}" views:PngTuberViews.DropAs="blink"
+                                    AutomationProperties.Name="Blink picture" ToolTip="Eyes shut, shown for a moment now and then. Click or drop a picture here">
+                                <Grid>
+                                    <Image Source="{Binding BlinkFile, Converter={StaticResource FilePicture}}" Stretch="Uniform" />
+                                    <TextBlock Text="+" FontSize="24" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Visibility="{Binding BlinkFile, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}" />
+                                </Grid>
+                            </Button>
+                                <Button Style="{StaticResource IconButton}" Command="{Binding RemoveBlink}" Width="22" Height="22" Padding="0" Margin="0,2,2,0"
+                                        HorizontalAlignment="Right" VerticalAlignment="Top" Background="{DynamicResource MenuBrush}"
+                                        ToolTip="Remove the Blink picture" AutomationProperties.Name="Remove the Blink picture"
+                                        Visibility="{Binding BlinkFile, Converter={StaticResource NullToCollapsed}}">
+                                    <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="12" />
+                                </Button>
+                            </Grid>
+                            <TextBlock Text="Blink" FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
                         </StackPanel>
                     </StackPanel>
                 </DataTemplate>
@@ -10011,6 +10051,10 @@
                                                         </Grid>
                                                     </Border>
                                                     <Border DockPanel.Dock="Right" Padding="5,0" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}" VerticalAlignment="Center"
+                                                            Visibility="{Binding HasMotionTag, Converter={StaticResource BoolToVisible}}" ToolTip="How it moves">
+                                                        <TextBlock Text="{Binding MotionTag}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+                                                    </Border>
+                                                    <Border DockPanel.Dock="Right" Padding="5,0" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}" VerticalAlignment="Center"
                                                             Visibility="{Binding HasPictureTag, Converter={StaticResource BoolToVisible}}" ToolTip="Pictures this part keeps">
                                                         <TextBlock Text="{Binding PictureTag}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
                                                     </Border>
@@ -10058,6 +10102,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <DockPanel Margin="0,0,0,12">
                     <StackPanel DockPanel.Dock="Left" Visibility="{Binding IsSimple, Converter={StaticResource BoolToVisible}}">
@@ -10152,6 +10197,7 @@
                                     <Rectangle Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}" Stroke="#66FFFFFF" StrokeThickness="{Binding StageLine}" StrokeDashArray="4 4" IsHitTestVisible="False" />
                                     <Image Source="{Binding ShownFile, Converter={StaticResource FilePicture}}" Stretch="Fill" IsHitTestVisible="False"
                                            Canvas.Left="{Binding PartLeft}" Canvas.Top="{Binding PartTop}" Width="{Binding PartWidth}" Height="{Binding PartHeight}"
+                                           RenderTransformOrigin="0.5,0.5" RenderTransform="{Binding SimpleMotion, Converter={StaticResource Affine}}"
                                            Visibility="{Binding IsSimple, Converter={StaticResource BoolToVisible}}" />
                                     <ItemsControl ItemsSource="{Binding StageParts}" Focusable="False" IsHitTestVisible="False">
                                         <ItemsControl.ItemsPanel>
@@ -10197,8 +10243,11 @@
                             </Viewbox>
                             <TextBlock Text="{Binding StageEmptyText}" Style="{StaticResource Muted}" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"
                                        IsHitTestVisible="False" Visibility="{Binding StageEmpty, Converter={StaticResource BoolToVisible}}" />
-                            <Button HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,10,0,0" Command="{Binding TestTalk}" Content="Test talk" FontSize="14"
-                                    ToolTip="Talks for a moment, on the stage and in OBS" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,10,0,0">
+                                <Button Command="{Binding TestTalk}" Content="Test talk" FontSize="14" ToolTip="Talks for a moment, on the stage and in OBS" />
+                                <CheckBox Style="{StaticResource Chip}" Content="Motion" IsChecked="{Binding MotionPreview}" FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center"
+                                          ToolTip="Plays motion, moves and blinking here. Turn it off to place parts still." AutomationProperties.Name="Motion on the stage" />
+                            </StackPanel>
                             <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0" Padding="8,2" CornerRadius="6" IsHitTestVisible="False"
                                     Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1">
                                 <TextBlock Text="{Binding SizeText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
@@ -10218,6 +10267,127 @@
                                 </Border>
                             </DockPanel>
                         </Grid>
+                    </Border>
+
+                    <!-- Moves: your own keyframed animations -->
+                    <Border Grid.Row="2" Style="{StaticResource Panel}" Margin="0,12,0,0">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Command="{Binding PlayMove}" FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center"
+                                        Visibility="{Binding HasEditingMove, Converter={StaticResource BoolToVisible}}" ToolTip="Plays it here and in OBS">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <TextBlock Text="{Binding PlayText}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Text="Moves" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <WrapPanel VerticalAlignment="Center">
+                                    <ItemsControl ItemsSource="{Binding Moves}" Focusable="False">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <RadioButton Style="{StaticResource Segment}" Content="{Binding Name}" IsChecked="{Binding IsPicked, Mode=OneWay}" Command="{Binding Pick}"
+                                                             GroupName="PngMoves" ToolTip="{Binding Tip}" FontSize="13" Margin="0,0,4,4" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Button Command="{Binding AddMove}" Content="+ New" FontSize="13" Margin="0,0,4,4" ToolTip="Make a move, like a wave or a nod" />
+                                </WrapPanel>
+                            </DockPanel>
+                            <TextBlock Text="Your own animations, like a wave or a nod. Play them from a hotkey, a step or an expression." Style="{StaticResource RowText}" FontSize="13"
+                                       TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding HasNoMoves, Converter={StaticResource BoolToVisible}}" />
+                            <views:PngTimeline Margin="0,8,0,0" Visibility="{Binding HasEditingMove, Converter={StaticResource BoolToVisible}}"
+                                               AutomationProperties.Name="Timeline. Click to move the playhead">
+                                <views:PngTimeline.ColumnDefinitions>
+                                    <ColumnDefinition Width="110" /><ColumnDefinition Width="*" />
+                                </views:PngTimeline.ColumnDefinitions>
+                                <views:PngTimeline.RowDefinitions>
+                                    <RowDefinition Height="20" /><RowDefinition Height="Auto" />
+                                </views:PngTimeline.RowDefinitions>
+                                <TextBlock Text="{Binding TimeText}" Style="{StaticResource RowText}" FontSize="12" VerticalAlignment="Center" />
+                                <ItemsControl Grid.Column="1" ItemsSource="{Binding Ticks}" Focusable="False" IsHitTestVisible="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><Canvas /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemContainerStyle>
+                                        <Style TargetType="ContentPresenter">
+                                            <Setter Property="Canvas.Top" Value="2" />
+                                            <Setter Property="Canvas.Left">
+                                                <Setter.Value>
+                                                    <MultiBinding Converter="{StaticResource TimelineLeft}" ConverterParameter="110|-6">
+                                                        <Binding Path="Fraction" />
+                                                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=views:PngTimeline}" />
+                                                    </MultiBinding>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ItemsControl.ItemContainerStyle>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding Text}" FontSize="12" Foreground="{DynamicResource FaintBrush}" /></DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <ItemsControl Grid.Row="1" Grid.ColumnSpan="2" ItemsSource="{Binding Lanes}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Height="28">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="110" /><ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.ColumnSpan="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}" IsHitTestVisible="False" />
+                                                <TextBlock Text="{Binding Name}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsPicked}" Value="True"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <ItemsControl Grid.Column="1" ItemsSource="{Binding Keys}" Focusable="False">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><Canvas /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemContainerStyle>
+                                                        <Style TargetType="ContentPresenter">
+                                                            <Setter Property="Canvas.Top" Value="6" />
+                                                            <Setter Property="Canvas.Left">
+                                                                <Setter.Value>
+                                                                    <MultiBinding Converter="{StaticResource TimelineLeft}" ConverterParameter="110|-8">
+                                                                        <Binding Path="Fraction" />
+                                                                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=views:PngTimeline}" />
+                                                                    </MultiBinding>
+                                                                </Setter.Value>
+                                                            </Setter>
+                                                        </Style>
+                                                    </ItemsControl.ItemContainerStyle>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Button Style="{StaticResource PngKey}" Command="{Binding Pick}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Tip}" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Canvas Grid.Column="1" Grid.RowSpan="2" IsHitTestVisible="False">
+                                    <Rectangle Width="2" Fill="{DynamicResource TextBrush}"
+                                               Height="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=views:PngTimeline}}">
+                                        <Canvas.Left>
+                                            <MultiBinding Converter="{StaticResource TimelineLeft}" ConverterParameter="110|-1">
+                                                <Binding Path="PlayheadFraction" />
+                                                <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=views:PngTimeline}" />
+                                            </MultiBinding>
+                                        </Canvas.Left>
+                                    </Rectangle>
+                                </Canvas>
+                            </views:PngTimeline>
+                            <TextBlock Text="Move the playhead, then drag, size or turn a part on the stage to set a key." Style="{StaticResource RowText}" FontSize="12"
+                                       TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding HasEditingMove, Converter={StaticResource BoolToVisible}}" />
+                        </StackPanel>
                     </Border>
                 </Grid>
 
@@ -10264,11 +10434,12 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Grid Width="52" Height="52" Margin="0,0,6,6" views:PngTuberViews.LibraryPicture="{Binding File}" Cursor="Hand" Background="Transparent"
-                                                  ToolTip="Drag onto Neutral or Talking, or right-click" AutomationProperties.Name="{Binding Tag}">
+                                                  ToolTip="Drag onto Neutral, Talking or Blink, or right-click" AutomationProperties.Name="{Binding Tag}">
                                                 <Grid.ContextMenu>
                                                     <ContextMenu>
                                                         <MenuItem Header="Use as Neutral" Command="{Binding UseAsQuiet}" />
                                                         <MenuItem Header="Use as Talking" Command="{Binding UseAsTalking}" />
+                                                        <MenuItem Header="Use as Blink" Command="{Binding UseAsBlink}" />
                                                         <Separator />
                                                         <MenuItem Header="Delete" Command="{Binding Delete}" />
                                                     </ContextMenu>
@@ -10357,6 +10528,131 @@
                             </StackPanel>
                         </Border>
                         </StackPanel>
+
+                        <!-- The move being edited -->
+                        <Border Style="{StaticResource Panel}" Margin="0,0,0,8" Visibility="{Binding HasEditingMove, Converter={StaticResource BoolToVisible}}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <Button DockPanel.Dock="Right" Command="{Binding DeleteMove}" Style="{StaticResource IconButton}" Width="28" Height="28" Padding="0"
+                                            ToolTip="Delete this move" AutomationProperties.Name="Delete move">
+                                        <TextBlock Text="&#xE74D;" FontFamily="{StaticResource IconFont}" FontSize="13" />
+                                    </Button>
+                                    <TextBlock Text="Move" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock Text="Name" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding MoveName, UpdateSourceTrigger=LostFocus}" FontSize="14" Margin="0,0,0,10" AutomationProperties.Name="Move name" />
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding MoveLengthText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock Text="Length" Style="{StaticResource RowText}" FontSize="13" />
+                                </DockPanel>
+                                <Slider Style="{StaticResource ValueSlider}" Minimum="0.2" Maximum="10" SmallChange="0.1" LargeChange="0.5" Value="{Binding MoveLength}"
+                                        AutomationProperties.Name="Move length" Margin="0,0,0,10" />
+                                <DockPanel Margin="0,0,0,10">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding MoveLoop}" VerticalAlignment="Center" AutomationProperties.Name="Loop" />
+                                    <TextBlock Text="Loop" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock Text="Hotkey" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding MoveHotkey, UpdateSourceTrigger=LostFocus}" FontSize="14" AutomationProperties.Name="Move hotkey" ToolTip="{Binding HotkeyHint}" />
+                                <TextBlock Text="Like Ctrl+Shift+W. Empty for none." Style="{StaticResource RowText}" FontSize="12" Margin="0,4,0,10" />
+                                <DockPanel>
+                                    <ComboBox DockPanel.Dock="Right" Width="150" FontSize="14" ItemsSource="{Binding MoveWhenChoices}" SelectedItem="{Binding MoveWhen}"
+                                              AutomationProperties.Name="Plays when this expression starts" />
+                                    <TextBlock Text="Plays with" Style="{StaticResource RowText}" FontSize="13" VerticalAlignment="Center" ToolTip="Plays each time this expression starts" />
+                                </DockPanel>
+                                <StackPanel Margin="0,12,0,0" Visibility="{Binding HasPickedKey, Converter={StaticResource BoolToVisible}}">
+                                    <DockPanel Margin="0,0,0,6">
+                                        <Button DockPanel.Dock="Right" Command="{Binding DeleteKey}" Style="{StaticResource FlatButton}" Content="Delete key" FontSize="13" />
+                                        <TextBlock Text="{Binding KeyTitle}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <DockPanel>
+                                        <ComboBox DockPanel.Dock="Right" Width="150" FontSize="14" ItemsSource="{Binding EaseChoices}" SelectedItem="{Binding KeyEase}"
+                                                  AutomationProperties.Name="Easing into this key" />
+                                        <TextBlock Text="Gets here" Style="{StaticResource RowText}" FontSize="13" VerticalAlignment="Center" ToolTip="How it moves from the key before" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- How the picked part, or the whole avatar, moves -->
+                        <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="{Binding MotionTitle}" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="While idle" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,6" />
+                                <Border HorizontalAlignment="Left" Padding="4,4,0,0" CornerRadius="8" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Margin="0,0,0,10">
+                                    <ItemsControl ItemsSource="{Binding IdleChoices}" Focusable="False">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <RadioButton Style="{StaticResource Segment}" Content="{Binding Name}" GroupName="{Binding Group}" IsChecked="{Binding IsChecked}" FontSize="13" Margin="0,0,4,4" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Border>
+                                <TextBlock Text="While talking" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,6" />
+                                <Border HorizontalAlignment="Left" Padding="4,4,0,0" CornerRadius="8" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Margin="0,0,0,10">
+                                    <ItemsControl ItemsSource="{Binding TalkChoices}" Focusable="False">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <RadioButton Style="{StaticResource Segment}" Content="{Binding Name}" GroupName="{Binding Group}" IsChecked="{Binding IsChecked}" FontSize="13" Margin="0,0,4,4" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Border>
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding StrengthText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock Text="Strength" Style="{StaticResource RowText}" FontSize="13" />
+                                </DockPanel>
+                                <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="200" SmallChange="5" LargeChange="20" Value="{Binding MotionStrength}"
+                                        AutomationProperties.Name="Motion strength" Margin="0,0,0,10" />
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SpeedText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock Text="Speed" Style="{StaticResource RowText}" FontSize="13" />
+                                </DockPanel>
+                                <Slider Style="{StaticResource ValueSlider}" Minimum="0.25" Maximum="3" SmallChange="0.05" LargeChange="0.25" Value="{Binding MotionSpeed}"
+                                        AutomationProperties.Name="Motion speed" />
+                                <StackPanel Margin="0,12,0,0" Visibility="{Binding CanSpring, Converter={StaticResource BoolToVisible}}">
+                                    <DockPanel>
+                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Springy}" VerticalAlignment="Center" AutomationProperties.Name="Springy" />
+                                        <StackPanel Margin="0,0,12,0">
+                                            <TextBlock Text="Springy" Style="{StaticResource RowTitle}" />
+                                            <TextBlock Text="Wobbles behind what it moves with, like hair or ears." Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <StackPanel Margin="0,10,0,0" Visibility="{Binding Springy, Converter={StaticResource BoolToVisible}}">
+                                        <DockPanel Margin="0,0,0,4">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding WobbleText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                            <TextBlock Text="Wobble" Style="{StaticResource RowText}" FontSize="13" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding Wobble}" AutomationProperties.Name="Wobble" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding BlinkOn}" VerticalAlignment="Center" AutomationProperties.Name="Blink" />
+                                    <TextBlock Text="Blink" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <StackPanel IsEnabled="{Binding BlinkOn}">
+                                    <DockPanel Margin="0,0,0,4">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding BlinkEveryText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Text="Every" Style="{StaticResource RowText}" FontSize="13" />
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource ValueSlider}" Minimum="1" Maximum="15" SmallChange="0.5" LargeChange="1" Value="{Binding BlinkEvery}"
+                                            AutomationProperties.Name="Blink every" Margin="0,0,0,10" />
+                                    <DockPanel Margin="0,0,0,4">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding BlinkShutText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Text="Shut for" Style="{StaticResource RowText}" FontSize="13" />
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource ValueSlider}" Minimum="40" Maximum="500" SmallChange="10" LargeChange="50" Value="{Binding BlinkShut}"
+                                            AutomationProperties.Name="Blink shut for" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding BlinkHint}" Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
 
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                             <StackPanel>
@@ -10468,17 +10764,6 @@
                                 </Grid>
                                 <TextBlock Text="Set the browser source in OBS to the same size." Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
                             </StackPanel>
-                        </Border>
-
-                        <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
-                            <DockPanel>
-                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding TalkHop}" VerticalAlignment="Center"
-                                          AutomationProperties.Name="Hop when you start talking" />
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                                    <TextBlock Text="Hop when you start talking" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="A small jump in OBS each time." Style="{StaticResource RowText}" FontSize="13" />
-                                </StackPanel>
-                            </DockPanel>
                         </Border>
 
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">

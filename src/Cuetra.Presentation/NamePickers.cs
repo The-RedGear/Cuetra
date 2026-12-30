@@ -36,6 +36,7 @@ public sealed class NamePickers(Func<NameList, IReadOnlyList<string>> names)
         NameList.CSharpStep => "No Run C# steps with a Name yet. Give one a Name, then pick it here.",
         NameList.PngExpression => "Add expressions on Overlays > PNG Tuber.",
         NameList.PngPart => "Add parts on Overlays > PNG Tuber, in Parts.",
+        NameList.PngMove => "Make moves on Overlays > PNG Tuber, under the stage.",
         _ => "None yet. Type a new name, or a %variable%.",
     };
 }

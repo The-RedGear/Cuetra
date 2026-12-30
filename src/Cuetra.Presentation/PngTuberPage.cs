@@ -67,6 +67,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         }, () => Editing != Tuber.Avatar.Default());
         _s.Host.Voices.Changed += () => ui.Post(RebuildLooks);
         InitParts();
+        InitMotion();
         RefreshMics();
         RebuildExpressions();
         RebuildLooks();
@@ -92,7 +93,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
     public bool HasNoPicture => !HasPicture;
 
     /// <summary>The picture on the stage now: Talking while you talk, when there is one.</summary>
-    public string? ShownFile => Part.Showing(Tuber.Expression, IsTalking) is { File.Length: > 0 } v ? Path.Combine(Tuber.AvatarFolder, v.File) : null;
+    public string? ShownFile => Part.Showing(Tuber.Expression, IsTalking, Tuber.Avatar.Default().Id, Blinking) is { File.Length: > 0 } v ? Path.Combine(Tuber.AvatarFolder, v.File) : null;
 
     public RelayCommand PickQuiet { get; }
     public RelayCommand PickTalking { get; }
@@ -104,7 +105,8 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
 
     void Pick(string when)
     {
-        var file = _ui.PickOpenFile($"Pick the {(when == PngTuberService.Talking ? "Talking" : "Quiet")} picture for {Editing.Name}", PictureFilter);
+        var word = when == PngTuberService.Talking ? "Talking" : when == PngTuberService.Blink ? "Blink (eyes shut)" : "Neutral";
+        var file = _ui.PickOpenFile($"Pick the {word} picture for {Editing.Name}", PictureFilter);
         if (file is null) return;
         AddPicture(when, file);
     }
@@ -217,6 +219,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         RebuildLooks();
         RebuildParts();
         Raise(nameof(SlotsTitle)); Raise(nameof(UseFirstText));
+        Raise(nameof(MoveWhenChoices)); Raise(nameof(MoveWhen));
         RaiseShows();
         RaisePictures();
     }
@@ -301,6 +304,9 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
 
     public void EndMove()
     {
+        var grabbed = _grab != Grab.None;
+        _grab = Grab.None;
+        if (grabbed && EndKeyEdit(_dirty)) { _dirty = false; return; }
         if (!_dirty) return;
         _dirty = false;
         Tuber.Save();
@@ -413,14 +419,6 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
 
     public RelayCommand TestTalk { get; }
 
-    // ------------------------------------------------------------------ motion
-
-    public bool TalkHop
-    {
-        get => Tuber.Avatar.Motion.TalkHop;
-        set { if (value == Tuber.Avatar.Motion.TalkHop) return; Tuber.Avatar.Motion.TalkHop = value; Tuber.Save(); Raise(); }
-    }
-
     // ------------------------------------------------------------------ on stream
 
     public string Url => _s.Host.Overlay.Url.TrimEnd('/') + "/pngtuber";
@@ -454,6 +452,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         Tuber.PageOpen = true;
         RefreshMics();
         _ticker ??= _ui.Every(TimeSpan.FromMilliseconds(250), Tick);
+        StartFrames();
         Raise(nameof(MicStatus));
     }
 
@@ -463,6 +462,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         Flush();
         _ticker?.Dispose();
         _ticker = null;
+        StopFrames();
         _level = MicLevel.Silence;
         Raise(nameof(LevelFraction));
     }
@@ -500,8 +500,14 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         Raise(nameof(IsTalking));
         Raise(nameof(TalkingText));
         Raise(nameof(ShownFile));
+        var moves = string.Join("|", Tuber.Avatar.Moves.Select(m => m.Id + m.Name + m.Hotkey));
+        if (moves != _lastMoves) { _lastMoves = moves; RaiseMoves(); }
+        Raise(nameof(PlayText));
+        Raise(nameof(BlinkHint));
         RaiseStage();
     }
+
+    string _lastMoves = "";
 
     void RaisePictures()
     {
@@ -509,6 +515,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         RaisePartPictures();
         Raise(nameof(SizePercent));
         RemoveQuiet.NotifyCanExecuteChanged(); RemoveTalking.NotifyCanExecuteChanged();
+        Raise(nameof(BlinkFile)); Raise(nameof(BlinkHint)); RemoveBlink?.NotifyCanExecuteChanged();
         RaiseStage();
     }
 

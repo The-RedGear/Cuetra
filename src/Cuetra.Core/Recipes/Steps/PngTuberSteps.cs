@@ -9,7 +9,7 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
     const string Outputs = "Sets %pngExpression% (its name), %pngExpressionId%, %pngExpressionBefore%, %pngTalking% (true or false) and %pngTalkingFrom%. Any recipe can also read %pngExpressions%, %pngInObs% and more, see Variables.";
 
     /// <summary>What Change PNG Tuber setting can change.</summary>
-    public static readonly string[] Settings = ["mic", "talk at", "stay open", "size", "x", "y", "move by", "hop", "hop height", "voices move the mouth", "sounds move the mouth", "sound expression", "canvas size", "mode"];
+    public static readonly string[] Settings = ["mic", "talk at", "stay open", "size", "x", "y", "move by", "hop", "hop height", "voices move the mouth", "sounds move the mouth", "sound expression", "canvas size", "mode", "blink", "blink every", "blink shut"];
     public static readonly string[] ExpressionSettings = ["name", "hotkey", "go back after"];
 
     public static readonly StepInfo[] Definitions =
@@ -23,7 +23,7 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
         new("pngtuber.next", "PNG Tuber", "Next PNG Tuber expression", "Steps through your expressions in page order, and round again. " + Outputs, [
             new("direction", "Which way", ArgKind.Choice, Default: "next", Choices: new[] { "next", "previous" })]),
         new("pngtuber.setting", "PNG Tuber", "Change PNG Tuber setting", "Changes any setting from the PNG Tuber page and saves it, like the mic, Talk at, size or place. " + Outputs, [
-            new("setting", "Setting", ArgKind.Choice, true, "Talk at is dB (like -34), Stay open is ms, size is percent, x and y are canvas pixels, move by is x,y (like 20,-10). Switches take on, off or toggle. Sound expression takes an expression's name, empty for none. Canvas size is width x height, like 1920x1080. Mode is simple or parts.", "talk at", Settings),
+            new("setting", "Setting", ArgKind.Choice, true, "Talk at is dB (like -34), Stay open is ms, size is percent, x and y are canvas pixels, move by is x,y (like 20,-10). Switches take on, off or toggle. Sound expression takes an expression's name, empty for none. Canvas size is width x height, like 1920x1080. Mode is simple or parts. Blink is a switch, blink every is seconds, blink shut is ms.", "talk at", Settings),
             new("value", "Value", ArgKind.Text, false, "Variables work, like %rewardInput%. Start with + or - to change a number by that much, like +5. Talk at is always below 0, so -40 sets it; +5 or +-5 changes it.", "")]),
         new("pngtuber.expression-setting", "PNG Tuber", "Change PNG Tuber expression", "Renames an expression, gives it a hotkey (like Ctrl+Shift+1, empty for none) or sets its Go back after in seconds. " + Outputs, [
             new("expression", "Expression", ArgKind.Text, true, "Its name, like Happy.", "Happy"),
@@ -33,9 +33,9 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
             new("name", "Name", ArgKind.Text, true, null, "Surprised")]),
         new("pngtuber.remove-expression", "PNG Tuber", "Delete PNG Tuber expression", "Deletes an expression and its pictures. The first expression can not be deleted. " + Outputs, [
             new("expression", "Expression", ArgKind.Text, true, null, "")]),
-        new("pngtuber.picture", "PNG Tuber", "Set PNG Tuber picture", "Copies a picture in as an expression's Neutral or Talking picture, or takes it away when File is empty. " + Outputs, [
+        new("pngtuber.picture", "PNG Tuber", "Set PNG Tuber picture", "Copies a picture in as an expression's Neutral, Talking or Blink picture, or takes it away when File is empty. " + Outputs, [
             new("expression", "Expression", ArgKind.Text, false, "Empty for the first expression.", ""),
-            new("when", "Picture", ArgKind.Choice, Default: "neutral", Choices: new[] { "neutral", "talking" }, Help: "Quiet works too, from older recipes."),
+            new("when", "Picture", ArgKind.Choice, Default: "neutral", Choices: new[] { "neutral", "talking", "blink" }, Help: "Quiet works too, from older recipes."),
             new("file", "File", ArgKind.Text, false, "A PNG, GIF, WebP or JPEG on this PC, like C:\\Avatars\\happy.png. Variables work.", "")]),
         new("pngtuber.voice-look", "PNG Tuber", "Set PNG Tuber look for a voice", "While this voice talks, the PNG Tuber shows this expression, then goes back. Empty expression: no look of its own. " + Outputs, [
             new("voice", "Voice", ArgKind.Voice, true, "One of your voices. Takes a %variable% with a voice's name."),
@@ -43,10 +43,10 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
         new("pngtuber.part-show", "PNG Tuber", "Show or hide PNG Tuber part", "Shows or hides one part of a parts avatar on every browser source, like a hat or a waving hand, until Cuetra restarts. Sets %pngPart% and %pngPartShown% (true or false).", [
             new("part", "Part", ArgKind.Text, true, "Its name from the PNG Tuber page, like Hat. Variables work.", "Hat"),
             new("show", "Do", ArgKind.Choice, Default: "toggle", Choices: new[] { "show", "hide", "toggle" })]),
-        new("pngtuber.part-picture", "PNG Tuber", "Set PNG Tuber part picture", "Copies a picture in as one part's Neutral or Talking picture for an expression, or takes it out of the slot when File is empty. Sets %pngPart%.", [
+        new("pngtuber.part-picture", "PNG Tuber", "Set PNG Tuber part picture", "Copies a picture in as one part's Neutral, Talking or Blink picture for an expression, or takes it out of the slot when File is empty. Sets %pngPart%.", [
             new("part", "Part", ArgKind.Text, true, "Like Mouth.", "Mouth"),
             new("expression", "Expression", ArgKind.Text, false, "Empty for the first expression.", ""),
-            new("when", "Picture", ArgKind.Choice, Default: "neutral", Choices: new[] { "neutral", "talking" }, Help: "Quiet works too, from older recipes."),
+            new("when", "Picture", ArgKind.Choice, Default: "neutral", Choices: new[] { "neutral", "talking", "blink" }, Help: "Quiet works too, from older recipes."),
             new("file", "File", ArgKind.Text, false, "A PNG, GIF, WebP or JPEG on this PC. Variables work.", "")]),
         new("pngtuber.part-place", "PNG Tuber", "Move PNG Tuber part", "Moves, sizes or turns one part and saves. Empty boxes stay as they are. Start with + or - to change by that much, like +20. Sets %pngPart%, %pngPartX%, %pngPartY%, %pngPartSize% and %pngPartTurn%.", [
             new("part", "Part", ArgKind.Text, true, "Like Hat.", "Hat"),
@@ -54,6 +54,18 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
             new("y", "Y", ArgKind.Text, false, null, ""),
             new("size", "Size", ArgKind.Text, false, "Percent, 100 is the picture's own size.", ""),
             new("turn", "Turn", ArgKind.Text, false, "Degrees, clockwise.", "")]),
+        new("pngtuber.move-play", "PNG Tuber", "Play PNG Tuber move", "Plays one of your moves, like Wave, on every browser source. Sets %pngMove%.", [
+            new("move", "Move", ArgKind.Text, true, "Its name from the PNG Tuber page, like Wave. Variables work.", "Wave"),
+            new("loop", "Play", ArgKind.Choice, Default: "as set", Choices: new[] { "as set", "once", "loop" }, Help: "As set uses the move's own Loop switch.")]),
+        new("pngtuber.move-stop", "PNG Tuber", "Stop PNG Tuber move", "Stops the move playing now, if any. Sets %pngMove% to the one it stopped.", []),
+        new("pngtuber.motion", "PNG Tuber", "Set PNG Tuber motion", "Changes how a part moves while idle or while talking, and saves. Empty boxes stay as they are. Sets %pngIdleMotion% and %pngTalkMotion%.", [
+            new("part", "Part", ArgKind.Text, false, "Like Hair. Empty: the whole avatar in Simple, the top part in Parts.", ""),
+            new("idle", "While idle", ArgKind.Text, false, "none, breathe, float or sway. Variables work.", ""),
+            new("talk", "While talking", ArgKind.Text, false, "none, bounce, shake, squash, tilt or hop.", ""),
+            new("strength", "Strength", ArgKind.Text, false, "Percent, 0 to 200. Start with + or - to change it.", ""),
+            new("speed", "Speed", ArgKind.Text, false, "1 is normal, 0.25 to 3.", "")]),
+        new("pngtuber.blink", "PNG Tuber", "Blink PNG Tuber", "Blinks now, or turns blinking on or off and saves. Only parts with a Blink picture blink. Sets %pngBlink%.", [
+            new("do", "Do", ArgKind.Choice, Default: "blink now", Choices: new[] { "blink now", "on", "off", "toggle" })]),
         new("pngtuber.get", "PNG Tuber", "Get PNG Tuber", "Reads your PNG Tuber. " + Outputs + " Also %pngExpressionCount%, and %pngExpressionList%, every expression's name, one a line. %pngTalkingFrom% is mic, voice, sound or test.", []),
     ];
 
@@ -166,7 +178,7 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
             {
                 var name = ctx.OptionalArg(step, "expression")?.Trim() ?? "";
                 var e = name.Length == 0 ? t.Avatar.Default() : Find(t, name);
-                var when = string.Equals(ctx.OptionalArg(step, "when")?.Trim(), "talking", StringComparison.OrdinalIgnoreCase) ? PngTuberService.Talking : PngTuberService.Quiet;
+                var when = When(ctx.OptionalArg(step, "when"));
                 var file = (ctx.OptionalArg(step, "file") ?? "").Trim().Trim('"');
                 if (ctx.Simulated) { ToolSteps.Say(ctx, file.Length == 0 ? $"Would take away {e.Name}'s {Word(when)} picture (simulated)." : $"Would use {file} as {e.Name}'s {Word(when)} picture (simulated)."); Set(ctx, t, before, null); break; }
                 if (file.Length == 0) t.RemovePicture(e.Id, when);
@@ -210,7 +222,7 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
                 if (part.IsGroup) throw new StepException($"{info.Title}: {part.Name} is a group, so it has no pictures. Name one of its parts.");
                 var name = ctx.OptionalArg(step, "expression")?.Trim() ?? "";
                 var e = name.Length == 0 ? t.Avatar.Default() : Find(t, name);
-                var when = string.Equals(ctx.OptionalArg(step, "when")?.Trim(), "talking", StringComparison.OrdinalIgnoreCase) ? PngTuberService.Talking : PngTuberService.Quiet;
+                var when = When(ctx.OptionalArg(step, "when"));
                 var file = (ctx.OptionalArg(step, "file") ?? "").Trim().Trim('"');
                 ctx.Vars["pngPart"] = part.Name;
                 if (ctx.Simulated) { ToolSteps.Say(ctx, file.Length == 0 ? $"Would take {part.Name}'s {Word(when)} picture for {e.Name} out (simulated)." : $"Would use {file} as {part.Name}'s {Word(when)} picture for {e.Name} (simulated)."); break; }
@@ -241,6 +253,64 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
                 ctx.Vars["pngPartTurn"] = nt.ToString("0.#", c);
                 break;
             }
+            case "pngtuber.move-play":
+            {
+                var name = (ctx.OptionalArg(step, "move") ?? "").Trim();
+                if (name.Length == 0) throw new StepException($"{info.Title}: say which move, like Wave. Check the variables it uses.");
+                var m = t.Avatar.FindMove(name) ?? throw new StepException(t.Avatar.Moves.Count == 0
+                    ? $"{info.Title}: there is no move called \"{name}\". Make moves on Overlays > PNG Tuber, under the stage."
+                    : $"{info.Title}: there is no move called \"{name}\". The PNG Tuber has {string.Join(", ", t.Avatar.Moves.Select(x => x.Name))}.");
+                var how = (ctx.OptionalArg(step, "loop") ?? "as set").Trim().ToLowerInvariant();
+                bool? loop = how switch { "once" => false, "loop" => true, "as set" or "" => null, _ => throw new StepException($"{info.Title}: Play takes as set, once or loop, not \"{how}\".") };
+                if (ctx.Simulated) ToolSteps.Say(ctx, $"Would play {m.Name} (simulated).");
+                else t.PlayMove(m.Id, loop, "recipe " + ctx.Recipe.Name);
+                ctx.Vars["pngMove"] = m.Name;
+                break;
+            }
+            case "pngtuber.move-stop":
+                ctx.Vars["pngMove"] = t.PlayingMove?.Name ?? "";
+                if (ctx.Simulated) ToolSteps.Say(ctx, "Would stop the move (simulated).");
+                else t.StopMove("recipe " + ctx.Recipe.Name);
+                break;
+            case "pngtuber.motion":
+            {
+                var name = (ctx.OptionalArg(step, "part") ?? "").Trim();
+                var part = name.Length == 0 ? t.Avatar.Main() : Part(t, name);
+                string Box(string n) => (ctx.OptionalArg(step, n) ?? "").Trim().ToLowerInvariant();
+                var (idle, talk, strength, speed) = (Box("idle"), Box("talk"), Box("strength"), Box("speed"));
+                if (idle.Length > 0 && !PngAnimate.IdleKinds.Contains(idle)) throw new StepException($"{info.Title}: While idle takes {string.Join(", ", PngAnimate.IdleKinds)}, not \"{idle}\".");
+                if (talk.Length > 0 && !PngAnimate.TalkKinds.Contains(talk)) throw new StepException($"{info.Title}: While talking takes {string.Join(", ", PngAnimate.TalkKinds)}, not \"{talk}\".");
+                var m = part.Motion;
+                var ni = idle.Length > 0 ? idle : m.Idle;
+                var nt = talk.Length > 0 ? talk : m.Talk;
+                var ns = strength.Length > 0 ? (int)Math.Round(Number(strength, m.Strength, "Strength", 0, 200)) : m.Strength;
+                var np = speed.Length > 0 ? Math.Round(Number(speed, m.Speed, "Speed", 0.25, 3), 2) : m.Speed;
+                if (ctx.Simulated) ToolSteps.Say(ctx, $"Would set {part.Name} to {ni} while idle and {nt} while talking, {ns}% at {np:0.##}x (simulated).");
+                else { (m.Idle, m.Talk, m.Strength, m.Speed) = (ni, nt, ns, np); t.Save(); }
+                ctx.Vars["pngIdleMotion"] = ni;
+                ctx.Vars["pngTalkMotion"] = nt;
+                break;
+            }
+            case "pngtuber.blink":
+            {
+                var how = (ctx.OptionalArg(step, "do") ?? "blink now").Trim().ToLowerInvariant();
+                var b = t.Avatar.Blink;
+                if (how is "blink now" or "")
+                {
+                    if (!ctx.Simulated) t.BlinkNow();
+                    else ToolSteps.Say(ctx, "Would blink (simulated).");
+                    if (!t.Avatar.AllParts().Any(x => x.Part.Variants.Any(v => v.When == PngTuberService.Blink)))
+                        ToolSteps.Say(ctx, "No part has a Blink picture yet, so nothing blinks. Add one on the PNG Tuber page.");
+                }
+                else
+                {
+                    var on = Switch(how, b.On, "Do");
+                    if (ctx.Simulated) ToolSteps.Say(ctx, $"Would turn blinking {(on ? "on" : "off")} (simulated).");
+                    else { b.On = on; t.Save(); }
+                }
+                ctx.Vars["pngBlink"] = b.On;
+                break;
+            }
             case "pngtuber.get":
                 Set(ctx, t, before, null);
                 ctx.Vars["pngExpressionCount"] = t.Avatar.Expressions.Count;
@@ -253,7 +323,16 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
         return Task.FromResult(StepOutcome.Continue);
     }
 
-    static string Word(string when) => when == PngTuberService.Talking ? "Talking" : "Neutral";
+    static string Word(string when) => when == PngTuberService.Talking ? "Talking" : when == PngTuberService.Blink ? "Blink" : "Neutral";
+
+    /// <summary>neutral (or quiet, from older recipes), talking or blink.</summary>
+    string When(string? text) => (text ?? "").Trim().ToLowerInvariant() switch
+    {
+        "talking" => PngTuberService.Talking,
+        "blink" => PngTuberService.Blink,
+        "neutral" or "quiet" or "" => PngTuberService.Quiet,
+        var x => throw new StepException($"{info.Title}: Picture takes neutral, talking or blink, not \"{x}\"."),
+    };
 
     PngExpression Find(PngTuberService t, string? name)
     {
@@ -321,8 +400,15 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
                 part.Y = Math.Clamp(part.Y + dy, 0, a.Height);
                 break;
             }
-            case "hop": a.Motion.TalkHop = Switch(value, a.Motion.TalkHop, "Hop"); break;
-            case "hop height": a.Motion.HopPixels = (int)Number(value, a.Motion.HopPixels, "Hop height", 0, 200); break;
+            // Hop is the top part's talk motion now; hop height is its strength (30 pixels at 100%).
+            case "hop":
+                if (Switch(value, part.Motion.Talk == "hop", "Hop")) part.Motion.Talk = "hop";
+                else if (part.Motion.Talk == "hop") part.Motion.Talk = "none";
+                break;
+            case "hop height": part.Motion.Strength = (int)Math.Round(Number(value, part.Motion.Strength * 0.3, "Hop height", 0, 60) / 0.3); break;
+            case "blink": a.Blink.On = Switch(value, a.Blink.On, "Blink"); break;
+            case "blink every": a.Blink.EverySeconds = Math.Round(Number(value, a.Blink.EverySeconds, "Blink every", 0.5, 60), 1); break;
+            case "blink shut": a.Blink.ShutMs = (int)Number(value, a.Blink.ShutMs, "Blink shut", 30, 1000); break;
             case "voices move the mouth": a.Voice.Voices = Switch(value, a.Voice.Voices, "Voices move the mouth"); break;
             case "sounds move the mouth": a.Voice.Sounds = Switch(value, a.Voice.Sounds, "Sounds move the mouth"); break;
             case "sound expression": a.Voice.SoundExpression = value.Length == 0 ? "" : Find(t, value).Id; break;

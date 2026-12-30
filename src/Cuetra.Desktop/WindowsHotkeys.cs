@@ -32,7 +32,8 @@ internal static class WindowsHotkeys
             if (!UnregisterHotKey(handle, id)) Error("Windows could not release a shortcut. Restart Cuetra.");
         }, Error);
         void Refresh() => window.Dispatcher.InvokeAsync(() => bindings.Refresh(host.Runtime.Recipes,
-            host.PngTuber.Hotkeys().Select(h => (h.Chord, $"PNG Tuber expression {h.Expression.Name}"))));
+            host.PngTuber.Hotkeys().Select(h => (h.Chord, $"PNG Tuber expression {h.Expression.Name}"))
+                .Concat(host.PngTuber.MoveHotkeys().Select(h => (h.Chord, $"PNG Tuber move {h.Move.Name}")))));
         void Message(ref MSG msg, ref bool handled)
         {
             if (msg.hwnd != handle || msg.message != 0x312 || bindings.Lookup((int)msg.wParam) is not { } chord) return;

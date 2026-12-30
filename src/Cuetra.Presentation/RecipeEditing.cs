@@ -824,6 +824,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
                 NameList.IncomingWebhook => h.Webhooks.All.Select(w => w.Name),
                 NameList.PngExpression => h.PngTuber.Avatar.Expressions.Select(e => e.Name),
                 NameList.PngPart => h.PngTuber.Avatar.AllParts().Select(x => x.Part.Name),
+                NameList.PngMove => h.PngTuber.Avatar.Moves.Select(m => m.Name),
                 _ => [],
             };
         }

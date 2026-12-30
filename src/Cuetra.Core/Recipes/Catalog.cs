@@ -479,6 +479,10 @@ public static class Catalog
         ("pngtuber.part-show", "PNG Tuber", null),
         ("pngtuber.part-picture", "PNG Tuber", null),
         ("pngtuber.part-place", "PNG Tuber", null),
+        ("pngtuber.move-play", "PNG Tuber", null),
+        ("pngtuber.move-stop", "PNG Tuber", null),
+        ("pngtuber.motion", "PNG Tuber", null),
+        ("pngtuber.blink", "PNG Tuber", null),
 
         ("web.fetch", "Files and web", null),
         ("file.read", "Files and web", null),
@@ -1275,6 +1279,8 @@ public static class Catalog
         yield return T(PngTuber.PngTuberService.StartedTalkingType, "PNG Tuber started talking", "Your PNG Tuber's mouth opened. %pngTalkingFrom% is mic, voice, sound or test. It fires often, once a sentence or so.", "pngExpression", "pngTalkingFrom");
         yield return T(PngTuber.PngTuberService.StoppedTalkingType, "PNG Tuber stopped talking", "Your PNG Tuber's mouth shut after Stay open.", "pngExpression", "pngTalkingFrom");
         yield return T(PngTuber.PngTuberService.PartType, "PNG Tuber part shown or hidden", "A part of your PNG Tuber was shown or hidden, by a recipe or the page. %pngPartShown% is true or false.", "pngPart", "pngPartId", "pngPartShown", "pngPartBy");
+        yield return T(PngTuber.PngTuberService.MoveStartedType, "PNG Tuber move started", "One of your PNG Tuber moves started, from a hotkey, a recipe, an expression or the page. %pngMoveBy% says which.", "pngMove", "pngMoveId", "pngMoveBy", "pngMoveLoop");
+        yield return T(PngTuber.PngTuberService.MoveFinishedType, "PNG Tuber move finished", "A PNG Tuber move played to its end, or was stopped. %pngMoveStopped% is true when it was stopped. Looping moves only finish when stopped.", "pngMove", "pngMoveId", "pngMoveBy", "pngMoveStopped");
     }
 
     static IEnumerable<TriggerInfo> GoalTriggers()

@@ -354,6 +354,7 @@ public sealed partial class PngTuberPage
         RaiseShows();
         RaisePictures();
         RaisePlace();
+        RaiseMotion();
     }
 
     // ------------------------------------------------------------------ the part's own pictures
@@ -455,7 +456,7 @@ public sealed partial class PngTuberPage
         foreach (var (p, _, _) in Tuber.Avatar.AllParts())
         {
             if (AnyHidden(p)) continue;
-            if (p.Showing(Tuber.Expression, IsTalking, Tuber.Avatar.Default().Id) is { File.Length: > 0 } v) list.Add((p, v));
+            if (p.Showing(Tuber.Expression, IsTalking, Tuber.Avatar.Default().Id, Blinking) is { File.Length: > 0 } v) list.Add((p, v));
         }
         return list;
     }
@@ -495,7 +496,7 @@ public sealed partial class PngTuberPage
         {
             var (p, v) = now[i];
             var (w, h) = SizeOf(v);
-            StageParts[i].Update(Path.Combine(Tuber.AvatarFolder, v.File), w, h, PngPlace.Picture(a, p, w, h), OffOnStream(p) ? 0.35 : 1);
+            StageParts[i].Update(Path.Combine(Tuber.AvatarFolder, v.File), w, h, PngPlace.Picture(a, p, w, h, _poses), OffOnStream(p) ? 0.35 : 1);
         }
         DrawSelection();
         Raise(nameof(StageEmpty)); Raise(nameof(StageEmptyText));
@@ -506,13 +507,13 @@ public sealed partial class PngTuberPage
     {
         var a = Tuber.Avatar;
         var p = Part;
-        var own = p.Showing(Tuber.Expression, IsTalking, a.Default().Id);
+        var own = p.Showing(Tuber.Expression, IsTalking, a.Default().Id, Blinking);
         if (own is { File.Length: > 0 })
         {
             var (w, h) = SizeOf(own);
-            return PngPlace.Corners(a, p, w, h);
+            return PngPlace.Corners(a, p, w, h, _poses);
         }
-        var points = Visible().Where(x => PngAvatar.Within(x.Part, p)).SelectMany(x => { var (w, h) = SizeOf(x.Variant); return PngPlace.Corners(a, x.Part, w, h); }).ToList();
+        var points = Visible().Where(x => PngAvatar.Within(x.Part, p)).SelectMany(x => { var (w, h) = SizeOf(x.Variant); return PngPlace.Corners(a, x.Part, w, h, _poses); }).ToList();
         if (points.Count == 0) return null;
         var (l, t, r, b) = (points.Min(q => q.X), points.Min(q => q.Y), points.Max(q => q.X), points.Max(q => q.Y));
         return [(l, t), (r, t), (r, b), (l, b)];
@@ -521,7 +522,7 @@ public sealed partial class PngTuberPage
     void DrawSelection()
     {
         Handles.Clear();
-        var pivot = PngPlace.Pivot(Tuber.Avatar, Part);
+        var pivot = PngPlace.Pivot(Tuber.Avatar, Part, _poses);
         var box = Box();
         string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
         if (box is not null)
@@ -560,14 +561,21 @@ public sealed partial class PngTuberPage
     {
         _grab = Grab.None;
         _from = (x, y);
-        if (!IsParts) { _grab = Grab.Move; return true; }
+        if (!IsParts) { _grab = Grab.Move; BeginKeyEdit(); return true; }
         var a = Tuber.Avatar;
-        var pivot = PngPlace.Pivot(a, Part);
+        var pivot = PngPlace.Pivot(a, Part, _poses);
         var reach = HandleSize;
-        if (alt && Distance(pivot, (x, y)) <= reach * 1.5) { _grab = Grab.Pivot; return true; }
+        if (alt && Distance(pivot, (x, y)) <= reach * 1.5)
+        {
+            if (EditingMove is not null) { Message = "Close the move under the stage to move the turning point."; return false; }
+            _grab = Grab.Pivot;
+            return true;
+        }
         foreach (var h in Handles)
         {
             if (h.Kind == "pivot" || Distance((h.X, h.Y), (x, y)) > reach) continue;
+            BeginKeyEdit();
+            pivot = PngPlace.Pivot(a, Part, _poses);
             _grab = h.Kind == "turn" ? Grab.Turn : Grab.Size;
             _startScale = Part.Scale;
             _startTurn = Part.Rotation;
@@ -580,9 +588,10 @@ public sealed partial class PngTuberPage
         {
             var (p, v) = visible[i];
             var (w, h) = SizeOf(v);
-            if (!PngPlace.Hits(a, p, w, h, x, y)) continue;
+            if (!PngPlace.Hits(a, p, w, h, x, y, _poses)) continue;
             // A click on a part inside the picked group or part moves the whole of it.
             if (!PngAvatar.Within(p, Part)) PickPart(p);
+            BeginKeyEdit();
             _grab = Grab.Move;
             return true;
         }
@@ -600,7 +609,7 @@ public sealed partial class PngTuberPage
                 break;
             case Grab.Size:
             {
-                var d = Distance(PngPlace.Pivot(a, Part), (x, y));
+                var d = Distance(PngPlace.Pivot(a, Part, _poses), (x, y));
                 Part.Scale = Math.Round(Math.Clamp(_startScale * d / _startDistance, 0.02, 20), 4);
                 _dirty = true;
                 RaisePlace();
@@ -608,7 +617,7 @@ public sealed partial class PngTuberPage
             }
             case Grab.Turn:
             {
-                var turn = _startTurn + Angle(PngPlace.Pivot(a, Part), (x, y)) - _startAngle;
+                var turn = _startTurn + Angle(PngPlace.Pivot(a, Part, _poses), (x, y)) - _startAngle;
                 turn = ((turn + 180) % 360 + 360) % 360 - 180;
                 Part.Rotation = Math.Round(turn, 1);
                 _dirty = true;
@@ -636,6 +645,7 @@ public sealed class PngPartRow
         Thumb = thumb;
         OffOnStream = offOnStream;
         StageHidden = page.StageHides(part);
+        MotionTag = page.MotionTag(part);
         var count = part.Library().Count();
         PictureTag = !part.IsGroup && count > 1 ? count.ToString(CultureInfo.InvariantCulture) : "";
         Pick = new RelayCommand(() => page.PickPart(part));
@@ -654,6 +664,9 @@ public sealed class PngPartRow
     /// <summary>How many pictures the part keeps, when more than one.</summary>
     public string PictureTag { get; }
     public bool HasPictureTag => PictureTag.Length > 0;
+    /// <summary>What the part does: Breathe, Springy, Blinks and the like.</summary>
+    public string MotionTag { get; }
+    public bool HasMotionTag => MotionTag.Length > 0;
     /// <summary>Hidden on the stage only, while you work.</summary>
     public bool StageHidden { get; }
     /// <summary>Hidden on stream by a step or the Show on stream switch.</summary>
@@ -718,6 +731,7 @@ public sealed class PngLibraryPicture
         IsTalking = talking;
         UseAsQuiet = new RelayCommand(() => page.UseLibraryPicture(file, PngTuberService.Quiet));
         UseAsTalking = new RelayCommand(() => page.UseLibraryPicture(file, PngTuberService.Talking));
+        UseAsBlink = new RelayCommand(() => page.UseLibraryPicture(file, PngTuberService.Blink));
         Delete = new RelayCommand(() => page.RemoveLibraryPicture(file));
     }
 
@@ -729,5 +743,6 @@ public sealed class PngLibraryPicture
     public string Tag => IsQuiet && IsTalking ? "Both" : IsQuiet ? "Neutral" : IsTalking ? "Talking" : "";
     public RelayCommand UseAsQuiet { get; }
     public RelayCommand UseAsTalking { get; }
+    public RelayCommand UseAsBlink { get; }
     public RelayCommand Delete { get; }
 }

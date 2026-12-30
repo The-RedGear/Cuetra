@@ -49,37 +49,48 @@ public readonly record struct Affine(double M11, double M12, double M21, double 
 public static class PngPlace
 {
     /// <summary>A part's own place inside its parent.</summary>
-    public static Affine Local(PngPart p) => Affine.Size(p.Scale, p.Scale) * Affine.Turn(p.Rotation) * Affine.Move(p.X, p.Y);
-
-    /// <summary>A part's place on the canvas.</summary>
-    public static Affine World(PngAvatar a, PngPart p)
+    public static Affine Local(PngPart p, PngPose pose = default)
     {
-        var m = Local(p);
-        for (var parent = a.ParentOf(p); parent is not null; parent = a.ParentOf(parent)) m *= Local(parent);
+        var (sx, sy) = pose == default ? (1.0, 1.0) : (pose.Sx, pose.Sy);
+        return Affine.Size(p.Scale * sx, p.Scale * sy) * Affine.Turn(p.Rotation + pose.Turn) * Affine.Move(p.X + pose.Dx, p.Y + pose.Dy);
+    }
+
+    /// <summary>A part's place on the canvas, with each part's pose (motion or a move) when given.</summary>
+    public static Affine World(PngAvatar a, PngPart p, IReadOnlyDictionary<string, PngPose>? poses = null)
+    {
+        var m = Local(p, PoseOf(poses, p));
+        for (var parent = a.ParentOf(p); parent is not null; parent = a.ParentOf(parent)) m *= Local(parent, PoseOf(poses, parent));
         return m;
     }
 
+    static PngPose PoseOf(IReadOnlyDictionary<string, PngPose>? poses, PngPart p) => poses is not null && poses.TryGetValue(p.Id, out var pose) ? pose : default;
+
     /// <summary>The canvas place of the parent, or none at the top.</summary>
-    public static Affine ParentWorld(PngAvatar a, PngPart p) => a.ParentOf(p) is { } parent ? World(a, parent) : Affine.Identity;
+    public static Affine ParentWorld(PngAvatar a, PngPart p, IReadOnlyDictionary<string, PngPose>? poses = null) =>
+        a.ParentOf(p) is { } parent ? World(a, parent, poses) : Affine.Identity;
 
     /// <summary>Where a picture's own pixels land on the canvas: centered on the picture point, flipped there.</summary>
-    public static Affine Picture(PngAvatar a, PngPart p, double width, double height) =>
-        Affine.Move(-width / 2, -height / 2) * Affine.Size(p.FlipX ? -1 : 1, p.FlipY ? -1 : 1) * Affine.Move(p.PictureX, p.PictureY) * World(a, p);
+    public static Affine Picture(PngAvatar a, PngPart p, double width, double height, IReadOnlyDictionary<string, PngPose>? poses = null) =>
+        Affine.Move(-width / 2, -height / 2) * Affine.Size(p.FlipX ? -1 : 1, p.FlipY ? -1 : 1) * Affine.Move(p.PictureX, p.PictureY) * World(a, p, poses);
 
     /// <summary>The turning point on the canvas.</summary>
-    public static (double X, double Y) Pivot(PngAvatar a, PngPart p) => ParentWorld(a, p).Apply(p.X, p.Y);
+    public static (double X, double Y) Pivot(PngAvatar a, PngPart p, IReadOnlyDictionary<string, PngPose>? poses = null)
+    {
+        var pose = PoseOf(poses, p);
+        return ParentWorld(a, p, poses).Apply(p.X + pose.Dx, p.Y + pose.Dy);
+    }
 
     /// <summary>The picture's four corners on the canvas, clockwise from top left.</summary>
-    public static (double X, double Y)[] Corners(PngAvatar a, PngPart p, double width, double height)
+    public static (double X, double Y)[] Corners(PngAvatar a, PngPart p, double width, double height, IReadOnlyDictionary<string, PngPose>? poses = null)
     {
-        var m = Picture(a, p, width, height);
+        var m = Picture(a, p, width, height, poses);
         return [m.Apply(0, 0), m.Apply(width, 0), m.Apply(width, height), m.Apply(0, height)];
     }
 
     /// <summary>True when a canvas point is on the picture.</summary>
-    public static bool Hits(PngAvatar a, PngPart p, double width, double height, double x, double y)
+    public static bool Hits(PngAvatar a, PngPart p, double width, double height, double x, double y, IReadOnlyDictionary<string, PngPose>? poses = null)
     {
-        var (u, v) = Picture(a, p, width, height).Invert().Apply(x, y);
+        var (u, v) = Picture(a, p, width, height, poses).Invert().Apply(x, y);
         return u >= 0 && v >= 0 && u <= width && v <= height;
     }
 

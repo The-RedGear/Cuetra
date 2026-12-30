@@ -25,7 +25,20 @@ public sealed class PngAvatar
     /// <summary>Looks the avatar can switch between, like Happy or Angry. The first is the one it starts in.</summary>
     public List<PngExpression> Expressions { get; set; } = new();
     public PngVoice Voice { get; set; } = new();
+    /// <summary>The old Hop switch. Read once and moved into the first part's talk motion.</summary>
     public PngMotion Motion { get; set; } = new();
+    public PngBlink Blink { get; set; } = new();
+    /// <summary>Keyframed moves, like a wave or a nod.</summary>
+    public List<PngMove> Moves { get; set; } = new();
+
+    /// <summary>A move by its id, then its name, any case. Null when there is none.</summary>
+    public PngMove? FindMove(string? nameOrId)
+    {
+        var key = (nameOrId ?? "").Trim();
+        if (key.Length == 0) return null;
+        return Moves.FirstOrDefault(m => string.Equals(m.Id, key, StringComparison.OrdinalIgnoreCase))
+            ?? Moves.FirstOrDefault(m => string.Equals(m.Name, key, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>The part the simple page edits: the first one, made if there is none.</summary>
     public PngPart Main()
@@ -124,6 +137,12 @@ public sealed class PngPart
     public List<string> OnlyIn { get; set; } = new();
     /// <summary>Pictures kept for this part, so expressions can share them. Variants point at these files.</summary>
     public List<PngPicture> Pictures { get; set; } = new();
+    /// <summary>How it moves while idle and while talking. In Simple, the first part's moves the whole avatar.</summary>
+    public PngPartMotion Motion { get; set; } = new();
+    /// <summary>Lags behind and wobbles when the part it moves with moves, like hair or ears.</summary>
+    public bool Springy { get; set; }
+    /// <summary>0 settles at once, 100 wobbles a long time.</summary>
+    public int Wobble { get; set; } = 50;
 
     /// <summary>Every picture file of this part: its own list, then any a variant uses that is not in it.</summary>
     public IEnumerable<PngPicture> Library() => Pictures.Concat(Variants.Where(v => v.File.Length > 0 && !Pictures.Any(p => string.Equals(p.File, v.File, StringComparison.OrdinalIgnoreCase)))
@@ -140,10 +159,10 @@ public sealed class PngPart
     /// The picture shown now: the expression's Talking picture while talking, else its Neutral one, else the
     /// first expression's, so an expression with only one picture still works.
     /// </summary>
-    public PngVariant? Showing(string expression, bool talking, string first = PngExpression.DefaultId)
+    public PngVariant? Showing(string expression, bool talking, string first = PngExpression.DefaultId, bool blinking = false)
     {
         if (IsGroup || !ShowsIn(expression)) return null;
-        PngVariant? Pick(string e) => (talking ? For(e, PngTuberService.Talking) : null) ?? For(e, PngTuberService.Quiet);
+        PngVariant? Pick(string e) => (blinking ? For(e, PngTuberService.Blink) : null) ?? (talking ? For(e, PngTuberService.Talking) : null) ?? For(e, PngTuberService.Quiet);
         if (Pick(expression) is { } own) return own;
         if (string.Equals(Missing, Hide, StringComparison.OrdinalIgnoreCase)) return null;
         return Pick(first) ?? Variants.FirstOrDefault();
@@ -202,6 +221,60 @@ public sealed class PngVoiceLook
 }
 
 /// <summary>How the avatar moves.</summary>
+/// <summary>Blinking: every part with a Blink picture shows it for a moment, now and then.</summary>
+public sealed class PngBlink
+{
+    public bool On { get; set; } = true;
+    /// <summary>About how often, a little random so it looks alive.</summary>
+    public double EverySeconds { get; set; } = 4;
+    public int ShutMs { get; set; } = 120;
+}
+
+/// <summary>A part's motion: idle (none, breathe, float, sway) and talking (none, bounce, shake, squash, tilt, hop).</summary>
+public sealed class PngPartMotion
+{
+    public string Idle { get; set; } = "none";
+    public string Talk { get; set; } = "none";
+    /// <summary>Percent, 0 to 200.</summary>
+    public int Strength { get; set; } = 40;
+    /// <summary>1 is normal, 0.25 to 3.</summary>
+    public double Speed { get; set; } = 1;
+}
+
+/// <summary>A keyframed move: each lane moves one part, from its own place, over time.</summary>
+public sealed class PngMove
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "Move";
+    /// <summary>Seconds.</summary>
+    public double Length { get; set; } = 2;
+    public bool Loop { get; set; }
+    public string Hotkey { get; set; } = "";
+    /// <summary>Plays when this expression starts. Empty: none.</summary>
+    public string WhenExpression { get; set; } = "";
+    public List<PngLane> Lanes { get; set; } = new();
+
+    public PngLane? LaneOf(string partId) => Lanes.FirstOrDefault(l => string.Equals(l.Part, partId, StringComparison.OrdinalIgnoreCase));
+}
+
+public sealed class PngLane
+{
+    public string Part { get; set; } = "";
+    public List<PngKey> Keys { get; set; } = new();
+}
+
+/// <summary>Where a part is at a moment of a move, from its own place: moved by X, Y, turned by Turn, sized by Size percent.</summary>
+public sealed class PngKey
+{
+    public double T { get; set; }
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Turn { get; set; }
+    public double Size { get; set; } = 100;
+    /// <summary>How it gets here from the key before: smooth, linear, snap or bounce.</summary>
+    public string Ease { get; set; } = "smooth";
+}
+
 public sealed class PngMotion
 {
     /// <summary>A small hop each time you start talking.</summary>

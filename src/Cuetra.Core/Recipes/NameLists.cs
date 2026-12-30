@@ -5,7 +5,7 @@ public enum NameList
 {
     RecipeGroup, CommandGroup, Command, Queue, Global, ViewerVariable, Signal, Cooldown, CustomEvent,
     Giveaway, RequestList, Vote, Scoreboard, CreditsSection, Reward, FileWatcher, FileTail, ProcessWatcher,
-    SocketClient, SocketServer, MidiOutput, VoiceCommand, CSharpStep, Voice, HeaderName, RandomRound, DailyRoll, IncomingWebhook, RewardGroup, PngExpression, PngPart,
+    SocketClient, SocketServer, MidiOutput, VoiceCommand, CSharpStep, Voice, HeaderName, RandomRound, DailyRoll, IncomingWebhook, RewardGroup, PngExpression, PngPart, PngMove,
 }
 
 /// <summary>
@@ -49,6 +49,7 @@ public static class NameLists
         ("random.daily", "name") => NameList.DailyRoll,
         (_, "expression") when stepKind.StartsWith("pngtuber.", StringComparison.Ordinal) => NameList.PngExpression,
         (_, "part") when stepKind.StartsWith("pngtuber.", StringComparison.Ordinal) => NameList.PngPart,
+        (_, "move") when stepKind.StartsWith("pngtuber.", StringComparison.Ordinal) => NameList.PngMove,
         _ => null,
     };
 
