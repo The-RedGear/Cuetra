@@ -1653,6 +1653,8 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     public override string Title => _info?.Title ?? _original.Kind;
     public override string OkText => _isNew ? "Add" : "Save";
     public override double Width => 560;
+    /// <summary>A step with filters opens roomy, so a filter's settings open without the dialog feeling cramped.</summary>
+    public override double MinHeight => Fields.Any(f => f.Filters is not null) ? DialogFrame.RoomyHeight : 0;
     public string Description => _info?.Description ?? $"{_original.Kind} is not a built-in step. Its settings are listed as they are in the file.";
     public override string? HelpTip => Description;
     /// <summary>Only for a step in a random group or recipe; elsewhere the weight does nothing, so it stays out of sight.</summary>

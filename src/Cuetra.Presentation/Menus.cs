@@ -210,6 +210,10 @@ public abstract class DialogViewModel : ObservableObject
     public virtual string CancelText => "Cancel";
     public virtual double Width => 460;
 
+    /// <summary>The least height the dialog opens at. Its height is fixed when it opens (DialogFrame.Height), so a dialog
+    /// whose sections open up asks for room here; they scroll inside once they need more.</summary>
+    public virtual double MinHeight => 0;
+
     /// <summary>A fixed width for the main button, so a label that changes as the dialog goes never resizes it. Null: as wide as its text.</summary>
     public virtual double? OkWidth => null;
 

@@ -154,6 +154,13 @@ public partial class App : Application
             await Views.UiAudit.SoundsAsync(shell, _session, _services, soundsAudit);
             return;
         }
+        // --ui-audit-dialog-frames folder: a real Speak text dialog with filters and the Variables panel opened
+        // and closed, checking that it keeps its size and place and that side windows take clicks. Saves nothing.
+        if (ArgValue(e.Args, "--ui-audit-dialog-frames") is { } framesAudit)
+        {
+            await Views.DialogFrameAudit.RunAsync(shell, _session, _services, framesAudit);
+            return;
+        }
         // --ui-audit-triggers folder: the Trigger viewer window with sample recipes, both themes. Connects to nothing.
         if (ArgValue(e.Args, "--ui-audit-triggers") is { } triggerAudit)
         {
@@ -264,13 +271,11 @@ static class DarkTitleBar
 /// </summary>
 sealed class DialogWindow : Window
 {
-    const double PanelWidth = 360;
-
     public DialogWindow(DialogViewModel dialog)
     {
         Title = dialog.Title;
         Width = dialog.Width;
-        SizeToContent = SizeToContent.Height;
+        SizeToContent = SizeToContent.Height;   // until it opens, then fixed (below)
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -367,10 +372,23 @@ sealed class DialogWindow : Window
         DockPanel.SetDock(footer, Dock.Bottom);
         root.Children.Add(footer);
 
-        // Tall dialogs (Edit recipe with the icon importer open) scroll instead of running off small screens.
-        // The height of the screen it opens on, which may not be the main one.
-        MaxHeight = SystemParameters.WorkArea.Height - 40;
-        SourceInitialized += (_, _) => MaxHeight = Views.ScreenArea.Of(Owner ?? this).Height - 40;
+        // One size, set as it opens: as tall as its contents (or the dialog's MinHeight), never past the screen
+        // it opens on. Opening a section later scrolls inside it; the window never grows, shrinks or moves.
+        SourceInitialized += (_, _) =>
+        {
+            var area = Views.ScreenArea.Of(Owner ?? this);
+            ((UIElement)Content).Measure(new Size(Width, double.PositiveInfinity));
+            SizeToContent = SizeToContent.Manual;
+            Height = DialogFrame.Height(((UIElement)Content).DesiredSize.Height, dialog.MinHeight, area.Height);
+            if (WindowStartupLocation == WindowStartupLocation.CenterOwner && Owner is { } owner)
+            {
+                // Centered over the window it belongs to, kept inside that screen.
+                var ownerBox = owner.WindowState == WindowState.Maximized ? area : new Rect(owner.Left, owner.Top, owner.ActualWidth, owner.ActualHeight);
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = Math.Clamp(ownerBox.Left + (ownerBox.Width - Width) / 2, area.Left, Math.Max(area.Left, area.Right - Width));
+                Top = Math.Clamp(ownerBox.Top + (ownerBox.Height - Height) / 2, area.Top, Math.Max(area.Top, area.Bottom - Height));
+            }
+        };
         var body = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -378,51 +396,33 @@ sealed class DialogWindow : Window
             // Room between the contents and the scroll bar.
             Content = new ContentControl { Content = dialog, Focusable = false, Margin = new Thickness(0, 0, 14, 0) },
         };
+        root.Children.Add(body);
         if (dialog.Variables is { } panelVm)
         {
-            // The Variables panel slides out on the right; the window grows to make room for it.
-            var split = new Grid();
-            split.ColumnDefinitions.Add(new ColumnDefinition());
-            split.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            split.Children.Add(body);
-            var panel = new ContentPresenter { Content = panelVm, Width = PanelWidth, Visibility = Visibility.Collapsed };
-            Grid.SetColumn(panel, 1);
-            split.Children.Add(panel);
-            root.Children.Add(split);
+            // The Variables panel opens beside the dialog as its own small window, so the dialog keeps its size and place.
             System.Windows.Controls.TextBox? last = null;
             body.GotKeyboardFocus += (_, e) => { if (e.NewFocus is System.Windows.Controls.TextBox { IsReadOnly: false } box) last = box; };
             panelVm.InsertAtCursor = text =>
             {
                 if (last is not { IsVisible: true } box) return false;
+                Activate();
                 var at = box.SelectionStart;
                 box.SelectedText = text;
                 box.Focus();
                 box.CaretIndex = at + text.Length;
                 return true;
             };
+            Views.SidePanelWindow? side = null;
             void Show()
             {
-                var on = panelVm.IsOpen;
-                if ((panel.Visibility == Visibility.Visible) == on) return;
-                panel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-                Width += on ? PanelWidth : -PanelWidth;
-                var area = Views.ScreenArea.Of(this);
-                if (on && Left + Width > area.Right) Left = Math.Max(area.Left, area.Right - Width);
+                if (panelVm.IsOpen) (side ??= new Views.SidePanelWindow(this, panelVm, DialogFrame.SidePanelWidth)).Open();
+                else side?.Leave();
             }
             panelVm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VariablesPanel.IsOpen)) Show(); };
             Loaded += (_, _) => Show();
+            Closing += (_, e) => { if (!e.Cancel) side?.Leave(); };
         }
-        else root.Children.Add(body);
         Content = root;
-
-        // Opening a section (Import icon, the color picker) makes the window taller. Keep it on the
-        // screen, above the taskbar: move it up first, and once it reaches full height it scrolls.
-        SizeChanged += (_, _) =>
-        {
-            var area = Views.ScreenArea.Of(this);
-            if (Top + ActualHeight > area.Bottom) Top = Math.Max(area.Top, area.Bottom - ActualHeight);
-            if (Top < area.Top) Top = area.Top;
-        };
 
         dialog.CloseRequested += Close;
         Closed += (_, _) => dialog.CloseRequested -= Close;
@@ -577,9 +577,27 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
         var owner = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? Application.Current.MainWindow;
         Window w = dialog is CodeEditorDialog code ? new Views.CodeEditorWindow(code) : new DialogWindow(dialog);
         if (owner is not null && owner.IsLoaded) w.Owner = owner;
+        // ShowDialog blocks every Cuetra window. The side windows (Chat, Variables, Event Feed and the other
+        // pop-out pages) take clicks again once it is up; the window the dialog belongs to stays blocked.
+        w.Loaded += (_, _) => KeepSideWindowsUsable(w);
         using var dim = Views.DialogMotion.Dim(w.Owner);
         w.ShowDialog();
     }
+
+    static void KeepSideWindowsUsable(Window dialog)
+    {
+        var blocked = new HashSet<Window>();
+        for (var o = dialog.Owner; o is not null; o = o.Owner) blocked.Add(o);
+        foreach (var side in Application.Current.Windows.OfType<PopoutWindow>())
+        {
+            if (blocked.Contains(side)) continue;
+            var hwnd = new WindowInteropHelper(side).Handle;
+            if (hwnd != IntPtr.Zero) EnableWindow(hwnd, true);
+        }
+    }
+
+    [DllImport("user32.dll")]
+    static extern bool EnableWindow(IntPtr hwnd, bool enable);
 
     public string? PickOpenFile(string title, string filter)
     {

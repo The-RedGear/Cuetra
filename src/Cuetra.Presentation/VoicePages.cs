@@ -953,6 +953,8 @@ public sealed class VoiceEditorDialog : IconColorDialog
     public override string Title => _isNew ? "Add voice" : "Edit voice";
     public override string OkText => _isNew ? "Add voice" : "Save";
     public override double Width => 600;
+    /// <summary>Its filters open up, so it opens roomy.</summary>
+    public override double MinHeight => DialogFrame.RoomyHeight;
 
     public VoiceAlias? Saved { get; private set; }
 
@@ -1925,6 +1927,8 @@ public sealed class SoundEditorDialog : DialogViewModel
     public override string Title => _isNew ? "Add sound" : "Edit sound";
     public override string OkText => _isNew ? "Add" : "Save";
     public override double Width => 600;
+    /// <summary>Its filters open up, so it opens roomy.</summary>
+    public override double MinHeight => DialogFrame.RoomyHeight;
     public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(TagExample)); } }
     public string TagExample => $"Chat and recipes type [{(_name.Trim().Length > 0 ? _name.Trim() : "boom")}] to play it.";
 
