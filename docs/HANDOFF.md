@@ -102,7 +102,13 @@ Since then (23 December 2026): the shell is done (rail with five places, tabs, F
     themes, at 1440x900 and the smallest window, with the Activity drawer open and closed, a tall page checked one screen
     at a time from top to bottom, and each page's right-click menu, and reports text that is hard to read (WCAG contrast), text drawn over other text, text cut off without "...",
     icons that sit off the middle of their label, switch knobs that do not stand out, controls sliced off by
-    the cell or panel they sit in, and sideways scroll bars.
+    the cell or panel they sit in, and sideways scroll bars. It also holds every screen to the design rules in
+    `DesignRules` (from the art direction and `docs/design/apple-hig`): words on the type scale 12, 13, 14, 16, 24
+    (28 and up is display text) and never under 10 px (`TEXT SIZE`, `TINY TEXT`), click targets at least 20 x 20 px
+    (`SMALL TARGET`), something that shows keyboard focus (`NO FOCUS RING`), a name on icon-only controls (`NO NAME`),
+    and at most one accent button per screen (`TWO PRIMARY`). The report's first lines count findings by kind.
+    Older screens still have design-rule findings while the overhaul passes work them down; a screen you add or change
+    must not add any.
     A page that opens views inside itself (like a viewer's profile on the Leaderboard) lists them with `IAuditViews`, and the audit checks each one too.
     It writes `report.txt` and a screenshot per page, then quits. The owner's work is judged by a professional designer.
 4. Update `docs/STATUS.md` (and `docs/recipes.md` or other docs if behavior changed).

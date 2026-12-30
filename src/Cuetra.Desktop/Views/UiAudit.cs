@@ -16,7 +16,9 @@ namespace Cuetra.Desktop.Views;
 /// Cuetra.exe --ui-audit folder: opens every page in the dark and light themes, at the normal and
 /// the smallest window size, with its right-click menu, and checks every piece of text on screen:
 /// contrast against what is really behind it (WCAG: 4.5 for text, 3 for large text and icons),
-/// text drawn over other text, and text cut off without an ellipsis. Writes report.txt and a
+/// text drawn over other text, and text cut off without an ellipsis. It also holds every screen to
+/// <see cref="DesignRules"/>: text on the type scale, click targets at least 20 px, a focus ring and
+/// a name on every control, and one accent button per screen. Writes report.txt and a
 /// screenshot per page, then quits. For whoever works on the UI: run it before calling a screen done.
 /// </summary>
 static class UiAudit
@@ -29,6 +31,7 @@ static class UiAudit
         Directory.CreateDirectory(folder);
         var report = new StringBuilder();
         var total = 0;
+        var kinds = new SortedDictionary<string, int>();
         var (nodes, problem) = shell.AuditPages(only);
         // Runs unattended: a filter that matches nothing goes in the report and quits, never a dialog.
         if (problem is not null)
@@ -53,6 +56,7 @@ static class UiAudit
                 {
                     report.AppendLine($"[{f.Kind}] {(dark ? "dark" : "light")} {w}x{h} Activity closed: {f.Where}\n    {f.Detail}");
                     total++;
+                    kinds[f.Kind] = kinds.GetValueOrDefault(f.Kind) + 1;
                 }
                 if (w > 1000) Save(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} Activity closed.png"));
                 shell.ActivityOpen = true;
@@ -116,11 +120,13 @@ static class UiAudit
                     {
                         report.AppendLine($"[{f.Kind}] {page}: {f.Where}\n    {f.Detail}");
                         total++;
+                        kinds[f.Kind] = kinds.GetValueOrDefault(f.Kind) + 1;
                     }
                 }
             }
         }
-        report.Insert(0, $"Cuetra UI audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {nodes.Count()} pages, dark and light, 1440x900 and the smallest window. {total} findings.\n\n");
+        report.Insert(0, $"Cuetra UI audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {nodes.Count()} pages, dark and light, 1440x900 and the smallest window. {total} findings.\n"
+            + (kinds.Count > 0 ? "By kind: " + string.Join(", ", kinds.Select(k => $"{k.Key} {k.Value}")) + "\n" : "") + "\n");
         File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
         Application.Current.Shutdown();
     }
@@ -1323,6 +1329,9 @@ static class UiAudit
         var findings = new List<Finding>();
         var texts = new List<Text>();
         var top = root is ContextMenu ? (Visual)root : root;
+        var primaries = new List<string>();
+        var offScale = new SortedDictionary<double, List<string>>();   // words off the type scale, by size: one line each
+        var accent = (Application.Current?.TryFindResource("AccentBrush") as SolidColorBrush)?.Color;
         foreach (var el in Walk(root).OfType<FrameworkElement>())
         {
             if (!el.IsVisible || el.ActualWidth < 1 || el.ActualHeight < 1) continue;
@@ -1338,6 +1347,24 @@ static class UiAudit
             // A control sliced off by the panel or table cell it sits in (scrolling away does not count).
             if (el is ButtonBase or TextBox or ComboBox && el.Name != "PART_FillerColumnHeader" && el is not DataGridColumnHeader { Content: null or "" } && Sliced(el, top) is { } cut)
                 findings.Add(new("CLIPPED", Describe(el, (el as ContentControl)?.Content as string ?? Label(el)), cut));
+            // Click targets (docs/design/apple-hig): big enough to hit, shown when the keyboard is on
+            // them, named for a screen reader, and only one in the accent color per screen.
+            if (el is ButtonBase or ComboBox && IsTarget(el))
+            {
+                var name = (el as ContentControl)?.Content as string ?? Words(el) ?? Label(el);
+                if (Bounds(el, top, out var whole) && whole.Width >= el.ActualWidth - 1 && whole.Height >= el.ActualHeight - 1)
+                {
+                    if (DesignRules.Target(el.ActualWidth, el.ActualHeight) is { } small)
+                        findings.Add(new("SMALL TARGET", Describe(el, name), small));
+                    if (el is Button { IsEnabled: true } b && accent is { } ac && Solid(b.Background, 1) is { A: 255 } bg
+                        && (bg.R, bg.G, bg.B) == (ac.R, ac.G, ac.B) && !Faded(b))
+                        primaries.Add(name);
+                }
+                if (el is Control { Focusable: true, IsTabStop: true, IsEnabled: true } c && !HasFocusCue(c))
+                    findings.Add(new("NO FOCUS RING", Describe(el, name), "nothing shows when the keyboard is on it. Give it FocusVisualStyle=\"{StaticResource FocusRing}\" or a focus trigger."));
+                if (Unnamed(el))
+                    findings.Add(new("NO NAME", Describe(el, name), "it has no words, name or tooltip, so a screen reader cannot say what it is. Set AutomationProperties.Name."));
+            }
             // Switches: the knob has to stand out from its track, on and off (WCAG: 3:1 for controls).
             if (el is System.Windows.Shapes.Ellipse { Name: "Knob" } knob)
             {
@@ -1367,9 +1394,16 @@ static class UiAudit
                     (value, fg, family, size, weight) = (tx.Text, tx.Foreground, tx.FontFamily, tx.FontSize, tx.FontWeight); break;
                 default: continue;
             }
-            if (!el.IsEnabled || Faded(el)) continue;          // turned-off controls are meant to look faded
-            var icon = family.Source.Contains("Segoe Fluent", StringComparison.OrdinalIgnoreCase) || family.Source.Contains("MDL2", StringComparison.OrdinalIgnoreCase);
+            var icon = IsIconFont(family);
             var where = Describe(el, value);
+            // Words use the type scale, faded or not. Icons size to their button.
+            if (!icon && DesignRules.TextSize(size) is not null)
+            {
+                var size2 = Math.Round(size, 2);
+                if (!offScale.TryGetValue(size2, out var list)) offScale[size2] = list = new List<string>();
+                list.Add((value.Length > 30 ? value[..30] + "..." : value).Replace("\n", " "));
+            }
+            if (!el.IsEnabled || Faded(el)) continue;          // turned-off controls are meant to look faded
 
             // Contrast against what is painted behind it.
             if (Solid(fg, Opacity(el)) is { } front && Behind(el) is { } back)
@@ -1429,7 +1463,54 @@ static class UiAudit
                     findings.Add(new("MISALIGNED", Describe(a.El, a.Value), $"sits {gap:0.0} px off the middle of {Describe(b.El, b.Value)}"));
             }
         }
+        foreach (var (px, words) in offScale)
+        {
+            var examples = string.Join(", ", words.Distinct().Take(5).Select(w => $"\"{w}\""));
+            findings.Add(new(px < DesignRules.SmallestText ? "TINY TEXT" : "TEXT SIZE", $"{words.Count} {(words.Count == 1 ? "piece" : "pieces")} of text at {px:0.##} px",
+                $"{DesignRules.TextSize(px)} For example {examples}."));
+        }
+        if (DesignRules.PrimaryButtons(primaries) is { } many)
+            findings.Add(new("TWO PRIMARY", "accent buttons", many));
         return findings;
+    }
+
+    static bool IsIconFont(FontFamily family) =>
+        family.Source.Contains("Segoe Fluent", StringComparison.OrdinalIgnoreCase) || family.Source.Contains("MDL2", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A control people click on its own. The parts inside a scroll bar, a drop-down, a slider or a tree's arrow belong to that control.</summary>
+    static bool IsTarget(FrameworkElement el) =>
+        el.Name != "PART_FillerColumnHeader"
+        && el.TemplatedParent is not (ComboBox or ScrollBar or Slider or Expander or TreeViewItem or DatePicker)
+        && !Ancestors(el).Any(a => a is ScrollBar);
+
+    /// <summary>Something shows when the keyboard is on it: a focus style, or a trigger in its style or template.</summary>
+    static bool HasFocusCue(Control c)
+    {
+        if (c.FocusVisualStyle is not null) return true;
+        for (var s = c.Style; s is not null; s = s.BasedOn)
+            if (FocusTrigger(s.Triggers)) return true;
+        return c.Template is { } t && FocusTrigger(t.Triggers);
+
+        static bool FocusTrigger(TriggerCollection triggers) => triggers.Any(t => t switch
+        {
+            System.Windows.Trigger tr => IsFocus(tr.Property),
+            MultiTrigger mt => mt.Conditions.Any(x => IsFocus(x.Property)),
+            _ => false,
+        });
+        static bool IsFocus(DependencyProperty? p) => p is not null && (p.Name.Contains("KeyboardFocus", StringComparison.Ordinal) || p.Name == "IsFocused");
+    }
+
+    /// <summary>The first words shown inside a control, for naming it in the report.</summary>
+    static string? Words(FrameworkElement el) =>
+        Walk(el).OfType<TextBlock>().FirstOrDefault(t => t.IsVisible && !string.IsNullOrWhiteSpace(t.Text) && !IsIconFont(t.FontFamily))?.Text;
+
+    /// <summary>No words, no accessible name, no label pointing at it and no tooltip: a screen reader has nothing to say.</summary>
+    static bool Unnamed(FrameworkElement el)
+    {
+        if (!string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(el))) return false;
+        if (System.Windows.Automation.AutomationProperties.GetLabeledBy(el) is not null || el.ToolTip is not null) return false;
+        if (el is ComboBox || el is ContentControl { Content: string s } && s.Trim().Length > 0) return false;
+        return !Walk(el).OfType<TextBlock>().Any(t => t.IsVisible && !string.IsNullOrWhiteSpace(t.Text) && !IsIconFont(t.FontFamily));
     }
 
     static Control? Owner(DependencyObject el)
