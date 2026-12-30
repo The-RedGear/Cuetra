@@ -10265,7 +10265,7 @@
                         <TextBlock Text="Filter" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource ToolButton}" Command="{Binding AddPiece}" CommandParameter="FilterOff" Margin="0,0,6,6" ToolTip="Turn a filter off from here. A new voice also starts with no filters." AutomationProperties.Name="Add a stop filter piece">
+                <Button Style="{StaticResource ToolButton}" Command="{Binding AddPiece}" CommandParameter="FilterOff" Margin="0,0,6,6" ToolTip="Turn a filter off from here. A new voice also turns filters off, apart from ones put just before it." AutomationProperties.Name="Add a stop filter piece">
                     <StackPanel Orientation="Horizontal">
                         <Border Width="20" Height="20" CornerRadius="5" views:Tile.Color="#9A9AA3" Margin="0,0,8,0"><TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
                         <TextBlock Text="Stop filter" VerticalAlignment="Center" />
@@ -10273,10 +10273,20 @@
                 </Button>
             </WrapPanel>
             <DockPanel Margin="0,6,0,0">
-                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="Paste" Padding="8,2" FontSize="12.5" Margin="6,0,0,0" ToolTip="Paste a message with [tags] into pieces"
-                        Command="{Binding PasteTags}" AutomationProperties.Name="Paste tags" />
-                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="Copy" Padding="8,2" FontSize="12.5" ToolTip="Copy the message as [tags], for a Speak step, a command or a redemption"
-                        Command="{Binding CopyTags}" AutomationProperties.Name="Copy tags" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Padding="8,3" Margin="6,0,0,0" ToolTip="Paste a message with [tags] into pieces"
+                        Command="{Binding PasteTags}" AutomationProperties.Name="Paste tags">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="20" Height="20" CornerRadius="5" views:Tile.Color="#4CC38A" Margin="0,0,8,0"><TextBlock Text="&#xE77F;" Style="{StaticResource Glyph}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Text="Paste" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Padding="8,3" Margin="0" ToolTip="Copy the message as [tags], for a Speak step, a command or a redemption"
+                        Command="{Binding CopyTags}" AutomationProperties.Name="Copy tags">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="20" Height="20" CornerRadius="5" views:Tile.Color="#3BA7FF" Margin="0,0,8,0"><TextBlock Text="&#xE8C8;" Style="{StaticResource Glyph}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Text="Copy" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <TextBlock Text="{Binding TagText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding TagText}" VerticalAlignment="Center" Margin="2,0,10,0" />
             </DockPanel>
@@ -10338,10 +10348,20 @@
                         <TextBlock Text="Add line" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="Paste" Padding="8,2" FontSize="12.5" Margin="6,0,0,0" ToolTip="Paste a message with [tags] into lines"
-                        Command="{Binding PasteTags}" AutomationProperties.Name="Paste tags" />
-                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="Copy" Padding="8,2" FontSize="12.5" ToolTip="Copy the message as [tags], for a Speak step or a command"
-                        Command="{Binding CopyTags}" AutomationProperties.Name="Copy tags" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Padding="8,3" Margin="6,0,0,0" ToolTip="Paste a message with [tags] into lines"
+                        Command="{Binding PasteTags}" AutomationProperties.Name="Paste tags">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="20" Height="20" CornerRadius="5" views:Tile.Color="#4CC38A" Margin="0,0,8,0"><TextBlock Text="&#xE77F;" Style="{StaticResource Glyph}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Text="Paste" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Padding="8,3" Margin="0" ToolTip="Copy the message as [tags], for a Speak step or a command"
+                        Command="{Binding CopyTags}" AutomationProperties.Name="Copy tags">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="20" Height="20" CornerRadius="5" views:Tile.Color="#3BA7FF" Margin="0,0,8,0"><TextBlock Text="&#xE8C8;" Style="{StaticResource Glyph}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Text="Copy" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <TextBlock Text="{Binding TagText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding TagText}" VerticalAlignment="Center" Margin="14,0,10,0" />
             </DockPanel>
@@ -10501,7 +10521,7 @@
                                 </Button>
                             </StackPanel>
                             <Button Style="{StaticResource FlatButton}" Command="{Binding ToggleOptions}" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="4,2"
-                                    AutomationProperties.Name="Filters and volume for this message">
+                                    AutomationProperties.Name="Filters and volume for this message" Visibility="{Binding HasOptionsFold, Converter={StaticResource BoolToVisible}}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock FontSize="10" Margin="0,0,8,0" VerticalAlignment="Center">
                                         <TextBlock.Style>
@@ -10521,7 +10541,7 @@
                                 </StackPanel>
                             </Button>
                         </DockPanel>
-                        <StackPanel Margin="0,12,0,0" MaxWidth="640" HorizontalAlignment="Left" Visibility="{Binding ShowOptions, Converter={StaticResource BoolToVisible}}">
+                        <StackPanel Margin="0,12,0,0" MaxWidth="640" HorizontalAlignment="Left" Visibility="{Binding OptionsOpen, Converter={StaticResource BoolToVisible}}">
                             <TextBlock Text="For this message only, after the voice's own filters." Style="{StaticResource FieldHint}" Margin="0,0,0,8" />
                             <ContentControl Content="{Binding Filters}" Focusable="False" />
                             <Grid Margin="0,12,0,0">

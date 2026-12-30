@@ -136,7 +136,7 @@ public sealed class SpeakBuilder : ObservableObject
     static bool SameFilters(IReadOnlyList<AudioFilter> a, IReadOnlyList<AudioFilter> b) =>
         a.Count == b.Count && a.Zip(b).All(x => x.First.Type == x.Second.Type && x.First.Settings.All(kv => x.Second.Settings.GetValueOrDefault(kv.Key) == kv.Value));
 
-    /// <summary>A filter as a tag, written the same way as Advanced pieces write it.</summary>
+    /// <summary>A filter as a tag, written the same way as Simple pieces write it.</summary>
     internal static string? TagFor(AudioFilter f, AudioFilterPresets? presets) =>
         string.Equals(f.On?.Trim(), "false", StringComparison.OrdinalIgnoreCase) ? null : PiecesBuilder.TagFor(f, presets);
 }

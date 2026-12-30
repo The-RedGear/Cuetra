@@ -766,7 +766,7 @@ A filter can also have a `weight` (a number from 0 to 1000, or a %variable%). It
 ]
 ```
 
-In anything read aloud, a filter's or preset's name in brackets turns it on for the words after it: `Hello [echo] can you hear me [echo] now plain`. The same tag again, or `[/echo]`, turns it off, and switching voice starts plain again.
+In anything read aloud, a filter's or preset's name in brackets turns it on for the words after it: `Hello [echo] can you hear me [echo] now plain`. The same tag again, or `[/echo]`, turns it off, and switching voice starts plain again, except for filters put just before the voice tag with nothing said or played between: `[echo] [Wallace] hi` echoes Wallace.
 
 A filter tag can set values. One number sets the filter's main setting: how strong it is (`mix`) when it has one, otherwise its first setting. So `[echo 50]` is half-strength echo, `[pitch -3]` three semitones down, `[speed 120]`, `[low-pass 800]`, `[lo-fi 6]`. Name settings with `key=value`, like `[echo delay=300 mix=40]`, and use a range for a new value each time, like `[pitch -3 to 3]`. Settings you leave out use the filter's defaults. A value out of range is moved to the nearest end and Activity says so; a setting that does not exist or a value that is not a number is left out, with a note. `[echo 30]` while echo is on changes it instead of turning it off; `[echo]` alone or `[/echo]` turns it off. Presets take no numbers.
 

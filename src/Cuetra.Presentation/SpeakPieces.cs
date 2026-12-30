@@ -131,16 +131,21 @@ public sealed class PiecesBuilder : ObservableObject, IDragRows
 
     /// <summary>
     /// Every piece as tag text, in order. A filter that is already on is written with its value ([echo 50]),
-    /// because a plain [echo] again would turn it off. A new voice starts with no filters.
+    /// because a plain [echo] again would turn it off. A new voice starts with no filters, apart from the
+    /// ones put just before it with nothing said or played between, which apply to that voice.
     /// </summary>
     public string ToText()
     {
         var on = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var fresh = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var bits = new List<string>();
         foreach (var p in Pieces)
         {
-            if (p.Kind == SpeakPieceKind.Voice) on.Clear();
-            if (p.ToText(on) is { Length: > 0 } t) bits.Add(t);
+            if (p.Kind == SpeakPieceKind.Voice) on.IntersectWith(fresh);
+            if (p.ToText(on) is not { Length: > 0 } t) continue;
+            bits.Add(t);
+            if (p.Kind is SpeakPieceKind.Words or SpeakPieceKind.Sound) fresh.Clear();
+            else if (p.FilterPick is { } f) { if (p.Kind == SpeakPieceKind.Filter) fresh.Add(f.Tag.Name); else fresh.Remove(f.Tag.Name); }
         }
         return string.Join(" ", bits);
     }

@@ -37,7 +37,8 @@ public sealed record TagPiece(TagPieceKind Kind, string Text, VoiceAlias? Voice 
 /// name, or the start of exactly one name. A tag that names no voice, or more than one, stays in
 /// the text and the current voice carries on, so a typo never drops a message.
 /// A sound's full name plays it. A filter's or preset's full name, like [echo], turns that filter
-/// on for what follows; the same tag again or [/echo] turns it off, and so does switching voice.
+/// on for what follows; the same tag again or [/echo] turns it off, and so does switching voice,
+/// except for filters put just before the voice tag with nothing said or played between: [echo] [Wallace] hi echoes Wallace.
 /// A voice wins over a sound, and a sound over a filter, when names are the same.
 /// A filter tag can set values: [echo 50] sets its main setting (Main), [echo delay=300 mix=40] names
 /// them, and [pitch -3 to 3] is a range picked each time. Values out of range are moved to the nearest
@@ -55,6 +56,7 @@ public static class VoiceTags
         var current = start;
         var why = startWhy;
         var on = new List<FilterTag>();   // turned on by tags, in the order they were
+        var fresh = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // turned on since anything was said or played: they carry into a new voice
         var buffer = new System.Text.StringBuilder();
         var at = 0;
         foreach (Match m in Tag.Matches(text))
@@ -76,12 +78,13 @@ public static class VoiceTags
                     var was = on.FindIndex(f => f.Name == tag.Name);
                     if (args.Length > 0 && !closing && tag.IsPreset) { note?.Invoke($"[{name}]: a preset takes no numbers, so {tag.Name} played as it is saved."); args = ""; }
                     if (args.Length > 0 && !closing && !filterValues) args = "";   // a viewer's numbers are left out: the tag works as plain [echo]
-                    if (closing) { if (was >= 0) on.RemoveAt(was); }
-                    else if (args.Length == 0) { if (was >= 0) on.RemoveAt(was); else on.Add(tag); }
+                    if (closing) { if (was >= 0) { on.RemoveAt(was); fresh.Remove(tag.Name); } }
+                    else if (args.Length == 0) { if (was >= 0) { on.RemoveAt(was); fresh.Remove(tag.Name); } else { on.Add(tag); fresh.Add(tag.Name); } }
                     else
                     {
                         var set = tag with { Filter = WithValues(tag, args, name, note) };
                         if (was >= 0) on[was] = set; else on.Add(set);
+                        fresh.Add(tag.Name);
                     }
                     at = m.Index + m.Length;
                     continue;
@@ -89,6 +92,7 @@ public static class VoiceTags
                 buffer.Append(text, at, m.Index - at);
                 Flush();
                 if (parts.Count < MaxParts) parts.Add(new SpeechSegment(current, "[" + sound.Name + "]", $"the [{sound.Name}] sound", sound) { Filters = Now() });
+                fresh.Clear();
                 at = m.Index + m.Length;
                 continue;
             }
@@ -96,7 +100,7 @@ public static class VoiceTags
             Flush();
             current = voice;
             why = $"the [{name}] tag";
-            on.Clear();   // a new voice starts plain
+            on.RemoveAll(f => !fresh.Contains(f.Name));   // a new voice starts plain, apart from filters put just before it
             at = m.Index + m.Length;
         }
         buffer.Append(text, at, text.Length - at);
@@ -108,6 +112,7 @@ public static class VoiceTags
             var said = buffer.ToString().Trim();
             buffer.Clear();
             if (said.Length == 0 || !said.Any(char.IsLetterOrDigit)) return;
+            fresh.Clear();
             var filtersNow = Now();
             if (parts.Count > 0 && parts[^1].Sound is null && parts[^1].Voice.Id == current.Id && Same(parts[^1].Filters, filtersNow)) parts[^1] = parts[^1] with { Text = parts[^1].Text + " " + said };
             else if (parts.Count < MaxParts) parts.Add(new SpeechSegment(current, said, why) { Filters = filtersNow });
@@ -130,13 +135,15 @@ public static class VoiceTags
     {
         var pieces = new List<TagPiece>();
         var on = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var fresh = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // as in Split: carried into a new voice
         var words = new System.Text.StringBuilder();
         var at = 0;
         foreach (Match m in Tag.Matches(text))
         {
             var name = m.Groups[1].Value.Trim();
+            if (!text.AsSpan(at, m.Index - at).Trim().IsEmpty) fresh.Clear();   // words come before this tag, so what is on was used
             TagPiece? piece = null;
-            if (VoiceFor(name, voices, filters) is { } voice) { piece = new TagPiece(TagPieceKind.Voice, voice.Name, Voice: voice); on.Clear(); }
+            if (VoiceFor(name, voices, filters) is { } voice) { piece = new TagPiece(TagPieceKind.Voice, voice.Name, Voice: voice); on.IntersectWith(fresh); }
             else if (sounds?.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)) is { } sound) piece = new TagPiece(TagPieceKind.Sound, sound.Name, Sound: sound);
             else
             {
@@ -144,18 +151,19 @@ public static class VoiceTags
                 var (tag, args) = FindFilter(closing ? name[1..].Trim() : name, filters);
                 if (tag is not null)
                 {
-                    if (closing || (args.Length == 0 && on.Contains(tag.Name))) { piece = new TagPiece(TagPieceKind.FilterOff, tag.Name, Filter: tag); on.Remove(tag.Name); }
+                    if (closing || (args.Length == 0 && on.Contains(tag.Name))) { piece = new TagPiece(TagPieceKind.FilterOff, tag.Name, Filter: tag); on.Remove(tag.Name); fresh.Remove(tag.Name); }
                     else
                     {
                         var set = args.Length == 0 || tag.IsPreset ? tag with { Filter = tag.Filter.Copy() } : tag with { Filter = WithValues(tag, args, name, null) };
                         piece = new TagPiece(TagPieceKind.Filter, tag.Name, Filter: set);
-                        on.Add(tag.Name);
+                        on.Add(tag.Name); fresh.Add(tag.Name);
                     }
                 }
             }
             if (piece is null) continue;   // names nothing: stays in the words
             words.Append(text, at, m.Index - at);
             Words();
+            if (piece.Kind == TagPieceKind.Sound) fresh.Clear();
             pieces.Add(piece);
             at = m.Index + m.Length;
         }
@@ -167,7 +175,7 @@ public static class VoiceTags
         {
             var said = words.ToString().Trim();
             words.Clear();
-            if (said.Length > 0) pieces.Add(new TagPiece(TagPieceKind.Words, said));
+            if (said.Length > 0) { pieces.Add(new TagPiece(TagPieceKind.Words, said)); fresh.Clear(); }
         }
     }
 

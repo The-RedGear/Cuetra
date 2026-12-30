@@ -308,6 +308,31 @@ public class AudioFilterTests
     }
 
     [Fact]
+    public void A_filter_put_just_before_a_voice_applies_to_that_voice()
+    {
+        var a = new VoiceAlias { Id = "a", Name = "Ann" };
+        var w = new VoiceAlias { Id = "w", Name = "Wallace" };
+        var boom = new VoiceSound { Name = "boom" };
+        var tags = FilterTag.All(null);
+        string Show(IReadOnlyList<SpeechSegment> parts) => string.Join(" | ", parts.Select(x => x.Voice.Name + ":" + x.Text + ":" + string.Join("+", x.Filters.Select(f => f.Type))));
+
+        // Before the voice, with nothing said between: it carries over.
+        Assert.Equal("Wallace:hi:echo", Show(VoiceTags.Split("[echo] [Wallace] hi", a, "", [a, w], [boom], tags)));
+        // Already used by the voice before: a new voice still starts plain.
+        Assert.Equal("Ann:one:echo | Wallace:two:", Show(VoiceTags.Split("[echo] one [Wallace] two", a, "", [a, w], [boom], tags)));
+        Assert.Equal("Ann:one:echo | Wallace:two:pitch", Show(VoiceTags.Split("[echo] one [pitch] [Wallace] two", a, "", [a, w], [boom], tags)));
+        // A sound played with it counts as using it.
+        Assert.Equal("Ann:[boom]:echo | Wallace:two:", Show(VoiceTags.Split("[echo] [boom] [Wallace] two", a, "", [a, w], [boom], tags)));
+        // Turned off again before the voice: nothing carries.
+        Assert.Equal("Wallace:hi:", Show(VoiceTags.Split("[echo] [/echo] [Wallace] hi", a, "", [a, w], [boom], tags)));
+
+        // Read agrees: [echo] after the voice turns the carried echo off.
+        var pieces = VoiceTags.Read("[echo] [Wallace] hi [echo] bye", [a, w], [boom], tags);
+        Assert.Equal(new[] { TagPieceKind.Filter, TagPieceKind.Voice, TagPieceKind.Words, TagPieceKind.FilterOff, TagPieceKind.Words }, pieces.Select(x => x.Kind));
+        Assert.Equal("Wallace:hi:echo | Wallace:bye:", Show(VoiceTags.Split("[echo] [Wallace] hi [echo] bye", a, "", [a, w], [boom], tags)));
+    }
+
+    [Fact]
     public void Filter_tags_take_a_number_named_values_or_a_range_and_clamp_what_is_out_of_range()
     {
         var a = new VoiceAlias { Id = "a", Name = "Ann" };
@@ -378,6 +403,7 @@ public class AudioFilterTests
         s.Host.Voices.SaveSettings(new VoiceSettings { PreviewDevice = "Headphones" });
         var ui = new PresentationTests.FakeShell();
         var speak = new VoiceSpeakPage(s.Host, ui);
+        speak.ModeIndex = 1;   // Lines
         Assert.True(speak.UseLines);
         var lines = speak.Lines;
         Assert.Single(lines.Lines);
@@ -469,11 +495,11 @@ public class AudioFilterTests
         s.Host.Voices.SaveSettings(new VoiceSettings { PreviewDevice = "Headphones" });
         var ui = new PresentationTests.FakeShell();
         var speak = new VoiceSpeakPage(s.Host, ui);
-        speak.Voice = speak.VoiceChoices.First(v => v.Name == "Sgt Johnson");   // picked on Simple or Text
-        Assert.True(speak.UseLines);   // Simple is the default
-        speak.ModeIndex = 1;
-        Assert.True(speak.UsePieces);
-        Assert.False(speak.ShowVoice);   // Advanced picks voices with pieces
+        speak.Voice = speak.VoiceChoices.First(v => v.Name == "Sgt Johnson");   // picked on Lines or Advanced
+        Assert.True(speak.UsePieces);   // Simple, the pieces, is the default
+        Assert.Equal(0, speak.ModeIndex);
+        Assert.Equal(new[] { "Simple", "Lines", "Advanced" }, speak.Modes);
+        Assert.False(speak.ShowVoice);   // Simple picks voices with pieces
         var b = speak.Pieces;
         Assert.Empty(b.Pieces);   // starts blank
 
@@ -513,9 +539,10 @@ public class AudioFilterTests
 
         // Tag text reads back into the same pieces.
         speak.ModeIndex = 2;
+        Assert.True(speak.UseText);
         speak.Text = "";
         speak.Text = tags;
-        speak.ModeIndex = 1;
+        speak.ModeIndex = 0;
         Assert.Equal(new[] { SpeakPieceKind.Sound, SpeakPieceKind.Filter, SpeakPieceKind.Words, SpeakPieceKind.Voice, SpeakPieceKind.Filter, SpeakPieceKind.Words, SpeakPieceKind.FilterOff },
             b.Pieces.Select(p => p.Kind));
         Assert.Equal("70", b.Pieces[1].Summary);
@@ -523,6 +550,14 @@ public class AudioFilterTests
         speak.Text = "[Wallace] [echo delay=500 mix=40] [pitch] hey";
         Assert.Equal("delay=500 mix=40", b.Pieces[1].Summary);
         Assert.Equal("[Wallace] [echo delay=500 mix=40] [pitch] hey", b.ToText());
+        // A filter before a voice applies to it, so a second Echo after the voice changes it instead of turning it off.
+        speak.Text = "[echo] [Wallace] hi [echo] bye";
+        Assert.Equal(SpeakPieceKind.FilterOff, b.Pieces[3].Kind);
+        Assert.Equal("[echo] [Wallace] hi [/echo] bye", b.ToText());
+        speak.Text = "[echo] [Wallace] hi";
+        b.AddPiece.Execute("Filter");
+        b.Pieces[^1].FilterPick = b.Filters.First(f => f.Name == "Echo");
+        Assert.StartsWith("[echo] [Wallace] hi [echo ", b.ToText());
 
         // Preview plays the whole message on the preview device, outside the queue.
         speak.Text = tags;

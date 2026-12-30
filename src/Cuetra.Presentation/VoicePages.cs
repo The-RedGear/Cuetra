@@ -176,7 +176,7 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu, IRowMenus
         host.FilterPresets.Changed += () => ui.Post(LoadChoices);
         Starters = new StarterPanel(host, Core.Hosting.StarterRecipes.Voice);
         Filters = new FiltersEditor(null, host.FilterPresets, variables: false);
-        Filters.Changed += () => Raise(nameof(OptionsText));
+        Filters.Changed += () => { Raise(nameof(OptionsText)); Raise(nameof(HasOptionsFold)); Raise(nameof(OptionsOpen)); };
         Lines = new SpeakBuilder(() => Store.All.Where(v => v.Enabled).ToList(), () => Store.Sounds.Where(s => s.Enabled).ToList(), host.FilterPresets);
         Lines.Changed += FromLines;
         Pieces = new PiecesBuilder(() => Store.All.Where(v => v.Enabled).ToList(), () => Store.Sounds.Where(s => s.Enabled).ToList(), host.FilterPresets);
@@ -193,31 +193,36 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu, IRowMenus
         (Pieces.Speak, Pieces.CopyTags, Pieces.PasteTags) = (Speak, CopyTags, PasteTags);
         LoadChoices();
         Lines.Load("", Resolve(Voice));
+        Pieces.Load("");
         Refresh();
     }
 
-    // ---- Three ways to write a message. Simple: lines, each a voice, words, a sound and filters. Advanced: pieces
-    // in any order, like recipe steps. Text: type [tags]. All three hold the same message as Text, so Speak, Preview,
-    // Recent, Use again and Up work in each.
-    int _mode;
+    // ---- Three ways to write a message. Simple: pieces in any order, like recipe steps. Lines: lines, each a
+    // voice, words, a sound and filters. Advanced: type [tags]. All three hold the same message as Text, so Speak,
+    // Preview, Recent, Use again and Up work in each. Inside, _mode stays 0 lines, 1 pieces, 2 text.
+    int _mode = 1;
     bool _fromLines;
     public SpeakBuilder Lines { get; }
     public PiecesBuilder Pieces { get; }
-    public IReadOnlyList<string> Modes { get; } = new[] { "Simple", "Advanced", "Text" };
-    /// <summary>0 is Simple, 1 is Advanced, 2 is Text, for the switch above the message.</summary>
+    public IReadOnlyList<string> Modes { get; } = new[] { "Simple", "Lines", "Advanced" };
+    static readonly int[] ShownOrder = { 1, 0, 2 };
+    /// <summary>The switch above the message: 0 is Simple (pieces, the default), 1 is Lines, 2 is Advanced (text).</summary>
     public int ModeIndex
     {
-        get => _mode;
-        set
-        {
-            if (value == _mode || value < 0 || value > 2) return;
-            _mode = value;
-            LoadBuilder(_text);
-            Raise(); Raise(nameof(UseLines)); Raise(nameof(UsePieces)); Raise(nameof(UseText)); Raise(nameof(ShowVoice)); Raise(nameof(HasFilterHint));
-        }
+        get => Array.IndexOf(ShownOrder, _mode);
+        set { if (value is >= 0 and <= 2) SetMode(ShownOrder[value]); }
     }
-    public bool UseLines { get => _mode == 0; set { if (value) ModeIndex = 0; else if (_mode == 0) ModeIndex = 2; } }
-    public bool UsePieces { get => _mode == 1; set { if (value) ModeIndex = 1; } }
+
+    void SetMode(int mode)
+    {
+        if (mode == _mode) return;
+        _mode = mode;
+        LoadBuilder(_text);
+        Raise(nameof(ModeIndex)); Raise(nameof(UseLines)); Raise(nameof(UsePieces)); Raise(nameof(UseText)); Raise(nameof(ShowVoice)); Raise(nameof(HasFilterHint));
+        Raise(nameof(HasOptionsFold)); Raise(nameof(OptionsOpen));
+    }
+    public bool UseLines { get => _mode == 0; set { if (value) SetMode(0); else if (_mode == 0) SetMode(2); } }
+    public bool UsePieces { get => _mode == 1; set { if (value) SetMode(1); } }
     public bool UseText => _mode == 2;
     /// <summary>The voice picker at the top: Advanced picks voices with Voice pieces instead.</summary>
     public bool ShowVoice => _mode != 1;
@@ -285,7 +290,13 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu, IRowMenus
     public VoiceChoice? Voice { get => _voice; set => Set(ref _voice, value); }
     public bool HasVoices => VoiceChoices.Count > 0;
 
-    public bool ShowOptions { get => _options; set => Set(ref _options, value); }
+    public bool ShowOptions { get => _options; set { if (Set(ref _options, value)) Raise(nameof(OptionsOpen)); } }
+    /// <summary>
+    /// The message-wide Filters fold: on Advanced, where tags are typed. Simple and Lines set filters on
+    /// their pieces and lines, so there it shows only while it already changes something, never hiding a filter.
+    /// </summary>
+    public bool HasOptionsFold => UseText || OptionsText.Length > 0;
+    public bool OptionsOpen => ShowOptions && HasOptionsFold;
     /// <summary>Filters for this message, run after the voice's own: Speed, Pitch, Echo, a preset.</summary>
     public FiltersEditor Filters { get; }
     /// <summary>Beside the Filters button when it is closed: what this message changes, like "Echo, 80% volume".</summary>
@@ -299,7 +310,7 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu, IRowMenus
             return string.Join(", ", parts);
         }
     }
-    public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) { Raise(nameof(VolumeText)); Raise(nameof(OptionsText)); } } }
+    public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) { Raise(nameof(VolumeText)); Raise(nameof(OptionsText)); Raise(nameof(HasOptionsFold)); Raise(nameof(OptionsOpen)); } } }
     public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%";
 
     public ObservableCollection<SpeechRow> UpNext { get; } = new();
