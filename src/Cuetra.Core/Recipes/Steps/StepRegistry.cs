@@ -25,7 +25,8 @@ public sealed class StepRegistry
         foreach (var info in ObsStep.Definitions) r.Register(new ObsStep(info, info.Kind.StartsWith("slobs.") ? streamlabs : obs));
         r.Register(new AudioLevelStep(null));
         r.Register(new AudioLevelStep(null, Hosting.AudioLevels.GetStep));
-        r.Register(new ActiveWindowStep(null));   // ShowHost registers it again with the live levels
+        r.Register(new ActiveWindowStep(null));
+        r.Register(new PronounsStep(null));   // ShowHost registers it again with the live levels
         foreach (var info in SoundStep.Definitions) r.Register(new SoundStep(info, sound, speech, voices));
         var play = (SoundStep)r.Find("sound.play")!;
         r.Register(new OldSoundStep(SoundStep.OldFolder, play));

@@ -389,6 +389,7 @@ public static class Catalog
         ("twitch.present-viewer", "Twitch", "Look up"),
         ("twitch.charity", "Twitch", "Look up"),
         ("twitch.user-info", "Twitch", "Look up"),
+        ("pronouns.get", "Twitch", "Look up"),
 
         ("obs.scene", "OBS Studio", null),
         ("obs.source", "OBS Studio", null),
@@ -1038,6 +1039,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.AudioLevelStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.ActiveWindowStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.PronounsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SoundStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SpeechStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.CoreStep.Definitions)

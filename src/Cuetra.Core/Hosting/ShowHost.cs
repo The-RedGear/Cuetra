@@ -165,6 +165,8 @@ public sealed class ShowHost : IAsyncDisposable
         Watch = new ShowWatch(Runtime, Bus, () => WatchTime.IsLive, time, runLoop: time is null);
         Window = new ActiveWindow(Runtime, Bus, time, runLoop: time is null);
         Steps.Register(new Recipes.Steps.ActiveWindowStep(Window));
+        Pronouns = new Viewers.Pronouns(time);
+        Steps.Register(new Recipes.Steps.PronounsStep(Pronouns));
         Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels));
         Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels, AudioLevels.GetStep));
         Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets) ?? PngTubers.Variable(name) ?? AudioLevels.Variable(name);
@@ -402,6 +404,8 @@ public sealed class ShowHost : IAsyncDisposable
     public ShowWatch Watch { get; }
     /// <summary>The window in front on your PC, for Active window changed and Get active window.</summary>
     public ActiveWindow Window { get; }
+    /// <summary>Twitch viewers' pronouns from alejo.io, for Get pronouns.</summary>
+    public Viewers.Pronouns Pronouns { get; }
     public TimerService Timers { get; }
     public VariableStore Variables { get; }
     public IconLibrary Icons { get; }
