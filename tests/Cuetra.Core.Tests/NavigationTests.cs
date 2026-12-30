@@ -16,7 +16,7 @@ public class NavigationTests
             var c = shell.ConnectionsPlace;
             shell.OpenConnections.Execute(null);
             var overview = Assert.IsType<ConnectionsOverviewPage>(shell.Current);
-            Assert.Equal(new[] { "Platforms: Twitch, YouTube, Kick", "Stream apps: OBS Studio, Streamlabs Desktop, Meld Studio", "Tips: StreamElements, Streamlabs tips", "Services: Discord, Voice services, AI services, AI apps" },
+            Assert.Equal(new[] { "Platforms: Twitch, YouTube, Kick", "Stream apps: OBS Studio, Streamlabs Desktop, Meld Studio", "Tips: StreamElements, Streamlabs tips", "Services: Discord, Lumia and IFTTT, Voice services, AI services, AI apps" },
                 overview.Groups.Select(g => $"{g.Title}: {string.Join(", ", g.Cards.Select(x => x.Title))}"));
             Assert.All(overview.Groups[2].Cards.Concat(overview.Groups[3].Cards), x => Assert.True(x.CanHide));
             Assert.All(overview.Groups[0].Cards.Concat(overview.Groups[1].Cards), x => Assert.False(x.CanHide));
@@ -192,7 +192,7 @@ public class NavigationTests
 
             // Every card can be hidden and Connections still shows: its own page says how to bring them back.
             var connections = shell.Settings.Navigation.Single(r => r.Title == "Connections");
-            Assert.Equal(12, connections.Pages.Count);
+            Assert.Equal(13, connections.Pages.Count);
             foreach (var p in connections.Pages) p.On = false;
             Assert.Contains(shell.ConnectionsPlace, shell.ShownNav);
             // The last platform cannot be turned off from here either.

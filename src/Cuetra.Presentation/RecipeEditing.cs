@@ -571,6 +571,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         "Files and web" => Glyphs.Folder,
         "This PC" => Glyphs.Platforms,
         "Stream Deck" => Glyphs.Sliders,
+        "Lumia Stream" => Glyphs.Lightbulb,
         "OBS Studio" or "Streamlabs Desktop" or "Meld Studio" => Glyphs.Live,
         Core.Mods.ModHost.Area => Glyphs.Puzzle,
         _ => null,

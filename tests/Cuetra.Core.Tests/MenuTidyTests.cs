@@ -32,7 +32,7 @@ public class MenuTidyTests
             var groups = string.Join(" ", lines).Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             Assert.Equal("Chat Sound Voice Overlays PNG Tuber AI", groups[0]);
             Assert.StartsWith("Twitch OBS Studio", groups[1]);
-            Assert.Equal("Files and web This PC Code", groups[^1]);
+            Assert.Equal("Files and web This PC Code", groups[^1]);   // Lumia Stream sits with the apps
 
             var triggers = page.TriggerListMenu().Find("Add")!.Children!.Where(m => m.Children is not null).ToList();
             Assert.Contains(triggers, m => m.Header == "AI");

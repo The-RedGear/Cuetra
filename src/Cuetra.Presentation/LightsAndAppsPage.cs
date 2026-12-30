@@ -6,7 +6,7 @@ namespace Cuetra.Presentation;
 /// Connections > Lumia and IFTTT: the Lumia Stream token and the IFTTT Webhooks key. Both are kept
 /// encrypted on this PC and never shown again once saved. Test checks each one.
 /// </summary>
-public sealed class LightsAndAppsPage : PageViewModel
+public sealed class LightsAndAppsPage : PageViewModel, IPageMenu
 {
     readonly ShowHost _host;
 
@@ -34,6 +34,13 @@ public sealed class LightsAndAppsPage : PageViewModel
     public KeyRow Lumia { get; }
     public KeyRow Ifttt { get; }
     public RelayCommand OpenIfttt { get; }
+
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Test Lumia Stream", () => Lumia.Test.Execute(null), Glyphs.Lightbulb),
+        MenuEntry.Do("Test IFTTT", () => Ifttt.Test.Execute(null), Glyphs.Link),
+        MenuEntry.Do("Open IFTTT Webhooks", () => OpenIfttt.Execute(null), Glyphs.Globe),
+    };
 
     /// <summary>"Lumia set up, IFTTT not set up", for the Connections card.</summary>
     public string Summary => (Lumia.HasKey, Ifttt.HasKey) switch

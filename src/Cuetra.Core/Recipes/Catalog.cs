@@ -130,11 +130,7 @@ public static class Catalog
         ("chat.header.done", "Chat", null),
         ("chat.header.clear", "Chat", null),
         ("discord.send", "Chat", null),
-        ("lumia.command", "Lumia Stream", null),
-        ("lumia.color", "Lumia Stream", null),
-        ("lumia.default", "Lumia Stream", null),
-        ("ifttt.send", "IFTTT", null),
-        ("ifttt.send-json", "IFTTT", null),
+
 
         ("ai.reply", "AI", null),
         ("ai.ask", "AI", null),
@@ -499,6 +495,8 @@ public static class Catalog
         ("web.fetch", "Files and web", null),
         ("file.read", "Files and web", null),
         ("file.write", "Files and web", null),
+        ("ifttt.send", "Files and web", null),
+        ("ifttt.send-json", "Files and web", null),
         ("file.exists", "Files and web", null),
         ("file-tail.state", "Files and web", null),
         ("file-watcher.state", "Files and web", null),
@@ -514,6 +512,9 @@ public static class Catalog
         ("streamdeck.set-value", "Stream Deck", null),
         ("streamdeck.show-ok", "Stream Deck", null),
         ("streamdeck.show-alert", "Stream Deck", null),
+        ("lumia.command", "Lumia Stream", null),
+        ("lumia.color", "Lumia Stream", null),
+        ("lumia.default", "Lumia Stream", null),
 
         ("midi.note-on", "This PC", null),
         ("midi.control-change", "This PC", null),

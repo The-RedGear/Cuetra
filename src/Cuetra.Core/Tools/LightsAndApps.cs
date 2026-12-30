@@ -119,12 +119,12 @@ public sealed class LightsAndApps
         string? message = null;
         try { using var doc = JsonDocument.Parse(body); if (doc.RootElement.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String) message = m.GetString(); }
         catch (JsonException) { }
-        return status is 401 or 403 ? "Lumia Stream did not accept the token. Copy it again in Lumia under Settings > API and paste it on Connections > Lumia and IFTTT."
+        return status is 401 or 403 ? "Lumia Stream did not accept the token. Copy it again from the API part of Lumia's settings and paste it on Connections > Lumia and IFTTT."
             : $"Lumia Stream said no ({status}){(message is { Length: > 0 } ? ": " + message : ".")}";
     }
 
     static InvalidOperationException Unreachable(Exception ex, string secret) =>
-        new("Could not reach Lumia Stream on this PC. Open Lumia and turn on its API under Settings > API. (" + ex.Message.Replace(secret, "(token)") + ")");
+        new("Could not reach Lumia Stream on this PC. Open Lumia and turn on the API in its settings. (" + ex.Message.Replace(secret, "(token)") + ")");
 
     // ------------------------------------------------------------------ IFTTT
 
