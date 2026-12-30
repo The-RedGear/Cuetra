@@ -98,6 +98,24 @@ public class ChatWindowLayoutTests
     }
 
     [Fact]
+    public async Task Turning_Simulate_chat_off_takes_its_events_off_the_bell()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var chat = shell.Chat;
+            host.FakeChat.Set(true);
+            await host.Bus.PublishAsync(new Events.ShowEvent { Source = "twitch", Type = "raid", Simulated = true, Actor = new Events.Actor("twitch", "sim-1", "bob", "Bob", Array.Empty<string>()), Data = new Dictionary<string, object?> { ["viewers"] = 5 } });
+            await host.Bus.PublishAsync(new Events.ShowEvent { Source = "twitch", Type = "raid", Actor = new Events.Actor("twitch", "1", "ava", "Ava", Array.Empty<string>()), Data = new Dictionary<string, object?> { ["viewers"] = 48 } });
+            await PresentationTests.Until(() => chat.UnseenEvents >= 2);
+            host.FakeChat.Set(false);
+            // Only the real raid is left on the bell, without opening it.
+            await PresentationTests.Until(() => chat.UnseenEvents == 1);
+        }
+    }
+
+    [Fact]
     public async Task Events_count_while_you_are_on_another_tab_and_the_side_menu_shows_only_in_settings()
     {
         var (session, shell, _, d) = await PresentationTests.Open();

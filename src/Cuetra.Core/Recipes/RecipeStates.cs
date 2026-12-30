@@ -32,6 +32,9 @@ public static class RecipeStates
     /// <summary>The run variable that carries what a run should do, set by the trigger, Set state or Test.</summary>
     public const string DoVariable = "stateDo";
 
+    /// <summary>True in a run started by a Test button: the state it names runs its steps even when the recipe is already there.</summary>
+    public const string TestVariable = "testState";
+
     public static bool HasStates(Recipe r) => r.Type != RecipeType.Normal;
 
     /// <summary>Every top-level step: a normal recipe's steps, or the steps of all its states.</summary>

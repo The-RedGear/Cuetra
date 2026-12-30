@@ -309,9 +309,10 @@ public sealed partial class RecipesViewModel
     {
         if (Selected is not { } row || !RecipeStates.HasStates(row.Recipe)) return;
         var name = row.Recipe.States![Math.Clamp(_stateTab, 0, row.Recipe.States.Count - 1)].Name;
-        var result = await _s.Host.Runtime.SetStateAsync(row.Id, name, simulated: true);
+        var result = await _s.Host.Runtime.SetStateAsync(row.Id, name, simulated: true,
+            new Dictionary<string, object?> { [RecipeStates.TestVariable] = true });
         _ui.Post(() => LastResult = result.Success
-            ? $"Tested {row.Name} going to {name}: {result.StepsRun} step(s), simulated, so nothing reached chat or OBS and the saved state did not change."
+            ? $"Tested {name}: {result.StepsRun} step(s) ran, simulated. Nothing reached chat or OBS, and the real state did not change."
             : $"Testing {row.Name} going to {name} failed: {result.Error}");
     }
 

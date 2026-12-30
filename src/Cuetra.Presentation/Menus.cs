@@ -51,6 +51,13 @@ public sealed class MenuEntry
     /// <summary>The key that does the same, shown on the right of the line, like "Ctrl+C".</summary>
     public string? Shortcut { get; private init; }
 
+    /// <summary>A menu line with a ? on the right that says what it does when you point at it.</summary>
+    public static MenuEntry Explained(string header, Action action, string? glyph, string help) =>
+        new(header, new RelayCommand(action), glyph) { Help = help };
+
+    /// <summary>What the line does, shown from the ? on its right.</summary>
+    public string? Help { get; private init; }
+
     /// <summary>A menu line with a checkmark that runs an action when clicked.</summary>
     public static MenuEntry Check(string header, bool isChecked, Action action) =>
         new(header, new RelayCommand(action), null, isChecked);

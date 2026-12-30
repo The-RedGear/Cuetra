@@ -219,7 +219,8 @@ public class RecipeTypeNewMenuTests
         using (d) await using (session)
         {
             var page = new RecipesViewModel(session, ui);
-            var types = page.NewMenu().Single(m => m.Header == "Recipe type").Children!;
+            // Every kind but the plain Recipe at the top, before the line above Category.
+            var types = page.NewMenu().TakeWhile(m => !m.IsSeparator).Skip(1).ToList();
             foreach (var entry in types)
             {
                 var name = "New " + entry.Header.TrimEnd('.');
@@ -366,7 +367,7 @@ public class RecipeCounterEditorTests
         {
             var page = new RecipesViewModel(session, ui);
             ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = "Deaths"; p.Ok.Execute(null); });
-            page.NewMenu().Single(m => m.Header == "Recipe type").Children!.Single(m => m.Header == "Counter...").Command!.Execute(null);
+            page.NewMenu().Single(m => m.Header == "Counter").Command!.Execute(null);
             var row = page.Items.Single(x => x.Name == "Deaths");
             page.Selected = row;
             Assert.Equal(new[] { "Goal (10)" }, page.StateTabs.Select(t => t.Title));

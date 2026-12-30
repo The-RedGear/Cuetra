@@ -190,6 +190,9 @@
     </Style>
 
     <!-- ============ Buttons ============ -->
+    <!-- A button's corners. A split button sets its own in its Resources, so its two halves meet with square inner edges. -->
+    <CornerRadius x:Key="ButtonCorner">6</CornerRadius>
+    <CornerRadius x:Key="ButtonInnerCorner">5</CornerRadius>
     <Style TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="Background" Value="{DynamicResource ButtonBrush}" />
@@ -209,10 +212,10 @@
                     <!-- Hover lightens (dark) or darkens (light) whatever color the button is, fading in over 100 ms.
                          Pressing sinks it a little. -->
                     <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ButtonCorner}"
                             views:Motion.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
                         <Grid>
-                            <Border CornerRadius="5" Background="{DynamicResource HoverOverlayBrush}" Opacity="0"
+                            <Border CornerRadius="{DynamicResource ButtonInnerCorner}" Background="{DynamicResource HoverOverlayBrush}" Opacity="0"
                                     views:Motion.Show="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
                             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Grid>

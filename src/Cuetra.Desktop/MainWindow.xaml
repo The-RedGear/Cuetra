@@ -125,7 +125,8 @@
                 <StackPanel>
                 <!-- Between two groups, where the open menu has a caption. -->
                 <Border Height="1" Background="{DynamicResource PanelLineBrush}" Margin="12,5" Visibility="{Binding HasDivider, Converter={StaticResource BoolToVisible}}" />
-                <Grid x:Name="Hover" Background="Transparent">
+                <!-- Tag carries the window's model into the folded menu's popup, which draws in a window of its own. -->
+                <Grid x:Name="Hover" Background="Transparent" Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
                 <Button Style="{StaticResource RailButton}">
                     <StackPanel>
                         <Grid HorizontalAlignment="Center">
@@ -140,16 +141,19 @@
                 <Border x:Name="Bar" Width="3" Height="18" CornerRadius="1.5" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" Visibility="Collapsed" IsHitTestVisible="False" />
                 <!-- Folded menu: hovering a place shows its pages, so every page is one click away. -->
                 <Popup x:Name="Fly" Placement="Right" HorizontalOffset="0" AllowsTransparency="True" StaysOpen="True" Focusable="False" PopupAnimation="Fade">
-                    <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="9" Padding="6" MinWidth="180" Margin="4,0,10,10">
+                    <!-- The see-through edge still counts as the popup, so moving the mouse across the gap keeps it open. -->
+                    <Border Background="Transparent" Padding="4,0,10,10">
+                    <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="9" Padding="6" MinWidth="180">
                         <Border.Effect>
                             <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.35" Color="{DynamicResource ShadowColor}" />
                         </Border.Effect>
                         <StackPanel>
                             <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource FaintBrush}" Margin="8,4,8,4" />
-                            <ItemsControl ItemsSource="{Binding Tabs}" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding Tabs}" Focusable="False" Tag="{Binding Tag, ElementName=Hover}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button x:Name="B" Style="{StaticResource MenuLine}" Height="30" Padding="8,0">
+                                        <Button x:Name="B" Style="{StaticResource MenuLine}" Height="30" Padding="8,0"
+                                                Command="{Binding Tag.Navigate, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
                                             <DockPanel>
                                                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource NavIcon}" VerticalAlignment="Center" />
                                                 <TextBlock x:Name="T" Text="{Binding Title}" FontSize="13" Margin="10,0,0,0" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
@@ -165,6 +169,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
+                    </Border>
                     </Border>
                 </Popup>
                 </Grid>

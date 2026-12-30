@@ -257,7 +257,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         foreach (var e in s.Host.Chat.Lines) _all.Add(FromHistory(e));
         Rebuild();
         s.Host.Chat.MessageReceived += m => ui.Post(() => Add(ToLine(m)));
-        s.Host.Chat.HistoryCleared += () => ui.Post(() => { _all.Clear(); Rebuild(); UnseenEvents = 0; Card?.LoadMessages(); });
+        s.Host.Chat.HistoryCleared += () => ui.Post(() => { _all.Clear(); Rebuild(); UnseenEvents = 0; _unseenSimulated = 0; Card?.LoadMessages(); });
         // Simulate chat went off, or a quick action moderated a simulated viewer: those lines go, real chat stays.
         // A long simulation pushes real lines out of this list, so when it ends the list is read again from chat history.
         s.Host.Chat.SimulatedRemoved += gone => ui.Post(() =>
@@ -393,6 +393,8 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     string? _headerKey;
     HashSet<string> _headerSeen = new();
     public bool HeaderPaging => Header.Pages.Count > 1 && !HeaderTakenOver;
+    /// <summary>More than one page, even under a recipe's line: the dots keep their room, so the strip keeps one height.</summary>
+    public bool HeaderHasPages => Header.Pages.Count > 1;
     /// <summary>One dot per page, true for the one showing.</summary>
     public IReadOnlyList<bool> HeaderDots => Header.Pages.Select((_, i) => i == Math.Clamp(_headerIndex, 0, Header.Pages.Count - 1)).ToList();
     public string HeaderPageName => HeaderPage is { } p ? $"Page {Math.Clamp(_headerIndex, 0, Header.Pages.Count - 1) + 1} of {Header.Pages.Count}" : "";
@@ -447,7 +449,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
             _header = null;
             FollowHeaderPages();
         }
-        foreach (var n in new[] { nameof(Header), nameof(HeaderShown), nameof(HeaderPage), nameof(HeaderTakeover), nameof(HeaderTakenOver), nameof(HeaderPaging), nameof(HeaderDots), nameof(HeaderPageName),
+        foreach (var n in new[] { nameof(Header), nameof(HeaderShown), nameof(HeaderPage), nameof(HeaderTakeover), nameof(HeaderTakenOver), nameof(HeaderPaging), nameof(HeaderHasPages), nameof(HeaderDots), nameof(HeaderPageName),
             nameof(HeaderTakeoverIcon), nameof(HeaderPageIcon), nameof(HeaderDoneTip) })
             Raise(n);
     }
@@ -458,13 +460,15 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         set
         {
             if (value is null || !Set(ref _tab, value)) return;
-            if (value == EventsTab) UnseenEvents = 0;
+            if (value == EventsTab) { UnseenEvents = 0; _unseenSimulated = 0; }
             Rebuild();
             RaisePlatform();
         }
     }
 
     int _unseenEvents;
+    /// <summary>How many of the unseen events were simulated: they leave the count when Simulate chat turns off.</summary>
+    int _unseenSimulated;
     /// <summary>Events that came in while you were on another tab: the count on the Events icon.</summary>
     public int UnseenEvents { get => _unseenEvents; private set { if (Set(ref _unseenEvents, value)) Raise(nameof(UnseenEventsText)); } }
     public string UnseenEventsText => _unseenEvents > 99 ? "99+" : _unseenEvents.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -563,6 +567,12 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     {
         // A green line from before may talk about simulated chat as if nothing changed.
         if (_fakeChatWas != FakeChat) Notice = null;
+        // Simulate chat off: its events no longer count on the bell, without having to open it.
+        if (_fakeChatWas && !FakeChat && _unseenSimulated > 0)
+        {
+            UnseenEvents = Math.Max(0, UnseenEvents - _unseenSimulated);
+            _unseenSimulated = 0;
+        }
         _fakeChatWas = FakeChat;
         Raise(nameof(FakeChat));
         Raise(nameof(FakeChatNotice));
@@ -615,7 +625,11 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         _all.Add(line);
         while (_all.Count > Max) _all.RemoveAt(0);
         Card?.Heard(line);
-        if (line.IsEvent && _tab != EventsTab && InFeed(line)) UnseenEvents++;
+        if (line.IsEvent && _tab != EventsTab && InFeed(line))
+        {
+            UnseenEvents++;
+            if (line.IsSimulated) _unseenSimulated++;
+        }
         if (!Visible(line)) return;
         if (NewestFirst)
         {

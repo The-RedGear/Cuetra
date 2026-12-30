@@ -189,7 +189,8 @@ public class OrderingTests
         await using (session) using (d)
         {
             var page = shell.Recipes;
-            Assert.Equal(new[] { "Recipe...", "Recipe type", "Category...", "Folder..." }, page.ListMenu("recipes.new")!.Select(m => m.Header));
+            Assert.Equal(new[] { "Recipe", "Switch", "Cycle", "Hold", "Momentary", "Stages", "Router", "Timeline", "Deck", "Counter", "", "Category", "Folder" },
+                page.ListMenu("recipes.new")!.Select(m => m.Header));
 
             page.ListMenu("recipes.tools")!.Click("Sort by", "Name");
             Assert.Equal(RecipeSort.Name, page.Sort);
@@ -199,7 +200,7 @@ public class OrderingTests
             page.ListMenu("recipes.tools")!.Click("Sort by", "Your order");
 
             ui.Answers.Enqueue(dlg => { var f = (NewFolderDialog)dlg; f.Group = "Points"; f.Name = "Shop"; dlg.Ok.Execute(null); });
-            page.ListMenu("recipes.new")!.Click("Folder...");
+            page.ListMenu("recipes.new")!.Click("Folder");
             page.Drop(page.Rows.OfType<RecipeRow>().Single(r => r.Id == "hydrate"), page.Rows.OfType<RecipeFolderRow>().Single(), DropPlace.Into);
 
             // Right-click a folder > Move to category, including to a brand new one.

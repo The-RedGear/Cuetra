@@ -61,6 +61,39 @@ static class UiAudit
                 if (w > 1000) Save(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} Activity closed.png"));
                 shell.ActivityOpen = true;
 
+                // The folded menu: a place's popup opens its pages on click, and the gap beside it keeps it open.
+                if (w > 1000 && shell.ShownNav.FirstOrDefault(n => n.Unfolds) is { } placeNode)
+                {
+                    var menuWasOpen = shell.MenuOpen;
+                    shell.MenuOpen = false;
+                    await Settle();
+                    var fly = Walk(window).OfType<Popup>().FirstOrDefault(p => p.Name == "Fly" && p.DataContext == placeNode);
+                    if (fly is null) { report.AppendLine($"[FOLDED MENU] {(dark ? "dark" : "light")}: no popup for {placeNode.Title}"); total++; }
+                    else
+                    {
+                        fly.IsOpen = true;
+                        await Settle();
+                        var target = placeNode.Tabs[1];
+                        var row = fly.Child is null ? null : Walk(fly.Child).OfType<Button>().FirstOrDefault(b => b.DataContext == target);
+                        var edge = fly.Child is FrameworkElement edgeHost ? VisualTreeHelper.HitTest(edgeHost, new Point(2, 20)) : null;
+                        Save(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} Folded menu.png"));
+                        if (fly.Child is FrameworkElement shown) SaveElement(shown, dark ? "#1F1F22" : "#F7F5F6", Path.Combine(folder, $"{(dark ? "dark" : "light")} Folded menu popup.png"));
+                        if (row?.Command is null) { report.AppendLine($"[FOLDED MENU] {(dark ? "dark" : "light")}: {target.Title} in the popup does nothing"); total++; }
+                        else
+                        {
+                            row.Command.Execute(row.CommandParameter);   // what a click on the row runs
+                            await Settle();
+                            if (!target.IsSelected) { report.AppendLine($"[FOLDED MENU] {(dark ? "dark" : "light")}: clicking {target.Title} did not open it"); total++; }
+                            else report.AppendLine($"[INFO] {(dark ? "dark" : "light")} folded menu: clicking {target.Title} in the {placeNode.Title} popup opened it");
+                        }
+                        if (edge is null) { report.AppendLine($"[FOLDED MENU] {(dark ? "dark" : "light")}: the gap beside the popup lets the mouse fall through, so it closes"); total++; }
+                        fly.ClearValue(Popup.IsOpenProperty);
+                    }
+                    shell.MenuOpen = menuWasOpen;
+                    shell.Go(nodes[0]);
+                    await Settle();
+                }
+
                 foreach (var node in nodes)
                 {
                     shell.Go(node);
@@ -423,6 +456,13 @@ static class UiAudit
                 }
                 SaveWhole(window, Path.Combine(folder, $"{theme} Chat {name}.png"));
             }
+            // The header strip keeps one height whatever it shows, so the chat under it never jumps.
+            var stripHeights = new List<(string What, double Height)>();
+            void Measure(string what)
+            {
+                var strip = Walk(window).OfType<Border>().FirstOrDefault(b => b.IsVisible && HeaderWheel.GetEnabled(b));
+                if (strip is not null) stripHeights.Add((what, Math.Round(strip.ActualHeight, 1)));
+            }
             // The header strip: pages with arrows and dots, then a recipe's line over them.
             var look = host.Look.Settings;
             var oldPages = look.Header.Pages;
@@ -431,11 +471,24 @@ static class UiAudit
                 new Cuetra.Core.Chat.HeaderPage { Kind = Cuetra.Core.Chat.HeaderPage.Goal, GoalId = Cuetra.Core.Goals.HeaderGoals.SubGoalId }];
             host.Look.Save(look);
             await Shot("header pages");
+            Measure("viewers page");
             chat.MoveHeader(1);
             await Shot("header text page");
+            Measure("text page");
+            chat.MoveHeader(1);
+            await Settle();
+            Measure("goal page");
+            chat.MoveHeader(1);
             host.Header.TakeOver("Ava is raiding with 48 viewers!", TimeSpan.FromSeconds(30), "#9B7BFF", animation: Cuetra.Core.Chat.HeaderAnimations.None);
             await Shot("header takeover");
+            Measure("a recipe's line");
             host.Header.ClearTakeovers();
+            if (stripHeights.Select(h => h.Height).Distinct().Count() > 1)
+            {
+                report.AppendLine($"[HEADER JUMP] {theme} Chat: the header changes height between pages: {string.Join(", ", stripHeights.Select(h => $"{h.What} {h.Height}"))}");
+                total++;
+            }
+            else report.AppendLine($"[INFO] {theme} chat header: one height, {string.Join(", ", stripHeights.Select(h => $"{h.What} {h.Height}"))}");
             // A reminder with an icon, a check mark and one more behind it.
             host.Header.TakeOver("Check the oven", null, "#F2C14E", animation: Cuetra.Core.Chat.HeaderAnimations.None, icon: "clock");
             host.Header.TakeOver("Stretch and drink water", null, animation: Cuetra.Core.Chat.HeaderAnimations.None, icon: "bell");
@@ -976,6 +1029,30 @@ static class UiAudit
                 if (menu.Items.OfType<MenuItem>().FirstOrDefault(i => (i.Header as string) == open) is { } openSub
                     && Walk(openSub).OfType<System.Windows.Controls.Primitives.Popup>().FirstOrDefault()?.Child is FrameworkElement child)
                     SaveElement(child, dark ? "#1F1F22" : "#F7F5F6", Path.Combine(folder, $"{theme} {Safe(name)} {Safe(open)}.png"));
+                menu.IsOpen = false;
+                anchor.Close();
+            }
+            // The arrow beside New: every kind of recipe, each with a ?, and the Switch ? pointed at.
+            {
+                var anchor = new Window { Width = 520, Height = 640, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                anchor.SetResourceReference(Window.BackgroundProperty, "ContentBrush");
+                anchor.Show();
+                var menu = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Relative, HorizontalOffset = 20, VerticalOffset = 20 };
+                RowMenu.FillMenu(menu, shell.Recipes.NewMenu());
+                menu.IsOpen = true;
+                await Settle();
+                await Task.Delay(300);
+                SaveElement(menu, dark ? "#1F1F22" : "#F7F5F6", Path.Combine(folder, $"{theme} Menu new.png"));
+                var marks = Walk(menu).OfType<Border>().Where(b => b.ToolTip is TextBlock).ToList();
+                report.AppendLine($"[INFO] {theme} New menu: {menu.Items.OfType<MenuItem>().Count()} lines, {marks.Count} with a ?");
+                if (marks.Skip(1).FirstOrDefault() is { ToolTip: TextBlock tipText } switchMark)
+                {
+                    var tip = new ToolTip { Content = tipText.Text, PlacementTarget = switchMark, Placement = System.Windows.Controls.Primitives.PlacementMode.Right, IsOpen = true };
+                    await Settle();
+                    await Task.Delay(300);
+                    SaveElement(tip, dark ? "#1F1F22" : "#F7F5F6", Path.Combine(folder, $"{theme} Menu new tip.png"));
+                    tip.IsOpen = false;
+                }
                 menu.IsOpen = false;
                 anchor.Close();
             }

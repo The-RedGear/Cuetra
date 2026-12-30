@@ -339,9 +339,9 @@ public sealed class ChatToastBoard
 
     static string TimerLine(TimerSnapshot t)
     {
+        // The name and time only: the icon already says it is a subathon.
         var paused = t.State == TimerState.Paused ? "  paused" : "";
-        var kind = t.Mode == TimerMode.Subathon ? "Subathon  " : "";
-        return $"{kind}{t.Name}  {t.Display}{paused}";
+        return $"{t.Name}  {t.Display}{paused}";
     }
 
     static string TimerGlyph(TimerMode mode) => mode switch

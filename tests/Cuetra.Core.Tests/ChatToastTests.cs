@@ -100,7 +100,10 @@ public class ChatToastTests
             var sub = host.Timers.Upsert(new TimerDefinition { Name = "Sleepathon", Mode = TimerMode.Subathon, DurationSeconds = 3600 }).Id;
             host.Subathon.Start(sub);
             await Until(() => Toasts(ui, chat).Any(t => t.Id == "timer:" + sub));
-            Assert.Contains("Subathon", Toasts(ui, chat).Single(t => t.Id == "timer:" + sub).Line);
+            // Its name and time, without a second "Subathon": the icon says what it is.
+            var line = Toasts(ui, chat).Single(t => t.Id == "timer:" + sub).Line;
+            Assert.StartsWith("Sleepathon  ", line);
+            Assert.DoesNotContain("Subathon", line);
 
             await host.Bus.PublishAsync(Twitch("polls.poll-completed",
                 ("poll.Title", "Snack?"), ("poll.choices.count", 2),

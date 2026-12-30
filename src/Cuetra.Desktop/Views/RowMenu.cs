@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Automation;
 using System.Windows.Media;
 using Cuetra.Presentation;
 
@@ -288,10 +289,36 @@ public static class RowMenu
                     FontSize = 13,
                     FontFamily = (FontFamily)Application.Current.FindResource("IconFont"),
                 };
+            if (e.Help is { } help) item.Header = Explained(e.Header, help);
             if (e.Children is { Count: > 0 } kids)
                 AddItems(item.Items, kids);
             return item;
         }
+    }
+
+    /// <summary>A line's name with a small ? at its right edge: pointing at it says what the line does.</summary>
+    static FrameworkElement Explained(string header, string help)
+    {
+        var mark = new TextBlock { Text = "?", FontSize = 10.5, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -1, 0, 0) };
+        mark.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var dot = new Border
+        {
+            Width = 17, Height = 17, CornerRadius = new CornerRadius(8.5), BorderThickness = new Thickness(1.3), Background = Brushes.Transparent,
+            Child = mark, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = new TextBlock { Text = help, TextWrapping = TextWrapping.Wrap, MaxWidth = 300 },
+        };
+        dot.SetResourceReference(Border.BorderBrushProperty, "MutedBrush");
+        ToolTipService.SetInitialShowDelay(dot, 150);
+        ToolTipService.SetPlacement(dot, System.Windows.Controls.Primitives.PlacementMode.Right);
+        AutomationProperties.SetHelpText(dot, help);
+        dot.MouseEnter += (_, _) => { dot.SetResourceReference(Border.BorderBrushProperty, "AccentTextBrush"); mark.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextBrush"); };
+        dot.MouseLeave += (_, _) => { dot.SetResourceReference(Border.BorderBrushProperty, "MutedBrush"); mark.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); };
+        var line = new DockPanel { MinWidth = 160, LastChildFill = true };
+        DockPanel.SetDock(dot, Dock.Right);
+        line.Children.Add(dot);
+        line.Children.Add(new TextBlock { Text = header, VerticalAlignment = VerticalAlignment.Center });
+        AutomationProperties.SetName(line, header);
+        return line;
     }
 
     /// <summary>A service's logo on its brand color, the same tile Connections uses, sized for a menu line.</summary>

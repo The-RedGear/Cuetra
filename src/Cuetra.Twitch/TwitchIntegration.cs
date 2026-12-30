@@ -566,6 +566,12 @@ internal sealed class TwitchChannel : IChatConnection
     public Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, CancellationToken ct) =>
         SendAsync(channel, text, replyToMessageId, SendOptions.Default, ct);
 
+    /// <summary>The bot when it is in chat and the send asks for it, otherwise the broadcaster, the same choice SendAsync makes.</summary>
+    public string? SenderName(SendOptions options) =>
+        options.AsBot && _writer.IsJoined && _writer.AccountLogin is { Length: > 0 } bot ? bot
+        : options.AsBot && !options.Fallback && !_writer.IsJoined ? _writer.AccountLogin
+        : _reader.AccountLogin;
+
     /// <summary>As the bot when it is in chat (or as the broadcaster when allowed to fall back), or as the broadcaster.</summary>
     public async Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, SendOptions options, CancellationToken ct)
     {

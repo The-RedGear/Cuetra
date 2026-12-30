@@ -118,7 +118,7 @@ Right-click a recipe, a category or a folder > **Icon and color...** to give it 
 
 ### Recipe types
 
-A normal recipe runs its steps every time. The other types give the Steps panel a tab per state, case, cue, card or goal, and each run picks which tab's steps run. Pick the type in Edit recipe, or New > Recipe type. Types that keep something between runs show it as a pill in the Recipes list (on or off, the stage, Running, cards left, the count): click it to flip, move on, stop, draw or add, and its steps run for real.
+A normal recipe runs its steps every time. The other types give the Steps panel a tab per state, case, cue, card or goal, and each run picks which tab's steps run. Pick the type in Edit recipe, or from the arrow beside New (point at a type's ? to see what it does). Simulate and Test move a practice state, never the real one: simulating a switch plays On, then Off, and Test on or Test off always runs that side's steps. Types that keep something between runs show it as a pill in the Recipes list (on or off, the stage, Running, cards left, the count): click it to flip, move on, stop, draw or add, and its steps run for real.
 
 | Type | States | What a trigger does |
 |---|---|---|

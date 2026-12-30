@@ -137,6 +137,11 @@ public sealed class FakeConnection(string platform = "twitch") : IChatConnection
     /// <summary>How the last message was asked to go out: bot or broadcaster, pinned or not.</summary>
     public SendOptions? LastOptions { get; private set; }
 
+    /// <summary>The accounts a send comes from, for simulated lines. Null leaves them unknown.</summary>
+    public string? BotName { get; set; }
+    public string? BroadcasterName { get; set; }
+    public string? SenderName(SendOptions options) => options.AsBot ? BotName : BroadcasterName;
+
     public Task<SendResult> SendAsync(string channel, string text, string? replyToMessageId, SendOptions options, CancellationToken ct)
     {
         LastOptions = options;

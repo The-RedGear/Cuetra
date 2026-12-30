@@ -297,6 +297,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     {
         "recipes" => ListMenu(),
         "recipes.new" => NewMenu(),
+        "recipes.simulate" => SimulateMenu(),
         "recipes.tools" => ToolsMenu(),
         "triggers" => TriggerListMenu(),
         "steps" => StepListMenu(),
@@ -1035,33 +1036,75 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         }
     }
 
-    async Task SimulateSelectedAsync()
+    Task SimulateSelectedAsync() => SimulateSelectedAsync(forReal: false);
+
+    /// <summary>The arrow beside Simulate: the same run, for real.</summary>
+    public IReadOnlyList<MenuEntry> SimulateMenu() => new[]
+    {
+        MenuEntry.Explained("Run for real", () => _ = RunForReal.ExecuteAsync(), Glyphs.Live,
+            "Runs this recipe with a made-up event, for real: chat messages post, pins pin, OBS and Twitch change, and a switch really flips."),
+    };
+
+    /// <summary>Simulate's run, for real: what the arrow beside Simulate does.</summary>
+    public AsyncCommand RunForReal => _runForReal ??= new AsyncCommand(() => SimulateSelectedAsync(forReal: true), ex => _ui.Post(() => LastResult = ex.Message));
+    AsyncCommand? _runForReal;
+
+    async Task SimulateSelectedAsync(bool forReal)
     {
         if (Selected is not { } row) return;
         if (NextScenario() is { } scenario)
         {
             SelectedScenario = scenario;
-            await RunScenarioAsync(row, scenario);
+            await RunScenarioAsync(row, scenario, forReal);
         }
-        else if (row.Recipe.Triggers.FirstOrDefault(t => t.Enabled) is { } first)
-            await SimulateTriggerAsync(first);
+        else if (SimulateTriggerFor(row.Recipe) is { } first)
+            await SimulateTriggerAsync(first, forReal);
         else
-            await RunScenarioAsync(row, new SimScenario { Name = "Quick run" });
+            await RunScenarioAsync(row, new SimScenario { Name = "Quick run" }, forReal);
     }
 
-    internal async Task RunScenarioAsync(RecipeRow row, SimScenario scenario)
+    internal async Task RunScenarioAsync(RecipeRow row, SimScenario scenario, bool forReal = false)
     {
-        LastResult = $"Simulating {row.Name} ({scenario.Name})...";
-        var result = await _s.Host.Runtime.SimulateAsync(row.Id, scenario);
-        LastResult = Describe(row.Name, scenario.Name, result);
+        LastResult = forReal ? $"Running {row.Name} for real ({scenario.Name})..." : $"Simulating {row.Name} ({scenario.Name})...";
+        var result = await _s.Host.Runtime.SimulateAsync(row.Id, scenario, forReal);
+        LastResult = Describe(row.Name, scenario.Name, result, forReal) + (forReal ? "" : PracticeNote(row.Recipe));
     }
 
-    async Task SimulateTriggerAsync(Trigger trigger)
+    /// <summary>
+    /// The trigger Simulate fires. A switch, hold or other on/off recipe with a Turn on and a Turn off
+    /// trigger gets the one that moves it from where it is in practice, so Simulate plays On, then Off.
+    /// </summary>
+    internal Trigger? SimulateTriggerFor(Recipe recipe)
+    {
+        var on = recipe.Triggers.Where(t => t.Enabled).ToList();
+        if (on.Count == 0) return null;
+        if (!RecipeStates.IsOnOff(recipe.Type) || recipe.States is not { Count: >= 2 }) return on[0];
+        var now = _s.Host.Runtime.PracticeIndex(recipe);
+        return on.FirstOrDefault(t => Moves(t)) ?? on[0];
+        bool Moves(Trigger t)
+        {
+            try { return RecipeStates.Target(recipe, now, string.IsNullOrWhiteSpace(t.Does) ? null : t.Does) != now; }
+            catch (Exception) { return false; }
+        }
+    }
+
+    /// <summary>After a simulated run of a recipe with states: where it is now in practice, and what the next Simulate plays.</summary>
+    string PracticeNote(Recipe recipe)
+    {
+        if (!RecipeStates.HasStates(recipe) || recipe.States is not { Count: >= 2 } s || !RecipeStates.IsOnOff(recipe.Type) && recipe.Type is not (RecipeType.Cycle or RecipeType.Stages)) return "";
+        var i = _s.Host.Runtime.PracticeIndex(recipe);
+        if (i < 0 || i >= s.Count) return "";
+        return RecipeStates.IsOnOff(recipe.Type)
+            ? $" In practice it is now {s[i].Name.ToLowerInvariant()}: Simulate again for {s[i == 0 ? 1 : 0].Name.ToLowerInvariant()}."
+            : $" In practice it is now at {s[i].Name}.";
+    }
+
+    async Task SimulateTriggerAsync(Trigger trigger, bool forReal = false)
     {
         if (Selected is not { } row) return;
         var label = Catalog.TriggerFor(trigger)?.Title ?? "trigger";
-        var result = await _s.Host.Runtime.SimulateTriggerAsync(row.Id, trigger);
-        LastResult = Describe(row.Name, label, result);
+        var result = await _s.Host.Runtime.SimulateTriggerAsync(row.Id, trigger, forReal);
+        LastResult = Describe(row.Name, label, result, forReal) + (forReal ? "" : PracticeNote(row.Recipe));
     }
 
     async Task SimulateEveryoneAsync(Trigger trigger)
@@ -1073,9 +1116,11 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             : $"Simulated a {label}: {runs.Count} recipe(s) ran: {string.Join(", ", runs.Select(r => r.RecipeName + (r.State == RunState.Failed ? " (failed)" : "")))}.";
     }
 
-    string Describe(string recipe, string what, RunResult result)
+    string Describe(string recipe, string what, RunResult result, bool forReal = false)
     {
         var stats = _s.Host.Runtime.SimulationsAffectStats ? "Points and variables did change." : "Points and variables stayed as they are.";
+        if (result.Success && forReal)
+            return $"{recipe} ({what}): ran {result.StepsRun} step(s) for real in {result.Duration.TotalMilliseconds:0} ms. Chat, OBS and Twitch got what it did.";
         return result.Success
             ? $"{recipe} ({what}): ran {result.StepsRun} step(s) in {result.Duration.TotalMilliseconds:0} ms. Chat was not sent. {stats}"
             : $"{recipe} ({what}) failed: {result.Error}";

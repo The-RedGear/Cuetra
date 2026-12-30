@@ -282,16 +282,41 @@ public sealed partial class RecipesViewModel : IDragRows
 
     // ------------------------------------------------------------------ toolbar menus
 
-    /// <summary>The + New drop-down above the list.</summary>
-    public IReadOnlyList<MenuEntry> NewMenu() => new[]
+    /// <summary>Each kind of recipe's icon, for the New menu.</summary>
+    public static string TypeGlyph(RecipeType t) => t switch
     {
-        MenuEntry.Do("Recipe...", () => AddRecipe(Selected?.Group, Selected?.Folder is { Length: > 0 } f ? f : null), Glyphs.Recipes),
-        MenuEntry.Sub("Recipe type", null,
-            Enum.GetValues<RecipeType>().Where(t => t != RecipeType.Normal)
-                .Select(t => MenuEntry.Do(RecipeStates.Title(t) + "...", () => AddRecipe(Selected?.Group, Selected?.Folder is { Length: > 0 } f ? f : null, t))).ToArray()),
-        MenuEntry.Do("Category...", () => NewGroup(), Glyphs.Category),
-        MenuEntry.Do("Folder...", () => NewFolderWithDialog(Selected?.Group, null), Glyphs.NewFolder),
+        RecipeType.Switch => "\uE7E8",     // power
+        RecipeType.Cycle => "\uE8EE",      // repeat
+        RecipeType.Hold => "\uE916",       // stopwatch
+        RecipeType.Momentary => "\uE768",  // play, while it lasts
+        RecipeType.Stages => "\uE8FD",     // a list of stages
+        RecipeType.Router => "\uE8AB",     // arrows that split
+        RecipeType.Timeline => "\uE823",   // clock
+        RecipeType.Deck => "\uE8B1",       // shuffle
+        RecipeType.Counter => "\uE8EF",    // calculator
+        _ => Glyphs.Recipes,
     };
+
+    /// <summary>The New button itself: a normal recipe where the selected one is.</summary>
+    public RelayCommand NewRecipe => _newRecipe ??= new RelayCommand(() => AddRecipe(Selected?.Group, Selected?.Folder is { Length: > 0 } f ? f : null));
+    RelayCommand? _newRecipe;
+
+    /// <summary>
+    /// The arrow beside New: every kind of recipe in one list, each with a ? that says what it does,
+    /// then a category and a folder.
+    /// </summary>
+    public IReadOnlyList<MenuEntry> NewMenu()
+    {
+        string? Folder() => Selected?.Folder is { Length: > 0 } f ? f : null;
+        var list = Enum.GetValues<RecipeType>()
+            .Select(t => MenuEntry.Explained(t == RecipeType.Normal ? "Recipe" : RecipeStates.Title(t), () => AddRecipe(Selected?.Group, Folder(), t),
+                TypeGlyph(t), RecipeStates.Describe(t)))
+            .ToList();
+        list.Add(MenuEntry.Separator);
+        list.Add(MenuEntry.Do("Category", () => NewGroup(), Glyphs.Category));
+        list.Add(MenuEntry.Do("Folder", () => NewFolderWithDialog(Selected?.Group, null), Glyphs.NewFolder));
+        return list;
+    }
 
     /// <summary>The Tools drop-down: sorting, folding, and the files underneath.</summary>
     public IReadOnlyList<MenuEntry> ToolsMenu()

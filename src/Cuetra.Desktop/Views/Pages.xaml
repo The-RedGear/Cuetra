@@ -1182,14 +1182,29 @@
                             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="Recipes" Style="{StaticResource PanelTitle}" />
                                 <TextBlock Text="{Binding Count}" Style="{StaticResource Muted}" Margin="6,0,10,0" VerticalAlignment="Center" />
-                                <Button Style="{StaticResource PrimaryButton}" views:RowMenu.DropDown="recipes.new" Padding="11,3" MinHeight="30" FontSize="13" Margin="0,0,6,0"
-                                        ToolTip="Add a recipe, a category or a folder">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" Foreground="{DynamicResource OnAccentBrush}" />
-                                        <TextBlock Text="New" VerticalAlignment="Center" />
-                                        <TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="9" Margin="7,1,0,0" Foreground="{DynamicResource OnAccentBrush}" />
-                                    </StackPanel>
-                                </Button>
+                                <!-- New: a normal recipe. The arrow beside it: every kind of recipe, a category or a folder. -->
+                                <StackPanel Orientation="Horizontal" Margin="0,0,6,0">
+                                    <Button x:Name="NewRecipeButton" Style="{StaticResource PrimaryButton}" Command="{Binding NewRecipe}" Padding="11,3" MinHeight="30" FontSize="13"
+                                            ToolTip="Add a recipe" AutomationProperties.Name="New recipe">
+                                        <Button.Resources>
+                                            <CornerRadius x:Key="ButtonCorner">6,0,0,6</CornerRadius>
+                                            <CornerRadius x:Key="ButtonInnerCorner">5,0,0,5</CornerRadius>
+                                        </Button.Resources>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" Foreground="{DynamicResource OnAccentBrush}" />
+                                            <TextBlock Text="New" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Border Width="1" Background="{DynamicResource OnAccentBrush}" Opacity="0.35" />
+                                    <Button Style="{StaticResource PrimaryButton}" views:RowMenu.DropDown="recipes.new" Padding="0" Width="26" MinHeight="30"
+                                            ToolTip="Other kinds of recipe, a category or a folder" AutomationProperties.Name="More to add">
+                                        <Button.Resources>
+                                            <CornerRadius x:Key="ButtonCorner">0,6,6,0</CornerRadius>
+                                            <CornerRadius x:Key="ButtonInnerCorner">0,5,5,0</CornerRadius>
+                                        </Button.Resources>
+                                        <TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="9" Foreground="{DynamicResource OnAccentBrush}" />
+                                    </Button>
+                                </StackPanel>
                                 <Button Style="{StaticResource FlatButton}" views:RowMenu.DropDown="recipes.tools" Padding="10,3" MinHeight="30" FontSize="13"
                                         ToolTip="{Binding SortHint}">
                                     <StackPanel Orientation="Horizontal">
@@ -1283,12 +1298,26 @@
                                                 ToolTip="Scenarios: add as many as you like, order them, turn them on and off, pick in order or random">
                                             <TextBlock Text="&#xE70F;" Style="{StaticResource Glyph}" FontSize="13" />
                                         </Button>
+                                        <!-- Simulate: a practice run. The arrow beside it: Run for real, so sends post and pins pin. -->
                                         <Button Command="{Binding Simulate}" Style="{StaticResource PrimaryButton}" Padding="12,3" MinHeight="32" FontSize="13" Margin="6,0,0,0"
-                                                ToolTip="{Binding SimulateSummary}">
+                                                ToolTip="{Binding SimulateSummary}" AutomationProperties.Name="Simulate">
+                                            <Button.Resources>
+                                                <CornerRadius x:Key="ButtonCorner">6,0,0,6</CornerRadius>
+                                                <CornerRadius x:Key="ButtonInnerCorner">5,0,0,5</CornerRadius>
+                                            </Button.Resources>
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource OnAccentBrush}" VerticalAlignment="Center" />
                                                 <TextBlock Text="Simulate" VerticalAlignment="Center" Margin="7,0,0,0" />
                                             </StackPanel>
+                                        </Button>
+                                        <Border Width="1" Background="{DynamicResource OnAccentBrush}" Opacity="0.35" />
+                                        <Button Style="{StaticResource PrimaryButton}" views:RowMenu.DropDown="recipes.simulate" Padding="0" Width="26" MinHeight="32"
+                                                ToolTip="Run it for real: chat, OBS and Twitch get what it does" AutomationProperties.Name="Run for real">
+                                            <Button.Resources>
+                                                <CornerRadius x:Key="ButtonCorner">0,6,6,0</CornerRadius>
+                                                <CornerRadius x:Key="ButtonInnerCorner">0,5,5,0</CornerRadius>
+                                            </Button.Resources>
+                                            <TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="9" Foreground="{DynamicResource OnAccentBrush}" />
                                         </Button>
                                     </StackPanel>
                                 </Grid>
@@ -2879,7 +2908,6 @@
             </DataTrigger>
             <DataTrigger Binding="{Binding IsSimulated}" Value="True">
                 <Setter TargetName="Line" Property="Opacity" Value="0.7" />
-                <Setter TargetName="Line" Property="FontStyle" Value="Italic" />
             </DataTrigger>
             <!-- What a quick action on a simulated line would have done for real: it has to be read, so it is not faded. -->
             <DataTrigger Binding="{Binding IsNote}" Value="True">
@@ -3954,7 +3982,6 @@
             </DataTrigger>
             <DataTrigger Binding="{Binding IsSimulated}" Value="True">
                 <Setter TargetName="Words" Property="Opacity" Value="0.7" />
-                <Setter TargetName="Words" Property="FontStyle" Value="Italic" />
                 <Setter TargetName="Card" Property="ToolTip" Value="Simulated: only Cuetra saw this" />
             </DataTrigger>
         </DataTemplate.Triggers>
@@ -4551,6 +4578,8 @@
                             Visibility="{Binding HeaderShown, Converter={StaticResource BoolToVisible}}">
                         <Grid>
                             <!-- A recipe's line: Show in chat header. -->
+                            <!-- One height for every page and for a recipe's line, so the chat never jumps when the header changes:
+                                 the pages keep their place while a recipe's line covers them. -->
                             <Border CornerRadius="7" Background="{DynamicResource RowHoverBrush}" Padding="0" MinHeight="36"
                                     Visibility="{Binding HeaderTakenOver, Converter={StaticResource BoolToVisible}}" AutomationProperties.LiveSetting="Polite">
                                 <DockPanel>
@@ -4581,7 +4610,16 @@
                                 </DockPanel>
                             </Border>
                             <!-- The pages. -->
-                            <Grid Visibility="{Binding HeaderTakenOver, Converter={StaticResource InverseBoolToVisible}}">
+                            <Grid>
+                                <Grid.Style>
+                                    <Style TargetType="Grid">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HeaderTakenOver}" Value="True">
+                                                <Setter Property="Visibility" Value="Hidden" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Grid.Style>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -4595,7 +4633,7 @@
                                         ToolTip="Last page" AutomationProperties.Name="Last header page" Visibility="{Binding HeaderPaging, Converter={StaticResource BoolToVisible}}">
                                     <TextBlock Text="&#xE76B;" Style="{StaticResource Glyph}" FontSize="10" />
                                 </Button>
-                                <Grid Grid.Column="1" MinHeight="30" Margin="4,0" ToolTip="{Binding HeaderPageName}">
+                                <Grid Grid.Column="1" Height="36" Margin="4,0" ToolTip="{Binding HeaderPageName}">
                                     <StackPanel VerticalAlignment="Center" Visibility="{Binding HeaderPage.IsBar, Converter={StaticResource BoolToVisible}, FallbackValue=Collapsed}">
                                         <DockPanel>
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding HeaderPage.Value}" FontWeight="SemiBold" FontSize="13" />
@@ -4645,7 +4683,7 @@
                                                 </Style>
                                             </views:IconView.Style>
                                         </views:IconView>
-                                        <TextBlock Text="{Binding HeaderPage.Text}" FontWeight="SemiBold" FontSize="13.5" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding HeaderPage.Text}" FontWeight="SemiBold" FontSize="13.5" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36" VerticalAlignment="Center" />
                                     </DockPanel>
                                 </Grid>
                                 <Button Grid.Column="2" Style="{StaticResource BoxButton}" Width="22" Height="22" Command="{Binding HeaderNext}" VerticalAlignment="Center" Margin="8,0,0,0"
@@ -4653,7 +4691,7 @@
                                     <TextBlock Text="&#xE76C;" Style="{StaticResource Glyph}" FontSize="10" />
                                 </Button>
                                 <ItemsControl Grid.Row="1" Grid.Column="1" ItemsSource="{Binding HeaderDots}" Focusable="False" HorizontalAlignment="Center" Margin="0,6,0,0"
-                                              Visibility="{Binding HeaderPaging, Converter={StaticResource BoolToVisible}}">
+                                              Visibility="{Binding HeaderHasPages, Converter={StaticResource BoolToVisible}}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>

@@ -79,6 +79,12 @@ public interface IChatConnection
         options.Pin
             ? Task.FromResult(SendResult.Fail($"{Platform} chat has no pinned messages in Cuetra."))
             : SendAsync(channel, text, replyToMessageId, ct);
+
+    /// <summary>
+    /// The account a send with these options would come from, like the bot's name, so a simulated
+    /// message shows under it. Null when this platform does not know yet.
+    /// </summary>
+    string? SenderName(SendOptions options) => null;
 }
 
 /// <summary>
@@ -383,11 +389,15 @@ public sealed class ChatHub
             var scope = Recipes.PracticeScope.Current?.Token ?? default;
             var how = (options.AsBot ? "" : " as broadcaster") + (options.Pin ? options.PinSeconds is { } s ? $", pinned for {s} s" : ", pinned until the stream ends" : "");
             _activity.Info("chat.send", $"[simulated] {platform}/{channel}{how}: {text}", runId, simulated: true);
+            // Shown under the account it would come from (the bot, or you), dimmed as simulated.
+            IChatConnection? sender;
+            lock (_gate) _connections.TryGetValue(platform, out sender);
+            var name = sender?.SenderName(options) is { Length: > 0 } n ? n : options.AsBot ? "Your bot" : "You";
             lock (_simulatedGate)
             {
                 scope.ThrowIfCancellationRequested();
                 Remember(new ChatMessage(Guid.NewGuid().ToString("n"), platform, channel,
-                    new Actor(platform, "self", "cuetra", "Cuetra (simulated)", Array.Empty<string>()), text, DateTimeOffset.UtcNow, IsSelf: true, Simulated: true));
+                    new Actor(platform, "self", name.ToLowerInvariant(), name, Array.Empty<string>()), text, DateTimeOffset.UtcNow, IsSelf: true, Simulated: true));
             }
             return new SendResult(true)
             {

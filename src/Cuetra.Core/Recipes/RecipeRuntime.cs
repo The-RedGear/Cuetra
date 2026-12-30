@@ -118,6 +118,26 @@ public sealed class RecipeRuntime : IAsyncDisposable
     /// </summary>
     public bool SimulationsAffectStats { get; set; }
 
+    /// <summary>
+    /// A made-up event made real for Run for real: it comes from you, the broadcaster, on your joined
+    /// channel, so sends post there. A made-up viewer would keep it a practice run on purpose.
+    /// </summary>
+    ShowEvent ForReal(ShowEvent ev)
+    {
+        var target = Chat.DefaultTarget;
+        var platform = target?.Platform ?? ev.Actor?.Platform ?? "twitch";
+        var login = target?.Channel ?? "broadcaster";
+        return ev with
+        {
+            Simulated = false,
+            Channel = target?.Channel,
+            Actor = new Actor(platform, "broadcaster", login, login, new[] { "broadcaster" }),
+        };
+    }
+
+    void SayRunningForReal(Recipe recipe) =>
+        Activity.Info("recipe", $"Ran {recipe.Name} for real, as you, with a made-up event (Run for real on the Simulate button). Chat, OBS and Twitch got what it did.");
+
     /// <summary>Picks the step for recipes set to Random. Replaceable for tests.</summary>
     public Random Rng { get; set; } = Random.Shared;
 
@@ -281,28 +301,33 @@ public sealed class RecipeRuntime : IAsyncDisposable
     /// Runs this one recipe, simulated, as if the scenario happened: same variables a real trigger
     /// would set (%user%, %input0%, %viewers%...), plus the scenario's own.
     /// </summary>
-    public Task<RunResult> SimulateAsync(string recipeId, SimScenario scenario)
+    /// <summary>Runs one recipe with a made-up event. forReal: steps really run, so a send posts and a pin pins.</summary>
+    public Task<RunResult> SimulateAsync(string recipeId, SimScenario scenario, bool forReal = false)
     {
         var recipe = Find(recipeId);
         if (recipe is null)
             return Task.FromResult(new RunResult("", recipeId, false, false, $"No recipe with id '{recipeId}' is loaded.", TimeSpan.Zero, 0));
         var ev = Simulation.EventFor(scenario);
+        if (forReal) ev = ForReal(ev);
         // Use live command matching for simulated input too.
         var first = ev.Text is { } t ? TriggerMatcher.FirstWord(t.Trim()) : "";
         var command = recipe.Triggers.FirstOrDefault(tr => tr.Kind == TriggerKind.Command
             && CommandMatching.Find(tr, ev.Text ?? "") != null);
         var hint = command ?? (first.StartsWith('!') ? new Trigger { Kind = TriggerKind.Command } : null);
-        var vars = Count(recipeId, command, ev, TriggerMatcher.BuildVars(ev, hint), true);
+        var vars = Count(recipeId, command, ev, TriggerMatcher.BuildVars(ev, hint), !forReal);
         foreach (var (k, v) in scenario.Args) if (!string.IsNullOrWhiteSpace(k)) vars[k.Trim().Trim('%')] = v;
+        if (forReal) { SayRunningForReal(recipe); return RunAsync(recipeId, vars, ev, simulated: false); }
         return RunAsync(recipeId, vars, ev, simulated: true, simulateLocal: true);
     }
 
     /// <summary>Runs this one recipe, simulated, as if this trigger of it just fired.</summary>
-    public Task<RunResult> SimulateTriggerAsync(string recipeId, Trigger trigger)
+    public Task<RunResult> SimulateTriggerAsync(string recipeId, Trigger trigger, bool forReal = false)
     {
         var ev = Simulation.EventFor(trigger);
-        var vars = Count(recipeId, trigger, ev, TriggerMatcher.BuildVars(ev, trigger), true);
+        if (forReal) ev = ForReal(ev);
+        var vars = Count(recipeId, trigger, ev, TriggerMatcher.BuildVars(ev, trigger), !forReal);
         if (Find(recipeId) is { } r && RecipeStates.HasStates(r)) vars[RecipeStates.DoVariable] = string.IsNullOrWhiteSpace(trigger.Does) ? RecipeStates.DefaultDoes(r.Type) : trigger.Does.Trim();
+        if (forReal && Find(recipeId) is { } real) { SayRunningForReal(real); return RunAsync(recipeId, vars, ev, simulated: false); }
         return RunAsync(recipeId, vars, ev, simulated: true, simulateLocal: true);
     }
 
@@ -936,6 +961,29 @@ public sealed class RecipeRuntime : IAsyncDisposable
     public RecipeStateBook StateBook { get; set; } = new();
 
     readonly object _stateGate = new();
+
+    /// <summary>
+    /// Where each recipe is in practice: Simulate and Test runs move this instead of the saved state,
+    /// so simulating a switch twice plays On and then Off, and a counter keeps counting, while the real
+    /// state never changes. Forgotten when the real state changes or Cuetra closes.
+    /// </summary>
+    readonly Dictionary<string, int> _practiceState = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, double> _practiceCount = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, List<string>> _practiceDrawn = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The state a simulated run of this recipe starts from: the practice one, else the saved one.</summary>
+    public int PracticeIndex(Recipe recipe)
+    {
+        lock (_stateGate)
+            return _practiceState.TryGetValue(recipe.Id, out var i) && recipe.States is { } s && i < s.Count ? i : StateBook.IndexOf(recipe);
+    }
+
+    void ForgetPractice(string recipeId)
+    {
+        _practiceState.Remove(recipeId);
+        _practiceCount.Remove(recipeId);
+        _practiceDrawn.Remove(recipeId);
+    }
     readonly Dictionary<string, ITimer> _holdTimers = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -949,12 +997,14 @@ public sealed class RecipeRuntime : IAsyncDisposable
         if (states is not { Count: >= 2 }) throw new StepException($"{recipe.Name} is a {RecipeStates.Title(recipe.Type).ToLowerInvariant()} recipe with no states. Open it and save it again.");
         var does = ctx.Vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString();
         int from, to;
+        var testing = ctx.Vars.GetValueOrDefault(RecipeStates.TestVariable) is true;
         lock (_stateGate)
         {
-            from = StateBook.IndexOf(recipe);
+            from = ctx.Simulated && _practiceState.TryGetValue(recipe.Id, out var practiced) && practiced < states.Count ? practiced : StateBook.IndexOf(recipe);
             to = RecipeStates.Target(recipe, from, does);
             var onOff = RecipeStates.IsOnOff(recipe.Type);
-            if (onOff && to == from)
+            if (ctx.Simulated) _practiceState[recipe.Id] = to;
+            if (onOff && to == from && !testing)
             {
                 if (recipe.Type == RecipeType.Hold && to == 0) { HoldAgainNow(recipe, ctx); return null; }
                 Activity.Info("recipe", $"{recipe.Name} is already {states[to].Name.ToLowerInvariant()}, so nothing ran.", ctx.RunId, simulated: ctx.Simulated);
@@ -963,6 +1013,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
             }
             if (!ctx.Simulated)
             {
+                ForgetPractice(recipe.Id);
                 var until = TimedUntil(recipe, to);
                 if (StateBook.Set(recipe.Id, states[to].Name, until) is { } error)
                     Activity.Warn("recipe", $"{recipe.Name} is now {states[to].Name}, but Cuetra could not save that, so after a restart it may be wrong: {error}", ctx.RunId);
@@ -973,7 +1024,11 @@ public sealed class RecipeRuntime : IAsyncDisposable
         var was = from >= 0 ? $" (was {states[from].Name})" : "";
         var hold = recipe.Type == RecipeType.Hold && to == 0 ? $", turns off in {ToolDuration(recipe.HoldSeconds)}"
             : recipe.Type == RecipeType.Stages && states[to].AfterSeconds is { } after ? $", moves on to {MoveOnTarget(recipe, to)} in {ToolDuration(after)}" : "";
-        Activity.Info("recipe", ctx.Simulated ? $"{recipe.Name} would go to {states[to].Name}{was}{hold} (simulated: the saved state did not change)." : $"{recipe.Name} is now {states[to].Name}{was}{hold}.", ctx.RunId, simulated: ctx.Simulated);
+        var next = ctx.Simulated && RecipeStates.IsOnOff(recipe.Type) ? $" Simulate again for {states[to == 0 ? 1 : 0].Name}." : "";
+        Activity.Info("recipe", ctx.Simulated
+            ? (testing && to == from ? $"Testing {states[to].Name} of {recipe.Name} (simulated: the saved state did not change).{next}"
+                : $"{recipe.Name} would go to {states[to].Name}{was}{hold} (simulated: the saved state did not change).{next}")
+            : $"{recipe.Name} is now {states[to].Name}{was}{hold}.", ctx.RunId, simulated: ctx.Simulated);
         return states[to].Steps;
     }
 
@@ -1019,10 +1074,16 @@ public sealed class RecipeRuntime : IAsyncDisposable
         var does = ctx.Vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString()?.Trim();
         lock (_stateGate)
         {
-            var drawn = StateBook.Drawn(recipe.Id).Where(n => cards.Any(c => c.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).ToList();
+            var drawn = (ctx.Simulated && _practiceDrawn.TryGetValue(recipe.Id, out var practiced) ? practiced : StateBook.Drawn(recipe.Id))
+                .Where(n => cards.Any(c => c.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).ToList();
             if (string.Equals(does, RecipeStates.Reshuffle, StringComparison.OrdinalIgnoreCase))
             {
-                if (!ctx.Simulated && StateBook.SetDrawn(recipe.Id, "", new List<string>()) is { } err) Activity.Warn("recipe", $"Shuffled {recipe.Name}, but could not save that: {err}", ctx.RunId);
+                if (ctx.Simulated) _practiceDrawn[recipe.Id] = new List<string>();
+                else
+                {
+                    ForgetPractice(recipe.Id);
+                    if (StateBook.SetDrawn(recipe.Id, "", new List<string>()) is { } err) Activity.Warn("recipe", $"Shuffled {recipe.Name}, but could not save that: {err}", ctx.RunId);
+                }
                 Activity.Info("recipe", ctx.Simulated ? $"{recipe.Name} would shuffle all {cards.Count} cards back in (simulated)." : $"Shuffled all {cards.Count} cards of {recipe.Name} back in.", ctx.RunId, simulated: ctx.Simulated);
                 return null;
             }
@@ -1054,13 +1115,18 @@ public sealed class RecipeRuntime : IAsyncDisposable
             var card = cards[pick];
             if (recipe.Draw == DeckDraw.Shuffle && !drawn.Contains(card.Name, StringComparer.OrdinalIgnoreCase)) drawn.Add(card.Name);
             var left = recipe.Draw == DeckDraw.Shuffle ? cards.Count - drawn.Count : cards.Count;
-            if (!ctx.Simulated && StateBook.SetDrawn(recipe.Id, card.Name, recipe.Draw == DeckDraw.Shuffle ? drawn : new List<string>()) is { } error)
-                Activity.Warn("recipe", $"{recipe.Name} drew {card.Name}, but could not save that, so it may come up again after a restart: {error}", ctx.RunId);
+            if (ctx.Simulated) _practiceDrawn[recipe.Id] = recipe.Draw == DeckDraw.Shuffle ? drawn : new List<string>();
+            else
+            {
+                ForgetPractice(recipe.Id);
+                if (StateBook.SetDrawn(recipe.Id, card.Name, recipe.Draw == DeckDraw.Shuffle ? drawn : new List<string>()) is { } error)
+                    Activity.Warn("recipe", $"{recipe.Name} drew {card.Name}, but could not save that, so it may come up again after a restart: {error}", ctx.RunId);
+            }
             ctx.Vars["card"] = card.Name;
             ctx.Vars["cardNumber"] = pick + 1;
             ctx.Vars["cardsLeft"] = left;
             var note = recipe.Draw == DeckDraw.Shuffle ? $", {left} of {cards.Count} left{(shuffled ? " (every card was drawn, so it shuffled first)" : "")}" : "";
-            Activity.Info("recipe", $"{recipe.Name} drew {card.Name}{note}{(ctx.Simulated ? " (simulated: nothing was saved)" : "")}.", ctx.RunId, simulated: ctx.Simulated);
+            Activity.Info("recipe", $"{recipe.Name} drew {card.Name}{note}{(ctx.Simulated ? " (simulated: the real deck did not change)" : "")}.", ctx.RunId, simulated: ctx.Simulated);
             return card.Steps;
         }
     }
@@ -1078,7 +1144,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         double from, to;
         lock (_stateGate)
         {
-            from = StateBook.Count(recipe.Id);
+            from = ctx.Simulated && _practiceCount.TryGetValue(recipe.Id, out var practiced) ? practiced : StateBook.Count(recipe.Id);
             var known = does.ToLowerInvariant() is RecipeStates.Add or RecipeStates.Subtract or RecipeStates.Reset or "";
             if (!known)
             {
@@ -1110,6 +1176,8 @@ public sealed class RecipeRuntime : IAsyncDisposable
                 var top = goals.Count > 0 ? goals[^1].Goal.At!.Value : (double?)null;
                 var restart = recipe.CountResets && top is { } t && to >= t;
                 if (restart) saved = 0;
+                if (ctx.Simulated) _practiceCount[recipe.Id] = saved;
+                else ForgetPractice(recipe.Id);
                 if (!ctx.Simulated && StateBook.SetCount(recipe.Id, saved) is { } error)
                     Activity.Warn("recipe", $"{recipe.Name} is at {RecipeStates.Number(saved)}, but Cuetra could not save that, so after a restart it may be wrong: {error}", ctx.RunId);
                 SetCountVars(ctx, from, to, amount, goals);
@@ -1118,7 +1186,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
                 var reached = passed.Count > 0 ? $", reached {string.Join(", ", passed.Select(g => g.Goal.Name))}" : "";
                 var again = restart ? ", the last goal, so it starts again at 0" : "";
                 Activity.Info("recipe", ctx.Simulated
-                    ? $"{recipe.Name} would go from {RecipeStates.Number(from)} to {RecipeStates.Number(to)}{reached}{again} (simulated: the count did not change)."
+                    ? $"{recipe.Name} would go from {RecipeStates.Number(from)} to {RecipeStates.Number(to)}{reached}{again} (simulated: the real count did not change)."
                     : $"{recipe.Name} is now {RecipeStates.Number(to)} (was {RecipeStates.Number(from)}){reached}{again}.", ctx.RunId, simulated: ctx.Simulated);
             }
         }
