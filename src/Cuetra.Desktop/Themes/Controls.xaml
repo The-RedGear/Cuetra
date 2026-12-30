@@ -340,7 +340,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10"
+                            views:Motion.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
                         <Grid>
                             <Border CornerRadius="10" Background="{DynamicResource HoverOverlayBrush}" Opacity="0"
                                     views:Motion.Show="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
@@ -359,7 +360,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10"
+                            views:Motion.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
                         <Grid>
                             <Border CornerRadius="10" Background="{DynamicResource HoverOverlayBrush}" Opacity="0"
                                     views:Motion.Show="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
@@ -600,6 +602,7 @@
 
     <!-- One line of text tabs with an accent underline, like the page tabs. Never wraps. -->
     <Style x:Key="TabStripList" TargetType="ListBox">
+        <Setter Property="views:Glide.Scope" Value="True" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
@@ -619,15 +622,19 @@
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="ListBoxItem">
-                                <Border x:Name="Bd" BorderThickness="0,0,0,2" BorderBrush="Transparent" Padding="10,0" Margin="0,0,2,0" Background="Transparent">
-                                    <ContentPresenter VerticalAlignment="Center" />
-                                </Border>
+                                <Grid Margin="0,0,2,0" Background="Transparent">
+                                    <Border Padding="10,0">
+                                        <ContentPresenter VerticalAlignment="Center" />
+                                    </Border>
+                                    <!-- The underline glides from the last tab to this one. -->
+                                    <Border x:Name="Line" Height="2" VerticalAlignment="Bottom" Background="{DynamicResource AccentBrush}" Visibility="Collapsed" views:Glide.Key="tab" />
+                                </Grid>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
                                         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                                     </Trigger>
                                     <Trigger Property="IsSelected" Value="True">
-                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                        <Setter TargetName="Line" Property="Visibility" Value="Visible" />
                                         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                                     </Trigger>
                                 </ControlTemplate.Triggers>
@@ -640,6 +647,7 @@
     </Style>
 
     <Style x:Key="SegmentList" TargetType="ListBox">
+        <Setter Property="views:Glide.Scope" Value="True" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <!-- Wrap onto the next line, never a sideways scroll bar under the choices. -->
@@ -659,13 +667,18 @@
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="ListBoxItem">
-                                <Border x:Name="Bd" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12,5" Margin="0,0,4,4" Background="Transparent">
-                                    <ContentPresenter />
-                                </Border>
+                                <Grid Margin="0,0,4,4">
+                                    <!-- The chosen pill glides from the last choice to this one. -->
+                                    <Border x:Name="Pill" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="6" Background="{DynamicResource AccentSoftBrush}"
+                                            Visibility="Collapsed" IsHitTestVisible="False" views:Glide.Key="pill" />
+                                    <Border x:Name="Bd" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12,5" Background="Transparent">
+                                        <ContentPresenter />
+                                    </Border>
+                                </Grid>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsSelected" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                        <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="Bd" Property="BorderBrush" Value="Transparent" />
                                         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                                     </Trigger>
                                 </ControlTemplate.Triggers>

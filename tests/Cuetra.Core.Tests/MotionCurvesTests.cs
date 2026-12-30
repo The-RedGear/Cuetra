@@ -53,10 +53,11 @@ public class MotionCurvesTests
     }
 
     [Fact]
-    public void Enter_is_mostly_there_early_and_exit_has_barely_left()
+    public void Enter_is_mostly_there_early()
     {
-        Assert.True(MotionCurves.Enter.At(0.3) > 0.8);
-        Assert.True(MotionCurves.Exit.At(0.3) < 0.15);
+        // cubic-bezier(0.16, 1, 0.3, 1): about 80% of the way a quarter of the way in.
+        Assert.InRange(MotionCurves.Enter.At(0.25), 0.75, 0.9);
+        Assert.True(MotionCurves.Exit.At(0.3) > 0.8);
         Assert.True(MotionCurves.Standard.At(0.5) > 0.8);
     }
 
@@ -67,22 +68,35 @@ public class MotionCurvesTests
     }
 
     [Fact]
-    public void The_spring_overshoots_a_little_and_lands_exactly_on_1()
+    public void The_spring_is_crisp_lands_exactly_on_1_and_barely_passes_it()
     {
         var spring = MotionCurves.Spring;
         Assert.Equal(0, spring.At(0));
         Assert.Equal(1, spring.At(1));
         var peak = Enumerable.Range(1, 99).Max(i => spring.At(i / 100.0));
-        Assert.InRange(peak, 1.03, 1.06);
-        Assert.InRange(spring.Peak, 1.03, 1.06);
-        Assert.Equal(1, spring.At(0.99), 2);
+        // Stiffness 400, damping 30, mass 0.8: under 1% past, which reads as no bounce at all.
+        Assert.InRange(peak, 1, 1.01);
+        Assert.InRange(spring.Peak, 1, 1.01);
+        // Settles in about a third of a second.
+        Assert.InRange(spring.Duration.TotalMilliseconds, 250, 450);
+        Assert.True(spring.At(0.5) > 0.95);
+    }
+
+    [Fact]
+    public void A_heavily_damped_spring_never_passes_rest()
+    {
+        var slow = new Spring(100, 40, 1);
+        Assert.Equal(1, slow.Peak);
+        Assert.True(Enumerable.Range(1, 99).All(i => slow.At(i / 100.0) <= 1));
+        Assert.Equal(1, slow.At(1));
     }
 
     [Fact]
     public void A_spring_that_would_not_settle_is_refused()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Spring(1, 9));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Spring(0.5, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Spring(400, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Spring(0, 30, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Spring(400, 30, 0));
     }
 }
 

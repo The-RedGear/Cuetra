@@ -2108,7 +2108,7 @@
                      HorizontalAlignment="Left" AutomationProperties.Name="Profile tabs" />
             <Grid>
                 <!-- Stats -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding OnStats, Converter={StaticResource BoolToVisible}}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" views:Reveal.Tab="{Binding OnStats}">
                     <StackPanel>
                         <ItemsControl ItemsSource="{Binding Sections}">
                             <ItemsControl.ItemTemplate>
@@ -2167,7 +2167,7 @@
                 </ScrollViewer>
 
                 <!-- History -->
-                <DockPanel Visibility="{Binding OnHistory, Converter={StaticResource BoolToVisible}}">
+                <DockPanel views:Reveal.Tab="{Binding OnHistory}">
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <ComboBox ItemsSource="{Binding KindChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Kind}"
                                   Width="150" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="What kind" />
@@ -2204,7 +2204,7 @@
                 </DockPanel>
 
                 <!-- Variables -->
-                <Border Style="{StaticResource Panel}" Padding="0" Visibility="{Binding OnVariables, Converter={StaticResource BoolToVisible}}">
+                <Border Style="{StaticResource Panel}" Padding="0" views:Reveal.Tab="{Binding OnVariables}">
                     <Grid>
                         <DataGrid ItemsSource="{Binding Variables}" BorderThickness="0" RowHeight="32" views:RowMenu.List="variables">
                             <DataGrid.Columns>
@@ -4179,7 +4179,7 @@
                 <Grid>
                     <!-- Messages, newest first. The date sits on its own line, and the clock stays in a quiet column. -->
                     <Border Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="4,4"
-                            Visibility="{Binding OnMessages, Converter={StaticResource BoolToVisible}}">
+                            views:Reveal.Tab="{Binding OnMessages}">
                     <Grid>
                         <ListBox ItemsSource="{Binding Messages}" Style="{StaticResource PlainList}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AlternationCount="2"
                                  views:AutoScroll.Enabled="True" views:AutoScroll.NewestOnTop="True" AutomationProperties.Name="Their messages">
@@ -4227,7 +4227,7 @@
 
                     <!-- Stats: the Leaderboard's numbers -->
                     <Border Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="8,8"
-                            Visibility="{Binding OnStats, Converter={StaticResource BoolToVisible}}">
+                            views:Reveal.Tab="{Binding OnStats}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                         <StackPanel>
                             <ItemsControl ItemsSource="{Binding Sections}" Focusable="False">
@@ -4283,7 +4283,7 @@
 
                     <!-- Account details -->
                     <Border Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="8,8"
-                            Visibility="{Binding OnDetails, Converter={StaticResource BoolToVisible}}">
+                            views:Reveal.Tab="{Binding OnDetails}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                         <StackPanel Margin="2,0,8,0">
                             <TextBlock Text="Asking Twitch..." Style="{StaticResource Muted}" Margin="0,0,0,8" Visibility="{Binding IsLooking, Converter={StaticResource BoolToVisible}}" />
@@ -4327,6 +4327,7 @@
                 <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
                 <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
                 <Setter Property="KeyboardNavigation.DirectionalNavigation" Value="Cycle" />
+                <Setter Property="views:Glide.Scope" Value="True" />
                 <Setter Property="ItemContainerStyle">
                     <Setter.Value>
                         <Style TargetType="ListBoxItem">
@@ -4337,7 +4338,8 @@
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
                                         <Grid Width="48" Background="Transparent">
-                                            <Border x:Name="Bar" Width="3" Height="16" CornerRadius="2" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" Visibility="Collapsed" />
+                                            <Border x:Name="Pill" Width="34" Height="34" CornerRadius="7" Background="{DynamicResource NavSelectedBrush}" Visibility="Collapsed" views:Glide.Key="pill" />
+                                            <Border x:Name="Bar" Width="3" Height="16" CornerRadius="2" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" Visibility="Collapsed" views:Glide.Key="bar" />
                                             <Border x:Name="Bd" Width="34" Height="34" CornerRadius="7" Background="Transparent">
                                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
@@ -4347,7 +4349,7 @@
                                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavHoverBrush}" />
                                             </Trigger>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavSelectedBrush}" />
+                                                <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
                                                 <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
@@ -4367,6 +4369,7 @@
             </Style>
             <!-- Tabs along the top: an icon each, the selected one gets an accent line under it. -->
             <Style x:Key="TopTabs" TargetType="ListBox">
+                <Setter Property="views:Glide.Scope" Value="True" />
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="BorderThickness" Value="0" />
                 <Setter Property="Padding" Value="0" />
@@ -4388,23 +4391,14 @@
                                             <Border x:Name="Bd" Width="32" Height="28" CornerRadius="6" Background="Transparent" VerticalAlignment="Center">
                                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
-                                            <Border x:Name="Bar" Height="2" Width="24" CornerRadius="1" VerticalAlignment="Bottom" Background="{DynamicResource AccentBrush}" Opacity="0" />
+                                            <Border x:Name="Bar" Height="2" Width="24" CornerRadius="1" VerticalAlignment="Bottom" Background="{DynamicResource AccentBrush}" Visibility="Collapsed" views:Glide.Key="tab" />
                                         </Grid>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
                                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavHoverBrush}" />
                                             </Trigger>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Trigger.EnterActions>
-                                                    <BeginStoryboard>
-                                                        <Storyboard><DoubleAnimation Storyboard.TargetName="Bar" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" /></Storyboard>
-                                                    </BeginStoryboard>
-                                                </Trigger.EnterActions>
-                                                <Trigger.ExitActions>
-                                                    <BeginStoryboard>
-                                                        <Storyboard><DoubleAnimation Storyboard.TargetName="Bar" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" /></Storyboard>
-                                                    </BeginStoryboard>
-                                                </Trigger.ExitActions>
+                                                <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -4508,7 +4502,7 @@
 
             <Grid>
                 <!-- ============ Chat ============ -->
-                <DockPanel views:Motion.Enter="-4" Visibility="{Binding ChatOpen, Converter={StaticResource BoolToVisible}}">
+                <DockPanel views:Reveal.Tab="{Binding ChatOpen}">
                     <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="6,0,4,0">
                         <DockPanel>
                             <!-- The cog: settings and their side menu. -->
@@ -4702,7 +4696,7 @@
                     </Border>
                     <!-- Live status under the header strip: hype train, timers, polls. Does not cover the chat lines. -->
                     <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="8,6,8,4"
-                            Visibility="{Binding HasToasts, Converter={StaticResource BoolToVisible}}">
+                            views:Reveal.Shown="{Binding HasToasts}">
                         <ItemsControl ItemsSource="{Binding Toasts}" Focusable="False" AutomationProperties.Name="Chat status">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -4933,7 +4927,7 @@
 
                         <!-- Scrolled away to read: chat holds still and counts what came in. Click to jump back. -->
                         <Button x:Name="Paused" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,8" Cursor="Hand" Command="{Binding JumpToNewest}"
-                                Visibility="{Binding ScrolledUp, Converter={StaticResource BoolToVisible}}" ToolTip="Back to the newest message"
+                                views:Reveal.Shown="{Binding ScrolledUp}" ToolTip="Back to the newest message"
                                 AutomationProperties.Name="{Binding PausedText}" FocusVisualStyle="{StaticResource FocusRing}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
@@ -4960,7 +4954,7 @@
                         </Button>
 
                         <!-- :name: emotes matching what you type. Up and Down pick, Tab or Enter puts it in. -->
-                        <Border Style="{StaticResource ChatPop}" views:Motion.Enter="8" Visibility="{Binding HasEmoteSuggestions, Converter={StaticResource BoolToVisible}}">
+                        <Border Style="{StaticResource ChatPop}" views:Reveal.Shown="{Binding HasEmoteSuggestions}">
                             <StackPanel>
                                 <DockPanel Margin="6,2,6,6">
                                     <TextBlock DockPanel.Dock="Right" Text="Up and Down to pick, Tab or Enter to put it in" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
@@ -5014,7 +5008,7 @@
                         </Border>
 
                         <!-- @name: people chatting now first, then everyone else Cuetra knows. Up and Down pick, Tab or Enter puts it in. -->
-                        <Border Style="{StaticResource ChatPop}" views:Motion.Enter="8" Visibility="{Binding HasMentionSuggestions, Converter={StaticResource BoolToVisible}}">
+                        <Border Style="{StaticResource ChatPop}" views:Reveal.Shown="{Binding HasMentionSuggestions}">
                             <StackPanel>
                                 <DockPanel Margin="6,2,6,6">
                                     <TextBlock DockPanel.Dock="Left" Text="People" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,0,10,0" />
@@ -5064,7 +5058,7 @@
                         </Border>
 
                         <!-- Slash and ! suggestions: Tab or a click fills the box. -->
-                        <Border Style="{StaticResource ChatPop}" views:Motion.Enter="8" Visibility="{Binding HasSuggestions, Converter={StaticResource BoolToVisible}}">
+                        <Border Style="{StaticResource ChatPop}" views:Reveal.Shown="{Binding HasSuggestions}">
                             <ListBox ItemsSource="{Binding Suggestions}" SelectedItem="{Binding Suggestion}" Style="{StaticResource PlainList}" MaxHeight="230" Grid.IsSharedSizeScope="True">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
@@ -5089,7 +5083,7 @@
 
                         <!-- The emote panel: search, sources, then Used lately, Channel emotes and each service -->
                         <Border Style="{StaticResource ChatPop}" Padding="0" HorizontalAlignment="Right" Width="340" Height="360"
-                                views:Motion.Enter="10" Visibility="{Binding EmotePanelOpen, Converter={StaticResource BoolToVisible}}">
+                                views:Reveal.Shown="{Binding EmotePanelOpen}">
                             <DockPanel>
                                 <DockPanel DockPanel.Dock="Top" Margin="10,10,6,8">
                                     <Button DockPanel.Dock="Right" Style="{StaticResource BoxButton}" Width="26" Height="26" Command="{Binding ToggleEmotePanel}" ToolTip="Close" AutomationProperties.Name="Close emotes">
@@ -5139,7 +5133,7 @@
                 </DockPanel>
 
                 <!-- ============ Settings inside the window ============ -->
-                <DockPanel views:Motion.Enter="6" Visibility="{Binding SettingsOpen, Converter={StaticResource BoolToVisible}}">
+                <DockPanel views:Reveal.Tab="{Binding SettingsOpen}">
                     <Border DockPanel.Dock="Top" Height="44" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="14,0,8,0">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Style="{StaticResource BoxButton}" Command="{Binding CloseSettings}" ToolTip="Back to chat" AutomationProperties.Name="Close settings">
@@ -5180,7 +5174,7 @@
                 </DockPanel>
 
                 <!-- ============ The viewer card, over the dimmed chat ============ -->
-                <Grid Visibility="{Binding HasCard, Converter={StaticResource BoolToVisible}}" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
+                <Grid views:Reveal.Shown="{Binding HasCard}" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
                     <Grid.InputBindings>
                         <KeyBinding Key="Escape" Command="{Binding CloseViewer}" />
                     </Grid.InputBindings>
@@ -7220,7 +7214,7 @@
                 </DockPanel>
 
                 <!-- Live: every variable with a value now. -->
-                <StackPanel Visibility="{Binding OnLive, Converter={StaticResource BoolToVisible}}">
+                <StackPanel views:Reveal.Tab="{Binding OnLive}">
                     <DockPanel Margin="0,0,0,10">
                         <Button DockPanel.Dock="Right" Content="{Binding PauseText}" Command="{Binding TogglePause}" Padding="12,2" MinHeight="30" Margin="8,0,0,0"
                                 ToolTip="Stop the list changing while you read or copy a value" />
@@ -7305,7 +7299,7 @@
                 </StackPanel>
 
                 <!-- Every variable: built from the triggers and steps themselves. -->
-                <StackPanel Visibility="{Binding OnWiki, Converter={StaticResource BoolToVisible}}">
+                <StackPanel views:Reveal.Tab="{Binding OnWiki}">
                     <TextBox Style="{StaticResource SearchBox}" Tag="Find by name, meaning, trigger or step, like raid or bits" Margin="0,0,0,8"
                              Text="{Binding WikiSearch, UpdateSourceTrigger=PropertyChanged, Delay=200}" />
                     <WrapPanel Margin="0,0,0,10">
@@ -7398,7 +7392,7 @@
                 </StackPanel>
 
                 <!-- Yours: your globals and viewer values, and Try it. -->
-                <StackPanel Visibility="{Binding OnYours, Converter={StaticResource BoolToVisible}}">
+                <StackPanel views:Reveal.Tab="{Binding OnYours}">
                     <!-- Tables -->
                     <Border Style="{StaticResource Panel}" Padding="0">
                         <DockPanel>
@@ -7419,7 +7413,7 @@
 
                             <Grid>
                                 <!-- Global: remembered (tab 0) and until restart (tab 1) share one table -->
-                                <StackPanel Visibility="{Binding OnGlobalsTab, Converter={StaticResource BoolToVisible}}">
+                                <StackPanel views:Reveal.Tab="{Binding OnGlobalsTab}">
                                     <DockPanel Margin="12,0,12,10">
                                         <Button DockPanel.Dock="Right" Command="{Binding AddGlobal}" Style="{StaticResource PrimaryButton}" Content="Add" MinHeight="32" />
                                         <CheckBox DockPanel.Dock="Right" IsChecked="{Binding NewRemembered}" Content="Remember" Margin="10,0,12,0" VerticalAlignment="Center"
@@ -7448,7 +7442,7 @@
                                 </StackPanel>
 
                                 <!-- Per viewer -->
-                                <StackPanel Visibility="{Binding Tab, Converter={StaticResource IndexToVisible}, ConverterParameter=2}">
+                                <StackPanel views:Reveal.Tab="{Binding Tab, Converter={StaticResource IndexToBool}, ConverterParameter=2}">
                                     <TextBlock Text="No viewer variables yet. A recipe makes them with a viewer.set or viewer.add step, for example a !hug command that adds 1 to %viewer.hugs%."
                                                Style="{StaticResource Muted}" Margin="14,4,14,14" TextWrapping="Wrap"
                                                Visibility="{Binding HasViewerValues, Converter={StaticResource InverseBoolToVisible}}" />
@@ -12515,7 +12509,7 @@
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
                         <TextBlock Text="&#xE8BD;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,9,0" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" ToolTip="On the Chat window's bar"
-                                   Visibility="{Binding OnChat, Converter={StaticResource BoolToVisible}}" />
+                                   views:Reveal.Tab="{Binding OnChat}" />
                         <Ellipse Tag="{Binding Level}" Style="{StaticResource LevelDot}" Margin="0,0,7,0" />
                         <TextBlock Text="{Binding State}" FontSize="12" MinWidth="54" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                     </StackPanel>

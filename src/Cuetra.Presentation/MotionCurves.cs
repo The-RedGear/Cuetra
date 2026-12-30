@@ -9,14 +9,16 @@ public static class MotionCurves
     /// <summary>State changes in place: hover fills, a value easing to a new one, a bar filling. Quick start, long soft landing.</summary>
     public static readonly CubicBezier Standard = new(0.2, 0, 0, 1);
 
-    /// <summary>Things arriving: popups, pages, dialogs, new chat lines. Starts fast and settles gently.</summary>
-    public static readonly CubicBezier Enter = new(0.05, 0.7, 0.1, 1);
+    /// <summary>Things arriving and leaving, and things moving to a new place: popups, dialogs, rows sliding when a
+    /// folder opens. An exponential ease-out: most of the way in the first third, then a long quiet landing.</summary>
+    public static readonly CubicBezier Enter = new(0.16, 1, 0.3, 1);
 
-    /// <summary>Things leaving: a hover fading out, a popup closing. Speeds up as it goes, so it gets out of the way.</summary>
-    public static readonly CubicBezier Exit = new(0.3, 0, 0.8, 0.15);
+    /// <summary>Things leaving use the same ease-out, only shorter, so they get out of the way at once.</summary>
+    public static readonly CubicBezier Exit = Enter;
 
-    /// <summary>Things that move under your hand: switch knobs, a title popping in. A small overshoot (about 5%) that settles.</summary>
-    public static readonly Spring Spring = new(0.7, 9);
+    /// <summary>Things that move under your hand: switch knobs, a title popping in. A crisp spring
+    /// (stiffness 400, damping 30, mass 0.8) that lands without a rubbery bounce.</summary>
+    public static readonly Spring Spring = new(400, 30, 0.8);
 }
 
 /// <summary>
@@ -79,37 +81,55 @@ public sealed class CubicBezier
 }
 
 /// <summary>
-/// A damped spring squeezed into a fixed time: it overshoots a little and settles by the end.
-/// Damping below 1 overshoots (0.7 is about 5%); Stiffness is how many swings fit in the time.
+/// A real spring: how far a mass on a spring has travelled toward its rest point, from standing still.
+/// Stiffness pulls it in, damping slows it, mass makes it heavier. <see cref="Duration"/> is how long it
+/// takes to settle (within a thousandth), and <see cref="At"/> spreads that time over 0 to 1.
 /// </summary>
 public sealed class Spring
 {
-    readonly double _damping, _stiffness, _end;
+    readonly double _omega, _zeta, _end;
 
-    public Spring(double damping, double stiffness)
+    public Spring(double stiffness, double damping, double mass)
     {
-        if (damping is <= 0 or >= 1) throw new ArgumentOutOfRangeException(nameof(damping), "A spring's damping must be between 0 and 1.");
         if (stiffness <= 0) throw new ArgumentOutOfRangeException(nameof(stiffness), "A spring's stiffness must be above 0.");
-        (_damping, _stiffness) = (damping, stiffness);
-        _end = Raw(1);
+        if (damping <= 0) throw new ArgumentOutOfRangeException(nameof(damping), "A spring needs some damping, or it never settles.");
+        if (mass <= 0) throw new ArgumentOutOfRangeException(nameof(mass), "A spring's mass must be above 0.");
+        _omega = Math.Sqrt(stiffness / mass);
+        _zeta = damping / (2 * Math.Sqrt(stiffness * mass));
+        // Step through time until it stays within a thousandth of rest.
+        var settled = 0.0;
+        for (var t = 0.0; t < 10; t += 0.001)
+            if (Math.Abs(1 - Raw(t)) > 0.001) settled = t + 0.001;
+        Duration = TimeSpan.FromSeconds(settled);
+        _end = Raw(settled);
     }
 
-    /// <summary>The highest point the spring reaches, above 1.</summary>
-    public double Peak => 1 + Math.Exp(-Math.PI * _damping / Math.Sqrt(1 - _damping * _damping));
+    /// <summary>How long the spring takes to come to rest.</summary>
+    public TimeSpan Duration { get; }
 
-    /// <summary>Progress at <paramref name="time"/>, both from 0 to 1. Ends exactly at 1.</summary>
+    /// <summary>The highest point the spring reaches; 1 when it never passes its rest point.</summary>
+    public double Peak => _zeta >= 1 ? 1 : 1 + Math.Exp(-Math.PI * _zeta / Math.Sqrt(1 - _zeta * _zeta));
+
+    /// <summary>Progress at <paramref name="time"/> (0 to 1 of <see cref="Duration"/>). Ends exactly at 1.</summary>
     public double At(double time)
     {
         if (!(time > 0)) return 0;
         if (time >= 1) return 1;
-        // The raw spring is a hair short of 1 at the end; spread that last bit over the run so it lands exactly.
-        return Raw(time) + (1 - _end) * time;
+        // The spring is a hair from rest at the end; spread that last bit over the run so it lands exactly.
+        return Raw(time * Duration.TotalSeconds) + (1 - _end) * time;
     }
 
     double Raw(double t)
     {
-        var decay = _damping * _stiffness;
-        var swing = _stiffness * Math.Sqrt(1 - _damping * _damping);
-        return 1 - Math.Exp(-decay * t) * (Math.Cos(swing * t) + decay / swing * Math.Sin(swing * t));
+        if (_zeta < 1)
+        {
+            var swing = _omega * Math.Sqrt(1 - _zeta * _zeta);
+            return 1 - Math.Exp(-_zeta * _omega * t) * (Math.Cos(swing * t) + _zeta * _omega / swing * Math.Sin(swing * t));
+        }
+        if (_zeta == 1) return 1 - Math.Exp(-_omega * t) * (1 + _omega * t);
+        var s = _omega * Math.Sqrt(_zeta * _zeta - 1);
+        var r1 = -_zeta * _omega + s;
+        var r2 = -_zeta * _omega - s;
+        return 1 - (r2 * Math.Exp(r1 * t) - r1 * Math.Exp(r2 * t)) / (r2 - r1);
     }
 }

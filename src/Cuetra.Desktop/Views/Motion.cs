@@ -17,9 +17,18 @@ public static class Motion
 
     public static bool On => !Reduce && SystemParameters.ClientAreaAnimation;
 
-    public static readonly TimeSpan Hover = TimeSpan.FromMilliseconds(100);
-    public static readonly TimeSpan Switch = TimeSpan.FromMilliseconds(160);
-    public static readonly TimeSpan Open = TimeSpan.FromMilliseconds(200);
+    /// <summary>Micro-interactions (hover, press): snappy.</summary>
+    public static readonly TimeSpan Hover = TimeSpan.FromMilliseconds(140);
+    /// <summary>A state flipping in place: an arrow turning, a tab line sliding a short way.</summary>
+    public static readonly TimeSpan Switch = TimeSpan.FromMilliseconds(180);
+    /// <summary>Things arriving: dialogs, windows, panels.</summary>
+    public static readonly TimeSpan Open = TimeSpan.FromMilliseconds(320);
+    /// <summary>Things leaving: shorter than arriving, so they get out of the way.</summary>
+    public static readonly TimeSpan Close = TimeSpan.FromMilliseconds(180);
+    /// <summary>Layout moving to a new place: rows sliding when a folder opens, a selection gliding.</summary>
+    public static readonly TimeSpan Layout = TimeSpan.FromMilliseconds(340);
+    /// <summary>Lines that appear together come in this far apart, so they cascade.</summary>
+    public static readonly TimeSpan Stagger = TimeSpan.FromMilliseconds(35);
 
     /// <summary>The named timing curves from <see cref="MotionCurves"/>: Standard for changes in place, Enter for
     /// things arriving, Exit for things leaving, Spring for things that move under your hand.</summary>
@@ -28,8 +37,8 @@ public static class Motion
     public static readonly IEasingFunction Exit = Curve(MotionCurves.Exit.At);
     public static readonly IEasingFunction Spring = Curve(MotionCurves.Spring.At);
 
-    /// <summary>A switch knob springs across in this time: long enough to see the small overshoot settle.</summary>
-    public static readonly TimeSpan SpringTime = TimeSpan.FromMilliseconds(320);
+    /// <summary>A switch knob springs across in the time the spring takes to come to rest.</summary>
+    public static readonly TimeSpan SpringTime = MotionCurves.Spring.Duration;
 
     static IEasingFunction Curve(Func<double, double> at)
     {
@@ -64,7 +73,7 @@ public static class Motion
         if (d is not UIElement el) return;
         var show = (bool)e.NewValue;
         // Going out is a little faster than coming in.
-        var ms = GetDuration(d) * (show ? 1 : 0.7);
+        var ms = GetDuration(d) * (show ? 1 : 0.8);
         To(el, UIElement.OpacityProperty, show ? 1 : 0, TimeSpan.FromMilliseconds(ms), show ? Standard : Exit);
     }
 
@@ -84,8 +93,10 @@ public static class Motion
             el.RenderTransformOrigin = new Point(0.5, 0.5);
         }
         var to = (bool)e.NewValue ? 0.97 : 1.0;
-        To(scale, ScaleTransform.ScaleXProperty, to, Hover);
-        To(scale, ScaleTransform.ScaleYProperty, to, Hover);
+        // Down is quick, the way back springs.
+        var (time, ease) = (bool)e.NewValue ? (TimeSpan.FromMilliseconds(100), Standard) : (SpringTime, Spring);
+        To(scale, ScaleTransform.ScaleXProperty, to, time, ease);
+        To(scale, ScaleTransform.ScaleYProperty, to, time, ease);
     }
 
     // ---- Slide: move right by Travel while true (switch knobs) ----
@@ -134,15 +145,13 @@ public static class Motion
 
     static void OnFresh(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is FrameworkElement el && e.NewValue is true) SettleIn(el, 6, TimeSpan.FromMilliseconds(220));
+        if (d is FrameworkElement el && e.NewValue is true) SettleIn(el, 8, TimeSpan.FromMilliseconds(280));
     }
 
     static void SettleIn(FrameworkElement el, double travel, TimeSpan time)
     {
         if (!On || travel == 0) return;
-        if (el.RenderTransform is not TranslateTransform move || move.IsFrozen) el.RenderTransform = move = new TranslateTransform();
-        el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, time) { EasingFunction = Enter });
-        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(travel, 0, time) { EasingFunction = Enter });
+        OpenClose.Arrive(el, 0, travel, time);
     }
 
     /// <summary>Eases a value to <paramref name="to"/>, or sets it at once when motion is off or the element is not on screen yet.</summary>
@@ -160,23 +169,17 @@ public static class Motion
     }
 }
 
-/// <summary>Dialogs settle in (from 97% and a little faded, 200 ms) while the window behind dims.</summary>
+/// <summary>Dialogs and windows settle in (fading up from 97% and 12 px low, 320 ms) while the window behind dims.</summary>
 public static class DialogMotion
 {
     public static void Enter(FrameworkElement root)
     {
         if (!Motion.On) return;
-        var scale = new ScaleTransform(0.97, 0.97);
-        root.RenderTransformOrigin = new Point(0.5, 0.5);
-        root.RenderTransform = scale;
-        var ease = Motion.Enter;
-        root.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.6, 1, Motion.Open) { EasingFunction = ease });
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, 1, Motion.Open) { EasingFunction = ease });
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, 1, Motion.Open) { EasingFunction = ease });
+        OpenClose.Arrive(root, 0, 12, Motion.Open, scale: 0.97);
     }
 
     /// <summary>
-    /// Closing fades the window's contents out and lets them sink to 98% (100 ms) before the window goes.
+    /// Closing fades the window's contents out and lets them sink to 97% (180 ms) before the window goes.
     /// The close is held back once while that plays, then done again with the same result, so OK and
     /// Cancel still answer the same way.
     /// </summary>
@@ -190,10 +193,8 @@ public static class DialogMotion
             var result = window.DialogResult;
             e.Cancel = true;
             leaving = true;
-            var scale = root.RenderTransform as ScaleTransform is { IsFrozen: false } s ? s : new ScaleTransform(1, 1);
-            root.RenderTransformOrigin = new Point(0.5, 0.5);
-            root.RenderTransform = scale;
-            var fade = new DoubleAnimation(0, OpenClose.Out) { EasingFunction = Motion.Exit };
+            var (move, scale) = OpenClose.Parts(root);
+            var fade = new DoubleAnimation(0, Motion.Close) { EasingFunction = Motion.Exit };
             fade.Completed += (_, _) =>
             {
                 try
@@ -203,8 +204,9 @@ public static class DialogMotion
                 }
                 catch (InvalidOperationException) { window.Close(); }
             };
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.98, OpenClose.Out) { EasingFunction = Motion.Exit });
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.98, OpenClose.Out) { EasingFunction = Motion.Exit });
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, Motion.Close) { EasingFunction = Motion.Exit });
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, Motion.Close) { EasingFunction = Motion.Exit });
+            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, Motion.Close) { EasingFunction = Motion.Exit });
             root.BeginAnimation(UIElement.OpacityProperty, fade);
         };
     }
@@ -220,7 +222,7 @@ public static class DialogMotion
         return new Undo(() =>
         {
             if (!Motion.On) { layer.Remove(shade); return; }
-            var fade = new DoubleAnimation(0, OpenClose.Out) { EasingFunction = Motion.Exit };
+            var fade = new DoubleAnimation(0, Motion.Close) { EasingFunction = Motion.Exit };
             fade.Completed += (_, _) => layer.Remove(shade);
             shade.BeginAnimation(UIElement.OpacityProperty, fade);
         });

@@ -21,7 +21,6 @@ public static class PageTransition
     static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not ContentControl c || e.NewValue is not true) return;
-        c.RenderTransform = new TranslateTransform();
         DependencyPropertyDescriptor.FromProperty(ContentControl.ContentProperty, typeof(ContentControl))
             .AddValueChanged(c, (_, _) => Play(c));
     }
@@ -29,10 +28,7 @@ public static class PageTransition
     static void Play(ContentControl c)
     {
         if (!Motion.On) return;
-        var ease = Motion.Enter;
-        var time = TimeSpan.FromMilliseconds(180);
-        c.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.6, 1, time) { EasingFunction = ease });
-        if (c.RenderTransform is TranslateTransform t)
-            t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, 0, time) { EasingFunction = ease });
+        // A new page fades up into place: 12 px and from 99%, so it feels like it arrived rather than blinked.
+        OpenClose.Arrive(c, 0, 12, TimeSpan.FromMilliseconds(300), scale: 0.99, from: 0.4);
     }
 }

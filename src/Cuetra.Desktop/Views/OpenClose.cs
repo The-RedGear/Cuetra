@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -7,38 +8,58 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Cuetra.Presentation;
 
 namespace Cuetra.Desktop.Views;
 
 /// <summary>
-/// How things open and close: quick in (150 ms, the Enter curve), quicker out (100 ms, the Exit curve).
-/// Everything here is instant with Settings > Reduce motion or Windows' "Animation effects" off.
+/// How things open and close. Only position, scale and opacity ever animate (never width or height), so
+/// nothing has to be laid out again while it moves. Arriving takes <see cref="Motion.Open"/> on the
+/// exponential ease-out; leaving takes <see cref="Motion.Close"/>. Everything here is instant with
+/// Settings > Reduce motion or Windows' "Animation effects" off.
 /// </summary>
 public static class OpenClose
 {
-    public static readonly TimeSpan In = TimeSpan.FromMilliseconds(150);
-    public static readonly TimeSpan Out = TimeSpan.FromMilliseconds(100);
+    /// <summary>Popups and menus open in this time.</summary>
+    public static readonly TimeSpan In = TimeSpan.FromMilliseconds(260);
 
-    /// <summary>How far a popup or panel travels as it opens, in pixels.</summary>
-    public const double Travel = 4;
+    /// <summary>How far a popup travels as it opens, in pixels.</summary>
+    public const double Travel = 8;
 
-    internal static TranslateTransform Move(UIElement el)
+    /// <summary>
+    /// The element's own move and scale, as one transform (scale first, then move). Made the first time;
+    /// anything else that was set as its RenderTransform is replaced.
+    /// </summary>
+    internal static (TranslateTransform Move, ScaleTransform Scale) Parts(UIElement el)
     {
-        if (el.RenderTransform is TranslateTransform { IsFrozen: false } t) return t;
-        t = new TranslateTransform();
-        if (el.RenderTransform is null || el.RenderTransform == Transform.Identity) el.RenderTransform = t;
-        return t;
+        if (el.RenderTransform is TransformGroup { IsFrozen: false, Children: [ScaleTransform s, TranslateTransform t] }) return (t, s);
+        var scale = new ScaleTransform(1, 1);
+        var move = new TranslateTransform();
+        el.RenderTransform = new TransformGroup { Children = { scale, move } };
+        return (move, scale);
     }
 
-    /// <summary>Fades and slides <paramref name="el"/> in from (<paramref name="x"/>, <paramref name="y"/>).</summary>
-    internal static void Arrive(UIElement el, double x, double y, TimeSpan time, TimeSpan delay = default)
+    /// <summary>
+    /// Fades <paramref name="el"/> in (from <paramref name="from"/>) while it slides from
+    /// (<paramref name="x"/>, <paramref name="y"/>) and grows from <paramref name="scale"/> to full size.
+    /// </summary>
+    internal static void Arrive(UIElement el, double x, double y, TimeSpan time, TimeSpan delay = default, double scale = 1, double from = 0, Point? origin = null)
     {
-        el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, time) { EasingFunction = Motion.Enter, BeginTime = delay });
-        var move = Move(el);
-        if (el.RenderTransform != move) return;
-        move.BeginAnimation(TranslateTransform.XProperty, x == 0 ? null : new DoubleAnimation(x, 0, time) { EasingFunction = Motion.Enter, BeginTime = delay });
-        move.BeginAnimation(TranslateTransform.YProperty, y == 0 ? null : new DoubleAnimation(y, 0, time) { EasingFunction = Motion.Enter, BeginTime = delay });
+        var ease = Motion.Enter;
+        var (move, size) = Parts(el);
+        el.RenderTransformOrigin = origin ?? new Point(0.5, 0.5);
+        el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(from, 1, time) { EasingFunction = ease, BeginTime = delay });
+        Run(move, TranslateTransform.XProperty, x, 0, time, delay, ease);
+        Run(move, TranslateTransform.YProperty, y, 0, time, delay, ease);
+        Run(size, ScaleTransform.ScaleXProperty, scale, 1, time, delay, ease);
+        Run(size, ScaleTransform.ScaleYProperty, scale, 1, time, delay, ease);
+    }
+
+    static void Run(Animatable target, DependencyProperty property, double from, double to, TimeSpan time, TimeSpan delay, IEasingFunction ease)
+    {
+        if (from == to) { target.BeginAnimation(property, null); target.SetValue(property, to); return; }
+        target.BeginAnimation(property, new DoubleAnimation(from, to, time) { EasingFunction = ease, BeginTime = delay });
     }
 
     /// <summary>A picture of <paramref name="el"/> as it looks now, or null when it has no size.</summary>
@@ -47,7 +68,7 @@ public static class OpenClose
         var size = new Size(el.ActualWidth, el.ActualHeight);
         if (size.Width < 1 || size.Height < 1) return null;
         var dpi = VisualTreeHelper.GetDpi(el);
-        // The whole element first, drawn at its own size from its own top left, then cut down to the part.
+        // The whole element, drawn at its own size from its own top left, then cut down to the part.
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(size.Width * dpi.DpiScaleX), (int)Math.Ceiling(size.Height * dpi.DpiScaleY),
             dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
         var drawing = new DrawingVisual();
@@ -57,10 +78,10 @@ public static class OpenClose
         BitmapSource result = bitmap;
         if (part is { } p)
         {
-            var px = new Int32Rect((int)Math.Floor(p.X * dpi.DpiScaleX), (int)Math.Floor(p.Y * dpi.DpiScaleY), 0, 0);
+            var px = new Int32Rect((int)Math.Floor(Math.Max(0, p.X) * dpi.DpiScaleX), (int)Math.Floor(Math.Max(0, p.Y) * dpi.DpiScaleY), 0, 0);
             px.Width = Math.Min(bitmap.PixelWidth - px.X, (int)Math.Ceiling(p.Width * dpi.DpiScaleX));
             px.Height = Math.Min(bitmap.PixelHeight - px.Y, (int)Math.Ceiling(p.Height * dpi.DpiScaleY));
-            if (px.X < 0 || px.Y < 0 || px.Width < 1 || px.Height < 1) return null;
+            if (px.Width < 1 || px.Height < 1) return null;
             result = new CroppedBitmap(bitmap, px);
         }
         result.Freeze();
@@ -69,10 +90,176 @@ public static class OpenClose
 }
 
 /// <summary>
-/// Popups and menus open with a short fade and slide away from what opened them, and fade out when
-/// they close. WPF hides a popup at once, so the fade out is a picture of it in a second popup that
-/// fades over the same spot. Set <c>On</c> on a Popup, or <c>Menu</c> on a ContextMenu (the ContextMenu
-/// style does this for every menu).
+/// One layout change played out over time, frame by frame on one clock, so everything in it stays in
+/// step. Movers slide from where they were to where they are now (only their position changes). An
+/// opening region is uncovered from its top edge as the lines below slide away; a closing one is a
+/// picture of what was there, cut off at the top of the lines sliding up over it. Nothing overlaps.
+/// </summary>
+sealed class Flow
+{
+    // One flow per area at a time: a second click finishes the first at once, then starts.
+    static readonly Dictionary<DependencyObject, Flow> Running = new();
+
+    readonly DependencyObject _area;
+    readonly TimeSpan _time;
+    readonly List<(TranslateTransform Move, double From, double To)> _movers = new();
+    readonly List<(UIElement El, RectangleGeometry Clip, double Offset, double Height, double Width, object Clip0, object Opacity0)> _uncover = new();
+    (AdornerLayer Layer, Ghost Ghost)? _ghost;
+    double _region;
+    readonly Stopwatch _clock = new();
+    Action? _done;
+    bool _started;
+
+    Flow(DependencyObject area, TimeSpan time) { _area = area; _time = time; }
+
+    /// <summary>Finishes whatever is moving in <paramref name="area"/> at once, so its positions can be measured.</summary>
+    public static void Snap(DependencyObject area)
+    {
+        if (Running.TryGetValue(area, out var f)) f.Finish();
+    }
+
+    public static Flow Begin(DependencyObject area, TimeSpan? time = null)
+    {
+        Snap(area);
+        var f = new Flow(area, time ?? Motion.Layout);
+        Running[area] = f;
+        return f;
+    }
+
+    /// <summary>The size of the region that opens or closes: what movers travel and what is uncovered.</summary>
+    public Flow Region(double height) { _region = Math.Max(0, height); return this; }
+
+    public Flow Move(UIElement el, double from, double to = 0)
+    {
+        if (Math.Abs(from - to) < 0.5) return this;
+        var (move, _) = OpenClose.Parts(el);
+        move.BeginAnimation(TranslateTransform.YProperty, null);
+        _movers.Add((move, from, to));
+        return this;
+    }
+
+    /// <summary><paramref name="el"/> sits <paramref name="offset"/> below the region's top and shows as the region opens.</summary>
+    public Flow Uncover(FrameworkElement el, double offset)
+    {
+        var clip = new RectangleGeometry();
+        _uncover.Add((el, clip, offset, Math.Max(1, el.ActualHeight), Math.Max(1, el.ActualWidth), el.ReadLocalValue(UIElement.ClipProperty), el.ReadLocalValue(UIElement.OpacityProperty)));
+        el.Clip = clip;
+        return this;
+    }
+
+    /// <summary>A picture of what closed, at <paramref name="at"/> in <paramref name="on"/>, cut off as the region closes.</summary>
+    public Flow Leave(UIElement on, BitmapSource? picture, Rect at)
+    {
+        if (picture is null || AdornerLayer.GetAdornerLayer(on) is not { } layer) return this;
+        var ghost = new Ghost(on, picture, at);
+        layer.Add(ghost);
+        _ghost = (layer, ghost);
+        return this;
+    }
+
+    public Flow Then(Action done) { _done += done; return this; }
+
+    /// <summary>Puts everything where it starts now (before the next frame is drawn), then plays.</summary>
+    public void Start()
+    {
+        if (_movers.Count == 0 && _uncover.Count == 0 && _ghost is null) { Finish(); return; }
+        Apply(0);
+        _started = true;
+        CompositionTarget.Rendering += Tick;
+    }
+
+    void Tick(object? sender, EventArgs e)
+    {
+        // The clock starts on the first frame, so a slow rebuild before it does not eat the start of the motion.
+        if (!_clock.IsRunning) _clock.Start();
+        var t = _clock.Elapsed.TotalMilliseconds / _time.TotalMilliseconds;
+        if (t >= 1) { Finish(); return; }
+        Apply(MotionCurves.Enter.At(t));
+    }
+
+    void Apply(double p)
+    {
+        foreach (var (move, from, to) in _movers) move.Y = from + (to - from) * p;
+        var open = _region * p;
+        foreach (var u in _uncover)
+        {
+            var shown = Math.Clamp(open - u.Offset, 0, u.Height);
+            u.Clip.Rect = new Rect(0, 0, u.Width, shown);
+            u.El.Opacity = Math.Clamp(shown / u.Height, 0, 1) * Math.Min(1, 0.35 + p);
+        }
+        if (_ghost is { } g)
+        {
+            g.Ghost.Shown = _region * (1 - p);
+            g.Ghost.Opacity = 1 - p;
+        }
+    }
+
+    void Finish()
+    {
+        if (_started) CompositionTarget.Rendering -= Tick;
+        _started = false;
+        if (Running.TryGetValue(_area, out var f) && f == this) Running.Remove(_area);
+        foreach (var (move, _, to) in _movers) move.Y = to;
+        foreach (var u in _uncover)
+        {
+            Restore(u.El, UIElement.ClipProperty, u.Clip0);
+            Restore(u.El, UIElement.OpacityProperty, u.Opacity0);
+        }
+        _movers.Clear();
+        _uncover.Clear();
+        if (_ghost is { } g) g.Layer.Remove(g.Ghost);
+        _ghost = null;
+        var done = _done;
+        _done = null;
+        done?.Invoke();
+    }
+
+    static void Restore(DependencyObject d, DependencyProperty p, object local)
+    {
+        if (local == DependencyProperty.UnsetValue) d.ClearValue(p); else d.SetValue(p, local);
+    }
+
+    /// <summary>The top of <paramref name="el"/> in <paramref name="area"/>, leaving out any slide it is in the middle of.</summary>
+    public static double Top(UIElement el, Visual area)
+    {
+        var y = el.TransformToAncestor(area).Transform(new Point()).Y;
+        if (el.RenderTransform is TransformGroup { Children: [_, TranslateTransform t] }) y -= t.Y;
+        return y;
+    }
+
+    sealed class Ghost : Adorner
+    {
+        readonly BitmapSource _picture;
+        readonly Rect _at;
+        double _shown;
+
+        public Ghost(UIElement on, BitmapSource picture, Rect at) : base(on)
+        {
+            _picture = picture;
+            _at = at;
+            _shown = at.Height;
+            IsHitTestVisible = false;
+        }
+
+        public double Shown
+        {
+            set { _shown = Math.Max(0, value); InvalidateVisual(); }
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            dc.PushClip(new RectangleGeometry(new Rect(_at.X, _at.Y, _at.Width, Math.Min(_shown, _at.Height))));
+            dc.DrawImage(_picture, new Rect(_at.X, _at.Y, _picture.Width, _picture.Height));
+            dc.Pop();
+        }
+    }
+}
+
+/// <summary>
+/// Popups and menus open with a fade, a short slide away from what opened them and a small grow from
+/// 97%, and fade out when they close. WPF hides a popup at once, so the fade out is a picture of it in a
+/// second popup over the same spot. Set <c>On</c> on a Popup, or <c>Menu</c> on a ContextMenu (the
+/// ContextMenu style does this for every menu).
 /// </summary>
 public static class PopupMotion
 {
@@ -95,7 +282,7 @@ public static class PopupMotion
         if (d is not Popup popup || e.NewValue is not true) return;
         popup.PopupAnimation = PopupAnimation.None;
         popup.Opened += (_, _) => { if (popup.Child is FrameworkElement c) Opened(c, popup.Placement); };
-        popup.Closed += (_, _) => { if (popup.Child is FrameworkElement c) Closed(c, popup.PlacementTarget ?? popup); };
+        popup.Closed += (_, _) => { if (popup.Child is FrameworkElement c) Closed(c, popup.PlacementTarget ?? popup, popup.Placement); };
     }
 
     static void OnMenu(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -107,53 +294,68 @@ public static class PopupMotion
             if (menu.Parent is Popup host) host.PopupAnimation = PopupAnimation.None;
             Opened(menu, menu.Placement);
         };
-        menu.Closed += (_, _) => Closed(menu, menu.PlacementTarget ?? menu);
+        menu.Closed += (_, _) => Closed(menu, menu.PlacementTarget ?? menu, menu.Placement);
     }
+
+    /// <summary>Which way it travels as it opens (away from what opened it), and the edge it grows from.</summary>
+    static (double X, double Y, Point Origin) Way(PlacementMode placement) => placement switch
+    {
+        PlacementMode.Top => (0, OpenClose.Travel, new Point(0.5, 1)),
+        PlacementMode.Right => (-OpenClose.Travel, 0, new Point(0, 0)),
+        PlacementMode.Left => (OpenClose.Travel, 0, new Point(1, 0)),
+        _ => (0, -OpenClose.Travel, new Point(0.5, 0)),
+    };
 
     static void Opened(FrameworkElement shown, PlacementMode placement)
     {
         shown.SetValue(SpotProperty, null);
         if (!Motion.On) { shown.BeginAnimation(UIElement.OpacityProperty, null); shown.Opacity = 1; return; }
-        var (x, y) = placement switch
-        {
-            PlacementMode.Top => (0.0, OpenClose.Travel),
-            PlacementMode.Right => (-OpenClose.Travel, 0.0),
-            PlacementMode.Left => (OpenClose.Travel, 0.0),
-            _ => (0.0, -OpenClose.Travel),
-        };
-        OpenClose.Arrive(shown, x, y, OpenClose.In);
+        var (x, y, origin) = Way(placement);
+        OpenClose.Arrive(shown, x, y, OpenClose.In, scale: 0.97, origin: origin);
         // Remember where it landed, for the fade out. Measured after layout, when it is really on screen.
         shown.Dispatcher.BeginInvoke(() =>
         {
             if (PresentationSource.FromVisual(shown) is not null) shown.SetValue(SpotProperty, shown.PointToScreen(new Point(0, 0)));
-        }, System.Windows.Threading.DispatcherPriority.Loaded);
+        }, DispatcherPriority.Loaded);
     }
 
-    static void Closed(FrameworkElement shown, UIElement owner)
+    static void Closed(FrameworkElement shown, UIElement owner, PlacementMode placement)
     {
         if (!Motion.On || shown.GetValue(SpotProperty) is not Point spot) return;
         shown.SetValue(SpotProperty, null);
         // Closed because the window lost focus (another app came forward): no ghost over the other app.
         if (Window.GetWindow(owner) is { IsActive: false }) return;
+        // A picture taken while it was still mid-arrival would be faded; only a settled one is worth fading out.
+        if (shown.Opacity < 0.99) return;
         if (OpenClose.Picture(shown) is not { } picture) return;
         var dpi = VisualTreeHelper.GetDpi(shown);
-        var image = new Image { Source = picture, Width = shown.ActualWidth, Height = shown.ActualHeight, IsHitTestVisible = false };
+        var (x, y, origin) = Way(placement);
+        var image = new Image { Source = picture, Width = shown.ActualWidth, Height = shown.ActualHeight, IsHitTestVisible = false, RenderTransformOrigin = origin };
         var ghost = new Popup
         {
             Child = image, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Placement = PlacementMode.Absolute,
             HorizontalOffset = spot.X / dpi.DpiScaleX, VerticalOffset = spot.Y / dpi.DpiScaleY, IsHitTestVisible = false, Focusable = false, StaysOpen = true,
         };
-        var fade = new DoubleAnimation(1, 0, OpenClose.Out) { EasingFunction = Motion.Exit };
+        var (move, scale) = OpenClose.Parts(image);
+        var time = Motion.Close;
+        var fade = new DoubleAnimation(1, 0, time) { EasingFunction = Motion.Exit };
         fade.Completed += (_, _) => ghost.IsOpen = false;
         ghost.IsOpen = true;
         image.BeginAnimation(UIElement.OpacityProperty, fade);
+        // It drifts back toward what opened it, half as far as it came.
+        move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, x / 2, time) { EasingFunction = Motion.Exit });
+        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, y / 2, time) { EasingFunction = Motion.Exit });
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, 0.98, time) { EasingFunction = Motion.Exit });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, 0.98, time) { EasingFunction = Motion.Exit });
     }
 }
 
 /// <summary>
-/// Panels that come and go: bind <c>Shown</c> in place of Visibility. Showing fades it in and lets it
-/// rise a few pixels; hiding fades it out, then collapses it. With <c>Unfold</c> it grows and shrinks in
-/// height instead, for things that push what is below them (sidebar pages, the Activity panel).
+/// Panels that come and go: bind <c>Shown</c> in place of Visibility. Showing fades it up into place;
+/// hiding fades it out, then collapses it. With <c>Unfold</c> it pushes what is below it: the panel is
+/// uncovered from the top while everything below slides down (and the reverse to fold), moving only
+/// positions. <c>Drawer</c> slides it in from the bottom edge with <c>Rider</c> (a bar on top of it)
+/// riding along. <c>Tab</c> is for a page of tabs: the old page goes at once and the new one fades up.
 /// <c>ShownWhen</c> is the same for a value: shown while it is not null or empty (the top bar's message).
 /// </summary>
 public static class Reveal
@@ -177,6 +379,23 @@ public static class Reveal
     public static bool GetUnfold(DependencyObject o) => (bool)o.GetValue(UnfoldProperty);
     public static void SetUnfold(DependencyObject o, bool v) => o.SetValue(UnfoldProperty, v);
 
+    public static readonly DependencyProperty DrawerProperty = DependencyProperty.RegisterAttached(
+        "Drawer", typeof(bool), typeof(Reveal), new PropertyMetadata(false));
+    public static bool GetDrawer(DependencyObject o) => (bool)o.GetValue(DrawerProperty);
+    public static void SetDrawer(DependencyObject o, bool v) => o.SetValue(DrawerProperty, v);
+
+    /// <summary>For a drawer: the bar on top of it that rises and falls with it.</summary>
+    public static readonly DependencyProperty RiderProperty = DependencyProperty.RegisterAttached(
+        "Rider", typeof(UIElement), typeof(Reveal), new PropertyMetadata(null));
+    public static UIElement? GetRider(DependencyObject o) => (UIElement?)o.GetValue(RiderProperty);
+    public static void SetRider(DependencyObject o, UIElement? v) => o.SetValue(RiderProperty, v);
+
+    /// <summary>A tab's page: shown, it fades up into place; hidden, it goes at once, so two pages never overlap.</summary>
+    public static readonly DependencyProperty TabProperty = DependencyProperty.RegisterAttached(
+        "Tab", typeof(bool), typeof(Reveal), new PropertyMetadata(true, OnTab));
+    public static bool GetTab(DependencyObject o) => (bool)o.GetValue(TabProperty);
+    public static void SetTab(DependencyObject o, bool v) => o.SetValue(TabProperty, v);
+
     /// <summary>Text that keeps showing its last value while its panel fades out (instead of going blank first).</summary>
     public static readonly DependencyProperty HeldTextProperty = DependencyProperty.RegisterAttached(
         "HeldText", typeof(string), typeof(Reveal), new PropertyMetadata(null, (d, e) =>
@@ -190,13 +409,28 @@ public static class Reveal
     static readonly DependencyProperty TurnProperty = DependencyProperty.RegisterAttached(
         "Turn", typeof(int), typeof(Reveal), new PropertyMetadata(0));
 
+    static int Bump(DependencyObject el)
+    {
+        var turn = (int)el.GetValue(TurnProperty) + 1;
+        el.SetValue(TurnProperty, turn);
+        return turn;
+    }
+
+    static bool Current(DependencyObject el, int turn) => (int)el.GetValue(TurnProperty) == turn;
+
+    static void OnTab(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement el) return;
+        var show = (bool)e.NewValue;
+        el.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show && Motion.On && el.IsLoaded && IsOnScreen(el)) OpenClose.Arrive(el, 0, 12, TimeSpan.FromMilliseconds(300), scale: 0.99, origin: new Point(0.5, 0));
+    }
+
     static void OnShown(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not FrameworkElement el) return;
         var show = (bool)e.NewValue;
-        var turn = (int)el.GetValue(TurnProperty) + 1;
-        el.SetValue(TurnProperty, turn);
-        var unfold = GetUnfold(el);
+        var turn = Bump(el);
 
         if (!Motion.On || !el.IsLoaded || !IsOnScreen(el))
         {
@@ -205,27 +439,25 @@ public static class Reveal
             return;
         }
 
+        if (GetDrawer(el)) { Drawer(el, show, turn); return; }
+        if (GetUnfold(el)) { Unfold(el, show); return; }
+
         if (show)
         {
             if (el.Visibility == Visibility.Visible && el.Opacity >= 1) return;
             el.Visibility = Visibility.Visible;
-            if (unfold) Grow(el); else OpenClose.Arrive(el, 0, OpenClose.Travel, OpenClose.In);
+            OpenClose.Arrive(el, 0, OpenClose.Travel, Motion.Open, scale: 0.98);
             return;
         }
 
         if (el.Visibility != Visibility.Visible) return;
-        var fade = new DoubleAnimation(0, OpenClose.Out) { EasingFunction = Motion.Exit };
+        var fade = new DoubleAnimation(0, Motion.Close) { EasingFunction = Motion.Exit };
         fade.Completed += (_, _) =>
         {
-            if ((int)el.GetValue(TurnProperty) != turn) return;
+            if (!Current(el, turn)) return;
             el.Visibility = Visibility.Collapsed;
             Stop(el);
         };
-        if (unfold)
-        {
-            el.ClipToBounds = true;
-            el.BeginAnimation(FrameworkElement.HeightProperty, new DoubleAnimation(el.ActualHeight, 0, OpenClose.Out) { EasingFunction = Motion.Exit });
-        }
         el.BeginAnimation(UIElement.OpacityProperty, fade);
     }
 
@@ -233,24 +465,101 @@ public static class Reveal
     static bool IsOnScreen(FrameworkElement el) =>
         VisualTreeHelper.GetParent(el) is UIElement { IsVisible: true } && PresentationSource.FromVisual(el) is not null;
 
-    static void Grow(FrameworkElement el)
-    {
-        var width = VisualTreeHelper.GetParent(el) is FrameworkElement parent ? parent.ActualWidth : double.PositiveInfinity;
-        el.Measure(new Size(width, double.PositiveInfinity));
-        var height = Math.Max(0, el.DesiredSize.Height - el.Margin.Top - el.Margin.Bottom);
-        el.ClipToBounds = true;
-        var grow = new DoubleAnimation(0, height, OpenClose.In) { EasingFunction = Motion.Enter };
-        grow.Completed += (_, _) => { el.BeginAnimation(FrameworkElement.HeightProperty, null); el.ClipToBounds = false; };
-        el.BeginAnimation(FrameworkElement.HeightProperty, grow);
-        el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, OpenClose.In) { EasingFunction = Motion.Enter });
-    }
-
     static void Stop(FrameworkElement el)
     {
         el.BeginAnimation(UIElement.OpacityProperty, null);
-        el.BeginAnimation(FrameworkElement.HeightProperty, null);
-        el.ClipToBounds = false;
         el.Opacity = 1;
+    }
+
+    // ---- Unfold: the panel opens in the flow and what is below it slides ----
+
+    static void Unfold(FrameworkElement el, bool show)
+    {
+        if (show == (el.Visibility == Visibility.Visible)) return;
+        var area = Area(el);
+        Flow.Snap(area);
+        var movers = Below(el, area).Select(m => (m, Flow.Top(m, area))).ToList();
+        var parent = (UIElement)VisualTreeHelper.GetParent(el);
+        var at = new Rect(el.TranslatePoint(new Point(), parent), new Size(el.ActualWidth, el.ActualHeight));
+        var picture = show ? null : OpenClose.Picture(el);
+        el.BeginAnimation(UIElement.OpacityProperty, null);
+        el.Opacity = 1;
+        el.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        // Before the next frame: lay out once, measure where everything went, and start the slide from where it was.
+        el.Dispatcher.BeginInvoke(() =>
+        {
+            if (PresentationSource.FromVisual(parent) is null) return;
+            ((UIElement)area).UpdateLayout();
+            var flow = Flow.Begin(area);
+            if (show)
+            {
+                var height = el.ActualHeight + el.Margin.Top + el.Margin.Bottom;
+                flow.Region(height).Uncover(el, -el.Margin.Top);
+            }
+            else flow.Region(at.Height).Leave(parent, picture, at);
+            foreach (var (m, top) in movers)
+                if (PresentationSource.FromVisual(m) is not null) flow.Move(m, top - Flow.Top(m, area));
+            flow.Start();
+        }, DispatcherPriority.Normal);
+    }
+
+    /// <summary>Where a panel's slide is measured: the scrolling area it sits in, or its window.</summary>
+    static UIElement Area(DependencyObject el)
+    {
+        for (var d = VisualTreeHelper.GetParent(el); d is not null; d = VisualTreeHelper.GetParent(d))
+            if (d is ScrollContentPresenter or Window) return (UIElement)d;
+        return Window.GetWindow(el)!;
+    }
+
+    /// <summary>Everything laid out after <paramref name="el"/> in its panels, up to the area: what moves when it opens.</summary>
+    static IEnumerable<UIElement> Below(UIElement el, Visual area)
+    {
+        var top = Flow.Top(el, area);
+        DependencyObject child = el;
+        for (var d = VisualTreeHelper.GetParent(el); d is not null && d != area; child = d, d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is not Panel panel) continue;
+            var index = panel.Children.IndexOf((UIElement)child);
+            if (index < 0) continue;
+            for (var i = index + 1; i < panel.Children.Count; i++)
+            {
+                var s = panel.Children[i];
+                if (s.Visibility == Visibility.Visible && Flow.Top(s, area) >= top) yield return s;
+            }
+        }
+    }
+
+    // ---- Drawer: slides up from the bottom edge, with its bar riding on top ----
+
+    static void Drawer(FrameworkElement el, bool show, int turn)
+    {
+        var rider = GetRider(el);
+        Flow.Snap(el);
+        if (show)
+        {
+            if (el.Visibility == Visibility.Visible) return;
+            el.Visibility = Visibility.Visible;
+            el.Dispatcher.BeginInvoke(() =>
+            {
+                if (!Current(el, turn)) return;
+                el.UpdateLayout();
+                var h = el.ActualHeight;
+                var flow = Flow.Begin(el, Motion.Open).Move(el, h);
+                if (rider is not null) flow.Move(rider, h);
+                flow.Start();
+            }, DispatcherPriority.Normal);
+            return;
+        }
+        if (el.Visibility != Visibility.Visible) return;
+        var height = el.ActualHeight;
+        var close = Flow.Begin(el, Motion.Close).Move(el, 0, height);
+        if (rider is not null) close.Move(rider, 0, height);
+        close.Then(() =>
+        {
+            OpenClose.Parts(el).Move.Y = 0;
+            if (rider is not null) OpenClose.Parts(rider).Move.Y = 0;
+            if (Current(el, turn)) el.Visibility = Visibility.Collapsed;
+        }).Start();
     }
 
     // ---- Turned: an arrow that turns to show open or folded, instead of swapping to another arrow ----
@@ -280,15 +589,96 @@ public static class Reveal
         var to = GetTurned(el) ? GetAngle(el) : 0;
         var spin = Rotation(el);
         if (!Motion.On || !el.IsLoaded) { spin.BeginAnimation(RotateTransform.AngleProperty, null); spin.Angle = to; return; }
-        spin.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(to, Motion.Switch) { EasingFunction = Motion.Standard }, HandoffBehavior.SnapshotAndReplace);
+        spin.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(to, Motion.Layout) { EasingFunction = Motion.Enter }, HandoffBehavior.SnapshotAndReplace);
     }
 }
 
 /// <summary>
-/// Lists with categories and folders (the GroupedList style). The list is rebuilt when one folds, so
-/// this watches for a click on a category or folder line, then: the lines that just appeared settle
-/// in one after another, what was below the line fades from how it looked into how it looks now, and
-/// the line's arrow turns. A list rebuilt for any other reason (filtering, sorting) does not move.
+/// A selection mark that glides: when it shows on a new line or tab, it slides (and stretches) from where
+/// the last one was instead of jumping. Put <c>Key</c> on the mark (the accent bar, the tab underline, the
+/// chosen pill), keep showing it with the usual trigger, and set <c>Scope</c> on the panel the marks share.
+/// </summary>
+public static class Glide
+{
+    public static readonly DependencyProperty KeyProperty = DependencyProperty.RegisterAttached(
+        "Key", typeof(string), typeof(Glide), new PropertyMetadata(null, OnKey));
+    public static string? GetKey(DependencyObject o) => (string?)o.GetValue(KeyProperty);
+    public static void SetKey(DependencyObject o, string? v) => o.SetValue(KeyProperty, v);
+
+    public static readonly DependencyProperty ScopeProperty = DependencyProperty.RegisterAttached(
+        "Scope", typeof(bool), typeof(Glide), new PropertyMetadata(false));
+    public static bool GetScope(DependencyObject o) => (bool)o.GetValue(ScopeProperty);
+    public static void SetScope(DependencyObject o, bool v) => o.SetValue(ScopeProperty, v);
+
+    /// <summary>Where each kind of mark was last seen, per scope.</summary>
+    static readonly DependencyProperty LastProperty = DependencyProperty.RegisterAttached(
+        "Last", typeof(Dictionary<string, Rect>), typeof(Glide), new PropertyMetadata(null));
+
+    static void OnKey(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement el || e.OldValue is not null) return;
+        el.IsVisibleChanged += (_, a) =>
+        {
+            if (GetKey(el) is not { } key || ScopeOf(el) is not { } scope) return;
+            if (a.NewValue is false)
+            {
+                // Still laid out where it was: remember that, for the next mark to start from.
+                if (PresentationSource.FromVisual(el) is not null && el.ActualWidth > 0) Last(scope)[key] = Bounds(el, scope);
+                return;
+            }
+            if (!Motion.On) return;
+            // Read where the last mark was only once the old one has also hidden: the two can change in either order.
+            el.Dispatcher.BeginInvoke(() => { if (Last(scope).TryGetValue(key, out var from)) Play(el, scope, from); }, DispatcherPriority.Normal);
+        };
+    }
+
+    static Dictionary<string, Rect> Last(FrameworkElement scope)
+    {
+        if (scope.GetValue(LastProperty) is not Dictionary<string, Rect> d) scope.SetValue(LastProperty, d = new());
+        return d;
+    }
+
+    static FrameworkElement? ScopeOf(DependencyObject el)
+    {
+        for (var d = VisualTreeHelper.GetParent(el); d is not null; d = VisualTreeHelper.GetParent(d))
+            if (d is FrameworkElement f && GetScope(f)) return f;
+        return null;
+    }
+
+    static Rect Bounds(FrameworkElement el, Visual scope)
+    {
+        var (move, scale) = OpenClose.Parts(el);
+        var at = el.TransformToAncestor(scope).Transform(new Point());
+        // Leave out a glide still under way: where it is heading is what counts.
+        return new Rect(at.X - move.X, at.Y - move.Y, el.ActualWidth, el.ActualHeight);
+    }
+
+    static void Play(FrameworkElement el, FrameworkElement scope, Rect from)
+    {
+        if (!el.IsVisible || PresentationSource.FromVisual(el) is null) return;
+        scope.UpdateLayout();
+        var (move, scale) = OpenClose.Parts(el);
+        move.BeginAnimation(TranslateTransform.XProperty, null);
+        move.BeginAnimation(TranslateTransform.YProperty, null);
+        move.X = move.Y = 0;
+        var to = Bounds(el, scope);
+        if (to.Width < 1 || to.Height < 1 || Math.Abs(from.X - to.X) + Math.Abs(from.Y - to.Y) < 0.5) return;
+        el.RenderTransformOrigin = new Point(0, 0);
+        var time = Motion.Layout;
+        var ease = Motion.Enter;
+        move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(from.X - to.X, 0, time) { EasingFunction = ease });
+        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(from.Y - to.Y, 0, time) { EasingFunction = ease });
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(from.Width / to.Width, 1, time) { EasingFunction = ease });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(from.Height / to.Height, 1, time) { EasingFunction = ease });
+    }
+}
+
+/// <summary>
+/// Lists with categories and folders (the GroupedList style). The list is rebuilt when one folds, so this
+/// watches for a click on a category or folder line, then plays the change as a <see cref="Flow"/>:
+/// opening, the lines below slide down while the new lines are uncovered from the top; folding, the lines
+/// below slide up over a picture of what went away. The line's arrow turns. A list rebuilt for any other
+/// reason (filtering, sorting) does not move.
 /// </summary>
 public static class FoldMotion
 {
@@ -302,10 +692,12 @@ public static class FoldMotion
         public required string Key;
         public required bool WasCollapsed;
         public required DateTime At;
-        public required HashSet<object> Before;
-        public required HashSet<string> BeforeFolds;
+        public required Panel Host;
+        /// <summary>Lines on screen before, by <see cref="KeyOf"/>, and their tops in the panel.</summary>
+        public required Dictionary<object, double> Tops;
+        /// <summary>The bottom of the clicked line: the top of the region that opens or closes.</summary>
+        public required double RegionTop;
         public BitmapSource? Below;
-        public double BelowTop;
     }
 
     static readonly DependencyProperty PendingProperty = DependencyProperty.RegisterAttached(
@@ -321,58 +713,114 @@ public static class FoldMotion
             if (list.GetValue(PendingProperty) is not Fold fold) return;
             list.SetValue(PendingProperty, null);
             if (DateTime.UtcNow - fold.At > TimeSpan.FromMilliseconds(500) || !Motion.On) return;
-            list.Dispatcher.BeginInvoke(() => Play(list, fold), System.Windows.Threading.DispatcherPriority.Loaded);
+            // Normal runs before the next frame is drawn, so the rebuilt list never shows in its final place first.
+            list.Dispatcher.BeginInvoke(() => Play(list, fold), DispatcherPriority.Normal);
         };
+    }
+
+    /// <summary>Category and folder lines are new objects after every rebuild, so they are matched by name; other lines by themselves.</summary>
+    static object KeyOf(object item) => item is IFoldRow r ? "fold:" + r.FoldKey : item;
+
+    static Panel? HostOf(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is Panel { IsItemsHost: true } p) return p;
+            if (HostOf(child) is { } found) return found;
+        }
+        return null;
     }
 
     static void Clicked(ListBox list, MouseButtonEventArgs e)
     {
         if (!Motion.On || e.OriginalSource is not DependencyObject source) return;
         if (ItemsControl.ContainerFromElement(list, source) is not ListBoxItem item || item.DataContext is not IFoldRow row) return;
-        // The rebuild that follows replaces every line, so remember what was there and how the list looked below this line.
-        var top = item.TranslatePoint(new Point(0, item.ActualHeight), list).Y;
+        if (HostOf(list) is not { } host) return;
+        Flow.Snap(host);
+        var tops = new Dictionary<object, double>();
+        foreach (var it in list.Items)
+            if (list.ItemContainerGenerator.ContainerFromItem(it) is ListBoxItem c && c.IsVisible)
+                tops[KeyOf(it)] = Flow.Top(c, host);
+        var regionTop = Flow.Top(item, host) + item.ActualHeight;
+        var view = ViewHeight(host);
         list.SetValue(PendingProperty, new Fold
         {
-            Key = row.FoldKey, WasCollapsed = row.IsCollapsed, At = DateTime.UtcNow,
-            Before = list.Items.Cast<object>().ToHashSet(ReferenceEqualityComparer.Instance),
-            BeforeFolds = list.Items.OfType<IFoldRow>().Select(r => r.FoldKey).ToHashSet(),
-            // Folding up leaves a gap that what was below fills at once; a picture of the old view fades over it.
-            Below = !row.IsCollapsed && top < list.ActualHeight ? OpenClose.Picture(list, new Rect(0, top, list.ActualWidth, list.ActualHeight - top)) : null,
-            BelowTop = top,
+            Key = row.FoldKey, WasCollapsed = row.IsCollapsed, At = DateTime.UtcNow, Host = host, Tops = tops, RegionTop = regionTop,
+            // Folding: what is below the line now, to slide the lines up over as it goes.
+            Below = !row.IsCollapsed && regionTop < view ? OpenClose.Picture(host, new Rect(0, regionTop, host.ActualWidth, view - regionTop)) : null,
         });
+    }
+
+    /// <summary>How much of the panel shows: its scrolling viewport, or all of it.</summary>
+    static double ViewHeight(Panel host)
+    {
+        for (var d = VisualTreeHelper.GetParent(host); d is not null; d = VisualTreeHelper.GetParent(d))
+            if (d is ScrollContentPresenter s) return Math.Min(host.ActualHeight, s.ActualHeight);
+        return host.ActualHeight;
     }
 
     static void Play(ListBox list, Fold fold)
     {
-        var delay = 0;
+        var host = fold.Host;
+        if (PresentationSource.FromVisual(host) is null) return;
+        list.UpdateLayout();
+        var view = ViewHeight(host);
+
+        // The lines after the clicked one, in order, with their containers as they are now.
+        var lines = new List<(object Item, ListBoxItem Box, double Top)>();
+        ListBoxItem? header = null;
+        var after = false;
         foreach (var it in list.Items)
         {
-            if (list.ItemContainerGenerator.ContainerFromItem(it) is not ListBoxItem item) continue;
-            if (it is IFoldRow row)
+            if (!after)
             {
-                if (row.FoldKey == fold.Key && Arrow(item) is { } arrow)
+                if (it is IFoldRow r && r.FoldKey == fold.Key)
                 {
-                    // The new line was drawn already turned; start it from where the old one was and let it turn.
-                    var spin = Reveal.Rotation(arrow);
-                    var to = Reveal.GetTurned(arrow) ? Reveal.GetAngle(arrow) : 0;
-                    var from = fold.WasCollapsed ? Reveal.GetAngle(arrow) : 0;
-                    spin.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(from, to, Motion.Switch) { EasingFunction = Motion.Standard });
+                    after = true;
+                    header = list.ItemContainerGenerator.ContainerFromItem(it) as ListBoxItem;
                 }
+                continue;
             }
-            if (!fold.WasCollapsed) continue;
-            // Category and folder lines are new objects after every rebuild, so they are matched by name.
-            var isNew = it is IFoldRow r ? r.FoldKey != fold.Key && !fold.BeforeFolds.Contains(r.FoldKey) : !fold.Before.Contains(it);
-            if (!isNew) continue;
-            // Lines that just appeared: settle in, a few milliseconds apart, at most ten of them so a long folder does not drag.
-            if (delay < 10) OpenClose.Arrive(item, 0, -6, OpenClose.In, TimeSpan.FromMilliseconds(delay * 18));
-            delay++;
+            if (list.ItemContainerGenerator.ContainerFromItem(it) is ListBoxItem c && c.IsVisible) lines.Add((it, c, Flow.Top(c, host)));
         }
-        if (fold.Below is not { } below || AdornerLayer.GetAdornerLayer(list) is not { } layer) return;
-        var ghost = new Ghost(list, below, fold.BelowTop);
-        layer.Add(ghost);
-        var fade = new DoubleAnimation(1, 0, OpenClose.In) { EasingFunction = Motion.Exit };
-        fade.Completed += (_, _) => layer.Remove(ghost);
-        ghost.BeginAnimation(UIElement.OpacityProperty, fade);
+        if (header is not null) Turn(header, fold.WasCollapsed);
+
+        var flow = Flow.Begin(host);
+        if (fold.WasCollapsed)
+        {
+            // Opening: the new lines are the ones that were not there before; the first old line after them leads the slide.
+            var fresh = lines.TakeWhile(l => !fold.Tops.ContainsKey(KeyOf(l.Item))).ToList();
+            var rest = lines.Skip(fresh.Count).ToList();
+            var height = rest.Count > 0 ? rest[0].Top - fold.RegionTop
+                : fresh.Count > 0 ? fresh[^1].Top + fresh[^1].Box.ActualHeight - fold.RegionTop : 0;
+            flow.Region(Math.Min(height, Math.Max(0, view - fold.RegionTop)));
+            // Lines below the viewport never show, so they are left alone; a long folder does not slide a long way.
+            var shift = Math.Min(height, Math.Max(0, view - fold.RegionTop));
+            foreach (var l in fresh.Where(l => l.Top < view)) flow.Uncover(l.Box, l.Top - fold.RegionTop);
+            foreach (var l in rest.Where(l => l.Top - height < view)) flow.Move(l.Box, -shift);
+        }
+        else
+        {
+            // Folding: the old lines below slide up from where they were. One that was not on screen comes from just below it.
+            var first = lines.Select(l => fold.Tops.TryGetValue(KeyOf(l.Item), out var top) ? top : (double?)null).FirstOrDefault(t => t is not null);
+            var height = (first ?? view) - fold.RegionTop;
+            height = Math.Min(height, Math.Max(0, view - fold.RegionTop));
+            flow.Region(height);
+            if (fold.Below is { } below) flow.Leave(host, below, new Rect(0, fold.RegionTop, host.ActualWidth, height));
+            foreach (var l in lines.Where(l => l.Top < view)) flow.Move(l.Box, height);
+        }
+        flow.Start();
+    }
+
+    /// <summary>The new line was drawn already turned; start its arrow from where the old one was and let it turn.</summary>
+    static void Turn(ListBoxItem header, bool wasCollapsed)
+    {
+        if (Arrow(header) is not { } arrow) return;
+        var spin = Reveal.Rotation(arrow);
+        var to = Reveal.GetTurned(arrow) ? Reveal.GetAngle(arrow) : 0;
+        var from = wasCollapsed ? Reveal.GetAngle(arrow) : 0;
+        spin.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(from, to, Motion.Layout) { EasingFunction = Motion.Enter });
     }
 
     static TextBlock? Arrow(DependencyObject root)
@@ -384,27 +832,5 @@ public static class FoldMotion
             if (Arrow(child) is { } found) return found;
         }
         return null;
-    }
-
-    /// <summary>The list below the line as it looked before the fold, laid over the list while it fades.</summary>
-    sealed class Ghost : Adorner
-    {
-        readonly BitmapSource _picture;
-        readonly double _top;
-
-        public Ghost(UIElement on, BitmapSource picture, double top) : base(on)
-        {
-            _picture = picture;
-            _top = top;
-            IsHitTestVisible = false;
-        }
-
-        protected override void OnRender(DrawingContext dc)
-        {
-            var size = AdornedElement.RenderSize;
-            dc.PushClip(new RectangleGeometry(new Rect(size)));
-            dc.DrawImage(_picture, new Rect(0, _top, size.Width, Math.Max(0, size.Height - _top)));
-            dc.Pop();
-        }
     }
 }

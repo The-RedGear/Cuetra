@@ -101,6 +101,9 @@ public partial class App : Application
         window.SourceInitialized += (_, _) => WindowsHotkeys.Attach(window, host);
         window.Show();
 
+        // Every audit measures pages at rest: with motion on it could catch a page halfway through sliding in.
+        if (ArgValue(e.Args, "--ui-audit") is not null) Views.Motion.Reduce = true;
+
         // --ui-audit folder: check every page's text and layout, write a report, quit. Connects to nothing.
         // --ui-audit-page "AI": only the pages whose title contains it.
         // --ui-audit-dialogs: instead, open Edit recipe and each tab's Settings for every recipe that has tabs.
