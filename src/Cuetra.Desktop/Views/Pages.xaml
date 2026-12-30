@@ -10233,6 +10233,75 @@
         </Border>
     </DataTemplate>
 
+    <!-- Speak's line builder: one card per line, then Add line and the message as tag text. -->
+    <DataTemplate DataType="{x:Type vm:SpeakBuilder}">
+        <StackPanel>
+            <TextBlock Text="Add a voice first. Lines pick from your voices that are on." Style="{StaticResource Muted}" Margin="0,0,0,8"
+                       Visibility="{Binding HasVoices, Converter={StaticResource InverseBoolToVisible}}" />
+            <ItemsControl ItemsSource="{Binding Lines}" Focusable="False" AutomationProperties.Name="Lines" />
+            <DockPanel Margin="0,4,0,0">
+                <Button DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Command="{Binding AddLine}" Margin="0" AutomationProperties.Name="Add line">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Add line" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="Paste" Padding="8,2" FontSize="12.5" Margin="6,0,0,0" ToolTip="Paste a message with [tags] into lines"
+                        Command="{Binding PasteTags}" AutomationProperties.Name="Paste tags" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="Copy" Padding="8,2" FontSize="12.5" ToolTip="Copy the message as [tags], for a Speak step or a command"
+                        Command="{Binding CopyTags}" AutomationProperties.Name="Copy tags" />
+                <TextBlock Text="{Binding TagText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding TagText}" VerticalAlignment="Center" Margin="14,0,10,0" />
+            </DockPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- One line: number, voice, words, a sound at the end, its filters, remove. Right-click to move it. -->
+    <DataTemplate DataType="{x:Type vm:SpeakLine}">
+        <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,8"
+                views:RowMenu.Enabled="True">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="170" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding NumberText}" Style="{StaticResource Muted}" FontSize="12" Width="18" VerticalAlignment="Center"
+                               Visibility="{Binding Numbered, Converter={StaticResource BoolToVisible}}" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Owner.Voices}" SelectedItem="{Binding Voice}" DisplayMemberPath="Name" MinHeight="34" Margin="0,0,8,0"
+                              AutomationProperties.Name="{Binding NumberText, StringFormat=Voice for line {0}}" />
+                    <TextBox Grid.Column="2" Text="{Binding Words, UpdateSourceTrigger=PropertyChanged}" Tag="What this voice says..." MinHeight="34" VerticalContentAlignment="Center"
+                             AutomationProperties.Name="{Binding NumberText, StringFormat=Words for line {0}}">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding Owner.Speak}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <ComboBox Grid.Column="3" ItemsSource="{Binding Owner.Sounds}" SelectedItem="{Binding Sound}" DisplayMemberPath="Label" MinHeight="34" Margin="8,0,0,0"
+                              ToolTip="A sound that plays after the words" AutomationProperties.Name="{Binding NumberText, StringFormat=Sound after line {0}}" />
+                    <Button Grid.Column="4" Command="{Binding ToggleFilters}" Style="{StaticResource ToolButton}" MinHeight="34" Margin="8,0,0,0" Padding="10,0"
+                                  ToolTip="Filters for this line only" AutomationProperties.Name="{Binding NumberText, StringFormat=Filters for line {0}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE9E9;" Style="{StaticResource Glyph}" FontSize="12" VerticalAlignment="Center" />
+                            <TextBlock Text="Filters" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding HasFilters, Converter={StaticResource InverseBoolToVisible}}" />
+                            <TextBlock Text="{Binding FiltersText}" Margin="8,0,0,0" VerticalAlignment="Center" MaxWidth="160" TextTrimming="CharacterEllipsis"
+                                       Visibility="{Binding HasFilters, Converter={StaticResource BoolToVisible}}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Column="5" Style="{StaticResource IconButton}" Command="{Binding Remove}" Width="30" Height="30" Margin="6,0,0,0"
+                            ToolTip="Remove line" AutomationProperties.Name="{Binding NumberText, StringFormat=Remove line {0}}"
+                            Visibility="{Binding Numbered, Converter={StaticResource BoolToVisible}}">
+                        <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="11" />
+                    </Button>
+                </Grid>
+                <ContentControl Content="{Binding Filters}" Focusable="False" Margin="0,10,0,2" views:Reveal.Shown="{Binding ShowFilters}" />
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:VoiceSpeakPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
@@ -10248,9 +10317,12 @@
                             </Button>
                             <TextBlock Text="Turn text into speech." FontSize="28" FontWeight="Bold" Foreground="{DynamicResource HeroTitleBrush}" VerticalAlignment="Center" />
                         </DockPanel>
+                        <DockPanel>
+                        <ListBox DockPanel.Dock="Right" Style="{StaticResource SegmentList}" ItemsSource="{Binding Modes}" SelectedIndex="{Binding ModeIndex}" VerticalAlignment="Center"
+                                 AutomationProperties.Name="Build the message as lines or as text" ToolTip="Lines: a voice, words, a sound and filters on each line. Text: type [tags] yourself." />
                         <StackPanel Orientation="Horizontal">
                             <ComboBox ItemsSource="{Binding VoiceChoices}" SelectedItem="{Binding Voice}" Width="300" MinHeight="40"
-                                      AutomationProperties.Name="Voice" IsEnabled="{Binding HasVoices}">
+                                      AutomationProperties.Name="Voice" IsEnabled="{Binding HasVoices}" Visibility="{Binding UseText, Converter={StaticResource BoolToVisible}}">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
@@ -10260,10 +10332,16 @@
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
-                            <Button Command="{Binding AddVoice}" Width="40" Height="40" Padding="0" Margin="8,0,0,0" ToolTip="Add a voice" AutomationProperties.Name="Add a voice">
-                                <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="14" />
+                            <Button Command="{Binding AddVoice}" Height="40" Padding="12,0" Margin="8,0,0,0" ToolTip="Add a voice" AutomationProperties.Name="Add a voice">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="13" VerticalAlignment="Center" />
+                                    <TextBlock Text="Add a voice" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding UseLines, Converter={StaticResource BoolToVisible}}" />
+                                </StackPanel>
                             </Button>
                         </StackPanel>
+                        </DockPanel>
+                        <ContentControl Content="{Binding Lines}" Focusable="False" Margin="0,12,0,0" Visibility="{Binding UseLines, Converter={StaticResource BoolToVisible}}" />
+                        <StackPanel Visibility="{Binding UseText, Converter={StaticResource BoolToVisible}}">
                         <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="False" TextWrapping="Wrap" MinHeight="96" Margin="0,12,0,0" Padding="12,10"
                                  VerticalContentAlignment="Top" Tag="Type a message to speak..." AutomationProperties.Name="What to say"
                                  ToolTip="[Voice name] switches voices, [sound] plays a sound, [echo] or [echo 50] turns a filter on and [/echo] off. Up brings back what you typed before.">
@@ -10306,6 +10384,7 @@
                         </StackPanel>
                         <TextBlock Text="{Binding FilterHint}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="2,6,0,0"
                                    Visibility="{Binding HasFilterHint, Converter={StaticResource BoolToVisible}}" />
+                        </StackPanel>
                         <DockPanel Margin="0,12,0,0">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding CountText}" FontSize="13" VerticalAlignment="Center" Margin="0,0,16,0">

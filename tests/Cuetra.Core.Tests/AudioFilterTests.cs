@@ -368,6 +368,85 @@ public class AudioFilterTests
         Assert.Equal("12", mine.Parts[1].TagFilters.Single().Settings["semitones"]);
     }
 
+    [Fact]
+    public async Task Speak_lines_write_tags_read_them_back_and_speak_each_line_in_its_voice()
+    {
+        await using var s = new Setup();
+        s.Host.Voices.Save(new VoiceAlias { Name = "Sgt Johnson", Engine = "tone", EngineVoice = "t" });
+        s.Host.Voices.Save(new VoiceAlias { Name = "Wallace", Engine = "tone", EngineVoice = "t" });
+        s.Host.Voices.SaveSound(new VoiceSound { Name = "Fart", Files = { new SoundFile { Path = Path.Combine(s.Folder("f.wav"), "f.wav") } } });
+        s.Host.Voices.SaveSettings(new VoiceSettings { PreviewDevice = "Headphones" });
+        var ui = new PresentationTests.FakeShell();
+        var speak = new VoiceSpeakPage(s.Host, ui);
+        Assert.True(speak.UseLines);
+        var lines = speak.Lines;
+        Assert.Single(lines.Lines);
+
+        // Build: Sgt Johnson then Wallace with a half-strength echo and a sound after.
+        var one = lines.Lines[0];
+        one.Voice = lines.Voices.First(v => v.Name == "Sgt Johnson");
+        one.Words = "We're all miserable failures!";
+        lines.AddLine.Execute(null);
+        var two = lines.Lines[1];
+        Assert.Equal("Sgt Johnson", two.Voice!.Name);   // a new line starts in the voice before it
+        two.Voice = lines.Voices.First(v => v.Name == "Wallace");
+        two.Words = "HELP ME LAD";
+        two.Sound = lines.Sounds.First(x => x.Name == "Fart");
+        two.Filters.Rows.Clear();
+        var echo = AudioFilter.New(AudioFilterKinds.Find("echo")!);
+        echo.Settings["mix"] = "70";
+        Assert.False(two.Filters.AllowsWeights);
+        speak.MenuFor(lines.Lines[0]);   // lines have their own right-click menu
+        var withEcho = new FiltersEditor([echo], null, variables: false, weights: false);
+        Assert.False(withEcho.Rows[0].CanWeigh);
+        Assert.DoesNotContain(withEcho.Rows[0].BuildMenu(), m => m.Header.Contains("weight"));
+        two.Filters.Rows.Add(withEcho.Rows[0]);
+        Assert.Equal("Echo 70", two.FiltersText);
+        const string tags = "[Sgt Johnson] We're all miserable failures! [Wallace] [echo 70] HELP ME LAD [Fart]";
+        Assert.Equal(tags, speak.Text);
+        Assert.Equal(tags, lines.TagText);
+        Assert.Equal("Sgt Johnson", speak.Voice!.Name);
+
+        // Tag text back into lines: the sound joins Wallace's line, the echo stays on it.
+        speak.UseLines = false;
+        speak.Text = "";
+        speak.Text = tags;
+        speak.UseLines = true;
+        Assert.Equal(2, lines.Lines.Count);
+        Assert.Equal(("Wallace", "HELP ME LAD", "Fart", "Echo 70"), (lines.Lines[1].Voice!.Name, lines.Lines[1].Words, lines.Lines[1].Sound!.Name, lines.Lines[1].FiltersText));
+        Assert.Equal(tags, lines.ToText());
+        // Named values and defaults round trip too.
+        speak.Text = "[Wallace] [echo delay=500 mix=40] [pitch] hey";
+        Assert.Equal("Echo delay=500 mix=40, Pitch", lines.Lines.Single().FiltersText);
+        Assert.Equal("[Wallace] [echo delay=500 mix=40] [pitch] hey", lines.ToText());
+
+        // Preview plays the whole message on the preview device, outside the queue.
+        speak.Text = tags;
+        await speak.Preview.ExecuteAsync();
+        Assert.Equal("Headphones", s.Output.Last.Device);
+        Assert.Empty(s.Host.Speech.Messages);
+
+        // Speak: each line in its own voice, the echo on Wallace and his sound only.
+        speak.Speak.Execute(null);
+        var said = s.Host.Speech.Messages.Single();
+        await said.Spoken;
+        Assert.Equal(new[] { "Sgt Johnson", "Wallace", "Wallace" }, said.Parts.Select(p => p.Voice.Name));
+        Assert.Equal(new[] { 0, 1, 1 }, said.Parts.Select(p => p.TagFilters.Count));
+        Assert.Equal("Fart", said.Parts[2].Sound!.Name);
+        Assert.Single(lines.Lines);   // the box is cleared for the next message
+        Assert.Equal("", lines.Lines[0].Words);
+
+        // Use again puts it back as lines; Copy gives the tags.
+        await Until(() => speak.Recent.Count == 1);
+        speak.UseAgain.Execute(speak.Recent[0]);
+        Assert.Equal(2, lines.Lines.Count);
+        lines.CopyTags!.Execute(null);
+        Assert.Equal(tags, ui.Clipboard);
+        ui.Clipboard = "[Wallace] pasted";
+        lines.PasteTags!.Execute(null);
+        Assert.Equal("pasted", lines.Lines.Single().Words);
+    }
+
     static async Task Until(Func<bool> done)
     {
         for (var i = 0; i < 200 && !done(); i++) await Task.Delay(20);
