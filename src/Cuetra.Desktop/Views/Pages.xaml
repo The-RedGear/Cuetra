@@ -689,7 +689,7 @@
                 <!-- The count steps aside in a narrow list, so the category name keeps its room -->
                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                            Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource WideEnough}, ConverterParameter=380}" />
-                <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
+                <TextBlock x:Name="Arrow" Text="&#xE70D;" TextAlignment="Center" views:Reveal.Turned="{Binding IsCollapsed}" views:Reveal.Angle="-90" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
                            Width="16" VerticalAlignment="Center" />
                 <!-- Category: a tag in the category's color, so it never looks like a folder -->
                 <views:IconView Icon="{Binding Image}" Size="13" Margin="1,0,9,0" VerticalAlignment="Center"
@@ -697,11 +697,6 @@
                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Button>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding IsCollapsed}" Value="True">
-                <Setter TargetName="Arrow" Property="Text" Value="&#xE76C;" />
-            </DataTrigger>
-        </DataTemplate.Triggers>
     </DataTemplate>
 
     <!-- A folder inside a group: click to fold, right-click for folder actions. -->
@@ -717,7 +712,7 @@
             <DockPanel>
                 <views:DragGrip DockPanel.Dock="Left" Width="26" Padding="0,0,6,0" DotsAlignment="Right" />
                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="{DynamicResource MutedBrush}" Width="16" VerticalAlignment="Center" />
+                <TextBlock x:Name="Arrow" Text="&#xE70D;" TextAlignment="Center" views:Reveal.Turned="{Binding IsCollapsed}" views:Reveal.Angle="-90" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="{DynamicResource MutedBrush}" Width="16" VerticalAlignment="Center" />
                 <!-- The folder icon opens and closes as it folds, unless you picked your own icon -->
                 <Grid Margin="0,0,8,0" VerticalAlignment="Center" Style="{StaticResource FolderColor}">
                     <TextBlock x:Name="FolderGlyph" Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center" />
@@ -728,7 +723,6 @@
         </Button>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsCollapsed}" Value="True">
-                <Setter TargetName="Arrow" Property="Text" Value="&#xE76C;" />
                 <Setter TargetName="FolderGlyph" Property="Text" Value="&#xE8B7;" />
             </DataTrigger>
             <DataTrigger Binding="{Binding HasIcon}" Value="True">
@@ -916,7 +910,7 @@
                 <!-- The count steps aside in a narrow list, so the category name keeps its room -->
                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                            Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource WideEnough}, ConverterParameter=380}" />
-                <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
+                <TextBlock x:Name="Arrow" Text="&#xE70D;" TextAlignment="Center" views:Reveal.Turned="{Binding IsCollapsed}" views:Reveal.Angle="-90" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
                            Width="16" VerticalAlignment="Center" />
                 <!-- Category: a tag in the category's color, so it never looks like a folder -->
                 <views:IconView Icon="{Binding Image}" Size="13" Margin="1,0,9,0" VerticalAlignment="Center"
@@ -924,11 +918,6 @@
                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Button>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding IsCollapsed}" Value="True">
-                <Setter TargetName="Arrow" Property="Text" Value="&#xE76C;" />
-            </DataTrigger>
-        </DataTemplate.Triggers>
     </DataTemplate>
 
     <!-- A folder inside a group: click to fold, right-click for folder actions. -->
@@ -944,7 +933,7 @@
             <DockPanel>
                 <views:DragGrip DockPanel.Dock="Left" Width="26" Padding="0,0,6,0" DotsAlignment="Right" />
                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="{DynamicResource MutedBrush}" Width="16" VerticalAlignment="Center" />
+                <TextBlock x:Name="Arrow" Text="&#xE70D;" TextAlignment="Center" views:Reveal.Turned="{Binding IsCollapsed}" views:Reveal.Angle="-90" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="{DynamicResource MutedBrush}" Width="16" VerticalAlignment="Center" />
                 <!-- The folder icon opens and closes as it folds, unless you picked your own icon -->
                 <Grid Margin="0,0,8,0" VerticalAlignment="Center" Style="{StaticResource FolderColor}">
                     <TextBlock x:Name="FolderGlyph" Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center" />
@@ -955,7 +944,6 @@
         </Button>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsCollapsed}" Value="True">
-                <Setter TargetName="Arrow" Property="Text" Value="&#xE76C;" />
                 <Setter TargetName="FolderGlyph" Property="Text" Value="&#xE8B7;" />
             </DataTrigger>
             <DataTrigger Binding="{Binding HasIcon}" Value="True">
@@ -1046,14 +1034,9 @@
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Border Background="Transparent">
-                                <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="{DynamicResource MutedBrush}"
+                                <TextBlock x:Name="Arrow" Text="&#xE70D;" TextAlignment="Center" views:Reveal.Turned="{Binding IsCollapsed}" views:Reveal.Angle="-90" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="{DynamicResource MutedBrush}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <ControlTemplate.Triggers>
-                                <DataTrigger Binding="{Binding IsCollapsed}" Value="True">
-                                    <Setter TargetName="Arrow" Property="Text" Value="&#xE76C;" />
-                                </DataTrigger>
-                            </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Button.Template>
                 </Button>
@@ -1698,7 +1681,7 @@
                         </StackPanel>
                     </Button>
                 </DockPanel>
-                <StackPanel Margin="6,8,0,0" Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisible}}">
+                <StackPanel Margin="6,8,0,0" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsOpen}">
                 <TextBlock Text="{Binding Message}" Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisible}}" TextWrapping="Wrap" FontSize="12.5" Margin="0,0,10,8">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
@@ -2571,7 +2554,7 @@
                     </StackPanel>
                 </DockPanel>
                 <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="76,10,14,12"
-                        Visibility="{Binding Expanded, Converter={StaticResource BoolToVisible}}">
+                        views:Reveal.Unfold="True" views:Reveal.Shown="{Binding Expanded}">
                     <TextBlock Text="{Binding Details}" Style="{StaticResource RowText}" TextWrapping="Wrap" LineHeight="20" />
                 </Border>
             </StackPanel>
@@ -4490,17 +4473,17 @@
         <DockPanel>
             <!-- The side menu: only in settings, like Streamer.bot. Chat gets the whole width. -->
             <Border DockPanel.Dock="Left" Width="48" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,1,0"
-                    Visibility="{Binding SettingsOpen, Converter={StaticResource BoolToVisible}}">
+                    views:Reveal.Shown="{Binding SettingsOpen}">
                 <DockPanel Margin="0,8,0,8">
                     <Button DockPanel.Dock="Bottom" Style="{StaticResource RailButton}" Command="{Binding CloseSettings}" ToolTip="Back to chat" AutomationProperties.Name="Back to chat"
-                            Visibility="{Binding SettingsOpen, Converter={StaticResource BoolToVisible}}">
+                            views:Reveal.Shown="{Binding SettingsOpen}">
                         <TextBlock Text="&#xE8F2;" Style="{StaticResource Glyph}" FontSize="16" />
                     </Button>
 
                     <Grid>
                         <!-- Settings pages -->
                         <ListBox Style="{StaticResource RailList}" ItemsSource="{Binding SettingsPages}" SelectedItem="{Binding SettingsPage}" AutomationProperties.Name="Settings pages"
-                                 Visibility="{Binding SettingsOpen, Converter={StaticResource BoolToVisible}}">
+                                 views:Reveal.Shown="{Binding SettingsOpen}">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Grid Width="26" Height="26" ToolTip="{Binding Title}" Background="Transparent" AutomationProperties.Name="{Binding Title}">
@@ -7387,7 +7370,7 @@
                                                                 </StackPanel>
                                                             </Grid>
                                                             <Border Background="{DynamicResource InputBrush}" CornerRadius="8" Padding="12,10" Margin="0,8,0,2"
-                                                                    Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisible}}">
+                                                                    views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsOpen}">
                                                                 <StackPanel>
                                                                     <TextBlock Text="{Binding SetByTitle}" Style="{StaticResource Muted}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
                                                                     <TextBlock Text="Filled in on every run." Style="{StaticResource RowText}" Visibility="{Binding IsEveryRun, Converter={StaticResource BoolToVisible}}" />
@@ -9590,7 +9573,7 @@
                                                     </DockPanel>
                                                     <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource WarnBrush}" FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap"
                                                                Visibility="{Binding Problem, Converter={StaticResource NullToCollapsed}}" />
-                                                    <StackPanel Margin="0,6,0,4" Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisible}}">
+                                                    <StackPanel Margin="0,6,0,4" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsOpen}">
                                                         <Grid Height="26">
                                                             <Border Height="10" CornerRadius="5" VerticalAlignment="Center" Margin="6,0">
                                                                 <Border.Background>
@@ -10146,7 +10129,7 @@
                 </ToggleButton.Template>
             </ToggleButton>
             <Popup IsOpen="{Binding QueueListOpen, Mode=TwoWay}" StaysOpen="False" PlacementTarget="{Binding ElementName=QueueCount}" Placement="Top"
-                   HorizontalOffset="-250" VerticalOffset="4" AllowsTransparency="True" PopupAnimation="Fade">
+                   HorizontalOffset="-250" VerticalOffset="4" AllowsTransparency="True" views:PopupMotion.On="True">
                 <Border Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10" Width="260" MaxHeight="260" Padding="6" Margin="12,4,12,16">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Top" Text="Up next" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="6,2,6,6" />
@@ -10530,7 +10513,7 @@
                                                     </Button>
                                                 </StackPanel>
                                             </Grid>
-                                            <ItemsControl ItemsSource="{Binding Parts}" Margin="110,8,0,0" Visibility="{Binding Expanded, Converter={StaticResource BoolToVisible}}">
+                                            <ItemsControl ItemsSource="{Binding Parts}" Margin="110,8,0,0" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding Expanded}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
                                                         <DockPanel Margin="0,0,0,6">
@@ -10720,7 +10703,7 @@
                 </StackPanel>
             </DockPanel>
             <Popup IsOpen="{Binding PickerOpen, Mode=TwoWay}" StaysOpen="False" PlacementTarget="{Binding ElementName=AddFilterButton}" Placement="Bottom"
-                   HorizontalOffset="-240" VerticalOffset="4" AllowsTransparency="True" PopupAnimation="Fade">
+                   HorizontalOffset="-240" VerticalOffset="4" AllowsTransparency="True" views:PopupMotion.On="True">
                 <Border Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10" Width="340" MaxHeight="420" Padding="8" Margin="8,0,8,12">
                     <DockPanel>
                         <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Tag="Search filters"
@@ -10819,7 +10802,7 @@
                         </Button.Template>
                     </Button>
                 </DockPanel>
-                <ItemsControl ItemsSource="{Binding Settings}" Focusable="False" Margin="44,0,12,8" Visibility="{Binding Expanded, Converter={StaticResource BoolToVisible}}" />
+                <ItemsControl ItemsSource="{Binding Settings}" Focusable="False" Margin="44,0,12,8" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding Expanded}" />
             </StackPanel>
         </Border>
     </DataTemplate>
@@ -11590,7 +11573,7 @@
                                             <CheckBox Style="{StaticResource Chip}" IsChecked="{Binding Subfolders}" Content="{Binding SubfoldersText}" FontSize="12" Margin="8,0,0,0"
                                                       VerticalAlignment="Center" AutomationProperties.Name="Include subfolders" />
                                         </StackPanel>
-                                        <Border Margin="46,0,0,8" Padding="10,6" CornerRadius="6" Background="{DynamicResource RowBrush}" Visibility="{Binding Expanded, Converter={StaticResource BoolToVisible}}">
+                                        <Border Margin="46,0,0,8" Padding="10,6" CornerRadius="6" Background="{DynamicResource RowBrush}" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding Expanded}">
                                             <ContentControl Content="{Binding FolderList}" Focusable="False" />
                                         </Border>
                                         </StackPanel>
@@ -14374,7 +14357,7 @@
                                         </StackPanel>
                                     </DockPanel>
                                     <ItemsControl ItemsSource="{Binding Pages}" Focusable="False" Margin="36,10,38,0"
-                                                  Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisible}}">
+                                                  views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsExpanded}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <DockPanel Height="34">
@@ -14647,7 +14630,7 @@
                                         <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" FontSize="12.5" VerticalAlignment="Center" Tag="{Binding Level}" Style="{StaticResource LevelText}" />
                                     </DockPanel>
                                     <!-- The details, when the row is clicked open. -->
-                                    <Grid Margin="68,0,16,14" Visibility="{Binding Expanded, Converter={StaticResource BoolToVisible}}">
+                                    <Grid Margin="68,0,16,14" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding Expanded}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="*" />

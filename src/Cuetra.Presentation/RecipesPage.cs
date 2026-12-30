@@ -83,7 +83,7 @@ public sealed class RecipeRow : ObservableObject, IHasMenu
 }
 
 /// <summary>A group header bar in the Recipes list. Click to fold.</summary>
-public sealed class RecipeGroupRow : ObservableObject, IHasMenu
+public sealed class RecipeGroupRow : ObservableObject, IHasMenu, IFoldRow
 {
     readonly RecipesViewModel _page;
     bool _collapsed;
@@ -103,6 +103,7 @@ public sealed class RecipeGroupRow : ObservableObject, IHasMenu
     /// <summary>The group name. Empty for recipes without a group.</summary>
     public string Key { get; }
     public string Name => Key.Length == 0 ? "No category" : Key;
+    string IFoldRow.FoldKey => Key;
     public string? Color { get; }
     public string Glyph { get; }
 
@@ -117,7 +118,7 @@ public sealed class RecipeGroupRow : ObservableObject, IHasMenu
 }
 
 /// <summary>A folder line inside a group. Click to fold; right-click to rename, delete or add.</summary>
-public sealed class RecipeFolderRow : ObservableObject, IHasMenu
+public sealed class RecipeFolderRow : ObservableObject, IHasMenu, IFoldRow
 {
     readonly RecipesViewModel _page;
     bool _collapsed;
@@ -137,6 +138,7 @@ public sealed class RecipeFolderRow : ObservableObject, IHasMenu
 
     public string Group { get; }
     public string Name { get; }
+    string IFoldRow.FoldKey => Group + "/" + Name;
 
     /// <summary>Your icon for the folder. Without one, the folder icon opens and closes as it folds.</summary>
     public bool HasIcon { get; }

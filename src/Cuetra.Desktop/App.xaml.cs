@@ -429,6 +429,7 @@ sealed class DialogWindow : Window
             body.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
             Views.DialogMotion.Enter(root);
         };
+        Views.DialogMotion.ExitOnClose(this, root);
     }
 }
 
@@ -464,6 +465,7 @@ sealed class PopoutWindow : Window
         Page = page;
         // Opens with the same short fade and settle as dialogs (none with Reduce motion).
         Loaded += (_, _) => Views.DialogMotion.Enter(host);
+        Views.DialogMotion.ExitOnClose(this, host);
     }
 }
 

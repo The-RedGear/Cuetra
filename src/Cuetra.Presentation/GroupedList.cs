@@ -18,7 +18,7 @@ public interface IGroupedItem
 }
 
 /// <summary>A category bar. Click to fold, right-click for the category's menu, drag to reorder.</summary>
-public sealed class ListHeaderRow : ObservableObject, IHasMenu
+public sealed class ListHeaderRow : ObservableObject, IHasMenu, IFoldRow
 {
     readonly Func<ListHeaderRow, IReadOnlyList<MenuEntry>> _menu;
 
@@ -38,6 +38,7 @@ public sealed class ListHeaderRow : ObservableObject, IHasMenu
     /// <summary>The category name. Empty for No category.</summary>
     public string Key { get; }
     public string Name => Key.Length == 0 ? "No category" : Key;
+    string IFoldRow.FoldKey => Key;
     public string? Color { get; }
     public IconImage Image { get; }
     public int Count { get; }
@@ -48,7 +49,7 @@ public sealed class ListHeaderRow : ObservableObject, IHasMenu
 }
 
 /// <summary>A folder line inside a category. Click to fold, right-click for the folder's menu.</summary>
-public sealed class ListFolderRow : ObservableObject, IHasMenu
+public sealed class ListFolderRow : ObservableObject, IHasMenu, IFoldRow
 {
     readonly Func<ListFolderRow, IReadOnlyList<MenuEntry>> _menu;
 
@@ -69,6 +70,7 @@ public sealed class ListFolderRow : ObservableObject, IHasMenu
 
     public string Group { get; }
     public string Name { get; }
+    string IFoldRow.FoldKey => Group + "/" + Name;
     public string? Color { get; }
     public bool HasIcon { get; }
     public IconImage Image { get; }

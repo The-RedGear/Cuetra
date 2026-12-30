@@ -175,7 +175,41 @@ public static class DialogMotion
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, 1, Motion.Open) { EasingFunction = ease });
     }
 
-    /// <summary>Dims <paramref name="owner"/> until the result is disposed (the dialog closes).</summary>
+    /// <summary>
+    /// Closing fades the window's contents out and lets them sink to 98% (100 ms) before the window goes.
+    /// The close is held back once while that plays, then done again with the same result, so OK and
+    /// Cancel still answer the same way.
+    /// </summary>
+    public static void ExitOnClose(Window window, FrameworkElement root)
+    {
+        var leaving = false;
+        window.Closing += (_, e) =>
+        {
+            if (leaving || e.Cancel || !Motion.On || !window.IsLoaded) return;
+            // Only a window shown as a dialog has a result; others read null and are simply closed again.
+            var result = window.DialogResult;
+            e.Cancel = true;
+            leaving = true;
+            var scale = root.RenderTransform as ScaleTransform is { IsFrozen: false } s ? s : new ScaleTransform(1, 1);
+            root.RenderTransformOrigin = new Point(0.5, 0.5);
+            root.RenderTransform = scale;
+            var fade = new DoubleAnimation(0, OpenClose.Out) { EasingFunction = Motion.Exit };
+            fade.Completed += (_, _) =>
+            {
+                try
+                {
+                    if (result is bool answer) window.DialogResult = answer;
+                    else window.Close();
+                }
+                catch (InvalidOperationException) { window.Close(); }
+            };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.98, OpenClose.Out) { EasingFunction = Motion.Exit });
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.98, OpenClose.Out) { EasingFunction = Motion.Exit });
+            root.BeginAnimation(UIElement.OpacityProperty, fade);
+        };
+    }
+
+    /// <summary>Dims <paramref name="owner"/> until the result is disposed (the dialog closes), then fades back.</summary>
     public static IDisposable Dim(Window? owner)
     {
         if (owner?.Content is not UIElement content || System.Windows.Documents.AdornerLayer.GetAdornerLayer(content) is not { } layer)
@@ -183,7 +217,13 @@ public static class DialogMotion
         var shade = new Shade(content);
         layer.Add(shade);
         Motion.To(shade, UIElement.OpacityProperty, 1, Motion.Open);
-        return new Undo(() => layer.Remove(shade));
+        return new Undo(() =>
+        {
+            if (!Motion.On) { layer.Remove(shade); return; }
+            var fade = new DoubleAnimation(0, OpenClose.Out) { EasingFunction = Motion.Exit };
+            fade.Completed += (_, _) => layer.Remove(shade);
+            shade.BeginAnimation(UIElement.OpacityProperty, fade);
+        });
     }
 
     sealed class Undo(Action undo) : IDisposable

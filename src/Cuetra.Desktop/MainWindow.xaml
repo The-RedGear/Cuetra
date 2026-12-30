@@ -96,11 +96,11 @@
                         <Button x:Name="Chev" Style="{StaticResource IconButton}" Width="26" Height="26" HorizontalAlignment="Right" Margin="0,0,5,0"
                                 Command="{Binding ToggleExpanded}" Visibility="{Binding Unfolds, Converter={StaticResource BoolToVisible}}"
                                 ToolTip="Show or hide its pages" AutomationProperties.Name="{Binding Title, StringFormat=Show or hide the pages in {0}}">
-                            <TextBlock x:Name="ChevGlyph" Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Foreground="{DynamicResource MutedBrush}" />
+                            <TextBlock x:Name="ChevGlyph" Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Foreground="{DynamicResource MutedBrush}" views:Reveal.Turned="{Binding ShowsPages}" />
                         </Button>
                     </Grid>
                     <ItemsControl ItemsSource="{Binding Tabs}" ItemTemplate="{StaticResource MenuPage}" Focusable="False" Margin="0,0,0,4"
-                                  Visibility="{Binding ShowsPages, Converter={StaticResource BoolToVisible}}" />
+                                  views:Reveal.Unfold="True" views:Reveal.Shown="{Binding ShowsPages}" />
                 </StackPanel>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding IsSelected}" Value="True">
@@ -115,9 +115,6 @@
                         <Setter TargetName="Btn" Property="Background" Value="{DynamicResource NavSelectedBrush}" />
                         <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
                     </MultiDataTrigger>
-                    <DataTrigger Binding="{Binding ShowsPages}" Value="True">
-                        <Setter TargetName="ChevGlyph" Property="Text" Value="&#xE70E;" />
-                    </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>
 
@@ -140,7 +137,7 @@
                 </Button>
                 <Border x:Name="Bar" Width="3" Height="18" CornerRadius="1.5" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" Visibility="Collapsed" IsHitTestVisible="False" />
                 <!-- Folded menu: hovering a place shows its pages, so every page is one click away. -->
-                <Popup x:Name="Fly" Placement="Right" HorizontalOffset="0" AllowsTransparency="True" StaysOpen="True" Focusable="False" PopupAnimation="Fade">
+                <Popup x:Name="Fly" Placement="Right" HorizontalOffset="0" AllowsTransparency="True" StaysOpen="True" Focusable="False" views:PopupMotion.On="True">
                     <!-- The see-through edge still counts as the popup, so moving the mouse across the gap keeps it open. -->
                     <Border Background="Transparent" Padding="4,0,10,10">
                     <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="9" Padding="6" MinWidth="180">
@@ -274,7 +271,7 @@
                     <Border x:Name="ConnectionsAnchor" Width="0" Height="0" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
                     <Popup x:Name="ConnectionsPopup" IsOpen="{Binding Connections.IsOpen, Mode=TwoWay}" StaysOpen="False" AllowsTransparency="True"
                            PlacementTarget="{Binding ElementName=ConnectionsAnchor}" Placement="Left" HorizontalOffset="12" VerticalOffset="-8"
-                           PopupAnimation="Fade">
+                           views:PopupMotion.On="True">
                         <Border Margin="12" Width="400" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10"
                                 TextElement.FontFamily="{StaticResource UiFont}" TextElement.Foreground="{DynamicResource TextBrush}" TextElement.FontSize="13">
                             <Border.Effect>
@@ -398,9 +395,9 @@
                 </StackPanel>
             </StackPanel>
 
-            <Border DockPanel.Dock="Right" Visibility="{Binding Toast, Converter={StaticResource NullToCollapsed}}"
+            <Border DockPanel.Dock="Right" views:Reveal.ShownWhen="{Binding Toast}"
                     Background="{DynamicResource RowHoverBrush}" CornerRadius="4" Padding="10,4" Margin="0,0,12,0" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Toast}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                <TextBlock views:Reveal.HeldText="{Binding Toast}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
             </Border>
 
             <!-- File menu, then Save, Chat, Event Feed and Variables one click away -->
@@ -576,23 +573,12 @@
                         <Button Style="{StaticResource FlatButton}" Command="{Binding ToggleActivity}" Height="28" Padding="8,0" FontSize="13"
                                 ToolTip="Show or hide Activity (Ctrl+J)" AutomationProperties.Name="Activity">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock FontSize="10" Margin="0,0,8,0">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
-                                            <Setter Property="Text" Value="&#xE70E;" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding ActivityOpen}" Value="True">
-                                                    <Setter Property="Text" Value="&#xE70D;" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                <TextBlock Text="&#xE70E;" Style="{StaticResource Glyph}" FontSize="10" Margin="0,0,8,0" views:Reveal.Turned="{Binding ActivityOpen}" />
                                 <TextBlock Text="Activity" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                         <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center"
-                                    Visibility="{Binding DataContext.ActivityOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisible}}" DataContext="{Binding Activity}">
+                                    views:Reveal.Shown="{Binding DataContext.ActivityOpen, RelativeSource={RelativeSource AncestorType=Window}}" DataContext="{Binding Activity}">
                             <CheckBox Content="Pause" IsChecked="{Binding Paused}" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="13" />
                             <Button Style="{StaticResource IconButton}" Command="{Binding Clear}" ToolTip="Clear Activity" AutomationProperties.Name="Clear Activity">
                                 <TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" FontSize="13" />
@@ -602,20 +588,20 @@
                             </Button>
                         </StackPanel>
                         <Border x:Name="SearchRoom" Grid.Column="2" Background="Transparent"
-                                Visibility="{Binding DataContext.ActivityOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisible}}">
+                                views:Reveal.Shown="{Binding DataContext.ActivityOpen, RelativeSource={RelativeSource AncestorType=Window}}">
                             <TextBox Style="{StaticResource SearchBox}" Tag="Search" Height="26" FontSize="13" Margin="0,0,10,0" HorizontalAlignment="Right"
                                      Width="{Binding ActualWidth, ElementName=SearchRoom, Converter={StaticResource SearchWidth}}" DataContext="{Binding Activity}"
                                      Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=200}" AutomationProperties.Name="Search Activity" />
                         </Border>
                         <ListBox Grid.Column="1" Style="{StaticResource TabStripList}" ItemsSource="{Binding Activity.Groups}" SelectedItem="{Binding Activity.Group}"
-                                 Margin="16,0,0,0" VerticalAlignment="Stretch" Visibility="{Binding ActivityOpen, Converter={StaticResource BoolToVisible}}" />
+                                 Margin="16,0,0,0" VerticalAlignment="Stretch" views:Reveal.Shown="{Binding ActivityOpen}" />
                         <!-- Closed only. The window's state, not the line's: the line is this presenter's DataContext. -->
                         <ContentPresenter Grid.Column="1" Grid.ColumnSpan="3" Content="{Binding Activity.Latest}" ContentTemplate="{StaticResource ActivityLine}" Margin="12,0,0,0" VerticalAlignment="Center"
                                           Visibility="{Binding DataContext.ActivityOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolToVisible}}" />
                     </Grid>
                 </Border>
                 <Border Grid.Row="4" Height="240" Background="{DynamicResource ContentBrush}" Padding="14,8,14,10"
-                        Visibility="{Binding ActivityOpen, Converter={StaticResource BoolToVisible}}">
+                        views:Reveal.Unfold="True" views:Reveal.Shown="{Binding ActivityOpen}">
                     <ListBox ItemsSource="{Binding Activity.Visible}" ItemTemplate="{StaticResource ActivityLine}" Grid.IsSharedSizeScope="True" Background="Transparent" BorderThickness="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                              AutomationProperties.Name="Activity">

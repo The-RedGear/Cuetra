@@ -153,6 +153,7 @@ sealed class CodeEditorWindow : Window
         InputBindings.Add(new KeyBinding(vm.Format, Key.F, ModifierKeys.Control | ModifierKeys.Shift));
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this, App.IsDark);
         Loaded += (_, _) => { _editor.Focus(); _editor.TextArea.Caret.Offset = _editor.Document.TextLength; DialogMotion.Enter(root); };
+        DialogMotion.ExitOnClose(this, root);
     }
 
     static Border Bordered(UIElement child, Thickness thickness)

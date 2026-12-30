@@ -21,17 +21,12 @@
                 </ControlTemplate>
             </Button.Template>
             <StackPanel Orientation="Horizontal">
-                <TextBlock x:Name="Arrow" Text="&#xE76C;" FontFamily="{StaticResource TriggerViewerIcons}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
+                <TextBlock x:Name="Arrow" Text="&#xE76C;" TextAlignment="Center" views:Reveal.Turned="{Binding IsExpanded}" views:Reveal.Angle="90" FontFamily="{StaticResource TriggerViewerIcons}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
                            Width="16" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" />
             </StackPanel>
         </Button>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding IsExpanded}" Value="True">
-                <Setter TargetName="Arrow" Property="Text" Value="&#xE70D;" />
-            </DataTrigger>
-        </DataTemplate.Triggers>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:TriggerTypeRow}">
@@ -45,16 +40,13 @@
             </Button.Template>
             <DockPanel x:Name="Line">
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Hint}" FontSize="12" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                <TextBlock x:Name="Arrow" Text="&#xE76C;" FontFamily="{StaticResource TriggerViewerIcons}" FontSize="9" Foreground="{DynamicResource MutedBrush}"
+                <TextBlock x:Name="Arrow" Text="&#xE76C;" TextAlignment="Center" views:Reveal.Turned="{Binding IsExpanded}" views:Reveal.Angle="90" FontFamily="{StaticResource TriggerViewerIcons}" FontSize="9" Foreground="{DynamicResource MutedBrush}"
                            Width="16" VerticalAlignment="Center" />
                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" />
                 <TextBlock x:Name="Name" Text="{Binding Name}" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Button>
         <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding IsExpanded}" Value="True">
-                <Setter TargetName="Arrow" Property="Text" Value="&#xE70D;" />
-            </DataTrigger>
             <DataTrigger Binding="{Binding AllOff}" Value="True">
                 <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource MutedBrush}" />
             </DataTrigger>

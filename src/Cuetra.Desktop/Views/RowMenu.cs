@@ -304,18 +304,25 @@ public static class RowMenu
         var dot = new Border
         {
             Width = 17, Height = 17, CornerRadius = new CornerRadius(8.5), BorderThickness = new Thickness(1.3), Background = Brushes.Transparent,
-            Child = mark, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-            ToolTip = new TextBlock { Text = help, TextWrapping = TextWrapping.Wrap, MaxWidth = 300 },
+            Child = mark, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         };
         dot.SetResourceReference(Border.BorderBrushProperty, "MutedBrush");
-        ToolTipService.SetInitialShowDelay(dot, 150);
-        ToolTipService.SetPlacement(dot, System.Windows.Controls.Primitives.PlacementMode.Right);
-        AutomationProperties.SetHelpText(dot, help);
-        dot.MouseEnter += (_, _) => { dot.SetResourceReference(Border.BorderBrushProperty, "AccentTextBrush"); mark.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextBrush"); };
-        dot.MouseLeave += (_, _) => { dot.SetResourceReference(Border.BorderBrushProperty, "MutedBrush"); mark.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); };
+        // The ring is 17 px; pointing anywhere in the 24 px around it counts, so it is easier to hit.
+        // The negative margins keep the ring where it was drawn, so the row does not grow.
+        var hit = new Border
+        {
+            Width = 24, Height = 24, Background = Brushes.Transparent, Child = dot,
+            Margin = new Thickness(12.5, -3.5, -3.5, -3.5), VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = new TextBlock { Text = help, TextWrapping = TextWrapping.Wrap, MaxWidth = 300 },
+        };
+        ToolTipService.SetInitialShowDelay(hit, 150);
+        ToolTipService.SetPlacement(hit, System.Windows.Controls.Primitives.PlacementMode.Right);
+        AutomationProperties.SetHelpText(hit, help);
+        hit.MouseEnter += (_, _) => { dot.SetResourceReference(Border.BorderBrushProperty, "AccentTextBrush"); mark.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextBrush"); };
+        hit.MouseLeave += (_, _) => { dot.SetResourceReference(Border.BorderBrushProperty, "MutedBrush"); mark.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); };
         var line = new DockPanel { MinWidth = 160, LastChildFill = true };
-        DockPanel.SetDock(dot, Dock.Right);
-        line.Children.Add(dot);
+        DockPanel.SetDock(hit, Dock.Right);
+        line.Children.Add(hit);
         line.Children.Add(new TextBlock { Text = header, VerticalAlignment = VerticalAlignment.Center });
         AutomationProperties.SetName(line, header);
         return line;

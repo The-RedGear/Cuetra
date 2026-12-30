@@ -288,7 +288,7 @@
                                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" />
                         </Border>
                         <Popup x:Name="Pop" IsOpen="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" StaysOpen="False"
-                               Placement="Bottom" HorizontalOffset="-12" VerticalOffset="6" AllowsTransparency="True" PopupAnimation="Fade" Focusable="False">
+                               Placement="Bottom" HorizontalOffset="-12" VerticalOffset="6" AllowsTransparency="True" views:PopupMotion.On="True" Focusable="False">
                             <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10"
                                     Padding="16,14" MaxWidth="380" Margin="0,0,10,10">
                                 <Border.Effect>
@@ -916,6 +916,7 @@
     <!-- ============ Right-click menus ============ -->
     <!-- Popups do not inherit the window font or colors, so menus set both. -->
     <Style TargetType="ContextMenu">
+        <Setter Property="views:PopupMotion.Menu" Value="True" />
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -955,7 +956,8 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="26" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="18" />
+                                    <!-- Only rows with a submenu use this column, for the arrow; on other rows it takes no room. -->
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock x:Name="Check" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{DynamicResource AccentTextBrush}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
@@ -967,11 +969,11 @@
                                     <ContentPresenter ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="False" Margin="4,0,0,0" />
                                 </DockPanel>
                                 <TextBlock x:Name="Arrow" Grid.Column="2" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
-                                           HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" />
+                                           Margin="8,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" />
                             </Grid>
                         </Border>
                         <Popup x:Name="PART_Popup" views:SubmenuPlacement.Beside="True" AllowsTransparency="True"
-                               IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False" PopupAnimation="None">
+                               IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False" views:PopupMotion.On="True">
                             <Border Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="4" MinWidth="180">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="420">
                                     <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
@@ -989,6 +991,13 @@
                         </Trigger>
                         <Trigger Property="HasItems" Value="True">
                             <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <!-- No shortcut: no room kept for one, so the line ends where its words (or its ?) end. -->
+                        <Trigger Property="InputGestureText" Value="">
+                            <Setter TargetName="Gesture" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="InputGestureText" Value="{x:Null}">
+                            <Setter TargetName="Gesture" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
@@ -1033,7 +1042,7 @@
                         <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="1,1,26,1" BorderThickness="0" Background="Transparent" MinHeight="0"
                                  IsReadOnly="{TemplateBinding IsReadOnly}" />
                         <ToggleButton Style="{StaticResource ComboToggle}" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
-                        <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="2" AllowsTransparency="True" Focusable="False" PopupAnimation="None"
+                        <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="2" AllowsTransparency="True" Focusable="False" views:PopupMotion.On="True"
                                IsOpen="{TemplateBinding IsDropDownOpen}">
                             <Border Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="4"
                                     MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}"
@@ -1074,7 +1083,7 @@
                         <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" IsHitTestVisible="False"
                                           Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" />
                         <ToggleButton Style="{StaticResource ComboToggle}" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
-                        <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="2" AllowsTransparency="True" PopupAnimation="None"
+                        <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="2" AllowsTransparency="True" views:PopupMotion.On="True"
                                IsOpen="{TemplateBinding IsDropDownOpen}">
                             <Border Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="4"
                                     MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}"
@@ -1136,6 +1145,7 @@
     <!-- ============ Grouped list (Recipes) ============ -->
     <!-- Rows are group header bars and recipe lines. Selection shows an accent bar, like Streamer.bot. -->
     <Style x:Key="GroupedList" TargetType="ListBox">
+        <Setter Property="views:FoldMotion.On" Value="True" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
