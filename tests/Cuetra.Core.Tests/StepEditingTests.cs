@@ -123,7 +123,7 @@ public class StepEditingTests
             var add = page.StepListMenu().Find("Add")!.Children!;
 
             // Areas in a set order; the small ones open straight onto steps, the big ones onto groups.
-            Assert.Equal(new[] { "Chat", "Sound", "Voice", "Overlays", "PNG Tuber", "AI", "Twitch", "OBS Studio", "Stream Deck", "Lumia Stream", "Viewers", "Points and timers", "Giveaways and lists", "Flow", "On and off", "Variables", "Text and math", "Files and web", "This PC", "Code" },
+            Assert.Equal(new[] { "Chat", "Sound", "Voice", "Overlays", "PNG Tuber", "AI", "Twitch", "OBS Studio", "Stream Deck", "Lumia Stream", "VTube Studio", "Viewers", "Points and timers", "Giveaways and lists", "Flow", "On and off", "Variables", "Text and math", "Files and web", "This PC", "Code" },
                 add.Where(m => m.Children is not null).Select(m => m.Header).ToArray());
             foreach (var area in add.Where(m => m.Children is not null))
                 Assert.False(string.IsNullOrWhiteSpace(area.Glyph), $"{area.Header} in Add has no icon");

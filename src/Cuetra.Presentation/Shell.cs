@@ -512,6 +512,8 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var discordNode = new NavNode("Discord", Glyphs.Gamepad, new DiscordPage(session.Host, ui)) { Mark = "discord" };
         LightsAndApps = new LightsAndAppsPage(session.Host, ui);
         var lightsNode = new NavNode(LightsAndApps.Title, Glyphs.Lightbulb, LightsAndApps);
+        VTubeStudio = new VTubeStudioPage(session.Host, ui);
+        var vtsNode = new NavNode(VTubeStudio.Title, Glyphs.Person, VTubeStudio);
         var midiPage = new MidiPage(session.Host, ui);
         var midiNode = new NavNode("MIDI", Glyphs.Music, midiPage);
         var streamDeckPage = new StreamDeckPage(session.Host, ui);
@@ -590,7 +592,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         Chat.Player = Player;
         var viewersPlace = new NavNode("Viewers", Glyphs.People, viewerListNode.Page, viewerListNode, groupsNode, watchTimeNode, firstWordsNode) { Group = CommunityGroup };
         ConnectionsPlace = new NavNode("Connections", Glyphs.Plug, connectionsHub, twitchNode, youTubeNode, kickNode, obsNode, slobsNode, meldNode,
-            streamElementsNode, streamlabsTipsNode, discordNode, lightsNode, voiceServicesNode, aiServicesNode, aiNode) { IsHub = true, Group = SetUpGroup };
+            streamElementsNode, streamlabsTipsNode, discordNode, lightsNode, vtsNode, voiceServicesNode, aiServicesNode, aiNode) { IsHub = true, Group = SetUpGroup };
         // Links for your own scripts and tools, and the place to look when something is wrong.
         var devToolsPlace = new NavNode("Dev tools", "", webhooksNode.Page, webhooksNode, webSocketNode, httpNode, udpNode, socketsNode, consoleNode) { Drawing = Drawings.Code, Group = SetUpGroup };
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, AboutNode) { Pinned = true };
@@ -835,6 +837,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public PlatformStatus LightsStatus { get; } = new("Lumia and IFTTT");
     public LightsAndAppsPage LightsAndApps { get; private set; } = null!;
     public RequestListsPage RequestLists { get; private set; } = null!;
+    public VTubeStudioPage VTubeStudio { get; private set; } = null!;
 
     /// <summary>Incoming webhooks: listening, and whether public ones can be reached.</summary>
     public PlatformStatus WebhooksStatus { get; } = new("Webhooks");

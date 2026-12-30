@@ -192,7 +192,7 @@ public class NavigationTests
 
             // Every card can be hidden and Connections still shows: its own page says how to bring them back.
             var connections = shell.Settings.Navigation.Single(r => r.Title == "Connections");
-            Assert.Equal(13, connections.Pages.Count);
+            Assert.Equal(14, connections.Pages.Count);
             foreach (var p in connections.Pages) p.On = false;
             Assert.Contains(shell.ConnectionsPlace, shell.ShownNav);
             // The last platform cannot be turned off from here either.

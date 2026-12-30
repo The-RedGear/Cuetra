@@ -180,6 +180,8 @@ public sealed class ShowHost : IAsyncDisposable
         Steps.Register(new Recipes.Steps.PronounsStep(Pronouns));
         LightsAndApps = new Tools.LightsAndApps(Secrets);
         foreach (var info in Recipes.Steps.LightsAndAppsStep.Definitions) Steps.Register(new Recipes.Steps.LightsAndAppsStep(LightsAndApps, info.Kind));
+        VTubeStudio = new Tools.VTubeStudio(Paths.Connections, Secrets);
+        foreach (var info in Recipes.Steps.VTubeStudioStep.Definitions) Steps.Register(new Recipes.Steps.VTubeStudioStep(VTubeStudio, info.Kind));
         SpeechToText = new Voice.SpeechToText(Bus, Activity, Overlay, Path.Combine(Paths.Overlays, "Text"));
         Steps.Register(new Recipes.Steps.SpeechToTextStep(SpeechToText, Voice.SpeechToText.ListenStep));
         Steps.Register(new Recipes.Steps.SpeechToTextStep(SpeechToText, Voice.SpeechToText.StopStep));
@@ -428,6 +430,8 @@ public sealed class ShowHost : IAsyncDisposable
     public Tools.ListOutputs ListOutputs { get; }
     /// <summary>Lumia Stream lights and IFTTT applets.</summary>
     public Tools.LightsAndApps LightsAndApps { get; }
+    /// <summary>VTube Studio's plugin API on this PC.</summary>
+    public Tools.VTubeStudio VTubeStudio { get; }
     /// <summary>Listen for speech: speech to text on demand.</summary>
     public Voice.SpeechToText SpeechToText { get; }
     public TimerService Timers { get; }
@@ -780,6 +784,7 @@ public sealed class ShowHost : IAsyncDisposable
     {
         _runtimeSubscription.Dispose();
         Summary.Dispose();
+        VTubeStudio.Dispose();
         Watch.Dispose();
         SpeechToText.StopCaptions();
         Window.Dispose();

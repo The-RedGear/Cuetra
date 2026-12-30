@@ -522,6 +522,12 @@ public static class Catalog
         ("lumia.command", "Lumia Stream", null),
         ("lumia.color", "Lumia Stream", null),
         ("lumia.default", "Lumia Stream", null),
+        ("vts.hotkey", "VTube Studio", null),
+        ("vts.expression", "VTube Studio", null),
+        ("vts.model", "VTube Studio", null),
+        ("vts.move", "VTube Studio", null),
+        ("vts.tint", "VTube Studio", null),
+        ("vts.get-model", "VTube Studio", null),
 
         ("midi.note-on", "This PC", null),
         ("midi.control-change", "This PC", null),
@@ -1069,6 +1075,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.PronounsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SpeechToTextStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.LightsAndAppsStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.VTubeStudioStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SoundStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SpeechStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.CoreStep.Definitions)

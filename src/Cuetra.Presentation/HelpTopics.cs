@@ -231,6 +231,7 @@ public static class HelpTopics
             "Press New recipe for tips and pick what happens.",
             "Test it with Simulate, or send a test tip from Streamlabs."),
         ["RequestListsPage"] = T("Request lists", "Songs, levels or clips viewers asked for with an Add to list step.", null, "Make a command or reward whose recipe has Add to list.", "Press Next to take the first one. Skip gives back what they paid."),
+        ["VTubeStudioPage"] = T("VTube Studio", "Press hotkeys, set expressions and move your model from recipes.", null, "In VTube Studio's settings turn on Start API, then press Connect here and Allow there.", "Use the VTube Studio steps in a recipe."),
         ["LightsAndAppsPage"] = T("Lumia and IFTTT", "Change your smart lights with Lumia Stream and start IFTTT applets from recipes.", null, "Paste your Lumia token or IFTTT key and press Save.", "Press Test, then use the Lumia and IFTTT steps in a recipe."),
         ["DiscordPage"] = T("Discord", "Post to your Discord server from recipes through a webhook.", null, "Make a webhook in your Discord channel settings.", "Paste it here and give it a name."),
         ["WebhooksPage"] = T("Webhooks", "An address other apps, like Ko-fi or Stream Deck, can call to start your recipes.", null, "Make a webhook and copy its address.", "Add a recipe with the Webhook trigger."),

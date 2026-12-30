@@ -30,6 +30,7 @@ public sealed class StepRegistry
         r.Register(new StreamSummaryStep(null));
         r.Register(new PronounsStep(null));
         foreach (var info in LightsAndAppsStep.Definitions) r.Register(new LightsAndAppsStep(null, info.Kind));
+        foreach (var info in VTubeStudioStep.Definitions) r.Register(new VTubeStudioStep(null, info.Kind));
         r.Register(new SpeechToTextStep(null, Voice.SpeechToText.ListenStep));
         r.Register(new SpeechToTextStep(null, Voice.SpeechToText.StopStep));
         r.Register(new SpeechToTextStep(null, Voice.SpeechToText.CaptionsStep));   // ShowHost registers it again with the live levels

@@ -8468,6 +8468,30 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type vm:VTubeStudioPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <Border Style="{StaticResource SettingRow}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,6">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
+                            <TextBlock Text="Connect to VTube Studio" Style="{StaticResource PanelTitle}" />
+                        </DockPanel>
+                        <TextBlock Text="In VTube Studio's settings turn on Start API. Press Connect, then Allow in VTube Studio the first time." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Port" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBox Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" Width="80" AutomationProperties.Name="VTube Studio port" Margin="0,0,12,0" />
+                            <Button Content="Connect" Command="{Binding Connect}" Style="{StaticResource PrimaryButton}" MinWidth="80" Margin="0,0,8,0" />
+                            <Button Content="Forget" Command="{Binding Forget}" ToolTip="VTube Studio asks again next time" Visibility="{Binding HasToken, Converter={StaticResource BoolToVisible}}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Note}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:RequestListsPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">
