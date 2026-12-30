@@ -44,7 +44,7 @@ public class CodeEditorTests
             page.StepListMenu().Click("Add", "Code", "Run Python");
 
             Assert.Equal(new[] { "args[\"user\"]", "cuetra.say(\"\")" }, inserted);
-            Assert.Equal("Add step: Code > Run Python", editor!.Title);
+            Assert.Equal("Run Python", editor!.Title);
             var saved = session.Host.Runtime.Find("hello")!.Steps.Last();
             Assert.Equal("code.python", saved.Kind);
             Assert.Equal("cuetra.say('hi ' + args['user'])", saved.Arg("code"));

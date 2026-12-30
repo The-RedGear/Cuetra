@@ -920,6 +920,27 @@ static class UiAudit
                 anchor.Close();
                 (recipe.Recipe.Icon, recipe.Recipe.Color) = (oldIcon, oldColor);
             }
+            // The Add step and Add trigger menus, with their groups and logos, and Integrations opened.
+            shell.Recipes.Selected = shell.Recipes.Items.First();
+            foreach (var (name, entries, open) in new[] { ("Menu add step", shell.Recipes.StepListMenu(), "OBS Studio"), ("Menu add trigger", shell.Recipes.TriggerListMenu(), "Integrations") })
+            {
+                var anchor = new Window { Width = 760, Height = 900, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                anchor.SetResourceReference(Window.BackgroundProperty, "ContentBrush");
+                anchor.Show();
+                var menu = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Relative, HorizontalOffset = 20, VerticalOffset = 20 };
+                RowMenu.FillMenu(menu, entries.First(m => m.Header == "Add").Children!);
+                menu.IsOpen = true;
+                await Settle();
+                if (menu.Items.OfType<MenuItem>().FirstOrDefault(i => (i.Header as string) == open) is { } sub) sub.IsSubmenuOpen = true;
+                await Settle();
+                await Task.Delay(300);
+                SaveElement(menu, dark ? "#1F1F22" : "#F7F5F6", Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+                if (menu.Items.OfType<MenuItem>().FirstOrDefault(i => (i.Header as string) == open) is { } openSub
+                    && Walk(openSub).OfType<System.Windows.Controls.Primitives.Popup>().FirstOrDefault()?.Child is FrameworkElement child)
+                    SaveElement(child, dark ? "#1F1F22" : "#F7F5F6", Path.Combine(folder, $"{theme} {Safe(name)} {Safe(open)}.png"));
+                menu.IsOpen = false;
+                anchor.Close();
+            }
         }
         report.Insert(0, $"Cuetra Icon and color audit, {DateTime.Now:yyyy-MM-dd HH:mm}. {total} findings.\n\n");
         File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());

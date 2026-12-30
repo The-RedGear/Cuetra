@@ -31,6 +31,15 @@ public sealed class MenuEntry
 
     public static MenuEntry Separator { get; } = new();
 
+    /// <summary>
+    /// A submenu for one area or service. Logo names the service (twitch, obs studio, stream deck): its
+    /// brand logo is drawn on its brand color when Cuetra has that logo, and the glyph otherwise.
+    /// </summary>
+    public static MenuEntry Area(string header, string? glyph, string? logo, params MenuEntry[] children) =>
+        new(header, null, glyph, null, children) { Logo = logo };
+
+    public string? Logo { get; private init; }
+
     /// <summary>A menu line that runs an action.</summary>
     public static MenuEntry Do(string header, Action action, string? glyph = null, bool enabled = true) =>
         new(header, new RelayCommand(action, () => enabled), glyph);

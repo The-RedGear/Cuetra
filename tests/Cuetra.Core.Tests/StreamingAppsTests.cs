@@ -64,11 +64,10 @@ public class StreamingAppsTests
         Assert.True(apps.Hides("OBS Studio"));
     }
 
-    /// <summary>The groups under Add > Streaming apps on the step list's menu.</summary>
+    /// <summary>The streaming apps that have their own area under Add on the step list's menu.</summary>
     static IEnumerable<string> StreamingGroups(RecipesViewModel page)
     {
         var add = page.StepListMenu().Single(m => m.Header == "Add");
-        var area = add.Children!.FirstOrDefault(m => m.Header == "Streaming apps");
-        return area?.Children!.Select(m => m.Header) ?? [];
+        return add.Children!.Select(m => m.Header).Where(h => h is "OBS Studio" or "Streamlabs Desktop" or "Meld Studio");
     }
 }

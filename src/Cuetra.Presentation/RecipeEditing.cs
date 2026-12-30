@@ -524,16 +524,51 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             menu.Add(MenuEntry.Label("Recent"));
             menu.AddRange(recent.Select(Item));
         }
-        menu.Add(MenuEntry.Separator);
         // YouTube and Kick steps show once that platform is turned on (Settings > Platforms), like everywhere
         // else, and Streamlabs Desktop and Meld Studio steps once you use that app.
+        var areas = new List<MenuEntry>();
         foreach (var area in Catalog.AllSteps.Where(s => !_s.Apps.HidesStep(s.Kind)).GroupBy(s => s.Category).Where(a => a.Key switch { "YouTube" => _s.Platforms.IsOn("youtube"), "Kick" => _s.Platforms.IsOn("kick"), _ => true }))
         {
             var loose = area.Where(s => s.Group is null).Select(Item);
             var groups = area.Where(s => s.Group is not null).GroupBy(s => s.Group!).Select(g => MenuEntry.Sub(g.Key, null, g.Select(Item).ToArray()));
-            menu.Add(MenuEntry.Sub(area.Key, AreaGlyph(area.Key), loose.Concat(groups).ToArray()));
+            areas.Add(MenuEntry.Area(area.Key, AreaGlyph(area.Key), area.Key, loose.Concat(groups).ToArray()));
         }
+        AddInGroups(menu, areas, StepAreaGroups);
         return menu.ToArray();
+    }
+
+    /// <summary>
+    /// The Add step menu's areas, in groups split by a line: what viewers see and hear, your platforms
+    /// and apps, your community, the logic of a recipe, then files, this PC and code. Areas from mods
+    /// and anything new go in a last group of their own.
+    /// </summary>
+    internal static readonly string[][] StepAreaGroups =
+    [
+        ["Chat", "Sound", "Voice", "Overlays", "AI"],
+        ["Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Stream Deck"],
+        ["Viewers", "Points and timers", "Giveaways and lists"],
+        ["Flow", "On and off", "Variables", "Text and math"],
+        ["Files and web", "This PC", "Code"],
+    ];
+
+    /// <summary>The Add trigger menu's areas, grouped the same way.</summary>
+    internal static readonly string[][] TriggerAreaGroups =
+    [
+        ["Core", "Chat", "AI"],
+        ["Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Elgato"],
+        ["Integrations"],
+        ["Cuetra", "Custom"],
+    ];
+
+    static void AddInGroups(List<MenuEntry> menu, List<MenuEntry> areas, string[][] groups)
+    {
+        var rest = areas.Where(a => !groups.Any(g => g.Contains(a.Header))).ToList();
+        foreach (var group in groups.Select(g => g.Select(h => areas.FirstOrDefault(a => a.Header == h)).OfType<MenuEntry>().ToList()).Append(rest))
+        {
+            if (group.Count == 0) continue;
+            menu.Add(MenuEntry.Separator);
+            menu.AddRange(group);
+        }
     }
 
     static string? AreaGlyph(string area) => area switch
@@ -558,6 +593,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         "Files and web" => Glyphs.Folder,
         "This PC" => Glyphs.Platforms,
         "Stream Deck" => Glyphs.Sliders,
+        "OBS Studio" or "Streamlabs Desktop" or "Meld Studio" => Glyphs.Live,
         Core.Mods.ModHost.Area => Glyphs.Puzzle,
         _ => null,
     };
@@ -591,14 +627,16 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             menu.Add(MenuEntry.Label("Recent"));
             menu.AddRange(recent.Select(t => MenuEntry.Do($"{Title(t)}   {t.Category}", () => Pick(t))));
         }
-        menu.Add(MenuEntry.Separator);
+        var areas = new List<MenuEntry>();
         foreach (var area in Catalog.AllTriggers.Where(t => !_s.Platforms.Hides(t.Category) && !_s.Apps.Hides(t.Category)).GroupBy(t => t.Category))
         {
             var loose = area.Where(t => t.Group is null).Select(Item);
+            // Groups that are services (Ko-fi, Streamlabs, Wave Link) carry their name as a logo too.
             var groups = area.Where(t => t.Group is not null).GroupBy(t => t.Group!)
-                .Select(g => MenuEntry.Sub(g.Key, null, g.OrderBy(t => !t.Live).Select(Item).ToArray()));
-            menu.Add(MenuEntry.Sub(area.Key, TriggerAreaGlyph(area.Key), loose.Concat(groups).ToArray()));
+                .Select(g => MenuEntry.Area(g.Key, null, g.Key, g.OrderBy(t => !t.Live).Select(Item).ToArray()));
+            areas.Add(MenuEntry.Area(area.Key, TriggerAreaGlyph(area.Key), area.Key, loose.Concat(groups).ToArray()));
         }
+        AddInGroups(menu, areas, TriggerAreaGroups);
         return menu.ToArray();
     }
 
@@ -606,6 +644,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     {
         "Core" => Glyphs.Command,
         "Chat" => Glyphs.Chat,
+        "AI" => Glyphs.Ai,
         "Twitch" or "YouTube" or "Kick" => Glyphs.Twitch,
         "Cuetra" => Glyphs.Recipes,
         Core.Mods.ModHost.Area => Glyphs.Puzzle,
@@ -1587,7 +1626,8 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     static IReadOnlyList<string> WithCurrent(IReadOnlyList<string> list, string? current) =>
         current is { Length: > 0 } c && !c.Contains('%') && !list.Contains(c.Trim(), StringComparer.OrdinalIgnoreCase) ? list.Append(c.Trim()).ToList() : list;
 
-    public override string Title => (_isNew ? "Add step: " : "Edit step: ") + (_info?.Path ?? _original.Kind);
+    /// <summary>Only the action's name, so it never gets cut off. Add or Save on the button says which.</summary>
+    public override string Title => _info?.Title ?? _original.Kind;
     public override string OkText => _isNew ? "Add" : "Save";
     public override double Width => 560;
     public string Description => _info?.Description ?? $"{_original.Kind} is not a built-in step. Its settings are listed as they are in the file.";
@@ -1834,7 +1874,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
     string _subathon;
     public IReadOnlyList<string> Subathons { get; }
 
-    public override string Title => (_isNew ? "Add trigger: " : "Edit trigger: ") + (_info?.Path ?? _original.Kind.ToString());
+    /// <summary>Only the trigger's name, like the step editor.</summary>
+    public override string Title => _info?.Title ?? _original.Kind.ToString();
     public override string OkText => _isNew ? "Add" : "Save";
     public string Description => _info?.Description ?? "";
     public override string? HelpTip => Description.Length > 0 ? Description : null;

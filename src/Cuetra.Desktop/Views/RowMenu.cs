@@ -279,6 +279,8 @@ public static class RowMenu
                     catch (FormatException) { }
                 item.Icon = view;
             }
+            else if (e.Logo is { } key && PlatformLogoConverter.For(key) is { } logo)
+                item.Icon = LogoTile(key, logo);
             else if (e.Glyph is { } g)
                 item.Icon = new TextBlock
                 {
@@ -290,6 +292,19 @@ public static class RowMenu
                 AddItems(item.Items, kids);
             return item;
         }
+    }
+
+    /// <summary>A service's logo on its brand color, the same tile Connections uses, sized for a menu line.</summary>
+    static FrameworkElement LogoTile(string key, ImageSource logo)
+    {
+        var image = new Image { Source = logo, Width = 11, Height = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+        if (new PlatformLogoConverter().Convert(key, typeof(Brush), "tile", System.Globalization.CultureInfo.InvariantCulture) is not Brush tile)
+            return new Border { Width = 16, Height = 16, Child = new Image { Source = logo, Width = 14, Height = 14 } };
+        // A faint outline, so a dark brand tile (OBS, Elgato) still stands out on a dark menu.
+        var box = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(4), Background = tile, BorderThickness = new Thickness(1), Child = image };
+        box.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        return box;
     }
 
     /// <summary>

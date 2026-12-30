@@ -220,7 +220,8 @@ public sealed class CodeEditorDialog : DialogViewModel
         ? "Any other CPH method stops the code from compiling and names the method. Each run starts fresh: Init runs before every run, and static fields do not carry over."
         : "Set the CUETRA_PYTHON environment variable to a python.exe to use a different Python.";
 
-    public override string Title => (_isNew ? "Add step: " : "Edit step: ") + _info.Path;
+    /// <summary>Only the action's name, so it never gets cut off. Add or Save on the button says which.</summary>
+    public override string Title => _info.Title;
     public override string OkText => _isNew ? "Add" : "Save";
     public override double Width => 1180;
     public string RecipeName => _recipeName;

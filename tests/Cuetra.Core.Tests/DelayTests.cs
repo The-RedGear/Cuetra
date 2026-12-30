@@ -132,7 +132,7 @@ public class DelayTests : IAsyncLifetime
     [Fact]
     public void The_step_list_shows_the_amount_and_unit()
     {
-        Assert.Equal("1 seconds", Cuetra.Presentation.RecipesViewModel.Summarize(Make.Step("wait", ("amount", "1"), ("unit", "seconds"))));
+        Assert.Equal("1 second", Cuetra.Presentation.RecipesViewModel.Summarize(Make.Step("wait", ("amount", "1"), ("unit", "seconds"))));
         Assert.Equal("250 milliseconds", Cuetra.Presentation.RecipesViewModel.Summarize(Make.Step("wait", ("ms", "250"))));
         Assert.Equal("%pause% minutes", Cuetra.Presentation.RecipesViewModel.Summarize(Make.Step("wait", ("amount", "%pause%"), ("unit", "minutes"))));
     }

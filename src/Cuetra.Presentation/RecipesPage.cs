@@ -934,8 +934,58 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
         "watchtime.add" => $"{s.Arg("amount")} for {Who(s)}",
         "watchtime.get" => Who(s),
         "watchtime.reset" => $"{Who(s)}, {s.Arg("count") ?? "this stream"}",
-        _ => string.Join(", ", s.Args.Select(kv => $"{kv.Key}={kv.Value}")),
+        _ => Plain(s),
     };
+
+    /// <summary>
+    /// The quiet line beside a step's name for steps without their own wording: only the values you
+    /// picked, never setting names. Left out: settings at their default, the choice that decides which
+    /// settings show (like Source: Your sound), settings that choice hides, the connection, and icons
+    /// and colors. A file shows only its name, and a few common variables read as words.
+    /// </summary>
+    internal static string Plain(Step s)
+    {
+        if (Catalog.Step(s.Kind) is not { } info)
+            return string.Join(", ", s.Args.Values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(Short).Take(3));
+        string Picked(string name) => (s.Arg(name) is { Length: > 0 } v ? v : info.Args.FirstOrDefault(a => a.Name == name)?.Default) ?? "";
+        bool Holds(string rule) => rule.IndexOf('=') is var i and > 0
+            ? rule[(i + 1)..].Split('|').Any(v => string.Equals(Picked(rule[..i]).Trim(), v, StringComparison.OrdinalIgnoreCase))
+            : Picked(rule) == "true";
+        var modes = info.Args.SelectMany(a => new[] { a.ShownWhen, a.HiddenWhen }).OfType<string>()
+            .Select(r => r.Split('=')[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var parts = new List<string>();
+        foreach (var a in info.Args)
+        {
+            if (s.Arg(a.Name)?.Trim() is not { Length: > 0 } v) continue;
+            if (a.Name == "connection" || a.Kind is ArgKind.Color or ArgKind.Icon or ArgKind.Filters or ArgKind.FolderSounds) continue;
+            if (modes.Contains(a.Name)) continue;
+            if (a.ShownWhen is { } on && !Holds(on)) continue;
+            if (a.HiddenWhen is { } off && Holds(off)) continue;
+            if (a.Default is { } d && string.Equals(v, d, StringComparison.OrdinalIgnoreCase)) continue;
+            if (a.Kind == ArgKind.Bool) { if (v == "true") parts.Add(a.Label.ToLowerInvariant()); continue; }
+            // A bare number says little, so it keeps its name: "volume 80".
+            parts.Add(a.Kind == ArgKind.Number && !v.Contains('%') ? $"{a.Label.ToLowerInvariant()} {v}{(a.Unit is { } u ? " " + u : "")}" : Short(v));
+        }
+        return string.Join(", ", parts.Take(3));
+    }
+
+    /// <summary>One value as the step list shows it: a file as its name, a lone common variable as words.</summary>
+    internal static string Short(string value)
+    {
+        var v = value.Trim().Replace("\r", "").Replace('\n', ' ');
+        var words = v.ToLowerInvariant() switch
+        {
+            "%rawinput%" => "what they typed",
+            "%user%" or "%username%" => "the viewer's name",
+            "%message%" => "the chat message",
+            "%input0%" => "the first word they typed",
+            _ => null,
+        };
+        if (words is not null) return words;
+        if (!v.Contains('%') && (v.Length > 2 && v[1] == ':' && v[2] is '\\' or '/' || v.StartsWith(@"\\")))
+            return System.IO.Path.GetFileName(v.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : v;
+        return v;
+    }
 
     static string Who(Step s) => s.Arg("user") is { Length: > 0 } u ? u : "the viewer";
 
@@ -944,7 +994,7 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
         if (s.Arg("amount") is { } amount)
         {
             var unit = s.Arg("unit") is { Length: > 0 } u ? u : "seconds";
-            return string.IsNullOrWhiteSpace(amount) ? "0 " + unit : $"{amount} {unit}";
+            return string.IsNullOrWhiteSpace(amount) ? "0 " + unit : amount.Trim() == "1" ? $"1 {unit.TrimEnd('s')}" : $"{amount} {unit}";
         }
         return s.Arg("ms") is { Length: > 0 } ms ? $"{ms} milliseconds" : "0 seconds";
     }

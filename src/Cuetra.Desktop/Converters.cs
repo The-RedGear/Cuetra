@@ -262,6 +262,17 @@ public sealed class PlatformLogoConverter : IValueConverter
     static readonly Lazy<ImageSource> Elgato = new(() => Make(new Rect(0, 0, 24, 24), Brushes.White,
         "m13.8818 8.3964.0261.0196 9.9494 5.7172c-.4884 2.729-1.9196 5.2223-4.0384 7.0253A11.9262 11.9262 0 0 1 12.097 24c-3.1925 0-6.1939-1.2477-8.4527-3.5144C1.3868 18.2188.1427 15.2044.1427 12c0-3.2042 1.244-6.2187 3.5015-8.4854C5.9019 1.248 8.9032 0 12.097 0c2.4394 0 4.7847.7333 6.783 2.1187 1.9526 1.354 3.4466 3.2357 4.3227 5.4422.1112.2829.2149.5736.3051.8657l-2.1255 1.2359a9.4924 9.4924 0 0 0-.2619-.8694c-1.354-3.8303-4.9813-6.4048-9.0237-6.4048C6.8171 2.3883 2.522 6.7005 2.522 12c0 5.2995 4.295 9.6115 9.5748 9.6115 2.052 0 4.0084-.6442 5.6596-1.8647 1.6172-1.1955 2.8036-2.8337 3.4309-4.7364l.0065-.0419L9.5906 8.3048v7.2256l4.0004-2.3138 2.06 1.1811-5.9962 3.4688-2.12-1.2126V7.1943l2.1174-1.2245 4.2309 2.4279-.0013-.0013"));
 
+    // Services in the Add trigger menu, also from Simple Icons, in white on the brand color.
+    static readonly Lazy<ImageSource> Kofi = new(() => Make(new Rect(0, 0, 24, 24), Brushes.White,
+        "M11.351 2.715c-2.7 0-4.986.025-6.83.26C2.078 3.285 0 5.154 0 8.61c0 3.506.182 6.13 1.585 8.493 1.584 2.701 4.233 4.182 7.662 4.182h.83c4.209 0 6.494-2.234 7.637-4a9.5 9.5 0 0 0 1.091-2.338C21.792 14.688 24 12.22 24 9.208v-.415c0-3.247-2.13-5.507-5.792-5.87-1.558-.156-2.65-.208-6.857-.208m0 1.947c4.208 0 5.09.052 6.571.182 2.624.311 4.13 1.584 4.13 4v.39c0 2.156-1.792 3.844-3.87 3.844h-.935l-.156.649c-.208 1.013-.597 1.818-1.039 2.546-.909 1.428-2.545 3.064-5.922 3.064h-.805c-2.571 0-4.831-.883-6.078-3.195-1.09-2-1.298-4.155-1.298-7.506 0-2.181.857-3.402 3.012-3.714 1.533-.233 3.559-.26 6.39-.26m6.547 2.287c-.416 0-.65.234-.65.546v2.935c0 .311.234.545.65.545 1.324 0 2.051-.754 2.051-2s-.727-2.026-2.052-2.026m-10.39.182c-1.818 0-3.013 1.48-3.013 3.142 0 1.533.858 2.857 1.949 3.897.727.701 1.87 1.429 2.649 1.896a1.47 1.47 0 0 0 1.507 0c.78-.467 1.922-1.195 2.623-1.896 1.117-1.039 1.974-2.364 1.974-3.897 0-1.662-1.247-3.142-3.039-3.142-1.065 0-1.792.545-2.338 1.298-.493-.753-1.246-1.298-2.312-1.298"));
+    static readonly Lazy<ImageSource> Patreon = new(() => Make(new Rect(0, 0, 24, 24), Brushes.White,
+        "M22.957 7.21c-.004-3.064-2.391-5.576-5.191-6.482-3.478-1.125-8.064-.962-11.384.604C2.357 3.231 1.093 7.391 1.046 11.54c-.039 3.411.302 12.396 5.369 12.46 3.765.047 4.326-4.804 6.068-7.141 1.24-1.662 2.836-2.132 4.801-2.618 3.376-.836 5.678-3.501 5.673-7.031Z"));
+    static readonly Lazy<ImageSource> Shopify = new(() => Make(new Rect(0, 0, 24, 24), Brushes.White,
+        "M15.337 23.979l7.216-1.561s-2.604-17.613-2.625-17.73c-.018-.116-.114-.192-.211-.192s-1.929-.136-1.929-.136-1.275-1.274-1.439-1.411c-.045-.037-.075-.057-.121-.074l-.914 21.104h.023zM11.71 11.305s-.81-.424-1.774-.424c-1.447 0-1.504.906-1.504 1.141 0 1.232 3.24 1.715 3.24 4.629 0 2.295-1.44 3.76-3.406 3.76-2.354 0-3.54-1.465-3.54-1.465l.646-2.086s1.245 1.066 2.28 1.066c.675 0 .975-.545.975-.932 0-1.619-2.654-1.694-2.654-4.359-.034-2.237 1.571-4.416 4.827-4.416 1.257 0 1.875.361 1.875.361l-.945 2.715-.02.01zM11.17.83c.136 0 .271.038.405.135-.984.465-2.064 1.639-2.508 3.992-.656.213-1.293.405-1.889.578C7.697 3.75 8.951.84 11.17.84V.83zm1.235 2.949v.135c-.754.232-1.583.484-2.394.736.466-1.777 1.333-2.645 2.085-2.971.193.501.309 1.176.309 2.1zm.539-2.234c.694.074 1.141.867 1.429 1.755-.349.114-.735.231-1.158.366v-.252c0-.752-.096-1.371-.271-1.871v.002zm2.992 1.289c-.02 0-.06.021-.078.021s-.289.075-.714.21c-.423-1.233-1.176-2.37-2.508-2.37h-.115C12.135.209 11.669 0 11.265 0 8.159 0 6.675 3.877 6.21 5.846c-1.194.365-2.063.636-2.16.674-.675.213-.694.232-.772.87-.075.462-1.83 14.063-1.83 14.063L15.009 24l.927-21.166z"));
+    static readonly Brush KofiRed = Frozen(Color.FromRgb(0xFF, 0x64, 0x33));
+    static readonly Brush PatreonBlack = Frozen(Color.FromRgb(0x14, 0x14, 0x14));
+    static readonly Brush ShopifyGreen = Frozen(Color.FromRgb(0x7A, 0xB5, 0x5C));
+
     static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
     static ImageSource Make(Rect box, Brush fill, string path)
@@ -290,6 +301,9 @@ public sealed class PlatformLogoConverter : IValueConverter
         "obs studio" or "obs" => Obs.Value,
         "streamlabs desktop" or "streamlabs" or "streamlabs tips" => Streamlabs.Value,
         "stream deck" or "elgato" => Elgato.Value,
+        "ko-fi" or "kofi" => Kofi.Value,
+        "patreon" => Patreon.Value,
+        "shopify" => Shopify.Value,
         _ => null,
     };
 
@@ -303,7 +317,7 @@ public sealed class PlatformLogoConverter : IValueConverter
             "tile" => (value as string)?.Trim().ToLowerInvariant() switch { "t" or "twitch" => TwitchPurple, "k" or "kick" => KickBlack, "y" or "youtube" => YouTubeRed,
                 "elevenlabs" => ElevenLabsBlack, "google" => GoogleWhite, "polly" => AwsNavy, "azure" => AzureBlue, "watson" => WatsonBlue,
                 "d" or "discord" => DiscordBlurple, "obs studio" or "obs" => ObsDark, "streamlabs desktop" or "streamlabs" or "streamlabs tips" => StreamlabsDark,
-                "stream deck" or "elgato" => ElgatoBlack, _ => null },
+                "stream deck" or "elgato" => ElgatoBlack, "ko-fi" or "kofi" => KofiRed, "patreon" => PatreonBlack, "shopify" => ShopifyGreen, _ => null },
             _ => logo,
         };
     }

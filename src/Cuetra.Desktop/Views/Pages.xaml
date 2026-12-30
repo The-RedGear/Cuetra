@@ -1066,7 +1066,7 @@
                 </StackPanel>
                 <TextBlock x:Name="FailText" DockPanel.Dock="Right" Text="Failed here" FontSize="12" Foreground="{DynamicResource ErrorBrush}" Margin="10,0,6,0"
                            VerticalAlignment="Center" ToolTip="{Binding FailureText}" Visibility="Collapsed" />
-                <TextBlock x:Name="SummaryText" Text="{Binding Summary}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="SummaryText" Text="{Binding Summary}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Grid>
         <DataTemplate.Triggers>
