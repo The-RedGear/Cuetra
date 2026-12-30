@@ -71,6 +71,8 @@ public static class Simulation
                     ? new() { [Timers.Subathon.MarkKey] = mark, ["subathonMark"] = Timers.TimerSnapshot.Format(TimeSpan.FromSeconds(mark)), ["milestone"] = Viewers.WatchTimeService.Format(mark), ["milestoneSeconds"] = mark } : new(),
                 info is null ? Samples(t.Type!) : Samples(info)),
         };
+        if (string.Equals(t.Type, Hosting.ActiveWindow.ChangedType, StringComparison.OrdinalIgnoreCase))
+            ev = ev with { Data = new Dictionary<string, object?>(ev.Data).Concat(Hosting.ActiveWindow.Vars((t.EventName is { Length: > 0 } prog && prog != "*" ? prog : "game.exe", "My Game"), ("chrome.exe", "Twitch"))).GroupBy(p => p.Key).ToDictionary(g => g.Key, g => g.Last().Value) };
         if (Hosting.ShowWatch.RuleOf(t) is { } watch)
             ev = ev with { Source = Hosting.ShowWatch.Source, Data = new Dictionary<string, object?>(ev.Data).Concat(Hosting.ShowWatch.Sample(watch)).GroupBy(p => p.Key).ToDictionary(g => g.Key, g => g.Last().Value) };
         if (Hosting.AudioLevels.RuleOf(t) is { } rule)

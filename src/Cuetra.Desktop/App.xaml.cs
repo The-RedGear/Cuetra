@@ -61,6 +61,7 @@ public partial class App : Application
         _ = host.VoiceServices.RefreshAllAsync();   // voice lists for services already set up; problems go to Activity
         Dispatcher.ShutdownStarted += (_, _) => { host.Speech.StopAll(); voices.Dispose(); };
         host.Keyboard.Send = WindowsKeyboard.PressAsync;
+        host.Window.Read = WindowsForeground.Read;
         var notifications = new WindowsNotifications(Dispatcher);
         host.Notifications.Show = notifications.ShowAsync;
         Dispatcher.ShutdownStarted += (_, _) => notifications.Dispose();

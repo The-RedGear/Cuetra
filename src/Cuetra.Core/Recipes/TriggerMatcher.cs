@@ -44,6 +44,10 @@ internal static class TriggerMatcher
                 // An Audio level trigger runs only for the rule it set: its input, above or below, its level and hold.
                 if (string.Equals(trigger.Type, Hosting.AudioLevels.Type, StringComparison.OrdinalIgnoreCase)
                     && Hosting.AudioLevels.RuleOf(trigger)?.Key != ev.Data.GetValueOrDefault(Hosting.AudioLevels.RuleKey)?.ToString()) return Result.No;
+                // Active window changed can pick one program: obs64, obs64.exe or OBS64 all match.
+                if (string.Equals(trigger.Type, Hosting.ActiveWindow.ChangedType, StringComparison.OrdinalIgnoreCase)
+                    && trigger.EventName is { Length: > 0 } front && front.Trim() != "*"
+                    && Tools.ProcessWatchService.Key(front) != Tools.ProcessWatchService.Key(ev.Data.GetValueOrDefault(Hosting.ActiveWindow.ProgramKey)?.ToString() ?? "")) return Result.No;
                 // Chat went quiet, chat is busy, viewer count and scene on for a while: only the rule it set.
                 if (Hosting.ShowWatch.IsType(trigger.Type)
                     && Hosting.ShowWatch.RuleOf(trigger)?.Key != ev.Data.GetValueOrDefault(Hosting.ShowWatch.RuleKey)?.ToString()) return Result.No;

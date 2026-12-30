@@ -162,6 +162,8 @@ public sealed class ShowHost : IAsyncDisposable
         Mods.RunSteps = (name, steps, simulated) => Runtime.RunStepsAsync(name, steps, null, simulated);
         AudioLevels = new AudioLevels(Runtime, Bus, time);
         Watch = new ShowWatch(Runtime, Bus, () => WatchTime.IsLive, time, runLoop: time is null);
+        Window = new ActiveWindow(Runtime, Bus, time, runLoop: time is null);
+        Steps.Register(new Recipes.Steps.ActiveWindowStep(Window));
         Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels));
         Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets) ?? PngTubers.Variable(name);
         Runtime.RunEnded += Tools.RunEnded;
@@ -396,6 +398,8 @@ public sealed class ShowHost : IAsyncDisposable
     public AudioLevels AudioLevels { get; }
     /// <summary>Chat went quiet, chat is busy, viewer count and scene on for a while.</summary>
     public ShowWatch Watch { get; }
+    /// <summary>The window in front on your PC, for Active window changed and Get active window.</summary>
+    public ActiveWindow Window { get; }
     public TimerService Timers { get; }
     public VariableStore Variables { get; }
     public IconLibrary Icons { get; }
@@ -746,6 +750,7 @@ public sealed class ShowHost : IAsyncDisposable
     {
         _runtimeSubscription.Dispose();
         Watch.Dispose();
+        Window.Dispose();
         _historySubscription.Dispose();
         await Mods.DisposeAsync().ConfigureAwait(false);
         _scriptWatcher?.Dispose();

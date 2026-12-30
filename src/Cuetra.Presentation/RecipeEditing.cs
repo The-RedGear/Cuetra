@@ -826,6 +826,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
                 NameList.PngPart => h.PngTuber.Avatar.AllParts().Select(x => x.Part.Name),
                 NameList.PngMove => h.PngTuber.Avatar.Moves.Select(m => m.Name),
                 NameList.PngAvatar => h.PngTubers.All.Select(a => a.Avatar.Name),
+                NameList.WindowProgram => h.Window.Seen().Concat(h.Processes.Processes.Select(p => p.Name)),
                 NameList.Scene => _s.Obs.Links.SelectMany(l => l.Scenes).Concat(_s.Streamlabs.Links.SelectMany(l => l.Scenes)).Concat(_s.Meld.Links.SelectMany(l => l.Scenes)),
                 NameList.AudioInput => _s.Obs.Links.SelectMany(l => l.Audio.Select(a => a.Name)).Concat(h.AudioLevels.Inputs()),
                 _ => [],
@@ -2034,7 +2035,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     string _gif = "Any message";
     public string TextContainsLabel => IsSpeechMessage ? "Only when what is read contains" : "Only when the message contains";
     // Subathon and Voice triggers have no viewer in chat, so bots and roles do not apply to them.
-    public bool HasViewer => !IsTimer && !IsHotkey && !IsSubathon && !IsVoice && !IsWatcher && !IsGoal && !IsAudioLevel && !Cuetra.Core.Hosting.ShowWatch.IsType(Type.Trim()) && _info is not { Via: "streamelements-astro" or "streamlabs-socket" };
+    public bool HasViewer => !IsTimer && !IsHotkey && !IsSubathon && !IsVoice && !IsWatcher && !IsGoal && !IsAudioLevel && !Cuetra.Core.Hosting.ShowWatch.IsType(Type.Trim()) && !IsWindow && _info is not { Via: "streamelements-astro" or "streamlabs-socket" };
     public bool IsSubathon => IsEvent && Type.Trim().StartsWith("subathon.", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Triggers that fire at a time, like Subathon time left reached, ask for it.</summary>
@@ -2062,7 +2063,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
     string _at = "";
 
     /// <summary>Custom event triggers listen for one name from Fire custom event.</summary>
-    public bool IsCustomEvent => IsEvent && (string.Equals(Type.Trim(), Cuetra.Core.Recipes.Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) || IsWebhook || IsWatcher || IsAudioLevel || IsSceneOnFor);
+    public bool IsCustomEvent => IsEvent && (string.Equals(Type.Trim(), Cuetra.Core.Recipes.Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) || IsWebhook || IsWatcher || IsAudioLevel || IsSceneOnFor || IsWindow);
+    bool IsWindow => IsEvent && string.Equals(Type.Trim(), Cuetra.Core.Hosting.ActiveWindow.ChangedType, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Audio level: which OBS input, louder or quieter than a level, for how long.</summary>
     public bool IsAudioLevel => IsEvent && string.Equals(Type.Trim(), Cuetra.Core.Hosting.AudioLevels.Type, StringComparison.OrdinalIgnoreCase);
@@ -2079,7 +2081,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
     bool IsSocket => Type.Trim().StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) || Type.Trim().StartsWith("websocket.custom-server.", StringComparison.OrdinalIgnoreCase);
     /// <summary>Webhook received triggers pick one webhook by name, in the same box.</summary>
     public bool IsWebhook => IsEvent && string.Equals(Type.Trim(), Cuetra.Core.Tools.WebhookInbox.ReceivedType, StringComparison.OrdinalIgnoreCase);
-    public string EventNameLabel => IsSceneOnFor ? "Which scene (empty for any)"
+    public string EventNameLabel => IsWindow ? "Which program, like obs64.exe (empty for any)"
+        : IsSceneOnFor ? "Which scene (empty for any)"
         : IsAudioLevel ? "Which audio input, by its name in OBS's audio mixer (empty for any)"
         : IsWebhook ? "Which webhook, by its name on Dev tools > Webhooks (empty for any)"
         : IsSocket && IsEvent ? (Type.Trim().StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) ? "Which client, by its name on Dev tools > Custom WebSockets (empty for any)" : "Which server, by its name on Dev tools > Custom WebSockets (empty for any)")
@@ -2093,7 +2096,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public Func<NameList, IReadOnlyList<string>>? Names { get; init; }
 
     /// <summary>Which list the Which box offers: webhooks, clients, servers, programs, tails, watchers or custom events.</summary>
-    internal NameList EventNameList => IsSceneOnFor ? NameList.Scene
+    internal NameList EventNameList => IsWindow ? NameList.WindowProgram
+        : IsSceneOnFor ? NameList.Scene
         : IsAudioLevel ? NameList.AudioInput
         : IsWebhook ? NameList.IncomingWebhook
         : IsSocket ? (Type.Trim().StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) ? NameList.SocketClient : NameList.SocketServer)
