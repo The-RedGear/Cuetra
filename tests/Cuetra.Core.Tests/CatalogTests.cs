@@ -83,9 +83,9 @@ public class AllTriggersTests
     public void Every_streamer_bot_trigger_is_in_the_list()
     {
         // 33 built in (3 of them for AI apps, 1 for the spam filter, 1 for chat votes, 9 for the subathon, 2 for watch time, 1 for rewards, 4 for chat quick actions, 1 for webhooks, 2 for the WebSocket server), plus 439 from docs/streamerbot-triggers.md.
-        Assert.Equal(499, Catalog.Triggers.Count);   // 473, the sixteen Voice triggers, the four for goals, the five for ads and Chat header done
+        Assert.Equal(500, Catalog.Triggers.Count);   // 473, the sixteen Voice triggers, the four for goals, the five for ads, Chat header done and OBS Audio level
         Assert.Equal(260, Catalog.Triggers.Count(t => !t.Live));
-        Assert.Equal(179, Catalog.Triggers.Count(t => t.Via is not null));
+        Assert.Equal(180, Catalog.Triggers.Count(t => t.Via is not null));
         Assert.Equal(3, Catalog.Triggers.Count(t => t.Via == "stream-deck"));
         Assert.Equal(13, Catalog.Triggers.Count(t => t.Via == "youtube-api"));
         Assert.Equal("kick-chat", Catalog.Triggers.Single(t => t.Source == "kick" && t.Type == "chat.message").Via);
@@ -93,7 +93,7 @@ public class AllTriggersTests
         Assert.Equal(3, Catalog.Triggers.Count(t => t.Via == "streamlabs-socket"));
         Assert.Equal(7, Catalog.Triggers.Count(t => t.Via == "slobs-pipe"));
         Assert.Equal(8, Catalog.Triggers.Count(t => t.Via == "meld-webchannel"));
-        Assert.Equal(9, Catalog.Triggers.Count(t => t.Via == "obs-websocket"));
+        Assert.Equal(10, Catalog.Triggers.Count(t => t.Via == "obs-websocket"));
         Assert.Equal(Catalog.Triggers.Count, Catalog.Triggers.Select(t => t.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(Catalog.Triggers.Where(t => !t.Live), t => Assert.False(string.IsNullOrEmpty(t.Group)));
 

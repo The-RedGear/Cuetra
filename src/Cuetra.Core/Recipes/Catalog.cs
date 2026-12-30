@@ -416,6 +416,7 @@ public static class Catalog
         ("obs.volume", "OBS Studio", null),
         ("obs.monitor", "OBS Studio", null),
         ("obs.audio-track", "OBS Studio", null),
+        ("obs.audio-if", "OBS Studio", null),
         ("obs.random-filter", "OBS Studio", null),
         ("obs.filters-off", "OBS Studio", null),
         ("slobs.scene", "Streamlabs Desktop", null),
@@ -1011,6 +1012,7 @@ public static class Catalog
         }),
     }.Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.MeldDefinitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.ObsStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.AudioLevelStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SoundStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SpeechStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.CoreStep.Definitions)
@@ -1085,6 +1087,8 @@ public static class Catalog
             { Group = "WebSocket server", Variables = new[] { "websocketClient", "websocketFrom" } };
         yield return new(global::Cuetra.Core.Hosting.WebSocketApi.DisconnectedType, "Core", "WebSocket app left", "An app disconnected from Cuetra's WebSocket server.", TriggerKind.Event, global::Cuetra.Core.Hosting.WebSocketApi.DisconnectedType, "cuetra")
             { Group = "WebSocket server", Variables = new[] { "websocketClient", "websocketFrom" } };
+        yield return new("obs.audio-level", "OBS Studio", "Audio level", "An OBS audio input, like your mic, gets louder than a level you pick (or quieter, with Goes below) and stays there for a moment. Fires once, then again only after the level crosses back.", TriggerKind.Event, global::Cuetra.Core.Hosting.AudioLevels.Type, global::Cuetra.Core.Hosting.AudioLevels.Source)
+            { Group = "General", Via = "obs-websocket", Live = true, Variables = new[] { "audioInput", "audioLevel", "audioThreshold", "audioDirection", "obs.name" } };
         foreach (var t in SubathonTriggers()) yield return t;
         foreach (var t in GoalTriggers()) yield return t;
         foreach (var t in SpeechTriggers()) yield return t;

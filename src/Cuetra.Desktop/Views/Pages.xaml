@@ -6980,6 +6980,24 @@
                 <ComboBox IsEditable="True" ItemsSource="{Binding EventNameChoices}" Text="{Binding EventName, UpdateSourceTrigger=PropertyChanged}" Tag="round-won" Width="280" HorizontalAlignment="Left" AutomationProperties.Name="Event name" />
             </StackPanel>
 
+            <StackPanel Visibility="{Binding IsAudioLevel, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
+                <WrapPanel>
+                    <StackPanel Margin="0,0,12,0">
+                        <TextBlock Text="When the level" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                        <ComboBox ItemsSource="{Binding AudioDirections}" SelectedItem="{Binding AudioDirection}" Width="150" AutomationProperties.Name="When the level" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,12,0">
+                        <TextBlock Text="Level (dB)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                        <TextBox Text="{Binding AudioLevel, UpdateSourceTrigger=PropertyChanged}" Tag="-20" Width="100" MinHeight="34" AutomationProperties.Name="Level in dB" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="For at least (ms)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                        <TextBox Text="{Binding AudioHold, UpdateSourceTrigger=PropertyChanged}" Tag="300" Width="110" MinHeight="34" AutomationProperties.Name="For at least, in milliseconds" />
+                    </StackPanel>
+                </WrapPanel>
+                <TextBlock Text="0 dB is the loudest. Talking is often around -20, a quiet room below -50. It fires once, then again after the level crosses back." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" />
+            </StackPanel>
+
             <StackPanel Visibility="{Binding HasAt, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
                 <TextBlock Text="{Binding AtLabel}" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                 <TextBox Text="{Binding At, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding AtHint}" Width="200" HorizontalAlignment="Left" AutomationProperties.Name="{Binding AtLabel}" />

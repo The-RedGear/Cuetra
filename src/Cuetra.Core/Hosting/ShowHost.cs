@@ -145,6 +145,8 @@ public sealed class ShowHost : IAsyncDisposable
         if (Runtime.StateBook.LoadError is { } stateError)
             Activity.Warn("recipes", $"Could not read which state your switch and cycle recipes were in (Services/recipe-states.json), so they start over: {stateError}");
 
+        AudioLevels = new AudioLevels(Runtime, Bus, time);
+        Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels));
         Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets);
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
@@ -368,6 +370,8 @@ public sealed class ShowHost : IAsyncDisposable
     readonly Recipes.Steps.SubathonControl _subathonControl = new();
     public RecipeStore Store { get; }
     public RecipeRuntime Runtime { get; }
+    /// <summary>Live OBS audio levels and the Audio level triggers that watch them.</summary>
+    public AudioLevels AudioLevels { get; }
     public TimerService Timers { get; }
     public VariableStore Variables { get; }
     public IconLibrary Icons { get; }

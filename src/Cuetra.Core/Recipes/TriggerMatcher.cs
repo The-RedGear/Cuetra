@@ -41,6 +41,9 @@ internal static class TriggerMatcher
                 if (trigger.Type != "*" && !string.Equals(trigger.Type, ev.Type, StringComparison.OrdinalIgnoreCase)) return Result.No;
                 // A trigger at a time (Subathon time left reached) matches only the mark it names.
                 if (Catalog.NeedsAt(trigger.Type) && !AtMatches(trigger.At, ev.Data.GetValueOrDefault(Timers.Subathon.MarkKey))) return Result.No;
+                // An Audio level trigger runs only for the rule it set: its input, above or below, its level and hold.
+                if (string.Equals(trigger.Type, Hosting.AudioLevels.Type, StringComparison.OrdinalIgnoreCase)
+                    && Hosting.AudioLevels.RuleOf(trigger)?.Key != ev.Data.GetValueOrDefault(Hosting.AudioLevels.RuleKey)?.ToString()) return Result.No;
                 // A custom event trigger listens for one name, from Fire custom event.
                 if (string.Equals(trigger.Type, Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } wanted && wanted.Trim() != "*"
                     && !string.Equals(wanted.Trim(), ev.Data.GetValueOrDefault(Steps.CustomEventStep.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
