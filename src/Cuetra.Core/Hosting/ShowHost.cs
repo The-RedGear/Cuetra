@@ -165,6 +165,9 @@ public sealed class ShowHost : IAsyncDisposable
         Watch = new ShowWatch(Runtime, Bus, () => WatchTime.IsLive, time, runLoop: time is null);
         Watch.Outputs(Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Steps.Register(new Recipes.Steps.LiveStatsStep(Watch));
+        Summary = new StreamSummary(Paths.Services, Bus, Goals, WatchTime, Watch, Activity, time);
+        Summary.Outputs(Overlay, Path.Combine(Paths.Overlays, "Text"));
+        Steps.Register(new Recipes.Steps.StreamSummaryStep(Summary));
         Window = new ActiveWindow(Runtime, Bus, time, runLoop: time is null);
         Steps.Register(new Recipes.Steps.ActiveWindowStep(Window));
         Pronouns = new Viewers.Pronouns(time);
@@ -414,6 +417,8 @@ public sealed class ShowHost : IAsyncDisposable
     public ActiveWindow Window { get; }
     /// <summary>Twitch viewers' pronouns from alejo.io, for Get pronouns.</summary>
     public Viewers.Pronouns Pronouns { get; }
+    /// <summary>Counts each stream and fires Stream summary when it ends.</summary>
+    public StreamSummary Summary { get; }
     /// <summary>Lumia Stream lights and IFTTT applets.</summary>
     public Tools.LightsAndApps LightsAndApps { get; }
     /// <summary>Listen for speech: speech to text on demand.</summary>
@@ -767,6 +772,7 @@ public sealed class ShowHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _runtimeSubscription.Dispose();
+        Summary.Dispose();
         Watch.Dispose();
         SpeechToText.StopCaptions();
         Window.Dispose();

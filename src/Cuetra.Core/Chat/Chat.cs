@@ -372,8 +372,15 @@ public sealed class ChatHub
             Channel = message.Channel,
             Text = message.Text,
             Simulated = message.Simulated,
-            Data = ChatGifs.Variables(message.Gifs),
+            Data = WithFirst(ChatGifs.Variables(message.Gifs), message.FirstTime),
         }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>%firstMessage%: true when the platform says this is the viewer's first message in your channel ever (Twitch does).</summary>
+    static IReadOnlyDictionary<string, object?> WithFirst(IReadOnlyDictionary<string, object?> data, bool first)
+    {
+        var all = new Dictionary<string, object?>(data) { ["firstMessage"] = first };
+        return all;
     }
 
     public async Task<SendResult> SendAsync(string platform, string channel, string text, string? replyTo = null, bool simulated = false, CancellationToken ct = default, string? runId = null, SendOptions? options = null)

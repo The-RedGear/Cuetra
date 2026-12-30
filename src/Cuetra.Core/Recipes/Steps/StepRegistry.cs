@@ -27,6 +27,7 @@ public sealed class StepRegistry
         r.Register(new AudioLevelStep(null, Hosting.AudioLevels.GetStep));
         r.Register(new ActiveWindowStep(null));
         r.Register(new LiveStatsStep(null));
+        r.Register(new StreamSummaryStep(null));
         r.Register(new PronounsStep(null));
         foreach (var info in LightsAndAppsStep.Definitions) r.Register(new LightsAndAppsStep(null, info.Kind));
         r.Register(new SpeechToTextStep(null, Voice.SpeechToText.ListenStep));

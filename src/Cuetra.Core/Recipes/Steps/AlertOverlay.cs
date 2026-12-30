@@ -48,6 +48,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>Viewers, chat speed and hype now, as /live.json gives them. Set by ShowWatch.</summary>
     public Func<object>? LiveState { get; set; }
 
+    /// <summary>This stream so far, or the last one, as /summary.json gives it. Set by StreamSummary.</summary>
+    public Func<object>? SummaryState { get; set; }
+
     /// <summary>Your Twitch ads as /ads.json gives them: next ad, running ad, snoozes. Set by AdOutputs.</summary>
     public Func<object>? AdsState { get; set; }
 
@@ -325,6 +328,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             case "/captions.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(CaptionsState?.Invoke() ?? new { on = false, lines = Array.Empty<string>(), text = "" }));
             case "/speech-to-text.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(SpeechToTextState?.Invoke() ?? new { text = "" }));
             case "/hype": return Text("200 OK", "text/html", HypePage);
+            case "/summary.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(SummaryState?.Invoke() ?? new { found = false }));
             case "/live.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(LiveState?.Invoke() ?? new { viewers = 0 }));
             case "/audio.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(AudioState?.Invoke() ?? new { inputs = Array.Empty<object>() }));
             case "/ads.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(AdsState?.Invoke() ?? new { status = "unknown" }));
