@@ -42,6 +42,7 @@ public class CatalogTests
             if (info.Kind == "sound.play") step.Args["sound"] = "airhorn";
             if (info.Kind == "sound.keyword") step.Args["keywords"] = @"bruh = C:\Sounds\bruh.mp3";
             if (info.Kind == "if") step.Args["right"] = "x";
+            if (info.Kind is "obs.filter" or "obs.random-filter" or "obs.filters-off") step.Args["source"] = "x";   // needed while Filter on is Source
             Assert.True(registry.Validate(new[] { step }).Count == 0, $"{info.Kind}: {string.Join("; ", registry.Validate(new[] { step }))}");
         }
     }

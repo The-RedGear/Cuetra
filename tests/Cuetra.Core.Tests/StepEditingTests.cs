@@ -321,6 +321,8 @@ public class StepEditingTests
             page.StepSearch = "OBS Studio switch";
             Assert.Contains(page.StepMatches, h => h.Kind == "obs.scene" && h.Label.StartsWith("Switch scene"));
 
+            // With Streamlabs Desktop and Meld Studio turned on in Settings > Platforms.
+            foreach (var app in new[] { "slobs", "meld" }) session.Apps.Set(app, true);
             page.StepSearch = "switch scene";
             var scenes = page.StepMatches.Where(h => h.Title == "Switch scene").ToList();
             Assert.True(scenes.Count >= 2, "OBS, Streamlabs and Meld each have Switch scene");

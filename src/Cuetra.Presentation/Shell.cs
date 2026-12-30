@@ -40,6 +40,7 @@ public sealed class AppSession : IAsyncDisposable
     public AiAssistantsPage Ai { get; }
     public AiServicesPage AiServices { get; }
     public VisiblePlatforms Platforms { get; } = new();
+    public StreamingApps Apps { get; } = new();
 
     /// <summary>Settings > Show starter recipes, shared by every page that offers them.</summary>
     public StarterSwitch Starters { get; } = new();
@@ -391,6 +392,20 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     string? _toast;
     IDisposable? _toastTimer;
 
+    /// <summary>An app you have a connection for, or that a recipe has a step for.</summary>
+    static bool AppInUse(AppSession session, string id)
+    {
+        ConnectionsPage page = id switch { "slobs" => session.Streamlabs, "meld" => session.Meld, _ => session.Obs };
+        if (page.Links.Count > 0) return true;
+        var mark = $"\"{id}.";
+        try
+        {
+            return Directory.Exists(session.Host.Paths.Recipes)
+                && Directory.EnumerateFiles(session.Host.Paths.Recipes, "*.json", SearchOption.AllDirectories).Any(f => File.ReadAllText(f).Contains(mark, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }   // could not tell: keep it showing
+    }
+
     public ShellViewModel(AppSession session, IShellServices ui)
     {
         _s = session;
@@ -398,6 +413,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         _prefs = Preferences.Load(Path.Combine(session.Host.Paths.Root, "preferences.json"));
         _isDark = _prefs.Dark;
         session.Platforms.Load(_prefs.Platforms, on => { _prefs.Platforms = on.ToList(); _prefs.Save(PrefsPath); });
+        session.Apps.Load(_prefs.StreamingApps, id => AppInUse(session, id), on => { _prefs.StreamingApps = on.ToList(); _prefs.Save(PrefsPath); });
+        foreach (var (page, id) in new (ConnectionsPage, string)[] { (session.Obs, "obs"), (session.Streamlabs, "slobs"), (session.Meld, "meld") })
+            page.ConnectionAdded += () => session.Apps.Set(id, true);
         session.Starters.Load(_prefs.ShowStarters, on => { _prefs.ShowStarters = on; _prefs.Save(PrefsPath); });
         Layout = new NavigationLayout(session.Platforms);
         MoveHiddenPages();

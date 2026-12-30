@@ -124,6 +124,7 @@ public class ObsStepsTests
             S("obs.color", ("source", "Backdrop"), ("color", "#FF6A3D")),
             S("obs.media", ("source", "Clip"), ("action", "restart")),
             S("obs.audio-track", ("input", "Mic"), ("track", "3"), ("action", "off")),
+            S("obs.filter", ("on", "scene"), ("scene", "Main"), ("source", "Cam"), ("filter", "Shake"), ("action", "enable")),
             S("obs.filters-off", ("source", "Cam")),
             S("obs.random-filter", ("source", "Cam"), ("action", "enable")),
             S("obs.replay", ("action", "save")),
@@ -140,6 +141,8 @@ public class ObsStepsTests
             Assert.Contains("\"inputAudioTracks\":{\"3\":false}", Data("SetInputAudioTracks", "Mic"));
             Assert.Contains(_obs.Requests, r => r.Type == "SaveReplayBuffer");
             Assert.Contains("\"chapterName\":\"Boss fight\"", Data("CreateRecordChapter", "Boss"));
+            // Filter on Scene sends the scene, even with an old Source still filled in.
+            Assert.Contains(_obs.Requests, r => r.Type == "SetSourceFilterEnabled" && r.Data.Contains("\"sourceName\":\"Main\"") && r.Data.Contains("Shake"));
             Assert.Contains("\"sourceName\":\"Main\",\"imageFormat\":\"png\"", Data("SaveSourceScreenshot", "one.png"));   // empty source: the live scene
             Assert.Single(_obs.Filters, f => f.Value);   // all off, then one random one on
             Assert.Contains($"filter={_obs.Filters.Single(f => f.Value).Key} ", log);
@@ -151,5 +154,14 @@ public class ObsStepsTests
         using var temp3 = new TempUserData();
         (ok, log, host) = await Run(temp3, S("obs.screenshot", ("file", "shot.gif")));
         await using (host) { Assert.False(ok); Assert.Contains("must end in .png", log); }
+    }
+    [Fact]
+    public void A_filter_step_needs_the_scene_or_the_source_its_Filter_on_names()
+    {
+        var handler = new Cuetra.Core.Recipes.Steps.ObsStep(Cuetra.Core.Recipes.Steps.ObsStep.Definitions.Single(d => d.Kind == "obs.filter"), null);
+        Assert.Contains(handler.Validate(S("obs.filter", ("on", "scene"), ("source", "Cam"), ("filter", "Blur"), ("action", "enable"))), m => m.Contains("scene"));
+        Assert.Empty(handler.Validate(S("obs.filter", ("on", "scene"), ("scene", "Main"), ("filter", "Blur"), ("action", "enable"))));
+        // A step saved before Filter on existed has only a source, and still works.
+        Assert.Empty(handler.Validate(S("obs.filter", ("source", "Cam"), ("filter", "Blur"), ("action", "enable"))));
     }
 }

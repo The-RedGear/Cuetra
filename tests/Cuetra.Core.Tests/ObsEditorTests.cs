@@ -86,7 +86,8 @@ public class ObsEditorTests
                         "GetInputList" => new { inputs = new[] { new { inputName = "Mic" }, new { inputName = "Cam" }, new { inputName = "Logo" } } },
                         "GetInputMute" => new { inputMuted = false },
                         "GetSceneItemList" => new { sceneItems = new[] { new { sourceName = "Cam" }, new { sourceName = "Mic" } } },
-                        "GetSourceFilterList" => new { filters = source == "Cam" ? new[] { new { filterName = "Blur" }, new { filterName = "Color" } } : Array.Empty<object>() },
+                        "GetSourceFilterList" => new { filters = source == "Cam" ? new[] { new { filterName = "Blur" }, new { filterName = "Color" } }
+                            : source == "Game" ? new[] { new { filterName = "Shake" } } : Array.Empty<object>() },
                         _ => new { },
                     };
                     if (type is "SetCurrentProgramScene" or "SetSceneItemEnabled" or "SetSourceFilterEnabled")
@@ -122,11 +123,31 @@ public class ObsEditorTests
             ui.Answers.Enqueue(dlg =>
             {
                 var e = (StepEditorDialog)dlg;
+                var on = e.Fields.Single(f => f.Spec.Name == "on");
                 var source = e.Fields.Single(f => f.Spec.Name == "source");
+                var scene = e.Fields.Single(f => f.Spec.Name == "scene");
                 var filter = e.Fields.Single(f => f.Spec.Name == "filter");
+                // Filter on starts at Source: only sources are listed, no scenes, and the Scene box is hidden.
+                Assert.True(on.IsSegmented);
+                Assert.True(source.IsShown);
+                Assert.False(scene.IsShown);
                 Assert.True(source.IsChoice);
                 Assert.Contains("Cam", source.Choices);
                 Assert.Contains("Logo", source.Choices);
+                Assert.DoesNotContain("Game", source.Choices);
+                Assert.DoesNotContain("BRB", source.Choices);
+
+                // Scene: only scenes, and the filters are that scene's.
+                on.Value = "scene";
+                Assert.False(source.IsShown);
+                Assert.True(scene.IsShown);
+                Assert.Contains("Game", scene.Choices);
+                Assert.DoesNotContain("Cam", scene.Choices);
+                scene.Value = "Game";
+                WaitHere(() => filter.Choices.Contains("Shake"));
+                Assert.DoesNotContain("Blur", filter.Choices);
+
+                on.Value = "source";
                 source.Value = "Cam";
                 // A dialog answer runs inside the click, so it waits here without awaiting.
                 WaitHere(() => filter.Choices.Contains("Blur") && filter.Choices.Contains("Color"));

@@ -471,6 +471,9 @@ public abstract class ConnectionsPage : PageViewModel, IRowMenus, IListMenus, IA
         return null;
     }
 
+    /// <summary>A connection was added here: Settings > Platforms turns this app on.</summary>
+    public event Action? ConnectionAdded;
+
     /// <summary>Adds a connection and connects it right away when it is set to connect on startup.</summary>
     public AppLink AddConnection(ConnectionProfile profile, string? secret)
     {
@@ -480,6 +483,7 @@ public abstract class ConnectionsPage : PageViewModel, IRowMenus, IListMenus, IA
         var link = CreateLink(profile, secret, false);
         Attach(link);
         Selected = link;
+        ConnectionAdded?.Invoke();
         Save();
         Host.Activity.Info(LogSource, $"Added the {AppName} connection \"{profile.Name}\".");
         if (profile.AutoConnect) link.Start();

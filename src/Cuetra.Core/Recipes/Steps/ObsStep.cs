@@ -30,6 +30,11 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
     static ArgSpec Name(string key) => new(key, char.ToUpperInvariant(key[0]) + key[1..], ArgKind.Text, true);
     static ArgSpec Named(string key, string label, string help, bool required = true) => new(key, label, ArgKind.Text, required, help);
     static readonly ArgSpec SceneOrGroup = Named("scene", "Scene or group", "A scene's name, or a group's name to work inside the group.");
+    // OBS keeps filters on sources and on scenes. Filter on picks which, so the list shows only that kind.
+    static readonly ArgSpec FilterOn = new("on", "Filter on", ArgKind.Choice, false, "A source's filters, or a whole scene's.", "source", ["source", "scene"]) { Segmented = true };
+    static readonly ArgSpec FilterSource = new("source", "Source", ArgKind.Text) { ShownWhen = "on=source" };
+    static readonly ArgSpec FilterScene = new("scene", "Scene", ArgKind.Text) { ShownWhen = "on=scene" };
+    internal static bool PicksFilterOn(string kind) => kind is "obs.filter" or "obs.random-filter" or "obs.filters-off";
     static ArgSpec Action(params string[] choices) => new("action", "Action", ArgKind.Choice, true, Choices: choices);
     public static readonly StepInfo[] Definitions = WithConnection(
         new("slobs.mute", "Streamlabs Desktop", "Mute audio source", "Mute a named source in the current scene.", [Name("input")]),
@@ -52,7 +57,7 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
         new("obs.scene", "OBS Studio", "Switch scene", "Change the program scene.", [Name("scene")]),
         new("obs.source", "OBS Studio", "Source visibility", "Show or hide a source in a scene.", [Name("scene"), Name("source"), Action("show","hide","toggle")]),
         new("obs.mute", "OBS Studio", "Mute input", "Change an audio input's mute state.", [Name("input"), Action("mute","unmute","toggle")]),
-        new("obs.filter", "OBS Studio", "Control filter", "Turn a filter on a source or a scene on or off.", [Name("source"), Name("filter"), Action("enable","disable","toggle")]),
+        new("obs.filter", "OBS Studio", "Control filter", "Turn a filter on a source or a scene on or off.", [FilterOn, FilterSource, FilterScene, Name("filter"), Action("enable","disable","toggle")]),
         new("obs.text", "OBS Studio", "Set text", "Changes what a Text (GDI+) or Text (FreeType 2) source shows, like %scoreTop% or a timer's %timerDisplay%.", [Name("source"), new("text", "Text", ArgKind.LongText, Help: "Empty clears the source.")]),
         new("obs.record", "OBS Studio", "Control recording", "Start or stop recording.", [Action("start","stop","toggle")]),
         new("obs.stream", "OBS Studio", "Control streaming", "This can put you live or end your stream.", [Action("start","stop","toggle")]),
@@ -81,12 +86,19 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
         new("obs.monitor", "OBS Studio", "Audio monitoring", "Choose who hears an audio input: only your stream (off), only you (monitor only), or both.", [Name("input"), Action("off", "monitor only", "monitor and output")]),
         new("obs.audio-track", "OBS Studio", "Audio track on or off", "Choose whether a source's sound goes to one of OBS's six audio tracks.", [Name("input"), new("track", "Track", ArgKind.Choice, true, null, "1", ["1","2","3","4","5","6"]), Action("on","off")]),
         // Filters
-        new("obs.random-filter", "OBS Studio", "Control a random filter", "Turn on, off or toggle one filter picked at random on a source or scene. Sets %obsFilter%.", [Name("source"), Action("enable","disable","toggle")]),
-        new("obs.filters-off", "OBS Studio", "Turn off every filter", "Turn off every filter on a source or scene.", [Name("source")])
+        new("obs.random-filter", "OBS Studio", "Control a random filter", "Turn on, off or toggle one filter picked at random on a source or scene. Sets %obsFilter%.", [FilterOn, FilterSource, FilterScene, Action("enable","disable","toggle")]),
+        new("obs.filters-off", "OBS Studio", "Turn off every filter", "Turn off every filter on a source or scene.", [FilterOn, FilterSource, FilterScene])
     );
     public string Kind => info.Kind;
     public string Summary => info.Description;
-    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, info.Args.Where(a => a.Required).Select(a => a.Name).ToArray());
+    public IEnumerable<string> Validate(Step step)
+    {
+        var need = info.Args.Where(a => a.Required).Select(a => a.Name).ToList();
+        if (PicksFilterOn(Kind)) need.Add(OnScene(step.Arg("on")) ? "scene" : "source");
+        return BuiltInSteps.Need(step, need.ToArray());
+    }
+
+    static bool OnScene(string? on) => string.Equals(on?.Trim(), "scene", StringComparison.OrdinalIgnoreCase);
     public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
         var args = new Dictionary<string, string>();
@@ -96,6 +108,16 @@ internal sealed class ObsStep(StepInfo info, ObsControl? control) : IStepHandler
         foreach (var spec in info.Args)
             if (spec.Choices is {} choices && args.ContainsKey(spec.Name) && !choices.Contains(args[spec.Name]))
                 throw new StepException($"{Kind}: choose {string.Join(", ", choices)}.");
+        if (PicksFilterOn(Kind))
+        {
+            // OBS takes a scene's name where it takes a source's, so the picked one is sent as the source.
+            var scene = OnScene(args.GetValueOrDefault("on"));
+            if (args.GetValueOrDefault(scene ? "scene" : "source") is not { Length: > 0 } name)
+                throw new StepException($"{info.Title}: pick the {(scene ? "scene" : "source")} whose filters to change.");
+            args.Remove("on");
+            args.Remove("scene");
+            args["source"] = name;
+        }
         if (ctx.Simulated)
         {
             // A step that stays simulated sends no command. Say what would have happened.

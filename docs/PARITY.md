@@ -208,7 +208,7 @@ Not yet tried against the real Twitch, only the fake. Streamer.bot imports bring
 | Get Scene Item Properties | Yes, `obs.item-properties` |
 | Hide Scene's Sources, Hide Group's Sources | Yes, `obs.hide-all` |
 | Set Random Scene Source Visible, Set Random Group Source Visible | Yes, `obs.random-source` |
-| Set Scene Filter State | Yes, `obs.filter` with the scene's name as the source |
+| Set Scene Filter State | Yes, `obs.filter` with Filter on set to Scene |
 | Set State of a Random Filter | Yes, `obs.random-filter` |
 | Hide Source's Filters | Yes, `obs.filters-off` |
 | Flip Source, Rotate Source | Yes, `obs.flip`, `obs.rotate` |

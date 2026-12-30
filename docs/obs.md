@@ -9,7 +9,7 @@ In OBS, enable Tools > WebSocket Server Settings (v5). In Cuetra open Connection
 | `obs.mute` | input | mute, unmute, toggle |
 | `obs.volume` | input, volume (dB, -100 to 26) | none, sets the volume |
 | `obs.monitor` | input | off, monitor only, monitor and output |
-| `obs.filter` | source, filter | enable, disable, toggle |
+| `obs.filter` | on (`source` or `scene`, default source), then source or scene, filter | enable, disable, toggle |
 | `obs.record` | none besides action | start, stop, toggle |
 | `obs.stream` | none besides action | start, stop, toggle |
 

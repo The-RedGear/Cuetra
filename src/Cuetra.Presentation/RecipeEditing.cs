@@ -351,7 +351,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         }
     }
 
-    public IReadOnlyList<StepSearchHit> StepMatches => _stepSearch.Trim().Length == 0 ? Array.Empty<StepSearchHit>() : StepSearchHit.For(Catalog.SearchSteps(_stepSearch).Take(12).ToList());
+    public IReadOnlyList<StepSearchHit> StepMatches => _stepSearch.Trim().Length == 0 ? Array.Empty<StepSearchHit>() : StepSearchHit.For(Catalog.SearchSteps(_stepSearch).Where(s => !_s.Apps.HidesStep(s.Kind)).Take(12).ToList());
     /// <summary>The results list is showing. Clicking away hides it and leaves the typed words in the box.</summary>
     public bool HasStepMatches => _stepSearchOpen && StepMatches.Count > 0;
 
@@ -513,7 +513,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         {
             MenuEntry.Search("Search steps", text =>
             {
-                var hits = StepSearchHit.For(Catalog.SearchSteps(text).Take(12).ToList()).Select(s => MenuEntry.Do(s.Label, () => Pick(s.Info))).ToArray();
+                var hits = StepSearchHit.For(Catalog.SearchSteps(text).Where(s => !_s.Apps.HidesStep(s.Kind)).Take(12).ToList()).Select(s => MenuEntry.Do(s.Label, () => Pick(s.Info))).ToArray();
                 return hits.Length > 0 ? hits : new[] { MenuEntry.Label("No steps match. Try fewer words.") };
             }),
         };
@@ -525,8 +525,9 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             menu.AddRange(recent.Select(Item));
         }
         menu.Add(MenuEntry.Separator);
-        // YouTube and Kick steps show once that platform is turned on (Home > platforms), like everywhere else.
-        foreach (var area in Catalog.AllSteps.GroupBy(s => s.Category).Where(a => a.Key switch { "YouTube" => _s.Platforms.IsOn("youtube"), "Kick" => _s.Platforms.IsOn("kick"), _ => true }))
+        // YouTube and Kick steps show once that platform is turned on (Settings > Platforms), like everywhere
+        // else, and Streamlabs Desktop and Meld Studio steps once you use that app.
+        foreach (var area in Catalog.AllSteps.Where(s => !_s.Apps.HidesStep(s.Kind)).GroupBy(s => s.Category).Where(a => a.Key switch { "YouTube" => _s.Platforms.IsOn("youtube"), "Kick" => _s.Platforms.IsOn("kick"), _ => true }))
         {
             var loose = area.Where(s => s.Group is null).Select(Item);
             var groups = area.Where(s => s.Group is not null).GroupBy(s => s.Group!).Select(g => MenuEntry.Sub(g.Key, null, g.Select(Item).ToArray()));
@@ -579,11 +580,11 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         {
             MenuEntry.Search("Search triggers", text =>
             {
-                var hits = TriggerSearchHit.For(Catalog.SearchTriggers(text).Where(t => !_s.Platforms.Hides(t.Category)).Take(12).ToList(), Title).Select(t => MenuEntry.Do(t.Label, () => Pick(t.Info))).ToArray();
+                var hits = TriggerSearchHit.For(Catalog.SearchTriggers(text).Where(t => !_s.Platforms.Hides(t.Category) && !_s.Apps.Hides(t.Category)).Take(12).ToList(), Title).Select(t => MenuEntry.Do(t.Label, () => Pick(t.Info))).ToArray();
                 return hits.Length > 0 ? hits : new[] { MenuEntry.Label("No triggers match. Try fewer words.") };
             }),
         };
-        var recent = RecentTriggers.Kinds.Select(id => Catalog.AllTriggers.FirstOrDefault(t => t.Id == id)).OfType<TriggerInfo>().Where(t => !_s.Platforms.Hides(t.Category)).ToList();
+        var recent = RecentTriggers.Kinds.Select(id => Catalog.AllTriggers.FirstOrDefault(t => t.Id == id)).OfType<TriggerInfo>().Where(t => !_s.Platforms.Hides(t.Category) && !_s.Apps.Hides(t.Category)).ToList();
         if (recent.Count > 0)
         {
             menu.Add(MenuEntry.Separator);
@@ -591,7 +592,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             menu.AddRange(recent.Select(t => MenuEntry.Do($"{Title(t)}   {t.Category}", () => Pick(t))));
         }
         menu.Add(MenuEntry.Separator);
-        foreach (var area in Catalog.AllTriggers.Where(t => !_s.Platforms.Hides(t.Category)).GroupBy(t => t.Category))
+        foreach (var area in Catalog.AllTriggers.Where(t => !_s.Platforms.Hides(t.Category) && !_s.Apps.Hides(t.Category)).GroupBy(t => t.Category))
         {
             var loose = area.Where(t => t.Group is null).Select(Item);
             var groups = area.Where(t => t.Group is not null).GroupBy(t => t.Group!)

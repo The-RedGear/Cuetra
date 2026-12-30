@@ -14198,6 +14198,21 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
+                <TextBlock Text="Streaming apps" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="An app that is off has no actions or triggers in the menus. Recipes that use it still work." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,-4,0,8" />
+                <ItemsControl ItemsSource="{Binding Apps}" Focusable="False" AutomationProperties.Name="Streaming apps">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}">
+                                <DockPanel>
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}" />
+                                    <TextBlock Text="{Binding Label}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
                 <TextBlock Text="Getting started" Style="{StaticResource SectionTitle}" />
                 <Border Style="{StaticResource SettingRow}">
                     <DockPanel>

@@ -43,6 +43,9 @@ public sealed class Preferences
     /// <summary>The platforms shown in the app (twitch, youtube, kick). Empty means Twitch only.</summary>
     public List<string> Platforms { get; set; } = new();
 
+    /// <summary>The streaming apps shown in menus (obs, slobs, meld). Null until you pick: then OBS and the apps in use.</summary>
+    public List<string>? StreamingApps { get; set; }
+
     /// <summary>Settings > Navigation: places and pages hidden from the menu ("Rewards", "Connections/Discord").</summary>
     public List<string> HiddenNav { get; set; } = new();
     /// <summary>Which menu the hidden pages above are named for. A file from before this was saved has the first one (NavigationMoves).</summary>

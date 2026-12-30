@@ -20,7 +20,7 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
         void Refresh() => Apply(dialog, kind, connection?.Value);
         Refresh();
         if (connection is not null) connection.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) Refresh(); };
-        foreach (var source in dialog.Fields.Where(f => f.Spec.Name is "source" or "scene"))
+        foreach (var source in dialog.Fields.Where(f => f.Spec.Name is "source" or "scene" or "on"))
             source.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) Refresh(); };
     }
 
@@ -44,12 +44,12 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
             }
             if (link?.Execute is null)
             {
-                field.SetOffer(false, [], () => $"Connect {app} on Connections to pick a {role}. You can still type a name or a %variable%.");
+                field.SetOffer(false, [], () => $"Connect {app} on Connections to pick a {(role == "source only" ? "source" : role)}. You can still type a name or a %variable%.");
                 continue;
             }
             if (role == "filter")
             {
-                var source = FilterSource(dialog);
+                var source = FilterSource(dialog, kind);
                 field.SetOffer(true, WithCurrent(field.Choices, field.Value), () => "Loading filters...");
                 _ = LoadFilters(field, link, source);
                 continue;
@@ -91,14 +91,22 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
         "scene" => "scene",
         "source" when kind is "obs.screenshot" => "scene or source",
         "source" when kind is "meld.media" => null, // a file path, not a layer name
+        "source" when kind is "obs.filter" or "obs.random-filter" or "obs.filters-off" => "source only", // scenes have their own choice
+        "on" => null,
         "source" or "input" or "layer" or "track" or "group" => "source",
         "filter" or "effect" => "filter",
         _ => null,
     };
 
     /// <summary>The source or scene whose filters to list. Source wins when a step has both, like Streamlabs filter on a source.</summary>
-    static string FilterSource(StepEditorDialog dialog)
+    static string FilterSource(StepEditorDialog dialog, string kind)
     {
+        // OBS filter steps: Filter on says whether the scene or the source is the one.
+        if (dialog.Fields.FirstOrDefault(f => f.Spec.Name == "on") is { } on && kind.StartsWith("obs.", StringComparison.OrdinalIgnoreCase))
+        {
+            var scene = string.Equals((on.Value.Trim() is { Length: > 0 } v ? v : on.Spec.Default)?.Trim(), "scene", StringComparison.OrdinalIgnoreCase);
+            return dialog.Fields.FirstOrDefault(f => f.Spec.Name == (scene ? "scene" : "source"))?.Value.Trim() ?? "";
+        }
         foreach (var name in new[] { "source", "input", "layer", "scene" })
             if (dialog.Fields.FirstOrDefault(f => f.Spec.Name == name)?.Value.Trim() is { Length: > 0 } value)
                 return value;
@@ -109,6 +117,11 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
     {
         if (role == "scene") return Distinct(link.Scenes);
         if (role == "scene or source") return Distinct(link.Scenes.Concat(Sources(link)));
+        if (role == "source only")
+        {
+            var scenes = new HashSet<string>(link.Scenes, StringComparer.OrdinalIgnoreCase);
+            return Distinct(Sources(link).Where(n => !scenes.Contains(n)));
+        }
         return Distinct(Sources(link));
     }
 

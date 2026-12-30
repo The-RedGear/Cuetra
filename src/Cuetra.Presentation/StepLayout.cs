@@ -35,7 +35,7 @@ public static class StepLayout
                 case Shape.Editor:
                     rows.Add(new FieldEditorRow(f));
                     break;
-                case Shape.Short when i + 1 < fields.Count && KindOf(fields[i + 1]) == Shape.Short && fields[i + 1].Spec.Section is null:
+                case Shape.Short when i + 1 < fields.Count && KindOf(fields[i + 1]) == Shape.Short && fields[i + 1].Spec.Section is null && !TakesTurns(f, fields) && !TakesTurns(fields[i + 1], fields):
                     rows.Add(new FieldPairRow(f, fields[++i]));
                     break;
                 default:
@@ -46,6 +46,16 @@ public static class StepLayout
         }
         return rows;
     }
+
+    /// <summary>
+    /// Two settings that take turns, like an OBS filter step's Source and Scene (only one shows, by
+    /// Filter on): each gets the whole row, so the one that shows is not left in half of it.
+    /// </summary>
+    static bool TakesTurns(ArgField f, IReadOnlyList<ArgField> fields) =>
+        Choice(f) is { } key && fields.Any(o => o != f && Choice(o) == key && o.Spec.ShownWhen != f.Spec.ShownWhen);
+
+    /// <summary>The choice a setting's ShownWhen depends on ("on" for "on=scene"), or null.</summary>
+    static string? Choice(ArgField f) => f.Spec.ShownWhen is { } w && w.IndexOf('=') is > 0 and var i ? w[..i] : null;
 
     /// <summary>The settings under a heading: from it up to the next heading.</summary>
     static IReadOnlyList<ArgField> Until(IReadOnlyList<ArgField> fields, int from)

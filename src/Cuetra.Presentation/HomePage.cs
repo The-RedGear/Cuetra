@@ -145,6 +145,10 @@ public sealed class SettingsViewModel : PageViewModel, IPageMenu
         Raise(nameof(Platforms));
     }
 
+    /// <summary>Settings > Platforms > Streaming apps: an app that is off has no actions or triggers in the menus.</summary>
+    public IReadOnlyList<StreamingAppSwitch> Apps => _apps ??= StreamingApps.All.Select(a => new StreamingAppSwitch(a, _s.Apps, m => Message = m)).ToList();
+    IReadOnlyList<StreamingAppSwitch>? _apps;
+
     /// <summary>Settings > Updates.</summary>
     public UpdatesViewModel Updates => _shell.Updates;
 

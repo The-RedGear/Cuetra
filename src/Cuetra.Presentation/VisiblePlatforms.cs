@@ -71,3 +71,72 @@ public sealed class PlatformSwitch(VisiblePlatforms.Platform platform, VisiblePl
         }
     }
 }
+
+/// <summary>
+/// Which streaming apps the streamer uses: OBS Studio, Streamlabs Desktop, Meld Studio. An app that is
+/// off is left out of the step menu, step search and trigger menu. Recipes that use it still run.
+/// Saved in preferences.json. Before you pick, OBS is on, and so is any app you added a connection
+/// for or a recipe uses. Adding a connection for an app turns it on.
+/// </summary>
+public sealed class StreamingApps
+{
+    public sealed record App(string Id, string Label, string StepPrefix);
+
+    public static readonly IReadOnlyList<App> All = new[]
+    {
+        new App("obs", "OBS Studio", "obs."),
+        new App("slobs", "Streamlabs Desktop", "slobs."),
+        new App("meld", "Meld Studio", "meld."),
+    };
+
+    readonly HashSet<string> _on = new(StringComparer.OrdinalIgnoreCase) { "obs" };
+    Action<IReadOnlyCollection<string>>? _save;
+
+    /// <summary>Saved choice, or null when the streamer never picked: then OBS plus every app in use.</summary>
+    public void Load(IEnumerable<string>? on, Func<string, bool> inUse, Action<IReadOnlyCollection<string>> save)
+    {
+        _save = save;
+        _on.Clear();
+        if (on is not null)
+            foreach (var id in on.Where(id => All.Any(a => a.Id.Equals(id, StringComparison.OrdinalIgnoreCase)))) _on.Add(id);
+        else
+            foreach (var a in All.Where(a => a.Id == "obs" || inUse(a.Id))) _on.Add(a.Id);
+    }
+
+    public event Action? Changed;
+
+    public bool IsOn(string id) => _on.Contains(id);
+
+    public bool Set(string id, bool on)
+    {
+        if (!(on ? _on.Add(id) : _on.Remove(id))) return false;
+        _save?.Invoke(_on.ToList());
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>True for a step of an app that is off, like slobs.scene while Streamlabs Desktop is off.</summary>
+    public bool HidesStep(string kind) => All.Any(a => kind.StartsWith(a.StepPrefix, StringComparison.OrdinalIgnoreCase) && !_on.Contains(a.Id));
+
+    /// <summary>True for a trigger area or step group named after an app that is off.</summary>
+    public bool Hides(string? area) => area is not null && All.Any(a => a.Label.Equals(area, StringComparison.OrdinalIgnoreCase) && !_on.Contains(a.Id));
+}
+
+/// <summary>One streaming app row of Settings > Platforms.</summary>
+public sealed class StreamingAppSwitch(StreamingApps.App app, StreamingApps all, Action<string> say) : ObservableObject
+{
+    public string Label => app.Label;
+    public string? Note => null;
+
+    public bool On
+    {
+        get => all.IsOn(app.Id);
+        set
+        {
+            if (value == all.IsOn(app.Id)) return;
+            all.Set(app.Id, value);
+            say(value ? $"{app.Label} actions and triggers now show in menus."
+                : $"{app.Label} actions and triggers are hidden. Recipes that use them still work.");
+        }
+    }
+}
