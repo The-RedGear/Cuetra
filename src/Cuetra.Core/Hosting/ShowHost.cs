@@ -85,19 +85,17 @@ public sealed class ShowHost : IAsyncDisposable
         foreach (var service in VoiceServices.All) Speech.AddEngine(service);
         VoiceServices.Failed += (service, error) => Speech.PublishServiceProblem(service.Id, service.Title, error);
         SpeechOutputs = new Voice.SpeechOutputs(Speech, Voices, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
-        PngTuber = new global::Cuetra.Core.PngTuber.PngTuberService(Paths.PngTuber, Activity);
-        Speech.Watcher = PngTuber;   // Cuetra's voices and sounds move the avatar's mouth
-        PngTuber.Publish = PublishCuetraAsync;
+        PngTubers = new global::Cuetra.Core.PngTuber.PngTuberAvatars(Paths.PngTuber, Activity, deleted: Path.Combine(Paths.Backups, "Deleted"));
+        Speech.Watcher = PngTubers;   // Cuetra's voices and sounds move the avatars' mouths
+        PngTubers.Publish = PublishCuetraAsync;
         // An expression's hotkey: the desktop app reserves it with Windows and publishes the press like any Key Press.
         _pngTuberSubscription = Bus.Subscribe("pngtuber", (ev, _) =>
         {
             if (ev.Source == "cuetra" && ev.Type == Recipes.Hotkey.Type && !ev.Simulated && ev.Data.TryGetValue("hotkey", out var key))
-                PngTuber.Pressed(key?.ToString());
+                PngTubers.Pressed(key?.ToString());
             return Task.CompletedTask;
         });
-        Overlay.PngTuberState = PngTuber.Data;
-        Overlay.PngTuberFolder = PngTuber.AvatarFolder;
-        Overlay.PngTuberLive = (after, ct) => PngTuber.WaitAsync(after, TimeSpan.FromSeconds(10), ct);
+        Overlay.PngTubers = PngTubers;
         // Viewer history subscribes before the recipes (and before the steps, which read it), so a run's own points and variables come after the line that set it off.
         ViewerHistory = new ViewerHistory(Paths.Root, Bus, Activity, time)
         {
@@ -109,10 +107,13 @@ public sealed class ShowHost : IAsyncDisposable
         // After watch time and history, which it reads, and before First Words and the recipes, so a viewer who just qualified is already in the group for them.
         GroupRules = new GroupRules(Groups, ViewerHistory, Points, WatchTime, Bus, Activity, time);
         LeaderboardOutputs = new LeaderboardOutputs(ViewerHistory, Points, WatchTime, Groups, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter, goals: Goals, header: Header, pngTuber: PngTuber);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter, goals: Goals, header: Header, pngTuber: PngTubers);
         Steps.Register(Overlay);
         // Before the recipes load, so recipes that use a mod's steps load too, even while that mod is off.
-        Mods = new global::Cuetra.Core.Mods.ModHost(Paths, Activity, Bus, Chat, Points, () => Variables, () => WatchTime.PresentViewers(), Steps, time);
+        Mods = new global::Cuetra.Core.Mods.ModHost(Paths, Activity, Bus, Chat, Points, () => Variables, () => WatchTime.PresentViewers(), Steps, time)
+        {
+            PngTuberValue = name => PngTubers.Variable(name),
+        };
         _voteSubscription = Bus.Subscribe("votes", (ev, _) => { Kit.OnChat(ev); return Task.CompletedTask; });
         Store = new RecipeStore(Paths.Recipes, Steps, Activity, Path.Combine(Paths.Backups, "Deleted")) { Scripts = new ScriptFiles(Paths.Scripts) };
         Timers = new TimerService(Paths.Timers, Bus, Activity, time, runTickLoop: time is null);
@@ -158,7 +159,8 @@ public sealed class ShowHost : IAsyncDisposable
         if (Runtime.StateBook.LoadError is { } stateError)
             Activity.Warn("recipes", $"Could not read which state your switch and cycle recipes were in (Services/recipe-states.json), so they start over: {stateError}");
 
-        Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets) ?? PngTuber.Variable(name);
+        Mods.RunSteps = (name, steps, simulated) => Runtime.RunStepsAsync(name, steps, null, simulated);
+        Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets) ?? PngTubers.Variable(name);
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
         Ads.Marks = () => global::Cuetra.Core.Ads.AdService.MarksIn(Runtime.Recipes);
@@ -360,7 +362,11 @@ public sealed class ShowHost : IAsyncDisposable
     /// <summary>Captions page, /voice.json, "speech" events and the OBS text files.</summary>
     public Voice.SpeechOutputs SpeechOutputs { get; }
     /// <summary>The PNG Tuber avatar, the mic and its browser source (Overlays > PNG Tuber).</summary>
-    public global::Cuetra.Core.PngTuber.PngTuberService PngTuber { get; }
+    /// <summary>Every PNG Tuber avatar, each its own folder in UserData/PngTuber.</summary>
+    public global::Cuetra.Core.PngTuber.PngTuberAvatars PngTubers { get; }
+
+    /// <summary>The PNG Tuber avatar on show: the page edits it and /pngtuber shows it.</summary>
+    public global::Cuetra.Core.PngTuber.PngTuberService PngTuber => PngTubers.Shown;
     /// <summary>Press keys. The desktop app sets how keys are sent.</summary>
     public KeyboardControl Keyboard { get; } = new();
     /// <summary>Show notification. The desktop app sets how they are shown.</summary>
@@ -736,7 +742,7 @@ public sealed class ShowHost : IAsyncDisposable
         await Mods.DisposeAsync().ConfigureAwait(false);
         _scriptWatcher?.Dispose();
         _scriptDebounce?.Dispose();
-        PngTuber.Dispose();
+        PngTubers.Dispose();
         FirstWords.Dispose();
         GroupRules.Dispose();
         Rewards.Dispose();

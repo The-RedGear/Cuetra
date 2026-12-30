@@ -90,6 +90,19 @@ public sealed class ModShow
         Call("trigger", args);
     }
 
+    /// <summary>
+    /// Runs one PNG Tuber step, like Show.PngTuber("pngtuber.expression", new { expression = "Happy" }).
+    /// Settings are the step's own, plus avatar for one that is not on show. Needs "pngtuber".
+    /// Throws ModFailed with the step's message when it did not work.
+    /// </summary>
+    public void PngTuber(string step, object? settings = null) =>
+        Call("pngtuber.step", new JsonObject { ["step"] = step, ["settings"] = ToObject(settings) });
+
+    /// <summary>The PNG Tuber now: pngAvatar, pngAvatars, pngExpression, pngTalking and every other PNG Tuber variable. Needs "pngtuber".</summary>
+    public IReadOnlyDictionary<string, string> PngTuberNow() =>
+        (Call("pngtuber.get", new JsonObject()) as JsonObject ?? new JsonObject())
+            .Where(kv => kv.Value is not null).ToDictionary(kv => kv.Key, kv => (string?)kv.Value ?? "");
+
     static JsonObject Who(Viewer viewer, JsonObject args)
     {
         args["platform"] = viewer.Platform;

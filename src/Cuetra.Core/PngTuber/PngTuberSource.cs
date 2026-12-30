@@ -5,6 +5,8 @@ namespace Cuetra.Core.PngTuber;
 /// /pngtuber/live, which answers the moment talking starts or stops, so the mouth moves with no lag
 /// from polling. The canvas is fitted into whatever size the browser source is. Motion, moves, springy
 /// parts and blinking run in one animation loop that does the same sums as <see cref="PngAnimate"/>.
+/// It shows the avatar on show and cuts or fades when another comes on show; /pngtuber?avatar=Name
+/// pins one avatar, so two browser sources can show two avatars at once.
 /// </summary>
 public static class PngTuberSource
 {
@@ -14,7 +16,7 @@ public static class PngTuberSource
         <title>Cuetra PNG Tuber</title>
         <style>
           html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
-          #canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+          #canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: opacity 0s; }
           #av { position: absolute; inset: 0; }
           .part { position: absolute; left: 0; top: 0; }
           .part > img { position: absolute; left: 0; top: 0; visibility: hidden; }
@@ -30,6 +32,10 @@ public static class PngTuberSource
           let avatar = null, rev = null, v = -1, talking = false, expression = null, hidden = [];
           let blinking = false, nextBlink = 0, blinkSeq = null, move = null, moveSeq = null, moveLoop = false, moveStart = 0;
           let talk = 0, talkStart = -1e9, last = 0, els = [];
+          // ?avatar=Name pins one avatar; without it the page follows the avatar on show.
+          const pinned = new URLSearchParams(location.search).get('avatar') || '';
+          let shownAvatar = '';
+          const ask = () => pinned ? '&avatar=' + encodeURIComponent(pinned) : '';
           function fit() {
             if (!avatar) return;
             const s = Math.min(innerWidth / avatar.width, innerHeight / avatar.height);
@@ -54,7 +60,7 @@ public static class PngTuberSource
               img.dataset.when = pic.when;
               img.dataset.expression = pic.expression || 'default';
               if (pic.width) { img.width = pic.width; img.height = pic.height; }
-              img.src = pic.url;
+              img.src = pic.url + (avatar && avatar.avatar ? '&avatar=' + encodeURIComponent(avatar.avatar) : '');
               el.appendChild(img);
             }
             into.appendChild(el);
@@ -170,8 +176,17 @@ public static class PngTuberSource
             }
           }
           async function load() {
-            const a = await (await fetch('/pngtuber.json', { cache: 'no-store' })).json();
+            const r = await fetch('/pngtuber.json' + (pinned ? '?avatar=' + encodeURIComponent(pinned) : ''), { cache: 'no-store' });
+            const a = await r.json();
+            if (a.missing !== undefined) {
+              avatar = null; av.replaceChildren();
+              help.textContent = 'Cuetra has no avatar called ' + a.missing + '. Check the name after avatar= in this address.';
+              help.style.display = 'grid';
+              return;
+            }
+            help.textContent = 'Add your pictures on the PNG Tuber page in Cuetra.';
             avatar = a;
+            shownAvatar = a.avatar || '';
             rev = a.rev;
             av.replaceChildren();
             els = [];
@@ -182,11 +197,22 @@ public static class PngTuberSource
             fit();
             show();
           }
+          const wait = ms => new Promise(done => setTimeout(done, ms));
+          // Another avatar came on show: cut to it, or fade out, swap and fade in.
+          async function switchTo(r) {
+            const ms = r.switch === 'fade' && avatar ? Math.max(0, r.switchMs || 0) : 0;
+            if (ms > 0) { canvas.style.transition = `opacity ${ms / 2}ms`; canvas.style.opacity = '0'; await wait(ms / 2); }
+            move = null; moveSeq = null; blinkSeq = null;
+            await load();
+            if (ms > 0) { canvas.style.opacity = '1'; await wait(ms / 2); canvas.style.transition = 'opacity 0s'; }
+          }
           // Cuetra answers when talking starts or stops, or after 10 seconds with nothing new.
           async function live() {
             try {
-              const r = await (await fetch('/pngtuber/live?after=' + v, { cache: 'no-store' })).json();
-              if (r.rev !== rev) await load();
+              const r = await (await fetch('/pngtuber/live?after=' + v + '&seen=' + encodeURIComponent(shownAvatar) + ask(), { cache: 'no-store' })).json();
+              if (r.missing !== undefined) { avatar = null; await load(); setTimeout(live, 0); return; }
+              if (r.avatar && r.avatar !== shownAvatar) await switchTo(r);
+              else if (r.rev !== rev) await load();
               const shown = (r.hidden || []).join('|');
               const changedLook = r.expression !== expression || shown !== hidden.join('|');
               expression = r.expression;

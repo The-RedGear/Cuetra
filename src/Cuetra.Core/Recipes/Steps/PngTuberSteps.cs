@@ -3,16 +3,23 @@ using Cuetra.Core.PngTuber;
 
 namespace Cuetra.Core.Recipes.Steps;
 
-/// <summary>The PNG Tuber from a recipe: expressions, talking, every setting on the page, pictures and voice looks.</summary>
-internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice.VoiceStore? voices = null) : IStepHandler
+/// <summary>
+/// The PNG Tuber from a recipe: avatars, expressions, talking, every setting on the page, pictures and
+/// voice looks. Every step has an Avatar box: empty changes the avatar on show, a name changes that one,
+/// for a browser source pinned to it.
+/// </summary>
+internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voice.VoiceStore? voices = null) : IStepHandler
 {
+    /// <summary>The Avatar box every PNG Tuber step has, last.</summary>
+    static readonly ArgSpec AvatarBox = new("avatar", "Avatar", ArgKind.Text, false, "Empty for the avatar on show. Or an avatar's name, like Me, cozy, for a browser source pinned to it. Variables work.", "");
+
     const string Outputs = "Sets %pngExpression% (its name), %pngExpressionId%, %pngExpressionBefore%, %pngTalking% (true or false) and %pngTalkingFrom%. Any recipe can also read %pngExpressions%, %pngInObs% and more, see Variables.";
 
     /// <summary>What Change PNG Tuber setting can change.</summary>
     public static readonly string[] Settings = ["mic", "talk at", "stay open", "size", "x", "y", "move by", "hop", "hop height", "voices move the mouth", "sounds move the mouth", "sound expression", "canvas size", "mode", "blink", "blink every", "blink shut"];
     public static readonly string[] ExpressionSettings = ["name", "hotkey", "go back after"];
 
-    public static readonly StepInfo[] Definitions =
+    static readonly StepInfo[] Steps =
     [
         new("pngtuber.expression", "PNG Tuber", "Set PNG Tuber expression", "Switches your PNG Tuber to one of its expressions, like Happy, on every browser source. " + Outputs, [
             new("expression", "Expression", ArgKind.Text, true, "Its name from the PNG Tuber page, like Happy. Variables work, like %rewardInput%.", "Happy"),
@@ -69,13 +76,31 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
         new("pngtuber.get", "PNG Tuber", "Get PNG Tuber", "Reads your PNG Tuber. " + Outputs + " Also %pngExpressionCount%, and %pngExpressionList%, every expression's name, one a line. %pngTalkingFrom% is mic, voice, sound or test.", []),
     ];
 
+    public static readonly StepInfo[] Definitions =
+    [
+        new("pngtuber.avatar", "PNG Tuber", "Switch PNG Tuber avatar", "Puts another of your avatars on show, on stream too: the browser source cuts or fades to it, as that avatar is set. Sets %pngAvatar% and %pngAvatarBefore%.", [
+            new("to", "Switch to", ArgKind.Choice, Default: "name", Choices: new[] { "name", "next", "previous" }, Help: "Next and previous go in the order of the row on the PNG Tuber page, and round again."),
+            new("avatar", "Avatar", ArgKind.Text, false, "Its name from the PNG Tuber page, like Me, cozy. Only for Switch to name. Variables work, like %rewardInput%.", "")]),
+        .. Steps.Select(d => d with { Args = [.. d.Args, AvatarBox] }),
+    ];
+
     public string Kind => info.Kind;
     public string Summary => info.Title;
     public IEnumerable<string> Validate(Step step) => [];
 
+    /// <summary>The avatar the Avatar box names, or the one on show when it is empty.</summary>
+    PngTuberService Avatar(PngTuberAvatars all, Step step, RunContext ctx)
+    {
+        var name = (ctx.OptionalArg(step, "avatar") ?? "").Trim();
+        return all.Find(name) ?? throw new StepException($"{info.Title}: there is no avatar called \"{name}\". Your avatars are {all.Names()}. Leave Avatar empty for the one on show.");
+    }
+
     public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
-        var t = tuber ?? throw new StepException($"{info.Title}: the PNG Tuber is not available here.");
+        var all = tubers ?? throw new StepException($"{info.Title}: the PNG Tuber is not available here.");
+        if (Kind == "pngtuber.avatar") { SwitchAvatar(all, step, ctx); return Task.FromResult(StepOutcome.Continue); }
+        var t = Avatar(all, step, ctx);
+        ctx.Vars["pngAvatar"] = t.Avatar.Name;
         var before = t.Avatar.FindExpression(t.Expression)?.Name ?? "";
         switch (Kind)
         {
@@ -321,6 +346,30 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
                 break;
         }
         return Task.FromResult(StepOutcome.Continue);
+    }
+
+    void SwitchAvatar(PngTuberAvatars all, Step step, RunContext ctx)
+    {
+        var to = (ctx.OptionalArg(step, "to") ?? "name").Trim().ToLowerInvariant();
+        var before = all.Shown;
+        PngTuberService target;
+        switch (to)
+        {
+            case "next": target = all.Next(1); break;
+            case "previous": target = all.Next(-1); break;
+            case "name" or "":
+            {
+                var name = (ctx.OptionalArg(step, "avatar") ?? "").Trim();
+                if (name.Length == 0) throw new StepException($"{info.Title}: say which avatar, like Me, cozy. Check the variables it uses. Your avatars are {all.Names()}.");
+                target = all.Find(name) ?? throw new StepException($"{info.Title}: there is no avatar called \"{name}\". Your avatars are {all.Names()}.");
+                break;
+            }
+            default: throw new StepException($"{info.Title}: Switch to takes name, next or previous, not \"{to}\".");
+        }
+        if (ctx.Simulated) ToolSteps.Say(ctx, target == before ? $"{target.Avatar.Name} is already on show (simulated)." : $"Would switch the PNG Tuber to {target.Avatar.Name} (simulated: nothing changed).");
+        else if (!all.Switch(target, "recipe " + ctx.Recipe.Name)) ToolSteps.Say(ctx, $"{target.Avatar.Name} was already on show.");
+        ctx.Vars["pngAvatar"] = target.Avatar.Name;
+        ctx.Vars["pngAvatarBefore"] = before.Avatar.Name;
     }
 
     static string Word(string when) => when == PngTuberService.Talking ? "Talking" : when == PngTuberService.Blink ? "Blink" : "Neutral";

@@ -69,6 +69,16 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// </summary>
     public Func<long, CancellationToken, Task<string>>? PngTuberLive { get; set; }
 
+    /// <summary>
+    /// Every PNG Tuber avatar. When set, /pngtuber, /pngtuber.json, /pngtuber/live and /pngtuber/files show the
+    /// avatar on show, or the one named by ?avatar=Name. Set by the host; the three above are for a single avatar.
+    /// </summary>
+    public PngTuberAvatars? PngTubers { get; set; }
+
+    /// <summary>One value from an address's query, unescaped. Empty when it is not there.</summary>
+    static string QueryValue(string query, string name) =>
+        query.Split('&').Where(p => p.StartsWith(name + "=", StringComparison.Ordinal)).Select(p => Uri.UnescapeDataString(p[(name.Length + 1)..].Replace('+', ' '))).FirstOrDefault() ?? "";
+
     /// <summary>Starts the rolling credits on every page showing them; the event carries the credits too, for your own pages.</summary>
     public long RollCredits() => Send("credits.roll", CreditsState?.Invoke());
 
@@ -173,7 +183,16 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             var request = host.Length == 1 && host[0][5..].Trim() == new Uri(Url).Authority ? lines[0] : "";
             var target = request.Split(' ') is { Length: 3 } rl ? rl[1] : "";
             string status, type; byte[] body; string extra;
-            if (PngTuberLive is { } live && (target == "/pngtuber/live" || target.StartsWith("/pngtuber/live?", StringComparison.Ordinal)))
+            if (PngTubers is { } tubers && (target == "/pngtuber/live" || target.StartsWith("/pngtuber/live?", StringComparison.Ordinal)))
+            {
+                timeout.CancelAfter(30000);
+                var q = target.IndexOf('?') is var at and >= 0 ? target[(at + 1)..] : "";
+                var after = long.TryParse(QueryValue(q, "after"), out var a) ? a : -1;
+                (status, type, body) = Text("200 OK", "application/json",
+                    await tubers.WaitAsync(QueryValue(q, "avatar"), after, QueryValue(q, "seen"), TimeSpan.FromSeconds(10), timeout.Token).ConfigureAwait(false));
+                extra = "Access-Control-Allow-Origin: *\r\n";
+            }
+            else if (PngTuberLive is { } live && (target == "/pngtuber/live" || target.StartsWith("/pngtuber/live?", StringComparison.Ordinal)))
             {
                 timeout.CancelAfter(30000);
                 var after = target.IndexOf('?') is var q and >= 0 ? target[(q + 1)..].Split('&').Select(p => p.Split('='))
@@ -292,7 +311,11 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             case "/ads": return Text("200 OK", "text/html", AdsPage);
             case "/ads.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(AdsState?.Invoke() ?? new { status = "unknown" }));
             case "/pngtuber": return Text("200 OK", "text/html", PngTuberSource.Html);
-            case "/pngtuber.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(PngTuberState?.Invoke() ?? new { parts = Array.Empty<object>() }));
+            case "/pngtuber.json":
+                if (PngTubers is { } tubers)
+                    return tubers.DataJson(QueryValue(query, "avatar")) is { } data ? Text("200 OK", "application/json", data)
+                        : Text("404 Not Found", "application/json", JsonSerializer.Serialize(new { missing = QueryValue(query, "avatar"), avatars = tubers.All.Select(t => t.Avatar.Name) }));
+                return Text("200 OK", "application/json", JsonSerializer.Serialize(PngTuberState?.Invoke() ?? new { parts = Array.Empty<object>() }));
             case "/goal": return Themed("goal");
             case "/goals": return Text("200 OK", "application/json", JsonSerializer.Serialize(GoalsState?.Invoke() ?? Array.Empty<object>()));
             case "/events":
@@ -303,7 +326,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         if (path.StartsWith("/fonts/", StringComparison.Ordinal) && OverlayFonts.Read(path[7..]) is { } font) return ("200 OK", "font/woff2", font);
         if (path.StartsWith("/theme-preview/", StringComparison.Ordinal) && Themes is { } themes && PageOf(path[15..]) is { } sample)
             return Text("200 OK", "text/html", OverlayThemePages.Dress(sample, path[15..], themes.PreviewCssFor(path[15..]), preview: true));
-        if (path.StartsWith("/pngtuber/files/", StringComparison.Ordinal) && PngTuberFolder is { } tuber && File(tuber, path[16..]) is { } picture)
+        if (path.StartsWith("/pngtuber/files/", StringComparison.Ordinal) && (PngTubers is { } avatars ? avatars.FolderFor(QueryValue(query, "avatar")) : PngTuberFolder) is { } tuber
+            && File(tuber, path[16..]) is { } picture)
             return ("200 OK", TypeOf(picture), System.IO.File.ReadAllBytes(picture));
         if (path.StartsWith("/o/", StringComparison.Ordinal) && Folder is { } folder && File(folder, path[3..]) is { } file)
             return ("200 OK", TypeOf(file), System.IO.File.ReadAllBytes(file));

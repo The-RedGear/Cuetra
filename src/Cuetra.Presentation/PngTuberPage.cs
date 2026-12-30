@@ -31,8 +31,9 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
     {
         _s = s;
         _ui = ui;
-        Tuber.Changed += () => ui.Post(OnChanged);
-        Tuber.Heard += db =>
+        // The avatars, not one avatar: the page follows whichever is on show.
+        _s.Host.PngTubers.Changed += () => ui.Post(OnChanged);
+        _s.Host.PngTubers.Heard += db =>
         {
             var now = Environment.TickCount64;
             if (now - Interlocked.Read(ref _lastLevel) < 40) return;   // about 25 a second is plenty for a meter
@@ -68,6 +69,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         _s.Host.Voices.Changed += () => ui.Post(RebuildLooks);
         InitParts();
         InitMotion();
+        InitAvatars();
         RefreshMics();
         RebuildExpressions();
         RebuildLooks();
@@ -425,8 +427,8 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
     public string JsonUrl => Url + ".json";
 
     /// <summary>"In OBS: 1 open", or nothing while no browser source shows the avatar.</summary>
-    public string SourcesText => Tuber.Sources switch { 0 => "Not in OBS yet", 1 => "In OBS: 1 open", var n => $"In OBS: {n} open" };
-    public bool InObs => Tuber.Sources > 0;
+    public string SourcesText => Avatars.Sources switch { 0 => "Not in OBS yet", 1 => "In OBS: 1 open", var n => $"In OBS: {n} open" };
+    public bool InObs => Avatars.Sources > 0;
 
     public RelayCommand CopyUrl { get; }
     public RelayCommand CopyJsonUrl { get; }
@@ -439,9 +441,13 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         MenuEntry.Do("Open it in your browser", () => OpenPreview.Execute(null), Glyphs.Globe),
         MenuEntry.Do("Test talk", () => TestTalk.Execute(null), Glyphs.Play),
         MenuEntry.Do("Add an expression", () => AddExpression.Execute(null), Glyphs.Add),
+        MenuEntry.Do("Add an avatar", () => AddAvatar.Execute(null), Glyphs.Add),
+        MenuEntry.Do("Open a pack", () => OpenPack.Execute(null), Glyphs.Folder),
+        MenuEntry.Do("Export this avatar as a pack", () => ExportPack.Execute(null), Glyphs.Copy),
         MenuEntry.Do(Tuber.Avatar.IsParts ? "Switch to Simple" : "Switch to Parts", () => (Tuber.Avatar.IsParts ? UseSimple : UseParts).Execute(null), Glyphs.Puzzle),
         MenuEntry.Separator,
         MenuEntry.Do("Copy the data address for your own page", () => CopyJsonUrl.Execute(null), Glyphs.Copy),
+        MenuEntry.Do("Copy an address pinned to this avatar", () => CopyPinnedUrl.Execute(null), Glyphs.Copy),
         MenuEntry.Do("Open the avatar's folder", () => OpenFolder.Execute(null), Glyphs.Folder),
     };
 
@@ -449,7 +455,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
 
     public override void OnShown()
     {
-        Tuber.PageOpen = true;
+        Avatars.PageOpen = true;
         RefreshMics();
         _ticker ??= _ui.Every(TimeSpan.FromMilliseconds(250), Tick);
         StartFrames();
@@ -458,7 +464,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
 
     public override void OnHidden()
     {
-        Tuber.PageOpen = false;
+        Avatars.PageOpen = false;
         Flush();
         _ticker?.Dispose();
         _ticker = null;
@@ -480,7 +486,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
     void Tick()
     {
         if (_saveIn > 0 && --_saveIn == 0) Tuber.Save();
-        if (Tuber.Sources != _sources) { _sources = Tuber.Sources; Raise(nameof(SourcesText)); Raise(nameof(InObs)); }
+        if (Avatars.Sources != _sources) { _sources = Avatars.Sources; Raise(nameof(SourcesText)); Raise(nameof(InObs)); }
         Raise(nameof(MicStatus));
         if (!Tuber.Listening && _level > MicLevel.Silence) { _level = MicLevel.Silence; Raise(nameof(LevelFraction)); Raise(nameof(LevelText)); }
     }
@@ -489,6 +495,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
 
     void OnChanged()
     {
+        AvatarsChanged();
         if (Tuber.Expression != _lastShown || Tuber.PickedExpression != _lastPicked)
         {
             _lastShown = Tuber.Expression;

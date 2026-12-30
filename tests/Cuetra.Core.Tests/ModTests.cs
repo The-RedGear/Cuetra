@@ -358,4 +358,46 @@ public class ModTests
             await Task.Delay(25);
         }
     }
+
+    const string Faces = """
+        public class FacesMod : CuetraMod
+        {
+            public override void RunStep(StepCall step)
+            {
+                Show.PngTuber("expression", new { expression = step.Setting("face"), seconds = "0" });
+                step.Set("on", Show.PngTuberNow()["pngExpression"] + " on " + Show.PngTuberNow()["pngAvatar"]);
+            }
+            public override void OnEvent(ModEvent ev) => Show.Data.SaveText("heard", ev.Type);
+        }
+        """;
+
+    static string FacesManifest(string id, string needs) => $$"""
+        { "id": "{{id}}", "name": "Faces {{id}}", "needs": [{{needs}}],
+          "steps": [ { "id": "face", "title": "Face", "settings": [ { "name": "face", "label": "Face" } ] } ] }
+        """;
+
+    [Fact]
+    public async Task The_png_tuber_permission_runs_png_tuber_steps_reads_it_and_hears_its_triggers()
+    {
+        using var d = new TempUserData();
+        Install(d, "faces", FacesManifest("faces", "\"pngtuber\""), Faces, "Faces.cs");
+        Install(d, "nope", FacesManifest("nope", ""), Faces, "Faces.cs");
+        await using var host = Host(d);
+        host.PngTuber.AddExpression("Happy");
+        Assert.Contains("PNG Tuber", ModNeeds.Describe(host.Mods.Find("faces")!.Manifest!.Needs[0]));
+        await host.Mods.SetEnabledAsync("faces", true);
+        await host.Mods.SetEnabledAsync("nope", true);
+
+        var vars = await Run(host, "mod.faces.face", new() { ["face"] = "Happy" });
+        Assert.Equal("Happy on My avatar", vars["on"]);
+        Assert.Equal(host.PngTuber.Avatar.FindExpression("Happy")!.Id, host.PngTuber.PickedExpression);
+        // It heard PNG Tuber expression changed without listing events.
+        await PresentationTests.Until(() => File.Exists(Path.Combine(d.Paths.ModData, "faces", "heard.json")));
+        Assert.Equal("pngtuber.expression", File.ReadAllText(Path.Combine(d.Paths.ModData, "faces", "heard.json")));
+
+        var message = await Fails(host, "mod.nope.face", new() { ["face"] = "Happy" });
+        Assert.Contains("may not use your png tuber", message);
+        message = await Fails(host, "mod.faces.face", new() { ["face"] = "Grumpy" });
+        Assert.Contains("no expression called \"Grumpy\"", message);
+    }
 }
