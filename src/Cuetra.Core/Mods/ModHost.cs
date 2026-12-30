@@ -116,6 +116,12 @@ public sealed class ModHost : IAsyncDisposable
 
     public ModInfo? Find(string id) => Mods.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Runs steps that belong to no recipe, for a mod with the PNG Tuber permission. Set by the host.</summary>
+    public Func<string, IReadOnlyList<Step>, bool, Task<RunResult>>? RunSteps { get; set; }
+
+    /// <summary>A PNG Tuber variable's value now, like pngAvatar, for a mod with the PNG Tuber permission. Set by the host.</summary>
+    public Func<string, object?>? PngTuberValue { get; set; }
+
     /// <summary>Something about a mod changed: turned on or off, started, stopped, broke.</summary>
     public event Action? Changed;
 
@@ -438,8 +444,10 @@ public sealed class ModHost : IAsyncDisposable
         foreach (var mod in Mods)
         {
             if (mod.State != ModState.On || mod.Events is not { } queue || mod.Manifest is not { } m) continue;
-            if (!mod.Allowed.Contains(ModNeeds.Events) || ev.Source == m.Source) continue;
-            if (!m.Events.Any(e => Matches(e, ev))) continue;
+            if (ev.Source == m.Source) continue;
+            // The PNG Tuber permission hears every PNG Tuber trigger without listing them.
+            var tuber = mod.Allowed.Contains(ModNeeds.PngTuber) && ev.Source == "cuetra" && ev.Type.StartsWith("pngtuber.", StringComparison.Ordinal);
+            if (!tuber && (!mod.Allowed.Contains(ModNeeds.Events) || !m.Events.Any(e => Matches(e, ev)))) continue;
             queue.Writer.TryWrite(ev);
         }
         return Task.CompletedTask;
@@ -591,6 +599,30 @@ public sealed class ModHost : IAsyncDisposable
                 // Not awaited: a recipe this trigger starts may use this mod's own steps, which wait their turn.
                 _ = _bus.PublishAsync(new ShowEvent { Source = manifest.Source, Type = id, Actor = actor, Data = data, Simulated = simulated });
                 return null;
+            }
+            case "pngtuber.step":
+            {
+                Need(ModNeeds.PngTuber);
+                var kind = Text("step").Trim();
+                if (!kind.StartsWith("pngtuber.", StringComparison.Ordinal)) kind = "pngtuber." + kind;
+                if (_steps.Find(kind) is null)
+                    throw new ModProblem($"there is no PNG Tuber step \"{Text("step")}\". Use one like \"pngtuber.expression\"; docs/recipes.md lists them.");
+                var runSteps = RunSteps ?? throw new ModProblem("PNG Tuber steps are not available here.");
+                var step = new Step { Kind = kind };
+                if (args["settings"] is JsonObject settings)
+                    foreach (var (k, v) in settings) step.Args[k] = v is JsonValue sv ? (sv.TryGetValue<string>(out var str) ? str : sv.ToJsonString()) : v?.ToJsonString() ?? "";
+                var result = await runSteps(mod.Name, new[] { step }, simulated).ConfigureAwait(false);
+                if (!result.Success) throw new ModProblem(result.Error ?? $"{kind} did not work.");
+                return true;
+            }
+            case "pngtuber.get":
+            {
+                Need(ModNeeds.PngTuber);
+                var value = PngTuberValue ?? throw new ModProblem("the PNG Tuber is not available here.");
+                var o = new JsonObject();
+                foreach (var n in global::Cuetra.Core.PngTuber.PngTuberAvatars.VariableNames.Concat(global::Cuetra.Core.PngTuber.PngTuberService.VariableNames))
+                    o[n] = value(n) is { } v ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : null;
+                return o;
             }
             case "data.load":
             {

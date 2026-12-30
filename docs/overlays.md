@@ -304,8 +304,30 @@ Voice > Queue reads messages aloud one at a time. Show what is being said any of
 
 Overlays > PNG Tuber makes your avatar. Press Copy browser source and paste it into an OBS Browser source (set the source to the canvas size from the Canvas panel, like 800 x 800 or 1920 x 1080; any size works, the avatar is fitted in). It talks when you do: Cuetra listens to your mic and tells the page the moment you start or stop.
 
+You can have more than one avatar (the row under the PNG Tuber title). The plain `/pngtuber` shows whichever avatar is on show and cuts or fades when another comes on show, as that avatar is set. `/pngtuber?avatar=Name` pins one avatar by its name (or its folder name), whichever is on show, so two browser sources can show two avatars at once; Pinned to this avatar copies that address. A pinned source with a name Cuetra does not have says so on the page.
+
 For your own page:
 
+- Add `avatar=Name` to any of the addresses below to read one avatar; without it you get the one on show. `/pngtuber.json?avatar=Name` answers 404 with `{"missing":"Name","avatars":[...]}` when there is no such avatar.
 - `/pngtuber.json` is the avatar: `width`, `height`, `mode` (`simple` or `parts`), `blink` (`on`, `every` seconds, `shut` ms), `moves` (each with `id`, `name`, `length`, `loop` and `lanes`: a `part` id and its `keys`, each `t`, `x`, `y`, `turn`, `size` percent and `ease`) and `parts`, bottom first. Each part has `id`, `name`, `x` and `y` (its turning point, on the canvas for a top part or from its group's turning point), `scale`, `rotation`, `group` (true for a group with no pictures), `pictureX` and `pictureY` (the picture's middle from the turning point), `flipX`, `flipY`, `missing` (`first` or `hide`: what it does in an expression with no pictures of its own), `onlyIn` (expression ids it shows in, empty for all), `motion` (`idle`, `talk`, `strength` percent, `speed`), `springy` and `wobble`, its own `parts` (drawn over it, moving with it) and `variants`, each with `when` (`quiet` for the Neutral picture, `talking` or `blink`), `url`, `width` and `height`. In Simple only the first part is listed.
 - `/pngtuber/live?after=N` waits until talking starts or stops (or 10 seconds pass) and answers `{"v":8,"talking":true,"from":"voice","rev":3}`. `from` is `mic`, `voice` (a Cuetra voice), `sound` (a sound effect), `test` (Test talk) or empty when the mouth is shut. `expression` is the id of the expression on show `hidden` lists the ids of parts hidden on stream, `move` is the id of the move playing (empty for none) with `moveSeq` (a new number means start it again) and `moveLoop`, and `blink` goes up by one when a step asks for a blink; `/pngtuber.json` lists them under `expressions` (with `first`, the one it starts in), and each picture says which expression it belongs to. Ask again with `after` set to `v`. Start with `after=-1`. When `rev` changes, read `/pngtuber.json` again.
 - Filters (slice 6). `/pngtuber.json` has `fade` (ms filters take to ease from one expression's to the next, 0 switches at once) and `filters`: the saved lists, each with `part` (a part id, empty for the whole avatar), `expression` (an expression id, empty for every expression) and `filters`, top to bottom. `/pngtuber/live` has `filters` too: what shows now for the expression on show, saved and added by steps together, as a list of `part` (empty for the whole avatar) and its `filters`. Each filter has `kind`, `amount`, `color` and `softness`. Kinds: `shift` (color shift, degrees -180 to 180), `saturation`, `brightness` and `contrast` (percent, 100 is as is, up to 300), `grayscale` (black and white), `sepia`, `invert` and `seethrough` (percent, 0 to 100), `blur` (px), `glow` (size in px, with `color`), `outline` (width in px, with `color`) and `shadow` (distance in px down and right, with `color` and `softness` in px). Colors are `#RRGGBB` or `#AARRGGBB`. In Simple only the whole avatar has filters. The browser source draws the whole avatar's filters over all of it, a group's over the parts in it, and a part's over its own pictures, with CSS filters (glow, outline and shadow are `drop-shadow`, see-through is `opacity`).
+- Both also carry `avatar` (the avatar's folder in UserData/PngTuber, like `default`), `avatarName`, `switch` (`cut` or `fade`) and `switchMs` (how long the fade takes). Without `avatar=`, also send `seen=` with the `avatar` you show: `/pngtuber/live` answers at once when another avatar comes on show, so cut or fade to it then and read `/pngtuber.json` again.
+- `/pngtuber/files/<file>?avatar=<folder>` is one of an avatar's pictures. Each variant's `url` has the file; add `&avatar=` with the `avatar` from `/pngtuber.json`.
+
+### Avatars on disk and packs
+
+Each avatar is a folder in `UserData/PngTuber` (today's single avatar is `UserData/PngTuber/default`) with its `avatar.json` and its pictures. `UserData/PngTuber/avatars.json` keeps the rest:
+
+```json
+{
+  "version": 1,
+  "shown": "default",
+  "avatars": [
+    { "folder": "default", "hotkey": "Ctrl+Alt+1", "switch": "fade", "switchMs": 300 },
+    { "folder": "me-cozy", "hotkey": "Ctrl+Alt+2", "switch": "cut", "switchMs": 300 }
+  ]
+}
+```
+
+A folder with an `avatar.json` that is not in the list is added at the end when Cuetra starts. A pack (`.cuetrapng`) is a zip with `avatar.json` and the pictures it uses side by side, nothing else: no folders, no code. Open a pack on the PNG Tuber page to add it as a new avatar.

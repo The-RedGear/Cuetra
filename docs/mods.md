@@ -26,6 +26,7 @@ A mod lists what it needs in `mod.json`. It can only do what is on that list, an
 | `points` | Read and change viewers' points | Read, add and take away points |
 | `viewers` | See who is in chat | List the viewers in chat now, and find a viewer by name |
 | `events` | See everything that happens on stream | Get every event it asks for (chat, subs, raids and more) |
+| `pngtuber` | Use your PNG Tuber | Run every PNG Tuber step, read the PNG Tuber, and get every PNG Tuber trigger (no need to list them in `events`) |
 
 Every mod may also keep its own saved data and fire its own triggers without asking.
 
@@ -198,6 +199,8 @@ Calls run one at a time, so a mod never needs locks. Throw `ModFailed("what went
 | `PresentViewers()` | viewers | Everyone in chat now |
 | `FindViewer(login, platform)` | viewers | A viewer by name: in chat now, or seen before. Null when unknown |
 | `Trigger(id, data, viewer)` | | Fires one of your triggers. `data` (an object or a dictionary) becomes the recipe's variables |
+| `PngTuber(step, settings)` | pngtuber | Runs one PNG Tuber step, like `Show.PngTuber("expression", new { expression = "Happy" })`. `step` is the step's kind with or without `pngtuber.` in front; `settings` are the step's own, plus `avatar` for an avatar that is not on show. Throws `ModFailed` with the step's message when it did not work |
+| `PngTuberNow()` | pngtuber | Every PNG Tuber variable now, like `pngAvatar`, `pngExpression` and `pngTalking`, as text |
 
 #### Saved data
 
@@ -237,7 +240,7 @@ Each turned-on mod runs as `Cuetra.CSharpWorker mod`, one process per mod. They 
    - `{"op":"event","event":{"source":"twitch","type":"raid","text":null,"simulated":false,"platform":"twitch","userId":"11","user":"bo","userName":"Bo","data":{...}}}`
    - `{"op":"page","page":"vouchers"}`
    - `{"op":"action","page":"vouchers","action":"give","arg":null,"values":{"item":"Hydrate"}}`
-4. While working on a request the mod may send `{"op":"call","id":7,"fn":"chat.say","args":{"text":"hi"}}` and wait for `{"op":"reply","id":7,"ok":true,"value":true}` (or `"ok":false,"error":"..."`). Functions: `chat.say`, `global.get`, `global.set`, `viewer.get`, `viewer.set`, `points.get`, `points.add`, `viewers.present`, `viewers.find`, `trigger`, `data.load`, `data.save`, `data.list`.
+4. While working on a request the mod may send `{"op":"call","id":7,"fn":"chat.say","args":{"text":"hi"}}` and wait for `{"op":"reply","id":7,"ok":true,"value":true}` (or `"ok":false,"error":"..."`). Functions: `chat.say`, `global.get`, `global.set`, `viewer.get`, `viewer.set`, `points.get`, `points.add`, `viewers.present`, `viewers.find`, `trigger`, `data.load`, `data.save`, `data.list`, `pngtuber.step` (`{"step":"pngtuber.expression","settings":{...}}`, answers `true`) and `pngtuber.get` (answers an object of PNG Tuber variables).
 5. It answers each request with `{"op":"result","id":...,"ok":true}`, plus `vars` (the recipe's variables after a step), `stop` (stop the recipe), `page` (a page) or `message` (after a button). A failure is `"ok":false,"error":"...","file":"...","line":...`.
 6. `{"op":"log","level":"info","text":"..."}` writes to Activity at any time.
 7. `{"op":"stop"}` asks the mod to finish. A mod that has not ended within a few seconds is closed.
@@ -251,3 +254,4 @@ New things will be added to contract 1 in ways old mods ignore. Anything that wo
 - Pages from a mod added while Cuetra is open show after a restart.
 - Mods can only be written in C#.
 - Mods cannot add new kinds of sound filters, overlay widgets or platform connections yet. Ask on the issue tracker if you need one.
+- Mods cannot add PNG Tuber motions or filters (a script the PNG Tuber browser source runs) yet. A mod.json with a `"pngtuber"` section does not load, and Activity says why.

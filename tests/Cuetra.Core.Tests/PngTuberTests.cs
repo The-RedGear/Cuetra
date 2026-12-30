@@ -153,7 +153,7 @@ public class PngTuberTests
         using var temp = new TempUserData();
         var host = new ShowHost(temp.Paths, writeLogFiles: false);
         await using var _ = host;
-        Assert.Same(host.PngTuber, host.Speech.Watcher);
+        Assert.Same(host.PngTubers, host.Speech.Watcher);
         var output = new FakeOutput { AutoFinish = true };
         host.Speech.AddEngine(new FakeVoices());
         host.Speech.Output = output;

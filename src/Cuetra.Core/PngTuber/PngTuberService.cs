@@ -67,9 +67,13 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
 
     /// <param name="watch">False in tests: call <see cref="CheckMic"/> yourself.</param>
     public PngTuberService(string folder, ActivityLog activity, Func<long>? now = null, bool watch = true)
+        : this(folder, Path.Combine(folder, "default"), activity, now, watch) { }
+
+    /// <summary>One avatar of several: its own folder in UserData/PngTuber, like UserData/PngTuber/cozy.</summary>
+    public PngTuberService(string root, string avatarFolder, ActivityLog activity, Func<long>? now = null, bool watch = true)
     {
-        Root = folder;
-        AvatarFolder = Path.Combine(folder, "default");
+        Root = root;
+        AvatarFolder = avatarFolder;
         _activity = activity;
         _now = now ?? (() => Environment.TickCount64);
         _avatar = Load();
@@ -84,6 +88,12 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
     /// <summary>Where the avatar's file and pictures are.</summary>
     public string AvatarFolder { get; }
     public string AvatarFile => Path.Combine(AvatarFolder, "avatar.json");
+
+    /// <summary>The avatar's folder as a streamer finds it, like UserData/PngTuber/default.</summary>
+    public string FolderText => "UserData/PngTuber/" + Path.GetFileName(AvatarFolder);
+
+    /// <summary>What else uses a shortcut, like another avatar's switch hotkey. Null when nothing does. Set by <see cref="PngTuberAvatars"/>.</summary>
+    public Func<Hotkey, string?>? OtherHotkeys { get; set; }
 
     /// <summary>The desktop app's mic. Null: the avatar only talks from Test talk.</summary>
     public IMicInput? Mic { get; set; }
@@ -148,7 +158,7 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
         {
             var kept = AvatarFile + ".bad";
             try { File.Copy(AvatarFile, kept, overwrite: true); } catch (IOException) { }
-            _activity.Error(Category, $"PNG Tuber: avatar.json in UserData/PngTuber/default could not be read ({e.Message}). Cuetra started a fresh avatar and kept the old file as avatar.json.bad.");
+            _activity.Error(Category, $"PNG Tuber: avatar.json in {FolderText} could not be read ({e.Message}). Cuetra started a fresh avatar and kept the old file as avatar.json.bad.");
         }
         avatar ??= new PngAvatar();
         avatar.Main();
@@ -162,7 +172,7 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
         }
         foreach (var (part, _, _) in avatar.AllParts())
             foreach (var v in part.Variants.Where(v => v.File.Length > 0 && !File.Exists(Path.Combine(AvatarFolder, v.File))))
-                _activity.Warn(Category, $"PNG Tuber: the {v.When} picture {v.File} of {part.Name} is missing from UserData/PngTuber/default. Add it again on the PNG Tuber page.");
+                _activity.Warn(Category, $"PNG Tuber: the {v.When} picture {v.File} of {part.Name} is missing from {FolderText}. Add it again on the PNG Tuber page.");
         CheckFilters(avatar);
         return avatar;
     }
@@ -202,7 +212,7 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
     string? UsedBy(Hotkey chord, object except) =>
         Hotkeys().FirstOrDefault(h => h.Chord == chord && h.Expression != except).Expression is { } e ? $"{chord} already picks {e.Name}."
         : MoveHotkeys().FirstOrDefault(h => h.Chord == chord && h.Move != except).Move is { } m ? $"{chord} already plays {m.Name}."
-        : null;
+        : OtherHotkeys?.Invoke(chord);
 
     // ------------------------------------------------------------------ expressions
 
@@ -797,7 +807,7 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
         try { File.Delete(Path.Combine(AvatarFolder, file)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _activity.Warn(Category, $"PNG Tuber: could not delete the old picture {file} ({e.Message}). Delete it from UserData/PngTuber/default when OBS lets go of it.");
+            _activity.Warn(Category, $"PNG Tuber: could not delete the old picture {file} ({e.Message}). Delete it from {FolderText} when OBS lets go of it.");
         }
     }
 

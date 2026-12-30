@@ -16,8 +16,9 @@ public static class ModNeeds
     public const string Points = "points";
     public const string Viewers = "viewers";
     public const string Events = "events";
+    public const string PngTuber = "pngtuber";
 
-    public static readonly IReadOnlyList<string> All = new[] { Chat, Variables, Points, Viewers, Events };
+    public static readonly IReadOnlyList<string> All = new[] { Chat, Variables, Points, Viewers, Events, PngTuber };
 
     /// <summary>How the Mods page says each one, for a streamer.</summary>
     public static string Describe(string need) => need switch
@@ -27,6 +28,7 @@ public static class ModNeeds
         Points => "Read and change viewers' points",
         Viewers => "See who is in chat",
         Events => "See everything that happens on stream (chat, subs, raids and more)",
+        PngTuber => "Use your PNG Tuber: run every PNG Tuber step and hear its triggers",
         _ => need,
     };
 }
@@ -123,6 +125,9 @@ public sealed record ModManifest(
         var needs = Strings(root, "needs").Select(s => s.ToLowerInvariant()).Distinct().ToList();
         if (needs.FirstOrDefault(x => !ModNeeds.All.Contains(x)) is { } unknown)
             throw new ModProblem($"\"needs\" lists \"{unknown}\", which Cuetra does not know. Use any of: {string.Join(", ", ModNeeds.All)}.");
+        // Motions and filters a mod's script adds to the PNG Tuber browser source: not built yet, so say so instead of leaving them out quietly.
+        if (root["pngtuber"] is not null)
+            throw new ModProblem("it adds PNG Tuber motions or filters, and this Cuetra can not run those yet. Take \"pngtuber\" out of mod.json to use the rest of the mod.");
         var events = Strings(root, "events");
         if (events.Count > 0 && !needs.Contains(ModNeeds.Events))
             throw new ModProblem($"it listens for events, so \"needs\" must include \"{ModNeeds.Events}\".");

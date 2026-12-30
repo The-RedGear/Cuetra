@@ -301,6 +301,7 @@ public sealed class VariablesViewModel : PageViewModel, IPageMenu
         new RunVariableInfo("viewerVoices", "Plankton", "Voices viewers can pick in chat (viewerVoiceCount)"),
         new RunVariableInfo("sounds", "boom, horn", "Your sounds that are on (soundCount, soundTags)"),
         new RunVariableInfo("filters", "Cave, Echo, Reverb", "Filters a [tag] can turn on: your presets, then the built-in ones (filterCount, filterTags)"),
+        new RunVariableInfo("pngAvatar", "Me, cozy", "PNG Tuber: the avatar on show (pngAvatars lists them all, pngAvatarCount)"),
         new RunVariableInfo("pngExpression", "Happy", "PNG Tuber: the expression on show (pngExpressionId, pngExpressionPicked, pngExpressionHotkey, pngExpressionBackAfter)"),
         new RunVariableInfo("pngExpressions", "Normal, Happy, Angry", "PNG Tuber: every expression (pngExpressionCount)"),
         new RunVariableInfo("pngTalking", "true", "PNG Tuber: true while the mouth is open (pngTalkingFrom: mic, voice, sound or test)"),

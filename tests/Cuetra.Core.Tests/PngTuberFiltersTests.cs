@@ -308,4 +308,49 @@ public class PngTuberFiltersTests
             Assert.Contains(session.Host.Activity.Snapshot(), e => e.Message.Contains("the stage can not show color filters"));
         }
     }
+
+    [Fact]
+    public async Task Filters_stay_with_their_avatar_through_switching_steps_and_packs()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var all = session.Host.PngTubers;
+            var page = new PngTuberPage(session, ui);
+            ui.NextOpenPath = Temp("me.png", Png(400, 400));
+            page.PickQuiet.Execute(null);
+            var first = session.Host.PngTuber;
+            page.ListMenu(PngTuberPage.AddFilterMenu)!.Single(m => m.Header == "Glow").Command!.Execute(null);
+            Assert.Single(page.FilterRows);
+
+            // A new avatar starts with no filters, and the panel follows the avatar on show.
+            page.AddAvatar.Execute(null);
+            var second = session.Host.PngTuber;
+            Assert.NotSame(first, second);
+            Assert.True(page.HasNoFilters);
+            Assert.Contains("\"filters\":[]", JsonSerializer.Serialize(second.Data()));
+
+            // A step with the Avatar box changes the one not on show.
+            session.Host.Store.Save(new Recipe { Id = "f", Name = "Flash", Steps = { Make.Step("pngtuber.filter-add", ("kind", "Blur"), ("amount", "3"), ("avatar", "My avatar")) } });
+            session.Host.ReloadRecipes();
+            var r = await session.Host.Runtime.RunAsync("f");
+            Assert.True(r.Success, r.Error);
+            Assert.Contains("Blur", $"{first.Variable("pngFilters")}");
+            Assert.Equal("", $"{second.Variable("pngFilters")}");
+            Assert.Empty(JsonDocument.Parse(second.LiveJson()).RootElement.GetProperty("filters").EnumerateArray());
+
+            page.AvatarTiles[0].Pick.Execute(null);
+            Assert.Same(first, session.Host.PngTuber);
+            Assert.Equal("Glow", Assert.Single(page.FilterRows).Name);
+
+            // A pack carries the saved filters (not the ones a step added).
+            var file = Path.Combine(Path.GetTempPath(), "cuetra-tests", Guid.NewGuid().ToString("n") + PngPack.Extension);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            all.ExportPack(first, file);
+            var (copy, said) = all.AddPack(file);
+            Assert.NotNull(copy);
+            Assert.Equal("glow", copy!.Avatar.Filters.Single().Filters.Single().Kind);
+            Assert.DoesNotContain("Blur", $"{copy.Variable("pngFilters")}");
+        }
+    }
 }
