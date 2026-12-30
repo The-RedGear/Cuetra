@@ -179,43 +179,61 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu, IRowMenus
         Filters.Changed += () => Raise(nameof(OptionsText));
         Lines = new SpeakBuilder(() => Store.All.Where(v => v.Enabled).ToList(), () => Store.Sounds.Where(s => s.Enabled).ToList(), host.FilterPresets);
         Lines.Changed += FromLines;
+        Pieces = new PiecesBuilder(() => Store.All.Where(v => v.Enabled).ToList(), () => Store.Sounds.Where(s => s.Enabled).ToList(), host.FilterPresets);
+        Pieces.Changed += () => FromBuilder(Pieces.ToText());
         CopyTags = new RelayCommand(() => { if (_text.Trim().Length == 0) return; ui.CopyText(_text); Note.Ok("Copied. Paste it into a Speak step or a command."); });
         PasteTags = new RelayCommand(() =>
         {
             if (ui.ReadClipboardText()?.Trim() is not { Length: > 0 } pasted) { Note.Warn("There is no text to paste. Copy a message with [tags] first."); return; }
             Text = pasted;
-            Note.Ok("Pasted into lines.");
+            Note.Ok("Pasted.");
         });
         (Lines.Speak, Lines.CopyTags, Lines.PasteTags) = (Speak, CopyTags, PasteTags);
+        (Lines.Speak, Lines.CopyTags, Lines.PasteTags) = (Speak, CopyTags, PasteTags);
+        (Pieces.Speak, Pieces.CopyTags, Pieces.PasteTags) = (Speak, CopyTags, PasteTags);
         LoadChoices();
         Lines.Load("", Resolve(Voice));
         Refresh();
     }
 
-    // ---- Lines: the message as lines, each with a voice, words, a sound and filters. Text holds the same message as tags.
-    bool _useLines = true;
+    // ---- Three ways to write a message. Simple: lines, each a voice, words, a sound and filters. Advanced: pieces
+    // in any order, like recipe steps. Text: type [tags]. All three hold the same message as Text, so Speak, Preview,
+    // Recent, Use again and Up work in each.
+    int _mode;
     bool _fromLines;
-    /// <summary>The line builder. Its tag text is Text, so Speak, Preview, Recent and Up work the same in both modes.</summary>
     public SpeakBuilder Lines { get; }
-    public IReadOnlyList<string> Modes { get; } = new[] { "Lines", "Text" };
-    /// <summary>0 is Lines, 1 is Text, for the switch above the message.</summary>
-    public int ModeIndex { get => _useLines ? 0 : 1; set => UseLines = value == 0; }
-    public bool UseLines
+    public PiecesBuilder Pieces { get; }
+    public IReadOnlyList<string> Modes { get; } = new[] { "Simple", "Advanced", "Text" };
+    /// <summary>0 is Simple, 1 is Advanced, 2 is Text, for the switch above the message.</summary>
+    public int ModeIndex
     {
-        get => _useLines;
+        get => _mode;
         set
         {
-            if (value == _useLines) return;
-            _useLines = value;
-            if (value) Lines.Load(_text, Resolve(Voice));
-            Raise(); Raise(nameof(UseText)); Raise(nameof(ModeIndex)); Raise(nameof(HasFilterHint));
+            if (value == _mode || value < 0 || value > 2) return;
+            _mode = value;
+            LoadBuilder(_text);
+            Raise(); Raise(nameof(UseLines)); Raise(nameof(UsePieces)); Raise(nameof(UseText)); Raise(nameof(ShowVoice)); Raise(nameof(HasFilterHint));
         }
     }
-    public bool UseText => !_useLines;
-    /// <summary>Copies the message as tag text, for a recipe or a command.</summary>
-    public RelayCommand CopyTags { get; }
-    /// <summary>Reads tag text from the clipboard into lines.</summary>
-    public RelayCommand PasteTags { get; }
+    public bool UseLines { get => _mode == 0; set { if (value) ModeIndex = 0; else if (_mode == 0) ModeIndex = 2; } }
+    public bool UsePieces { get => _mode == 1; set { if (value) ModeIndex = 1; } }
+    public bool UseText => _mode == 2;
+    /// <summary>The voice picker at the top: Advanced picks voices with Voice pieces instead.</summary>
+    public bool ShowVoice => _mode != 1;
+
+    void LoadBuilder(string text)
+    {
+        if (_mode == 0) Lines?.Load(text, Resolve(Voice));
+        else if (_mode == 1) Pieces?.Load(text);
+    }
+
+    void FromBuilder(string text)
+    {
+        _fromLines = true;
+        try { Text = text; }
+        finally { _fromLines = false; }
+    }
 
     void FromLines()
     {
@@ -227,6 +245,11 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu, IRowMenus
         }
         finally { _fromLines = false; }
     }
+    /// <summary>Copies the message as tag text, for a recipe or a command.</summary>
+    public RelayCommand CopyTags { get; }
+    /// <summary>Reads tag text from the clipboard into pieces.</summary>
+    public RelayCommand PasteTags { get; }
+
 
     /// <summary>Ready-made recipes for this page, one click each. Settings > Show starter recipes hides them.</summary>
     public StarterPanel Starters { get; }
@@ -234,7 +257,7 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu, IRowMenus
     public override string Title => "Speak";
     public override string? Subtitle => null;
 
-    public string Text { get => _text; set { if (Set(ref _text, value)) { if (!_stepping) _recall = -1; if (_useLines && !_fromLines) Lines?.Load(value, Resolve(Voice)); PreviousInput?.NotifyCanExecuteChanged(); NextInput?.NotifyCanExecuteChanged(); Raise(nameof(CountText)); Raise(nameof(TooLong)); Raise(nameof(FilterHint)); Raise(nameof(HasFilterHint)); } } }
+    public string Text { get => _text; set { if (Set(ref _text, value)) { if (!_stepping) _recall = -1; if (!_fromLines) LoadBuilder(value); PreviousInput?.NotifyCanExecuteChanged(); NextInput?.NotifyCanExecuteChanged(); Raise(nameof(CountText)); Raise(nameof(TooLong)); Raise(nameof(FilterHint)); Raise(nameof(HasFilterHint)); } } }
 
     /// <summary>
     /// Under the tag lists once a [filter] tag is still on at the end: "Echo is on to the end. Write [/echo] where it should stop."
@@ -255,7 +278,7 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu, IRowMenus
             return $"{string.Join(" and ", names)} {(names.Count == 1 ? "is" : "are")} on to the end. Write {closing} where it should stop.";
         }
     }
-    public bool HasFilterHint => !_useLines && FilterHint.Length > 0;
+    public bool HasFilterHint => UseText && FilterHint.Length > 0;
     public string CountText => $"{SpeechQueue.Readable(_text).Length} character{(SpeechQueue.Readable(_text).Length == 1 ? "" : "s")}";
     public bool TooLong => SpeechQueue.Readable(_text).Length > SpeechQueue.MaxLength;
     public IReadOnlyList<VoiceChoice> VoiceChoices { get => _choices; private set => Set(ref _choices, value); }
@@ -342,6 +365,14 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu, IRowMenus
                 MenuEntry.Do("Move down", () => Lines.Move(line, 1), "\uE74B"),
                 MenuEntry.Do("Remove", () => line.Remove.Execute(null), Glyphs.Delete),
             };
+        if (row is SpeakPiece piece)
+            return new[]
+            {
+                MenuEntry.Do("Duplicate", () => Pieces.Duplicate(piece), Glyphs.Copy),
+                MenuEntry.Do("Move up", () => Pieces.Move(piece, -1), "\uE74A"),
+                MenuEntry.Do("Move down", () => Pieces.Move(piece, 1), "\uE74B"),
+                MenuEntry.Do("Remove", () => piece.Remove.Execute(null), Glyphs.Delete),
+            };
         if (row is not SpeechRow r) return null;
         var list = new List<MenuEntry>
         {
@@ -423,6 +454,7 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu, IRowMenus
         FilterTags = filterTags;
         Raise(nameof(ManyVoiceTags)); Raise(nameof(ManySoundTags));
         Lines?.Refresh();
+        Pieces?.Refresh();
         Voice = VoiceChoices.FirstOrDefault(c => c.Key == keep) ?? VoiceChoices.FirstOrDefault(c => c.Key == Store.Default?.Id) ?? VoiceChoices.FirstOrDefault();
         Raise(nameof(HasVoices));
     }

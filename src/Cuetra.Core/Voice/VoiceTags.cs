@@ -27,6 +27,11 @@ public sealed record FilterTag(string Name, AudioFilter Filter)
         kind.Settings.FirstOrDefault(s => s.Key == "mix") ?? kind.Settings.FirstOrDefault();
 }
 
+public enum TagPieceKind { Words, Voice, Sound, Filter, FilterOff }
+
+/// <summary>One piece of a message as VoiceTags.Read finds it: words, or a voice, sound or filter tag. Filter holds the values a filter tag set.</summary>
+public sealed record TagPiece(TagPieceKind Kind, string Text, VoiceAlias? Voice = null, VoiceSound? Sound = null, FilterTag? Filter = null);
+
 /// <summary>
 /// Splits "[Plankton] Hello! [Spongebob] Hi!" into one part per voice. A tag is a voice's full
 /// name, or the start of exactly one name. A tag that names no voice, or more than one, stays in
@@ -55,10 +60,7 @@ public static class VoiceTags
         foreach (Match m in Tag.Matches(text))
         {
             var name = m.Groups[1].Value.Trim();
-            var voice = Match(name, voices);
-            // [echo] with a voice called Echo Chamber: a filter's full name beats the start of a voice's name.
-            if (voice is not null && !string.Equals(voice.Name, name, StringComparison.OrdinalIgnoreCase)
-                && filters?.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) == true) voice = null;
+            var voice = VoiceFor(name, voices, filters);
             if (voice is null)
             {
                 // A sound effect, by its full name: it plays here and the voice carries on after it.
@@ -116,6 +118,66 @@ public static class VoiceTags
         static bool Same(IReadOnlyList<AudioFilter> a, IReadOnlyList<AudioFilter> b) =>
             a.Count == b.Count && a.Zip(b).All(x => x.First.Type == x.Second.Type && x.First.Settings.Count == x.Second.Settings.Count
                 && x.First.Settings.All(kv => x.Second.Settings.TryGetValue(kv.Key, out var v) && v == kv.Value));
+    }
+
+    /// <summary>
+    /// The message in order, one piece per tag or stretch of words, for building it piece by piece:
+    /// "[sfx] [echo 70] Hi [Wallace] [/echo] lad" gives a sound, a filter with its values, words, a voice,
+    /// a filter off and words. Tags are read the way Split reads them, so [echo] while echo is on is an off,
+    /// and a tag that names nothing stays in the words.
+    /// </summary>
+    public static IReadOnlyList<TagPiece> Read(string text, IReadOnlyList<VoiceAlias> voices, IReadOnlyList<VoiceSound>? sounds = null, IReadOnlyList<FilterTag>? filters = null)
+    {
+        var pieces = new List<TagPiece>();
+        var on = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var words = new System.Text.StringBuilder();
+        var at = 0;
+        foreach (Match m in Tag.Matches(text))
+        {
+            var name = m.Groups[1].Value.Trim();
+            TagPiece? piece = null;
+            if (VoiceFor(name, voices, filters) is { } voice) { piece = new TagPiece(TagPieceKind.Voice, voice.Name, Voice: voice); on.Clear(); }
+            else if (sounds?.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)) is { } sound) piece = new TagPiece(TagPieceKind.Sound, sound.Name, Sound: sound);
+            else
+            {
+                var closing = name.StartsWith('/');
+                var (tag, args) = FindFilter(closing ? name[1..].Trim() : name, filters);
+                if (tag is not null)
+                {
+                    if (closing || (args.Length == 0 && on.Contains(tag.Name))) { piece = new TagPiece(TagPieceKind.FilterOff, tag.Name, Filter: tag); on.Remove(tag.Name); }
+                    else
+                    {
+                        var set = args.Length == 0 || tag.IsPreset ? tag with { Filter = tag.Filter.Copy() } : tag with { Filter = WithValues(tag, args, name, null) };
+                        piece = new TagPiece(TagPieceKind.Filter, tag.Name, Filter: set);
+                        on.Add(tag.Name);
+                    }
+                }
+            }
+            if (piece is null) continue;   // names nothing: stays in the words
+            words.Append(text, at, m.Index - at);
+            Words();
+            pieces.Add(piece);
+            at = m.Index + m.Length;
+        }
+        words.Append(text, at, text.Length - at);
+        Words();
+        return pieces;
+
+        void Words()
+        {
+            var said = words.ToString().Trim();
+            words.Clear();
+            if (said.Length > 0) pieces.Add(new TagPiece(TagPieceKind.Words, said));
+        }
+    }
+
+    /// <summary>The voice a tag switches to. [echo] with a voice called Echo Chamber: a filter's full name beats the start of a voice's name.</summary>
+    static VoiceAlias? VoiceFor(string name, IReadOnlyList<VoiceAlias> voices, IReadOnlyList<FilterTag>? filters)
+    {
+        var voice = Match(name, voices);
+        if (voice is not null && !string.Equals(voice.Name, name, StringComparison.OrdinalIgnoreCase)
+            && filters?.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) == true) return null;
+        return voice;
     }
 
     /// <summary>The filter a tag names, and what follows its name: "echo" gives Echo and "", "echo delay=300" gives Echo and "delay=300".</summary>

@@ -10233,6 +10233,98 @@
         </Border>
     </DataTemplate>
 
+    <!-- Speak's pieces: voices, words, sounds and filters in any order, like recipe steps. Then the add palette and the message as tag text. -->
+    <DataTemplate DataType="{x:Type vm:PiecesBuilder}">
+        <StackPanel>
+            <ItemsControl ItemsSource="{Binding Pieces}" Focusable="False" views:DragRows.List="True" AutomationProperties.Name="Pieces" />
+            <TextBlock Text="Add pieces in the order they play. Start with a Voice, or it speaks in your default voice." Style="{StaticResource Muted}" Margin="2,0,0,10"
+                       Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />
+            <WrapPanel Margin="0,2,0,0">
+                <TextBlock Text="Add" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="2,0,10,6" />
+                <Button Style="{StaticResource ToolButton}" Command="{Binding AddPiece}" CommandParameter="Voice" Margin="0,0,6,6" ToolTip="Switch voice from here" AutomationProperties.Name="Add a voice piece">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="20" Height="20" CornerRadius="5" views:Tile.Color="#F27A54" Margin="0,0,8,0"><TextBlock Text="&#xE720;" Style="{StaticResource Glyph}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Text="Voice" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding AddPiece}" CommandParameter="Words" Margin="0,0,6,6" ToolTip="What the voice says" AutomationProperties.Name="Add a words piece">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="20" Height="20" CornerRadius="5" views:Tile.Color="#9A9AA3" Margin="0,0,8,0"><TextBlock Text="&#xE8D2;" Style="{StaticResource Glyph}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Text="Words" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding AddPiece}" CommandParameter="Sound" Margin="0,0,6,6" ToolTip="Play a sound here" AutomationProperties.Name="Add a sound piece" IsEnabled="{Binding HasSounds}">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="20" Height="20" CornerRadius="5" views:Tile.Color="#5BC0DE" Margin="0,0,8,0"><TextBlock Text="&#xE767;" Style="{StaticResource Glyph}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Text="Sound" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding AddPiece}" CommandParameter="Filter" Margin="0,0,6,6" ToolTip="Turn a filter on from here" AutomationProperties.Name="Add a filter piece">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="20" Height="20" CornerRadius="5" views:Tile.Color="#B6A3FF" Margin="0,0,8,0"><TextBlock Text="&#xE9E9;" Style="{StaticResource Glyph}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Text="Filter" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding AddPiece}" CommandParameter="FilterOff" Margin="0,0,6,6" ToolTip="Turn a filter off from here. A new voice also starts with no filters." AutomationProperties.Name="Add a stop filter piece">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="20" Height="20" CornerRadius="5" views:Tile.Color="#9A9AA3" Margin="0,0,8,0"><TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Text="Stop filter" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+            <DockPanel Margin="0,6,0,0">
+                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="Paste" Padding="8,2" FontSize="12.5" Margin="6,0,0,0" ToolTip="Paste a message with [tags] into pieces"
+                        Command="{Binding PasteTags}" AutomationProperties.Name="Paste tags" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="Copy" Padding="8,2" FontSize="12.5" ToolTip="Copy the message as [tags], for a Speak step, a command or a redemption"
+                        Command="{Binding CopyTags}" AutomationProperties.Name="Copy tags" />
+                <TextBlock Text="{Binding TagText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding TagText}" VerticalAlignment="Center" Margin="2,0,10,0" />
+            </DockPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- One piece: grip, tile, what it is, its picker, and for a filter its settings. Right-click to duplicate or move it. -->
+    <DataTemplate DataType="{x:Type vm:SpeakPiece}">
+        <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10" Padding="4,6,8,6" Margin="0,0,0,6"
+                views:RowMenu.Enabled="True">
+            <StackPanel>
+                <DockPanel>
+                    <views:DragGrip DockPanel.Dock="Left" Width="16" />
+                    <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="7" views:Tile.Color="{Binding Color}" Margin="2,0,10,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" FontWeight="SemiBold" Width="86" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding Remove}" Width="28" Height="28" Margin="6,0,0,0"
+                            ToolTip="Remove" AutomationProperties.Name="{Binding Title, StringFormat=Remove {0}}">
+                        <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="10" />
+                    </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding Toggle}" Padding="8,2" Margin="8,0,0,0" ToolTip="Settings for this filter"
+                            AutomationProperties.Name="Filter settings" Visibility="{Binding HasSettings, Converter={StaticResource BoolToVisible}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Summary}" FontSize="12.5" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="{Binding HasSummary, Converter={StaticResource BoolToVisible}}" />
+                            <TextBlock Text="{Binding Chevron}" Style="{StaticResource Glyph}" FontSize="10" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Grid>
+                        <ComboBox ItemsSource="{Binding Owner.Voices}" SelectedItem="{Binding Voice}" DisplayMemberPath="Name" MinHeight="34" MaxWidth="320" HorizontalAlignment="Left" MinWidth="220"
+                                  AutomationProperties.Name="Voice to switch to" Visibility="{Binding IsVoice, Converter={StaticResource BoolToVisible}}" />
+                        <TextBox Text="{Binding Words, UpdateSourceTrigger=PropertyChanged}" Tag="What the voice says..." MinHeight="34" VerticalContentAlignment="Center"
+                                 AutomationProperties.Name="Words" Visibility="{Binding IsWords, Converter={StaticResource BoolToVisible}}">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding Owner.Speak}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                        <ComboBox ItemsSource="{Binding Owner.Sounds}" SelectedItem="{Binding Sound}" MinHeight="34" MaxWidth="320" HorizontalAlignment="Left" MinWidth="220"
+                                  AutomationProperties.Name="Sound to play" Visibility="{Binding IsSound, Converter={StaticResource BoolToVisible}}" />
+                        <ComboBox ItemsSource="{Binding Owner.Filters}" SelectedItem="{Binding FilterPick}" DisplayMemberPath="Name" MinHeight="34" MaxWidth="320" HorizontalAlignment="Left" MinWidth="220"
+                                  AutomationProperties.Name="Filter" Visibility="{Binding IsFilter, Converter={StaticResource BoolToVisible}}" />
+                    </Grid>
+                </DockPanel>
+                <ItemsControl ItemsSource="{Binding Settings.Settings}" Focusable="False" Margin="56,8,40,2" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding Expanded}" />
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
     <!-- Speak's line builder: one card per line, then Add line and the message as tag text. -->
     <DataTemplate DataType="{x:Type vm:SpeakBuilder}">
         <StackPanel>
@@ -10319,7 +10411,7 @@
                         </DockPanel>
                         <DockPanel>
                         <ListBox DockPanel.Dock="Right" Style="{StaticResource SegmentList}" ItemsSource="{Binding Modes}" SelectedIndex="{Binding ModeIndex}" VerticalAlignment="Center"
-                                 AutomationProperties.Name="Build the message as lines or as text" ToolTip="Lines: a voice, words, a sound and filters on each line. Text: type [tags] yourself." />
+                                 AutomationProperties.Name="How to write the message" ToolTip="Simple: a voice, words, a sound and filters on each line. Advanced: voices, words, sounds and filters in any order. Text: type [tags] yourself." />
                         <StackPanel Orientation="Horizontal">
                             <ComboBox ItemsSource="{Binding VoiceChoices}" SelectedItem="{Binding Voice}" Width="300" MinHeight="40"
                                       AutomationProperties.Name="Voice" IsEnabled="{Binding HasVoices}" Visibility="{Binding UseText, Converter={StaticResource BoolToVisible}}">
@@ -10341,6 +10433,7 @@
                         </StackPanel>
                         </DockPanel>
                         <ContentControl Content="{Binding Lines}" Focusable="False" Margin="0,12,0,0" Visibility="{Binding UseLines, Converter={StaticResource BoolToVisible}}" />
+                        <ContentControl Content="{Binding Pieces}" Focusable="False" Margin="0,12,0,0" Visibility="{Binding UsePieces, Converter={StaticResource BoolToVisible}}" />
                         <StackPanel Visibility="{Binding UseText, Converter={StaticResource BoolToVisible}}">
                         <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="False" TextWrapping="Wrap" MinHeight="96" Margin="0,12,0,0" Padding="12,10"
                                  VerticalContentAlignment="Top" Tag="Type a message to speak..." AutomationProperties.Name="What to say"

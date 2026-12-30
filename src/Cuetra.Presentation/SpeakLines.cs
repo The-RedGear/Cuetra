@@ -136,28 +136,9 @@ public sealed class SpeakBuilder : ObservableObject
     static bool SameFilters(IReadOnlyList<AudioFilter> a, IReadOnlyList<AudioFilter> b) =>
         a.Count == b.Count && a.Zip(b).All(x => x.First.Type == x.Second.Type && x.First.Settings.All(kv => x.Second.Settings.GetValueOrDefault(kv.Key) == kv.Value));
 
-    /// <summary>
-    /// A filter as a tag: [echo] with its defaults, [echo 50] when only its main setting changed,
-    /// [echo delay=300 mix=40] otherwise. A preset is [Its name]. A filter that is off is left out.
-    /// </summary>
-    internal static string? TagFor(AudioFilter f, AudioFilterPresets? presets)
-    {
-        if (string.Equals(f.On?.Trim(), "false", StringComparison.OrdinalIgnoreCase)) return null;
-        if (string.Equals(f.Type, AudioFilter.PresetType, StringComparison.OrdinalIgnoreCase))
-        {
-            var key = f.Settings.GetValueOrDefault("preset") ?? "";
-            return "[" + (presets?.Find(key)?.Name ?? key) + "]";
-        }
-        if (AudioFilterKinds.Find(f.Type) is not { } kind) return null;
-        var name = kind.Name.ToLowerInvariant();
-        var changed = kind.Settings.Where(s => f.Settings.GetValueOrDefault(s.Key)?.Trim() is { Length: > 0 } v && !IsDefault(s, v)).ToList();
-        if (changed.Count == 0) return $"[{name}]";
-        if (changed.Count == 1 && changed[0] == FilterTag.Main(kind)) return $"[{name} {f.Settings[changed[0].Key].Trim()}]";
-        return $"[{name} {string.Join(" ", changed.Select(s => s.Key + "=" + f.Settings[s.Key].Trim()))}]";
-    }
-
-    static bool IsDefault(AudioFilterSetting s, string value) =>
-        AudioFilterChain.ParseRange(value) is { } r && r.Low == s.Default && r.High == s.Default;
+    /// <summary>A filter as a tag, written the same way as Advanced pieces write it.</summary>
+    internal static string? TagFor(AudioFilter f, AudioFilterPresets? presets) =>
+        string.Equals(f.On?.Trim(), "false", StringComparison.OrdinalIgnoreCase) ? null : PiecesBuilder.TagFor(f, presets);
 }
 
 /// <summary>One line of a spoken message: a voice, its words, a sound at the end, and filters for this line only.</summary>

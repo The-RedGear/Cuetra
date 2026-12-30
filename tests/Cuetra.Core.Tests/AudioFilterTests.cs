@@ -447,6 +447,110 @@ public class AudioFilterTests
         Assert.Equal("pasted", lines.Lines.Single().Words);
     }
 
+    [Fact]
+    public void Read_gives_the_message_piece_by_piece_in_order()
+    {
+        var a = new VoiceAlias { Id = "a", Name = "Ann" };
+        var w = new VoiceAlias { Id = "w", Name = "Wallace" };
+        var fart = new VoiceSound { Name = "Fart" };
+        var parts = VoiceTags.Read("[Fart] [echo 70] Hi [echo] there [Wallace] [nope] lad [/pitch]", [a, w], [fart], FilterTag.All(null));
+        Assert.Equal(new[] { "Sound:Fart", "Filter:Echo", "Words:Hi", "FilterOff:Echo", "Words:there", "Voice:Wallace", "Words:[nope] lad", "FilterOff:Pitch" },
+            parts.Select(p => p.Kind + ":" + p.Text));
+        Assert.Equal("70", parts[1].Filter!.Filter.Settings["mix"]);
+    }
+
+    [Fact]
+    public async Task Speak_pieces_go_in_any_order_write_tags_read_them_back_and_speak()
+    {
+        await using var s = new Setup();
+        s.Host.Voices.Save(new VoiceAlias { Name = "Sgt Johnson", Engine = "tone", EngineVoice = "t" });
+        s.Host.Voices.Save(new VoiceAlias { Name = "Wallace", Engine = "tone", EngineVoice = "t" });
+        s.Host.Voices.SaveSound(new VoiceSound { Name = "Fart", Files = { new SoundFile { Path = Path.Combine(s.Folder("f.wav"), "f.wav") } } });
+        s.Host.Voices.SaveSettings(new VoiceSettings { PreviewDevice = "Headphones" });
+        var ui = new PresentationTests.FakeShell();
+        var speak = new VoiceSpeakPage(s.Host, ui);
+        speak.Voice = speak.VoiceChoices.First(v => v.Name == "Sgt Johnson");   // picked on Simple or Text
+        Assert.True(speak.UseLines);   // Simple is the default
+        speak.ModeIndex = 1;
+        Assert.True(speak.UsePieces);
+        Assert.False(speak.ShowVoice);   // Advanced picks voices with pieces
+        var b = speak.Pieces;
+        Assert.Empty(b.Pieces);   // starts blank
+
+        // A sound and a filter can come before anything is said.
+        b.AddPiece.Execute("Sound");
+        b.AddPiece.Execute("Filter");
+        var echo = b.Pieces[1];
+        echo.FilterPick = b.Filters.First(f => f.Name == "Echo");
+        Assert.False(echo.Settings!.CanWeigh);
+        Assert.DoesNotContain(echo.Settings.BuildMenu(), m => m.Header.Contains("weight"));
+        echo.Settings.Settings.First(x => x.Spec.Key == "mix").Value = "70";
+        Assert.Equal("70", echo.Summary);
+        b.AddPiece.Execute("Words");
+        b.Pieces[2].Words = "We're all miserable failures!";
+        b.AddPiece.Execute("Voice");
+        b.Pieces[3].Voice = b.Voices.First(v => v.Name == "Wallace");
+        b.AddPiece.Execute("Filter");
+        b.Pieces[4].FilterPick = b.Filters.First(f => f.Name == "Echo");
+        b.AddPiece.Execute("Words");
+        b.Pieces[5].Words = "HELP ME LAD";
+        b.AddPiece.Execute("FilterOff");
+        Assert.Equal("Echo", b.Pieces[6].FilterPick!.Name);   // stops the filter turned on before it
+        const string tags = "[Fart] [echo 70] We're all miserable failures! [Wallace] [echo] HELP ME LAD [/echo]";
+        Assert.Equal(tags, speak.Text);
+        Assert.Equal("Sgt Johnson", speak.Voice!.Name);   // pieces never change the voice picked elsewhere
+
+        // Echo twice in a row: the second is written with its value, so it changes echo instead of turning it off.
+        b.Duplicate(echo);
+        Assert.StartsWith("[Fart] [echo 70] [echo 70] We're", b.ToText());
+        b.Remove(b.Pieces[2]);
+
+        // Drag: the sound moves after the words.
+        b.Drop(b.Pieces[0], b.Pieces[2], DropPlace.After);
+        Assert.Equal("[echo 70] We're all miserable failures! [Fart] [Wallace] [echo] HELP ME LAD [/echo]", b.ToText());
+        b.Drop(b.Pieces[2], b.Pieces[0], DropPlace.Before);
+        Assert.Equal(tags, b.ToText());
+
+        // Tag text reads back into the same pieces.
+        speak.ModeIndex = 2;
+        speak.Text = "";
+        speak.Text = tags;
+        speak.ModeIndex = 1;
+        Assert.Equal(new[] { SpeakPieceKind.Sound, SpeakPieceKind.Filter, SpeakPieceKind.Words, SpeakPieceKind.Voice, SpeakPieceKind.Filter, SpeakPieceKind.Words, SpeakPieceKind.FilterOff },
+            b.Pieces.Select(p => p.Kind));
+        Assert.Equal("70", b.Pieces[1].Summary);
+        Assert.Equal(tags, b.ToText());
+        speak.Text = "[Wallace] [echo delay=500 mix=40] [pitch] hey";
+        Assert.Equal("delay=500 mix=40", b.Pieces[1].Summary);
+        Assert.Equal("[Wallace] [echo delay=500 mix=40] [pitch] hey", b.ToText());
+
+        // Preview plays the whole message on the preview device, outside the queue.
+        speak.Text = tags;
+        await speak.Preview.ExecuteAsync();
+        Assert.Equal("Headphones", s.Output.Last.Device);
+        Assert.Empty(s.Host.Speech.Messages);
+
+        // Speak: the sound and first words in Sgt Johnson with echo, then Wallace.
+        speak.Speak.Execute(null);
+        var said = s.Host.Speech.Messages.Single();
+        await said.Spoken;
+        Assert.Equal(new[] { "Sgt Johnson", "Sgt Johnson", "Wallace" }, said.Parts.Select(p => p.Voice.Name));
+        Assert.Equal("Fart", said.Parts[0].Sound!.Name);
+        Assert.Equal(new[] { 0, 1, 1 }, said.Parts.Select(p => p.TagFilters.Count));
+        Assert.Empty(b.Pieces);   // cleared for the next message
+
+        // Use again puts it back as pieces; Copy gives the tags; Paste reads them in.
+        await Until(() => speak.Recent.Count == 1);
+        speak.UseAgain.Execute(speak.Recent[0]);
+        Assert.Equal(7, b.Pieces.Count);
+        b.CopyTags!.Execute(null);
+        Assert.Equal(tags, ui.Clipboard);
+        ui.Clipboard = "[Wallace] pasted";
+        b.PasteTags!.Execute(null);
+        Assert.Equal(new[] { "Wallace", "pasted" }, b.Pieces.Select(p => p.IsVoice ? p.Voice!.Name : p.Words));
+        Assert.Contains(speak.MenuFor(b.Pieces[0])!, m => m.Header == "Duplicate");
+    }
+
     static async Task Until(Func<bool> done)
     {
         for (var i = 0; i < 200 && !done(); i++) await Task.Delay(20);
