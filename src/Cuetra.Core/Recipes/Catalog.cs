@@ -483,6 +483,9 @@ public static class Catalog
         ("pngtuber.move-stop", "PNG Tuber", null),
         ("pngtuber.motion", "PNG Tuber", null),
         ("pngtuber.blink", "PNG Tuber", null),
+        ("pngtuber.filter-add", "PNG Tuber", null),
+        ("pngtuber.filter-remove", "PNG Tuber", null),
+        ("pngtuber.filter-amount", "PNG Tuber", null),
 
         ("web.fetch", "Files and web", null),
         ("file.read", "Files and web", null),

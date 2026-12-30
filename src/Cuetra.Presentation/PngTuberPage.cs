@@ -68,6 +68,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         _s.Host.Voices.Changed += () => ui.Post(RebuildLooks);
         InitParts();
         InitMotion();
+        RaiseFilters();
         RefreshMics();
         RebuildExpressions();
         RebuildLooks();
@@ -222,6 +223,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         Raise(nameof(MoveWhenChoices)); Raise(nameof(MoveWhen));
         RaiseShows();
         RaisePictures();
+        RaiseFilters();
     }
 
     // ------------------------------------------------------------------ looks for voices
@@ -504,6 +506,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         if (moves != _lastMoves) { _lastMoves = moves; RaiseMoves(); }
         Raise(nameof(PlayText));
         Raise(nameof(BlinkHint));
+        FiltersMaybeChanged();
         RaiseStage();
     }
 

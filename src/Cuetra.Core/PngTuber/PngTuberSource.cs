@@ -4,7 +4,8 @@ namespace Cuetra.Core.PngTuber;
 /// The PNG Tuber browser source: /pngtuber. It reads the avatar from /pngtuber.json and asks
 /// /pngtuber/live, which answers the moment talking starts or stops, so the mouth moves with no lag
 /// from polling. The canvas is fitted into whatever size the browser source is. Motion, moves, springy
-/// parts and blinking run in one animation loop that does the same sums as <see cref="PngAnimate"/>.
+/// parts, blinking and filter fades run in one animation loop that does the same sums as <see cref="PngAnimate"/>
+/// and <see cref="PngFilters"/>.
 /// </summary>
 public static class PngTuberSource
 {
@@ -30,6 +31,72 @@ public static class PngTuberSource
           let avatar = null, rev = null, v = -1, talking = false, expression = null, hidden = [];
           let blinking = false, nextBlink = 0, blinkSeq = null, move = null, moveSeq = null, moveLoop = false, moveStart = 0;
           let talk = 0, talkStart = -1e9, last = 0, els = [];
+          // Filters: what each target (the whole avatar is '', a part is its id) shows, and its fade.
+          let fx = {}, filtersSeen = null;
+          const NEUTRAL = { shift: 0, saturation: 100, brightness: 100, contrast: 100, grayscale: 0, sepia: 0, invert: 0, blur: 0, glow: 0, outline: 0, shadow: 0, seethrough: 0 };
+          function rgba(c) {
+            c = (c || '#FFFFFF').replace('#', '');
+            const h = i => parseInt(c.substr(i, 2), 16) / 255;
+            return c.length === 8 ? [h(2), h(4), h(6), h(0)] : [h(0), h(2), h(4), 1];
+          }
+          const col = c => { const [r, g, b, a] = rgba(c); return `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${Math.round(a * 100) / 100})`; };
+          const hex2 = v => Math.round(Math.min(Math.max(v, 0), 1) * 255).toString(16).padStart(2, '0');
+          // The same kinds in the same order slide; otherwise the old ones fade out while the new ones fade in.
+          function blend(from, to, f) {
+            if (f >= 1) return to;
+            if (f <= 0) return from;
+            const L = (x, y) => x + (y - x) * f;
+            if (from.length === to.length && from.every((x, i) => x.kind === to[i].kind))
+              return from.map((a, i) => {
+                const b = to[i], ca = rgba(a.color), cb = rgba(b.color);
+                const c = ca.map((v, j) => L(v, cb[j]));
+                return { kind: b.kind, amount: L(a.amount, b.amount), softness: L(a.softness, b.softness), color: b.color ? '#' + hex2(c[3]) + hex2(c[0]) + hex2(c[1]) + hex2(c[2]) : '' };
+              });
+            const toward = (x, by) => ({ ...x, amount: x.amount + ((NEUTRAL[x.kind] || 0) - x.amount) * by });
+            return from.map(x => toward(x, f)).concat(to.map(x => toward(x, 1 - f)));
+          }
+          function css(list) {
+            const n = v => Math.round(v * 100) / 100, out = [];
+            for (const x of list || []) {
+              const a = x.amount;
+              if (x.kind === 'shift') out.push(`hue-rotate(${n(a)}deg)`);
+              else if (x.kind === 'saturation') out.push(`saturate(${n(a)}%)`);
+              else if (['brightness', 'contrast', 'grayscale', 'sepia', 'invert'].includes(x.kind)) out.push(`${x.kind}(${n(a)}%)`);
+              else if (x.kind === 'blur') out.push(`blur(${n(a)}px)`);
+              else if (x.kind === 'glow') out.push(`drop-shadow(0 0 ${n(a)}px ${col(x.color)})`);
+              else if (x.kind === 'outline') for (const [dx, dy] of [[a, 0], [-a, 0], [0, a], [0, -a]]) out.push(`drop-shadow(${n(dx)}px ${n(dy)}px 0 ${col(x.color)})`);
+              else if (x.kind === 'shadow') out.push(`drop-shadow(${n(a)}px ${n(a)}px ${n(x.softness)}px ${col(x.color)})`);
+              else if (x.kind === 'seethrough') out.push(`opacity(${n(100 - a)}%)`);
+            }
+            return out.length ? out.join(' ') : 'none';
+          }
+          // The whole avatar is filtered as one; a group covers the parts in it; a part with pictures, its own pictures.
+          function targets(key) {
+            if (key === '') return [av];
+            const el = els.find(e => e.part.id === key);
+            if (!el) return [];
+            return el.part.group ? [el] : [...el.children].filter(c => c.tagName === 'IMG');
+          }
+          function paint(key, list) { const c = css(list); for (const t of targets(key)) t.style.filter = c === 'none' ? '' : c; }
+          function setFilters(lists) {
+            const now = performance.now(), fade = Math.max(0, (avatar && avatar.fade) || 0), next = {};
+            for (const l of lists) next[l.part] = l.filters || [];
+            for (const key of new Set([...Object.keys(fx), ...Object.keys(next)])) {
+              const g = fx[key] || { cur: [] }, to = next[key] || [];
+              fx[key] = { from: g.cur, to, cur: fade ? g.cur : to, start: now };
+              if (!fade) paint(key, to);
+            }
+          }
+          function fadeFilters(ms) {
+            const fade = Math.max(0, (avatar && avatar.fade) || 0);
+            for (const key in fx) {
+              const g = fx[key];
+              if (g.cur === g.to) continue;
+              const f = fade ? (ms - g.start) / fade : 1;
+              g.cur = f >= 1 ? g.to : blend(g.from, g.to, f * f * (3 - 2 * f));
+              paint(key, g.cur);
+            }
+          }
           function fit() {
             if (!avatar) return;
             const s = Math.min(innerWidth / avatar.width, innerHeight / avatar.height);
@@ -122,6 +189,7 @@ public static class PngTuberSource
           function frame(ms) {
             requestAnimationFrame(frame);
             if (!avatar) return;
+            fadeFilters(ms);
             const now = ms / 1000, dt = last ? now - last : 0;
             last = now;
             talk += ((talking ? 1 : 0) - talk) * Math.min(1, dt * 12);
@@ -179,6 +247,8 @@ public static class PngTuberSource
             hasBlink = !!av.querySelector('img[data-when="blink"]');
             if (move) move = (a.moves || []).find(m => m.id === move.id) || null;
             help.style.display = (a.parts || []).some(p => (p.variants || []).length) ? 'none' : 'grid';
+            av.style.filter = '';
+            for (const key in fx) paint(key, fx[key].cur);
             fit();
             show();
           }
@@ -204,6 +274,8 @@ public static class PngTuberSource
               }
               if (blinkSeq !== null && r.blink !== blinkSeq && hasBlink) { blinking = true; show(); setTimeout(() => { blinking = false; show(); }, (avatar.blink || {}).shut || 120); }
               blinkSeq = r.blink;
+              const seen = JSON.stringify(r.filters || []);
+              if (seen !== filtersSeen) { filtersSeen = seen; setFilters(r.filters || []); }
               v = r.v;
               setTimeout(live, 0);
             } catch (x) { setTimeout(live, 1000); }   // Cuetra is closed or restarting

@@ -11,6 +11,8 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
     /// <summary>What Change PNG Tuber setting can change.</summary>
     public static readonly string[] Settings = ["mic", "talk at", "stay open", "size", "x", "y", "move by", "hop", "hop height", "voices move the mouth", "sounds move the mouth", "sound expression", "canvas size", "mode", "blink", "blink every", "blink shut"];
     public static readonly string[] ExpressionSettings = ["name", "hotkey", "go back after"];
+    public const string AnyFilter = "any";
+    public static readonly string[] FilterNames = PngFilters.Kinds.Select(k => k.Name).ToArray();
 
     public static readonly StepInfo[] Definitions =
     [
@@ -66,6 +68,23 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
             new("speed", "Speed", ArgKind.Text, false, "1 is normal, 0.25 to 3.", "")]),
         new("pngtuber.blink", "PNG Tuber", "Blink PNG Tuber", "Blinks now, or turns blinking on or off and saves. Only parts with a Blink picture blink. Sets %pngBlink%.", [
             new("do", "Do", ArgKind.Choice, Default: "blink now", Choices: new[] { "blink now", "on", "off", "toggle" })]),
+        new("pngtuber.filter-add", "PNG Tuber", "Add PNG Tuber filter", "Puts a filter on your PNG Tuber on every browser source, like a red glow for a big donation. It comes off after For, or stays until a Remove PNG Tuber filters step takes it off. It is not saved, so it is gone after a restart. Sets %pngFilters%.", [
+            new("part", "On", ArgKind.Text, false, "A part's name, like Body. Empty for the whole avatar. Variables work.", ""),
+            new("expression", "In", ArgKind.Text, false, "An expression's name, like Angry: the filter only shows in it. Empty for every expression.", ""),
+            new("kind", "Filter", ArgKind.Choice, true, null, "Glow", FilterNames),
+            new("amount", "Amount", ArgKind.Text, false, "Color shift is degrees (-180 to 180), saturation, brightness and contrast are percent (100 is as is), black and white, sepia, invert and see-through are percent, blur, glow, outline and shadow are pixels. Empty uses a starting amount.", ""),
+            new("color", "Color", ArgKind.Color, Help: "For glow, outline and shadow, like #FF3B30. Empty uses white for glow, black for the others."),
+            new("seconds", "For", ArgKind.Text, false, "Seconds, like 3. Empty or 0: until a Remove PNG Tuber filters step takes it off.", "3")]),
+        new("pngtuber.filter-remove", "PNG Tuber", "Remove PNG Tuber filters", "Takes filters off your PNG Tuber: the ones steps added, or the saved ones too. Empty boxes match any. Sets %pngFilters%.", [
+            new("part", "On", ArgKind.Text, false, "A part's name, or whole avatar. Empty: any.", ""),
+            new("expression", "In", ArgKind.Text, false, "An expression's name, or every expression. Empty: any.", ""),
+            new("kind", "Filter", ArgKind.Choice, false, null, AnyFilter, [AnyFilter, .. FilterNames]),
+            new("which", "Which", ArgKind.Choice, Default: "added by steps", Choices: new[] { "added by steps", "saved too" }, Help: "Saved too also takes them off the PNG Tuber page and saves.")]),
+        new("pngtuber.filter-amount", "PNG Tuber", "Set PNG Tuber filter amount", "Changes how strong a filter is, like saturation from chat hype: the ones steps added and the saved ones, which are saved. Sets %pngFilters%.", [
+            new("part", "On", ArgKind.Text, false, "A part's name. Empty for the whole avatar.", ""),
+            new("expression", "In", ArgKind.Text, false, "An expression's name, or every expression. Empty: any.", ""),
+            new("kind", "Filter", ArgKind.Choice, true, null, "Saturation", FilterNames),
+            new("amount", "Amount", ArgKind.Text, true, "Variables work. A plain number sets it; start with + to change it by that much, like +10 or +-10.", "")]),
         new("pngtuber.get", "PNG Tuber", "Get PNG Tuber", "Reads your PNG Tuber. " + Outputs + " Also %pngExpressionCount%, and %pngExpressionList%, every expression's name, one a line. %pngTalkingFrom% is mic, voice, sound or test.", []),
     ];
 
@@ -311,6 +330,11 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
                 ctx.Vars["pngBlink"] = b.On;
                 break;
             }
+            case "pngtuber.filter-add":
+            case "pngtuber.filter-remove":
+            case "pngtuber.filter-amount":
+                Filters(t, step, ctx);
+                break;
             case "pngtuber.get":
                 Set(ctx, t, before, null);
                 ctx.Vars["pngExpressionCount"] = t.Avatar.Expressions.Count;
@@ -321,6 +345,82 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberService? tuber, Voice
                 break;
         }
         return Task.FromResult(StepOutcome.Continue);
+    }
+
+    void Filters(PngTuberService t, Step step, RunContext ctx)
+    {
+        string Box(string name) => (ctx.OptionalArg(step, name) ?? "").Trim();
+        var remove = Kind == "pngtuber.filter-remove";
+        // Remove matches any when a box is empty; the others mean the whole avatar and every expression.
+        string? On(string text)
+        {
+            if (text.Length == 0) return remove ? null : "";
+            if (text.ToLowerInvariant() is "whole" or "whole avatar" or "avatar") return "";
+            if (!t.Avatar.IsParts) throw new StepException($"{info.Title}: your PNG Tuber is in Simple, so filters go on the whole avatar. Leave On empty, or switch to Parts on the PNG Tuber page.");
+            return Part(t, text).Id;
+        }
+        string? In(string text)
+        {
+            if (text.Length == 0) return remove || Kind == "pngtuber.filter-amount" ? null : "";
+            if (text.ToLowerInvariant() is "every" or "every expression" or "all") return "";
+            return Find(t, text).Id;
+        }
+        var part = On(Box("part"));
+        var expression = In(Box("expression"));
+        var kindText = Box("kind");
+        PngFilterKind? kind = remove && (kindText.Length == 0 || kindText.Equals(AnyFilter, StringComparison.OrdinalIgnoreCase)) ? null
+            : PngFilters.Kind(kindText) ?? throw new StepException($"{info.Title}: Filter takes {string.Join(", ", FilterNames)}, not \"{kindText}\".");
+        string Where() => (part is null ? "" : part.Length == 0 ? " on the whole avatar" : " on " + t.Avatar.FindPart(part)!.Name)
+            + (expression is { Length: > 0 } ? " in " + t.Avatar.FindExpression(expression)!.Name : "");
+        switch (Kind)
+        {
+            case "pngtuber.filter-add":
+            {
+                var k = kind!;
+                var amountText = Box("amount");
+                var amount = amountText.Length == 0 ? k.Start : Amount(amountText, k.Start, k);
+                var colorText = Box("color");
+                var color = colorText.Length == 0 ? k.StartColor : PngFilters.Color(colorText) ?? throw new StepException($"{info.Title}: Color takes a color like #FF3B30, not \"{colorText}\".");
+                var secondsText = Box("seconds");
+                var seconds = secondsText.Length == 0 ? 0 : Number(secondsText, 0, "For", 0, 86400);
+                var f = new PngFilter { Kind = k.Id, Amount = amount, Color = k.HasColor ? color : "" };
+                var how = seconds > 0 ? $" for {seconds.ToString("0.##", CultureInfo.InvariantCulture)} s" : " until a step takes it off";
+                if (ctx.Simulated) ToolSteps.Say(ctx, $"Would add {PngFilters.Describe(f)}{Where()}{how} (simulated).");
+                else t.AddFilter(part!, expression!, f, seconds, "recipe " + ctx.Recipe.Name);
+                break;
+            }
+            case "pngtuber.filter-remove":
+            {
+                var saved = string.Equals(Box("which"), "saved too", StringComparison.OrdinalIgnoreCase);
+                if (ctx.Simulated) { ToolSteps.Say(ctx, $"Would take off {(kind?.Name ?? "every")} filter{Where()} (simulated)."); break; }
+                var n = t.RemoveFilters(part, expression, kind?.Id, saved);
+                if (n == 0) ToolSteps.Say(ctx, $"No {(kind is null ? "filter" : kind.Name + " filter")}{Where()} was on{(saved ? "" : " from a step")}, so nothing came off.");
+                break;
+            }
+            case "pngtuber.filter-amount":
+            {
+                var k = kind!;
+                var now = t.AddedFilters().Where(x => x.Part == part && x.Filter.Kind == k.Id).Select(x => x.Filter.Amount)
+                    .Concat(t.Avatar.Filters.Where(l => string.Equals(l.Part, part, StringComparison.OrdinalIgnoreCase)).SelectMany(l => l.Filters).Where(x => PngFilters.Kind(x.Kind) == k).Select(x => x.Amount))
+                    .DefaultIfEmpty(k.Neutral).First();
+                var amount = Amount(Box("amount"), now, k);
+                if (ctx.Simulated) { ToolSteps.Say(ctx, $"Would set {k.Name}{Where()} to {PngFilters.AmountText(new PngFilter { Kind = k.Id, Amount = amount })} (simulated)."); break; }
+                if (t.SetFilterAmount(part!, expression, k.Id, amount) == 0)
+                    throw new StepException($"{info.Title}: there is no {k.Name} filter{Where()}. Add one on the PNG Tuber page or with Add PNG Tuber filter first.");
+                break;
+            }
+        }
+        ctx.Vars["pngFilters"] = t.Variable("pngFilters");
+    }
+
+    /// <summary>A filter amount: a plain number sets it, +10 or +-10 changes it. Kept in the kind's range.</summary>
+    double Amount(string text, double now, PngFilterKind k)
+    {
+        var t = text.Trim().TrimEnd('%', '°').Replace("px", "").Trim();
+        var relative = t.StartsWith('+');
+        if (!double.TryParse(relative ? t[1..] : t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
+            throw new StepException($"{info.Title}: Amount \"{text}\" is not a number.");
+        return Math.Clamp(relative ? now + v : v, k.Min, k.Max);
     }
 
     static string Word(string when) => when == PngTuberService.Talking ? "Talking" : when == PngTuberService.Blink ? "Blink" : "Neutral";

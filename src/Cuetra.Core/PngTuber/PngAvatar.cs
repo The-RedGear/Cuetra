@@ -30,6 +30,14 @@ public sealed class PngAvatar
     public PngBlink Blink { get; set; } = new();
     /// <summary>Keyframed moves, like a wave or a nod.</summary>
     public List<PngMove> Moves { get; set; } = new();
+    /// <summary>Filter lists, each for the whole avatar or one part, in every expression or one. See <see cref="PngFilters"/>.</summary>
+    public List<PngFilterList> Filters { get; set; } = new();
+    /// <summary>How long filters take to ease from one expression's to the next, in ms. 0 switches at once.</summary>
+    public int FadeMs { get; set; } = 200;
+
+    /// <summary>The filter list for the whole avatar (part empty) or one part, in every expression (expression empty) or one. Null when there is none.</summary>
+    public PngFilterList? FilterList(string part, string expression) => Filters.FirstOrDefault(l =>
+        string.Equals(l.Part, part, StringComparison.OrdinalIgnoreCase) && string.Equals(l.Expression, expression, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>A move by its id, then its name, any case. Null when there is none.</summary>
     public PngMove? FindMove(string? nameOrId)
@@ -281,4 +289,29 @@ public sealed class PngMotion
     public bool TalkHop { get; set; } = true;
     /// <summary>How high the hop goes, in canvas pixels.</summary>
     public int HopPixels { get; set; } = 12;
+}
+
+/// <summary>Filters for the whole avatar (Part empty) or one part, in every expression (Expression empty) or one. They stack top to bottom.</summary>
+public sealed class PngFilterList
+{
+    /// <summary>A part id. Empty: the whole avatar.</summary>
+    public string Part { get; set; } = "";
+    /// <summary>An expression id. Empty: every expression.</summary>
+    public string Expression { get; set; } = "";
+    public List<PngFilter> Filters { get; set; } = new();
+}
+
+/// <summary>One filter, like Glow: its kind, its amount, and a color for glow, outline and shadow.</summary>
+public sealed class PngFilter
+{
+    /// <summary>One of <see cref="PngFilters.Kinds"/>, like glow.</summary>
+    public string Kind { get; set; } = "saturation";
+    /// <summary>Degrees for color shift, percent for the color filters and see-through, pixels for blur, glow, outline and shadow.</summary>
+    public double Amount { get; set; } = 100;
+    /// <summary>Like #FF6B4A, for glow, outline and shadow.</summary>
+    public string Color { get; set; } = "";
+    /// <summary>Shadow only: how blurry its edge is, in pixels.</summary>
+    public double Softness { get; set; } = 8;
+
+    public PngFilter Copy() => new() { Kind = Kind, Amount = Amount, Color = Color, Softness = Softness };
 }

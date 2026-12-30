@@ -355,6 +355,7 @@ public sealed partial class PngTuberPage
         RaisePictures();
         RaisePlace();
         RaiseMotion();
+        RaiseFilters();
     }
 
     // ------------------------------------------------------------------ the part's own pictures
@@ -497,6 +498,7 @@ public sealed partial class PngTuberPage
             var (p, v) = now[i];
             var (w, h) = SizeOf(v);
             StageParts[i].Update(Path.Combine(Tuber.AvatarFolder, v.File), w, h, PngPlace.Picture(a, p, w, h, _poses), OffOnStream(p) ? 0.35 : 1);
+            StageParts[i].Filters = StageFiltersFor(p);
         }
         DrawSelection();
         Raise(nameof(StageEmpty)); Raise(nameof(StageEmptyText));
@@ -646,6 +648,7 @@ public sealed class PngPartRow
         OffOnStream = offOnStream;
         StageHidden = page.StageHides(part);
         MotionTag = page.MotionTag(part);
+        FilterTag = page.FilterTag(part);
         var count = part.Library().Count();
         PictureTag = !part.IsGroup && count > 1 ? count.ToString(CultureInfo.InvariantCulture) : "";
         Pick = new RelayCommand(() => page.PickPart(part));
@@ -667,6 +670,9 @@ public sealed class PngPartRow
     /// <summary>What the part does: Breathe, Springy, Blinks and the like.</summary>
     public string MotionTag { get; }
     public bool HasMotionTag => MotionTag.Length > 0;
+    /// <summary>Its filter, like Glow, or how many it has.</summary>
+    public string FilterTag { get; }
+    public bool HasFilterTag => FilterTag.Length > 0;
     /// <summary>Hidden on the stage only, while you work.</summary>
     public bool StageHidden { get; }
     /// <summary>Hidden on stream by a step or the Show on stream switch.</summary>
@@ -681,7 +687,7 @@ public sealed class PngPartRow
 }
 
 /// <summary>One part's picture on the stage.</summary>
-public sealed class PngStagePart(PngPart part) : ObservableObject
+public sealed partial class PngStagePart(PngPart part) : ObservableObject
 {
     string _file = "";
     double _width, _height, _opacity = 1;

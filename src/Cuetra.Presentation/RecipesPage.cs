@@ -1591,7 +1591,9 @@ public sealed class LookDialog : IconColorDialog
 
     public override IconImage IconImage => Icon.Length == 0 && AllowNoIcon ? Default : base.IconImage;
     public override string PreviewName => Name;
-    public override bool ColorOnly => _owner?.ColorOnly ?? false;
+    public override bool ColorOnly => _owner?.ColorOnly ?? OnlyColor;
+    /// <summary>Picks a color only, like a PNG Tuber filter's glow color.</summary>
+    public bool OnlyColor { get; init; }
 
     /// <summary>What no icon looks like here: nothing for recipes and commands, the folder or tag glyph for folders and categories, a goal's usual icon.</summary>
     IconImage Default => _owner is not null ? _owner.LookExtras.FirstOrDefault(c => c.Id.Length == 0)?.Image ?? IconImage.None

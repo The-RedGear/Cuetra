@@ -12,7 +12,7 @@ namespace Cuetra.Core.PngTuber;
 /// The mic is only open while the PNG Tuber page is on screen or a browser source is showing the
 /// avatar. Browser sources ask /pngtuber/live and get an answer the moment talking starts or stops.
 /// </summary>
-public sealed class PngTuberService : IPlaybackWatcher, IDisposable
+public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
 {
     public const string Category = "pngtuber";
     public const string Quiet = "quiet", Talking = "talking", Blink = "blink";
@@ -163,6 +163,7 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
         foreach (var (part, _, _) in avatar.AllParts())
             foreach (var v in part.Variants.Where(v => v.File.Length > 0 && !File.Exists(Path.Combine(AvatarFolder, v.File))))
                 _activity.Warn(Category, $"PNG Tuber: the {v.When} picture {v.File} of {part.Name} is missing from UserData/PngTuber/default. Add it again on the PNG Tuber page.");
+        CheckFilters(avatar);
         return avatar;
     }
 
@@ -374,6 +375,7 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
             part.OnlyIn.RemoveAll(x => string.Equals(x, e.Id, StringComparison.OrdinalIgnoreCase));
         }
         _avatar.Expressions.Remove(e);
+        ForgetFilters(l => string.Equals(l.Expression, e.Id, StringComparison.OrdinalIgnoreCase));
         _avatar.Voice.Looks.RemoveAll(l => string.Equals(l.Expression, e.Id, StringComparison.OrdinalIgnoreCase));
         if (string.Equals(_avatar.Voice.SoundExpression, e.Id, StringComparison.OrdinalIgnoreCase)) _avatar.Voice.SoundExpression = "";
         lock (_gate) if (_expression == e.Id) _expression = _avatar.Default().Id;
@@ -416,6 +418,7 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
         "pngSources", "pngInObs", "pngHasPicture", "pngVoices", "pngSounds", "pngHop", "pngWidth", "pngHeight", "pngSize", "pngX", "pngY",
         "pngMode", "pngParts", "pngPartCount", "pngHiddenParts", "pngCanvas",
         "pngMove", "pngMoves", "pngBlink", "pngIdleMotion", "pngTalkMotion",
+        "pngFilters",
     ];
 
     /// <summary>A PNG Tuber variable's value right now, or null when the name is not one of these.</summary>
@@ -465,6 +468,7 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
             "pngPartCount" => a.AllParts().Count(),
             "pngHiddenParts" => string.Join(", ", HiddenParts().Select(x => x.Name)),
             "pngCanvas" => $"{a.Width}x{a.Height}",
+            "pngFilters" => FilterSummary(),
             _ => null,
         };
     }
@@ -690,6 +694,7 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
         foreach (var g in gone)
             foreach (var f in g.Library().Select(x => x.File).ToList()) DeleteIfUnused(f);
         foreach (var m in _avatar.Moves) m.Lanes.RemoveAll(l => gone.Any(g => string.Equals(g.Id, l.Part, StringComparison.OrdinalIgnoreCase)));
+        ForgetFilters(l => gone.Any(g => string.Equals(g.Id, l.Part, StringComparison.OrdinalIgnoreCase)));
         Save();
         _activity.Info(Category, $"PNG Tuber: deleted {part.Name}.");
     }
@@ -1002,7 +1007,7 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
             return JsonSerializer.Serialize(new
             {
                 v = _v, talking = TalkingNow(), from = FromNow(), expression = ShownNow(), hidden = _hidden.ToArray(),
-                move = _move, moveSeq = _moveSeq, moveLoop = _moveLoop, blink = _blinkSeq, rev = _rev,
+                move = _move, moveSeq = _moveSeq, moveLoop = _moveLoop, blink = _blinkSeq, rev = _rev, filters = FiltersLive(),
             });
     }
 
@@ -1062,6 +1067,8 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
                 }),
             }),
             first = a.Default().Id,
+            fade = a.FadeMs,
+            filters = FiltersSaved(),
             expressions = a.Expressions.Select(e => new { id = e.Id, name = e.Name }),
             // Simple shows only the first part; the others wait for parts mode.
             parts = (a.IsParts ? a.Parts : a.Parts.Take(1)).Select(PartData),

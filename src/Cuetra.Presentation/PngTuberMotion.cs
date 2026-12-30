@@ -422,6 +422,7 @@ public sealed partial class PngTuberPage
     {
         var dt = _clock >= 0 && now > _clock ? now - _clock : 0;
         if (!force || _clock < 0) _clock = now;
+        StepFilters(now);
         var talking = IsTalking;
         if (talking && !_wasTalkingOnStage) _talkStart = now;
         _wasTalkingOnStage = talking;

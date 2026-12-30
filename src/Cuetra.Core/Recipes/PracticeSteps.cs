@@ -32,6 +32,7 @@ public static class PracticeSteps
         "tts.speak", "tts.read-chat", "tts.stop", "tts.control", "tts.wait",
         // A face or a moving mouth for a moment, like an alert
         "pngtuber.expression", "pngtuber.reset", "pngtuber.next", "pngtuber.talk", "pngtuber.part-show", "pngtuber.move-play", "pngtuber.move-stop", "pngtuber.blink",
+        "pngtuber.filter-add",
     };
 
     static readonly HashSet<string> Silent = new(StringComparer.OrdinalIgnoreCase)

@@ -307,6 +307,7 @@ public sealed class VariablesViewModel : PageViewModel, IPageMenu
         new RunVariableInfo("pngParts", "Body, Head, Eyes, Mouth", "PNG Tuber: every part (pngPartCount, pngHiddenParts, pngMode: simple or parts)"),
         new RunVariableInfo("pngCanvas", "1920x1080", "PNG Tuber: the canvas size, the browser source's size in OBS (pngWidth, pngHeight)"),
         new RunVariableInfo("pngMove", "Wave", "PNG Tuber: the move playing now, empty when none (pngMoves lists them all)"),
+        new RunVariableInfo("pngFilters", "Whole avatar: Glow 8 px", "PNG Tuber: the filters on show now, on the whole avatar and each part"),
         new RunVariableInfo("pngIdleMotion", "breathe", "PNG Tuber: the idle motion of the whole avatar or top part (pngTalkMotion, pngBlink)"),
         new RunVariableInfo("pngMic", "Windows default", "PNG Tuber: the mic (pngListening, pngLevel, pngTalkAt, pngStayOpen)"),
         new RunVariableInfo("pngInObs", "true", "PNG Tuber: a browser source shows it (pngSources: how many)"),
