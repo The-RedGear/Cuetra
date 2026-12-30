@@ -134,7 +134,7 @@ public abstract class VoicePageBase : PageViewModel
 /// Voice > Speak, Yaploq's Dashboard: pick a voice, type, Speak message. Filters and volume change
 /// this message only, on top of the voice's own. Up next shows what waits.
 /// </summary>
-public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
+public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu, IRowMenus
 {
     string _text = "";
     VoiceChoice? _voice;
@@ -157,6 +157,10 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
         InsertTag = new RelayCommand(p => { if (p is TagChip { IsHeader: false } c) Text = (_text.Length == 0 || _text.EndsWith(' ') ? _text : _text + " ") + c.Tag + " "; });
         OpenServices = new RelayCommand(() => GoServices?.Invoke());
         OpenQueue = new RelayCommand(() => GoQueue?.Invoke());
+        CopyText = new RelayCommand(p => { if (p is SpeechRow r) { ui.CopyText(r.Text); Note.Ok("Copied."); } });
+        UseAgain = new RelayCommand(p => { if (p is SpeechRow r) Reuse(r.Message); });
+        PreviousInput = new RelayCommand(() => StepInput(+1), () => CanStep(+1));
+        NextInput = new RelayCommand(() => StepInput(-1), () => CanStep(-1));
         Queue.Changed += () => ui.Post(Refresh);
         Store.Changed += () => ui.Post(LoadChoices);
         host.FilterPresets.Changed += () => ui.Post(LoadChoices);
@@ -173,7 +177,7 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
     public override string Title => "Speak";
     public override string? Subtitle => null;
 
-    public string Text { get => _text; set { if (Set(ref _text, value)) { Raise(nameof(CountText)); Raise(nameof(TooLong)); Raise(nameof(FilterHint)); Raise(nameof(HasFilterHint)); } } }
+    public string Text { get => _text; set { if (Set(ref _text, value)) { if (!_stepping) _recall = -1; PreviousInput?.NotifyCanExecuteChanged(); NextInput?.NotifyCanExecuteChanged(); Raise(nameof(CountText)); Raise(nameof(TooLong)); Raise(nameof(FilterHint)); Raise(nameof(HasFilterHint)); } } }
 
     /// <summary>
     /// Under the tag lists once a [filter] tag is still on at the end: "Echo is on to the end. Write [/echo] where it should stop."
@@ -220,6 +224,58 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
 
     public ObservableCollection<SpeechRow> UpNext { get; } = new();
     public bool HasUpNext => UpNext.Count > 0;
+    /// <summary>What was read lately, newest first: copy one, or put it back in the box to send again.</summary>
+    public ObservableCollection<SpeechRow> Recent { get; } = new();
+    public bool HasRecent => Recent.Count > 0;
+    public const int RecentCount = 8;
+    /// <summary>Copies a message's text, [tags] and all.</summary>
+    public RelayCommand CopyText { get; }
+    /// <summary>Puts a message's text back in the box, with its first voice picked, to change or send again.</summary>
+    public RelayCommand UseAgain { get; }
+    /// <summary>Up and Down in the message box: what you typed here before, newest first, like a command line.</summary>
+    public RelayCommand PreviousInput { get; }
+    public RelayCommand NextInput { get; }
+
+    // -1 is the box as you left it; 0 is the newest message typed here, 1 the one before, and so on.
+    int _recall = -1;
+    string _draft = "";
+    List<string> Typed() => Queue.Messages.Where(m => m.From == SpeechFrom.SpeakPage && m.ReplayOf is null).Select(m => m.Text)
+        .Where(t => t.Trim().Length > 0).Distinct().ToList();
+    /// <summary>Only while the box is empty or still shows a recalled message, so arrows move the caret in your own text.</summary>
+    bool CanStep(int by)
+    {
+        var typed = Typed();
+        var showing = _recall >= 0 && _recall < typed.Count && typed[_recall] == _text;
+        if (!showing && _text.Length > 0) return false;
+        var next = (showing ? _recall : -1) + by;
+        return next >= -1 && next < typed.Count && !(next == -1 && !showing);
+    }
+    void StepInput(int by)
+    {
+        if (!CanStep(by)) return;
+        var typed = Typed();
+        var showing = _recall >= 0 && _recall < typed.Count && typed[_recall] == _text;
+        if (!showing) _draft = _text;
+        var next = (showing ? _recall : -1) + by;
+        _recall = next;
+        _stepping = true;
+        Text = next < 0 ? _draft : typed[next];
+        _stepping = false;
+    }
+    bool _stepping;
+
+    void Reuse(SpeechMessage m)
+    {
+        Text = m.Text;
+        if (m.Parts.FirstOrDefault()?.Voice is { } v && VoiceChoices.FirstOrDefault(c => c.Key == v.Id) is { } choice) Voice = choice;
+        Note.Ok("Back in the box. Change it or press Speak.");
+    }
+
+    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is not SpeechRow r ? null : new[]
+    {
+        MenuEntry.Do("Copy text", () => CopyText.Execute(r), Glyphs.Copy),
+        MenuEntry.Do("Use again", () => UseAgain.Execute(r), Glyphs.Edit),
+    };
 
     /// <summary>Set by the shell.</summary>
     public Action? GoServices { get; set; }
@@ -325,11 +381,17 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
         foreach (var m in Queue.Messages.Where(m => m.IsOpen).Reverse().Take(6))
             UpNext.Add(Row(m, m == now));
         Raise(nameof(HasUpNext));
+        Recent.Clear();
+        foreach (var m in Queue.Messages.Where(m => !m.IsOpen && m.ReplayOf is null).Take(RecentCount))
+            Recent.Add(Row(m, false));
+        Raise(nameof(HasRecent));
+        PreviousInput.NotifyCanExecuteChanged();
+        NextInput.NotifyCanExecuteChanged();
     }
 }
 
 /// <summary>Voice > Queue, like Yaploq's: a toolbar, then what is waiting, speaking and done in a table, newest first.</summary>
-public sealed class VoiceQueuePage : VoicePageBase, IPageMenu
+public sealed class VoiceQueuePage : VoicePageBase, IPageMenu, IRowMenus
 {
     int _filter;
     SpeechRow? _selected;
@@ -390,6 +452,20 @@ public sealed class VoiceQueuePage : VoicePageBase, IPageMenu
     public RelayCommand CopyCaptions { get; }
     public RelayCommand CopyData { get; }
     public RelayCommand OpenTextFolder { get; }
+
+    /// <summary>Right-click a message: copy its text, play it again, save it, or take it out if it is still waiting.</summary>
+    public IReadOnlyList<MenuEntry>? MenuFor(object row)
+    {
+        if (row is not SpeechRow r) return null;
+        var list = new List<MenuEntry> { MenuEntry.Do("Copy text", () => { _ui.CopyText(r.Text); Note.Ok("Copied."); }, Glyphs.Copy) };
+        if (r.CanReplay)
+        {
+            list.Add(MenuEntry.Do("Play again", () => Replay.Execute(r), Glyphs.Play));
+            list.Add(MenuEntry.Do("Save audio", () => SaveAudio.Execute(r), Glyphs.Save));
+        }
+        if (r.Message.IsOpen) list.Add(MenuEntry.Do("Remove", () => Queue.Remove(r.Message.Id), Glyphs.Delete));
+        return list;
+    }
 
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {

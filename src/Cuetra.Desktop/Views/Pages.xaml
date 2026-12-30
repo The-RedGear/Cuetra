@@ -10190,6 +10190,39 @@
         </Grid>
     </DataTemplate>
 
+    <!-- One message on Speak, in Up next or Recent: voice, who, text, status, then Copy and Use again. Right-click has both too. -->
+    <DataTemplate x:Key="SpeakQueueRow" DataType="{x:Type vm:SpeechRow}">
+        <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="0,6" Background="Transparent" views:RowMenu.Enabled="True">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="20" />
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Ellipse Width="9" Height="9" Fill="{Binding Color, Converter={StaticResource HexToBrush}}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                <TextBlock Grid.Column="1" Text="{Binding VoiceName}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                <TextBlock Grid.Column="2" Text="{Binding Viewer}" Style="{StaticResource RowText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                <TextBlock Grid.Column="3" Text="{Binding Text}" ToolTip="{Binding Text}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                <Border Grid.Column="4" Style="{StaticResource SpeechChip}">
+                    <TextBlock Text="{Binding StatusText}" FontSize="11.5" FontWeight="SemiBold" />
+                </Border>
+                <StackPanel Grid.Column="5" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center">
+                    <Button Style="{StaticResource IconButton}" Width="30" Height="30" ToolTip="Copy text" AutomationProperties.Name="Copy text"
+                            Command="{Binding DataContext.CopyText, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
+                        <TextBlock Text="&#xE8C8;" Style="{StaticResource Glyph}" FontSize="13" />
+                    </Button>
+                    <Button Style="{StaticResource IconButton}" Width="30" Height="30" ToolTip="Use again: put it back in the box" AutomationProperties.Name="Use again"
+                            Command="{Binding DataContext.UseAgain, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
+                        <TextBlock Text="&#xE70F;" Style="{StaticResource Glyph}" FontSize="13" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:VoiceSpeakPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
@@ -10223,9 +10256,11 @@
                         </StackPanel>
                         <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="False" TextWrapping="Wrap" MinHeight="96" Margin="0,12,0,0" Padding="12,10"
                                  VerticalContentAlignment="Top" Tag="Type a message to speak..." AutomationProperties.Name="What to say"
-                                 ToolTip="[Voice name] switches voices, [sound] plays a sound, [echo] turns a filter on and [/echo] off, like [Plankton] Hi! [boom]">
+                                 ToolTip="[Voice name] switches voices, [sound] plays a sound, [echo] turns a filter on and [/echo] off. Up brings back what you typed before.">
                             <TextBox.InputBindings>
                                 <KeyBinding Key="Enter" Command="{Binding Speak}" />
+                                <KeyBinding Key="Up" Command="{Binding PreviousInput}" />
+                                <KeyBinding Key="Down" Command="{Binding NextInput}" />
                             </TextBox.InputBindings>
                         </TextBox>
                         <!-- Pick a voice to switch to it mid-message, or a sound to play it there: two lists, by category, with a search box when they are long. -->
@@ -10329,30 +10364,9 @@
                             <TextBlock Text="Up next" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" Margin="0" />
                         </DockPanel>
                         <TextBlock Text="Nothing waiting." Style="{StaticResource Muted}" Margin="0,4,0,2" Visibility="{Binding HasUpNext, Converter={StaticResource InverseBoolToVisible}}" />
-                        <ItemsControl ItemsSource="{Binding UpNext}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="0,8">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="20" />
-                                                <ColumnDefinition Width="150" />
-                                                <ColumnDefinition Width="150" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Ellipse Width="9" Height="9" Fill="{Binding Color, Converter={StaticResource HexToBrush}}" VerticalAlignment="Center" HorizontalAlignment="Left" />
-                                            <TextBlock Grid.Column="1" Text="{Binding VoiceName}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
-                                            <TextBlock Grid.Column="2" Text="{Binding Viewer}" Style="{StaticResource RowText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
-                                            <TextBlock Grid.Column="3" Text="{Binding Text}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
-                                            <Border Grid.Column="4" Style="{StaticResource SpeechChip}">
-                                                <TextBlock Text="{Binding StatusText}" FontSize="11.5" FontWeight="SemiBold" />
-                                            </Border>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding UpNext}" ItemTemplate="{StaticResource SpeakQueueRow}" Focusable="False" />
+                        <TextBlock Text="Recent" Style="{StaticResource PanelTitle}" Margin="0,14,0,8" Visibility="{Binding HasRecent, Converter={StaticResource BoolToVisible}}" />
+                        <ItemsControl ItemsSource="{Binding Recent}" ItemTemplate="{StaticResource SpeakQueueRow}" Focusable="False" AutomationProperties.Name="Recent messages" />
                     </StackPanel>
                 </Border>
 

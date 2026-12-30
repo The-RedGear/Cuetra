@@ -2,6 +2,7 @@ using Cuetra.Core.Activity;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Recipes;
 using Cuetra.Core.Voice;
+using Cuetra.Presentation;
 
 namespace Cuetra.Core.Tests;
 
@@ -243,6 +244,63 @@ public class AudioFilterTests
         // Shuffle and in order skip weight 0 too.
         for (var i = 0; i < 10; i++) Assert.NotEqual("c.wav", Path.GetFileName(picker.Pick(folder, "in order", false, weights, rng).File!));
         Assert.Contains("weight 0", picker.Pick(folder, "random", false, new Dictionary<string, int> { ["a.wav"] = 0, ["b.wav"] = 0, ["c.wav"] = 0 }, rng).Problem);
+    }
+
+    [Fact]
+    public async Task Speak_page_lists_recent_messages_to_copy_or_use_again_and_up_brings_back_what_you_typed()
+    {
+        await using var s = new Setup();
+        s.Host.Voices.Save(new VoiceAlias { Name = "Robo", Engine = "tone", EngineVoice = "t" });
+        s.Host.Voices.Save(new VoiceAlias { Name = "Beep", Engine = "tone", EngineVoice = "t" });
+        var ui = new PresentationTests.FakeShell();
+        var speak = new VoiceSpeakPage(s.Host, ui);
+        speak.Voice = speak.VoiceChoices.First(c => c.Name == "Beep");
+        foreach (var said in new[] { "first one", "second [Robo] one" })
+        {
+            speak.Text = said;
+            speak.Speak.Execute(null);
+            await s.Host.Speech.Messages.First().Spoken;
+        }
+        await s.Host.Speech.Speak(new SpeechAsk("from a recipe", "Robo")).Spoken;
+        await Until(() => speak.Recent.Count == 3);
+        Assert.Equal(new[] { "from a recipe", "second [Robo] one", "first one" }, speak.Recent.Select(r => r.Text));
+
+        // Copy and Use again, from the buttons or a right-click.
+        speak.CopyText.Execute(speak.Recent[1]);
+        Assert.Equal("second [Robo] one", ui.Clipboard);
+        speak.Voice = speak.VoiceChoices.First(c => c.Name == "Robo");
+        Assert.Equal(new[] { "Copy text", "Use again" }, speak.MenuFor(speak.Recent[2])!.Select(m => m.Header));
+        speak.UseAgain.Execute(speak.Recent[2]);
+        Assert.Equal(("first one", "Beep"), (speak.Text, speak.Voice!.Name));
+
+        // Up and Down: only what was typed here, newest first, back to what you were writing.
+        speak.Text = "";
+        Assert.False(speak.NextInput.CanExecute(null));
+        speak.PreviousInput.Execute(null);
+        Assert.Equal("second [Robo] one", speak.Text);
+        speak.PreviousInput.Execute(null);
+        Assert.Equal("first one", speak.Text);
+        Assert.False(speak.PreviousInput.CanExecute(null));
+        speak.NextInput.Execute(null);
+        speak.NextInput.Execute(null);
+        Assert.Equal("", speak.Text);
+        // Your own text: the arrows move the caret instead.
+        speak.Text = "half wri";
+        Assert.False(speak.PreviousInput.CanExecute(null));
+
+        // The Queue page: right-click a message to copy it or play it again.
+        var queue = new VoiceQueuePage(s.Host, ui);
+        var row = queue.Rows.First(r => r.Text == "first one");
+        Assert.Equal(new[] { "Copy text", "Play again", "Save audio" }, queue.MenuFor(row)!.Select(m => m.Header));
+        ui.Clipboard = null;
+        queue.MenuFor(row)![0].Command!.Execute(null);
+        Assert.Equal("first one", ui.Clipboard);
+    }
+
+    static async Task Until(Func<bool> done)
+    {
+        for (var i = 0; i < 200 && !done(); i++) await Task.Delay(20);
+        Assert.True(done());
     }
 
     sealed class Setup : IAsyncDisposable
