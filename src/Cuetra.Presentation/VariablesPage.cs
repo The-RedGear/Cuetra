@@ -304,6 +304,8 @@ public sealed class VariablesViewModel : PageViewModel, IPageMenu
         new RunVariableInfo("pngExpression", "Happy", "PNG Tuber: the expression on show (pngExpressionId, pngExpressionPicked, pngExpressionHotkey, pngExpressionBackAfter)"),
         new RunVariableInfo("pngExpressions", "Normal, Happy, Angry", "PNG Tuber: every expression (pngExpressionCount)"),
         new RunVariableInfo("pngTalking", "true", "PNG Tuber: true while the mouth is open (pngTalkingFrom: mic, voice, sound or test)"),
+        new RunVariableInfo("pngParts", "Body, Head, Eyes, Mouth", "PNG Tuber: every part (pngPartCount, pngHiddenParts, pngMode: simple or parts)"),
+        new RunVariableInfo("pngCanvas", "1920x1080", "PNG Tuber: the canvas size, the browser source's size in OBS (pngWidth, pngHeight)"),
         new RunVariableInfo("pngMic", "Windows default", "PNG Tuber: the mic (pngListening, pngLevel, pngTalkAt, pngStayOpen)"),
         new RunVariableInfo("pngInObs", "true", "PNG Tuber: a browser source shows it (pngSources: how many)"),
         new RunVariableInfo("pngSize", "100", "PNG Tuber: size in percent (pngX, pngY, pngWidth, pngHeight, pngHasPicture, pngHop, pngVoices, pngSounds)"),

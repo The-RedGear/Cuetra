@@ -97,6 +97,8 @@ public interface IShellServices
 
     /// <summary>File pickers. Return null when the user cancels.</summary>
     string? PickOpenFile(string title, string filter);
+    /// <summary>Picks one file or more. Empty when the user cancels.</summary>
+    IReadOnlyList<string> PickOpenFiles(string title, string filter) => PickOpenFile(title, filter) is { } f ? [f] : [];
     string? PickSaveFile(string title, string filter, string suggestedName);
     string? PickFolder(string title) => throw new NotSupportedException("Picking a folder is not available here.");
 

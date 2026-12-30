@@ -18,8 +18,9 @@ public static class PngTuberSource
           #av.hop { animation: hop .24s ease-out; }
           @keyframes hop { 40% { transform: translateY(calc(-1px * var(--hop, 12))); } }
           .part { position: absolute; left: 0; top: 0; }
-          .part > img { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); visibility: hidden; }
+          .part > img { position: absolute; left: 0; top: 0; visibility: hidden; }
           .part > img.on { visibility: visible; }
+          .part.off { display: none; }
           #help { position: absolute; inset: 0; display: none; place-items: center; padding: 20px; text-align: center;
                   font: 600 20px system-ui, sans-serif; color: #fff; text-shadow: 0 2px 6px #000; }
         </style>
@@ -27,7 +28,7 @@ public static class PngTuberSource
         <div id="help">Add your pictures on the PNG Tuber page in Cuetra.</div>
         <script>
           const canvas = document.getElementById('canvas'), av = document.getElementById('av'), help = document.getElementById('help');
-          let avatar = null, rev = null, v = -1, talking = false, expression = null;
+          let avatar = null, rev = null, v = -1, talking = false, expression = null, hidden = [];
           function fit() {
             if (!avatar) return;
             const s = Math.min(innerWidth / avatar.width, innerHeight / avatar.height);
@@ -38,10 +39,15 @@ public static class PngTuberSource
           function addPart(p, into) {
             const el = document.createElement('div');
             el.className = 'part';
+            el.dataset.id = p.id;
+            el.part = p;
             el.style.transform = `translate(${p.x}px, ${p.y}px) rotate(${p.rotation || 0}deg) scale(${p.scale || 1})`;
-            for (const pic of p.variants || []) {
+            // The picture's middle sits at pictureX, pictureY from the turning point, flipped there.
+            const place = `translate(${p.pictureX || 0}px, ${p.pictureY || 0}px) scale(${p.flipX ? -1 : 1}, ${p.flipY ? -1 : 1}) translate(-50%, -50%)`;
+            for (const pic of p.group ? [] : p.variants || []) {
               const img = new Image();
               img.alt = '';
+              img.style.transform = place;
               img.dataset.when = pic.when;
               img.dataset.expression = pic.expression || 'default';
               if (pic.width) { img.width = pic.width; img.height = pic.height; }
@@ -51,13 +57,18 @@ public static class PngTuberSource
             into.appendChild(el);
             for (const c of p.parts || []) addPart(c, el);
           }
-          // The expression's Talking picture while talking, else its Quiet one, else the first expression's.
+          // The expression's Talking picture while talking, else its Quiet one, else the first expression's,
+          // unless the part hides in expressions with no pictures of its own, or shows only in some.
           function show() {
             const first = (avatar && avatar.first) || 'default';
+            const now = expression || first;
             for (const el of av.querySelectorAll('.part')) {
+              const p = el.part || {};
+              const only = p.onlyIn || [];
+              el.classList.toggle('off', hidden.includes(p.id) || (only.length > 0 && !only.includes(now)));
               const pics = [...el.children].filter(c => c.tagName === 'IMG');
               const of = e => (talking && pics.find(i => i.dataset.expression === e && i.dataset.when === 'talking')) || pics.find(i => i.dataset.expression === e && i.dataset.when === 'quiet');
-              const pick = of(expression || first) || of(first) || pics[0];
+              const pick = of(now) || (p.missing === 'hide' ? null : of(first) || pics[0]);
               for (const i of pics) i.classList.toggle('on', i === pick);
             }
           }
@@ -83,8 +94,10 @@ public static class PngTuberSource
             try {
               const r = await (await fetch('/pngtuber/live?after=' + v, { cache: 'no-store' })).json();
               if (r.rev !== rev) await load();
-              const changedLook = r.expression !== expression;
+              const shown = (r.hidden || []).join('|');
+              const changedLook = r.expression !== expression || shown !== hidden.join('|');
               expression = r.expression;
+              hidden = r.hidden || [];
               if (r.talking !== talking) { talking = r.talking; show(); if (talking) hop(); }
               else if (changedLook) show();
               v = r.v;

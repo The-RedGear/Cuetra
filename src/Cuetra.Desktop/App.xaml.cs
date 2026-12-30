@@ -624,6 +624,12 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
         return d.ShowDialog() == true ? d.FileName : null;
     }
 
+    public IReadOnlyList<string> PickOpenFiles(string title, string filter)
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true, Multiselect = true };
+        return d.ShowDialog() == true ? d.FileNames : [];
+    }
+
     public string? PickFolder(string title)
     {
         var d = new Microsoft.Win32.OpenFolderDialog { Title = title };

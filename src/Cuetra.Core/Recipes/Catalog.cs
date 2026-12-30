@@ -476,6 +476,9 @@ public static class Catalog
         ("pngtuber.picture", "PNG Tuber", null),
         ("pngtuber.voice-look", "PNG Tuber", null),
         ("pngtuber.get", "PNG Tuber", null),
+        ("pngtuber.part-show", "PNG Tuber", null),
+        ("pngtuber.part-picture", "PNG Tuber", null),
+        ("pngtuber.part-place", "PNG Tuber", null),
 
         ("web.fetch", "Files and web", null),
         ("file.read", "Files and web", null),
@@ -1271,6 +1274,7 @@ public static class Catalog
             "pngExpression", "pngExpressionId", "pngExpressionBefore", "pngExpressionBy");
         yield return T(PngTuber.PngTuberService.StartedTalkingType, "PNG Tuber started talking", "Your PNG Tuber's mouth opened. %pngTalkingFrom% is mic, voice, sound or test. It fires often, once a sentence or so.", "pngExpression", "pngTalkingFrom");
         yield return T(PngTuber.PngTuberService.StoppedTalkingType, "PNG Tuber stopped talking", "Your PNG Tuber's mouth shut after Stay open.", "pngExpression", "pngTalkingFrom");
+        yield return T(PngTuber.PngTuberService.PartType, "PNG Tuber part shown or hidden", "A part of your PNG Tuber was shown or hidden, by a recipe or the page. %pngPartShown% is true or false.", "pngPart", "pngPartId", "pngPartShown", "pngPartBy");
     }
 
     static IEnumerable<TriggerInfo> GoalTriggers()

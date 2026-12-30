@@ -823,6 +823,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
                 NameList.Voice => h.Speech.VoiceNames(),
                 NameList.IncomingWebhook => h.Webhooks.All.Select(w => w.Name),
                 NameList.PngExpression => h.PngTuber.Avatar.Expressions.Select(e => e.Name),
+                NameList.PngPart => h.PngTuber.Avatar.AllParts().Select(x => x.Part.Name),
                 _ => [],
             };
         }

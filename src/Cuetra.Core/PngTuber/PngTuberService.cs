@@ -17,8 +17,8 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
     public const string Category = "pngtuber";
     public const string Quiet = "quiet", Talking = "talking";
     /// <summary>Trigger types, from source cuetra.</summary>
-    public const string ExpressionType = "pngtuber.expression", StartedTalkingType = "pngtuber.talking", StoppedTalkingType = "pngtuber.quiet";
-    public const int MostExpressions = 40;
+    public const string ExpressionType = "pngtuber.expression", StartedTalkingType = "pngtuber.talking", StoppedTalkingType = "pngtuber.quiet", PartType = "pngtuber.part";
+    public const int MostExpressions = 40, MostParts = 200;
     public static readonly string[] PictureTypes = [".png", ".apng", ".gif", ".webp", ".jpg", ".jpeg"];
     /// <summary>The biggest picture Cuetra copies in.</summary>
     public const long MostBytes = 50L * 1024 * 1024;
@@ -45,6 +45,7 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
     bool _wasTalking;
     string _talkFrom = "";
     string _hotkeys = "";
+    readonly HashSet<string> _hidden = new(StringComparer.OrdinalIgnoreCase);
     readonly Timer? _watch;
     PngAvatar _avatar;
     long _v;
@@ -148,8 +149,9 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
         avatar ??= new PngAvatar();
         avatar.Main();
         avatar.Default();
-        foreach (var v in avatar.Main().Variants.Where(v => v.File.Length > 0 && !File.Exists(Path.Combine(AvatarFolder, v.File))))
-            _activity.Warn(Category, $"PNG Tuber: the {v.When} picture {v.File} is missing from UserData/PngTuber/default. Add it again on the PNG Tuber page.");
+        foreach (var (part, _, _) in avatar.AllParts())
+            foreach (var v in part.Variants.Where(v => v.File.Length > 0 && !File.Exists(Path.Combine(AvatarFolder, v.File))))
+                _activity.Warn(Category, $"PNG Tuber: the {v.When} picture {v.File} of {part.Name} is missing from UserData/PngTuber/default. Add it again on the PNG Tuber page.");
         return avatar;
     }
 
@@ -243,12 +245,15 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
     {
         var e = _avatar.FindExpression(id);
         if (e is null || e == _avatar.Default()) return false;
-        foreach (var part in _avatar.Parts)
+        foreach (var (part, _, _) in _avatar.AllParts().ToList())
+        {
             foreach (var v in part.Variants.Where(v => string.Equals(v.Expression, e.Id, StringComparison.OrdinalIgnoreCase)).ToList())
             {
                 part.Variants.Remove(v);
-                TryDelete(v.File);
+                DeleteIfUnused(v.File);
             }
+            part.OnlyIn.RemoveAll(x => string.Equals(x, e.Id, StringComparison.OrdinalIgnoreCase));
+        }
         _avatar.Expressions.Remove(e);
         _avatar.Voice.Looks.RemoveAll(l => string.Equals(l.Expression, e.Id, StringComparison.OrdinalIgnoreCase));
         if (string.Equals(_avatar.Voice.SoundExpression, e.Id, StringComparison.OrdinalIgnoreCase)) _avatar.Voice.SoundExpression = "";
@@ -291,6 +296,7 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
         "pngExpression", "pngExpressionId", "pngExpressionPicked", "pngExpressions", "pngExpressionCount", "pngExpressionHotkey", "pngExpressionBackAfter",
         "pngTalking", "pngTalkingFrom", "pngListening", "pngMic", "pngTalkAt", "pngStayOpen", "pngLevel",
         "pngSources", "pngInObs", "pngHasPicture", "pngVoices", "pngSounds", "pngHop", "pngWidth", "pngHeight", "pngSize", "pngX", "pngY",
+        "pngMode", "pngParts", "pngPartCount", "pngHiddenParts", "pngCanvas",
     ];
 
     /// <summary>A PNG Tuber variable's value right now, or null when the name is not one of these.</summary>
@@ -321,7 +327,7 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
             "pngLevel" => Level <= MicLevel.Silence ? "-100" : Level.ToString("0", c),
             "pngSources" => Sources,
             "pngInObs" => Sources > 0,
-            "pngHasPicture" => part.Variants.Any(v => v.File.Length > 0),
+            "pngHasPicture" => a.AllParts().Any(x => x.Part.Variants.Any(v => v.File.Length > 0)),
             "pngVoices" => a.Voice.Voices,
             "pngSounds" => a.Voice.Sounds,
             "pngHop" => a.Motion.TalkHop,
@@ -330,6 +336,11 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
             "pngSize" => Math.Round(part.Scale * 100).ToString(c),
             "pngX" => part.X.ToString("0.#", c),
             "pngY" => part.Y.ToString("0.#", c),
+            "pngMode" => a.IsParts ? "parts" : "simple",
+            "pngParts" => string.Join(", ", a.AllParts().Select(x => x.Part.Name)),
+            "pngPartCount" => a.AllParts().Count(),
+            "pngHiddenParts" => string.Join(", ", HiddenParts().Select(x => x.Name)),
+            "pngCanvas" => $"{a.Width}x{a.Height}",
             _ => null,
         };
     }
@@ -338,64 +349,317 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
         (expression == PngExpression.DefaultId ? when : expression + "-" + when) + ext;
 
     /// <summary>
-    /// Copies a picture into the avatar's folder as its Quiet or Talking picture and saves. The first
+    /// Copies a picture into the avatar's folder as its Neutral or Talking picture and saves. The first
     /// picture is centered and sized to fit the canvas. Returns what to tell the streamer.
     /// </summary>
     public string AddPicture(string when, string source) => AddPicture(PngExpression.DefaultId, when, source);
 
-    /// <summary>Copies a picture in as an expression's Quiet or Talking picture and saves. Returns what to tell the streamer.</summary>
-    public string AddPicture(string expression, string when, string source)
+    /// <summary>Copies a picture in as an expression's Neutral or Talking picture and saves. Returns what to tell the streamer.</summary>
+    public string AddPicture(string expression, string when, string source) => AddPicture(_avatar.Main(), expression, when, source);
+
+    /// <summary>Checks a picture file and reads it. Returns what is wrong, or null with its bytes and size.</summary>
+    static string? Read(string source, out byte[] bytes, out (int Width, int Height)? size)
     {
-        var look = _avatar.FindExpression(expression) ?? throw new ArgumentException($"There is no expression {expression}.", nameof(expression));
-        if (when is not (Quiet or Talking)) throw new ArgumentException($"A picture is {Quiet} or {Talking}, not {when}.", nameof(when));
+        bytes = [];
+        size = null;
         var ext = Path.GetExtension(source).ToLowerInvariant();
         if (!PictureTypes.Contains(ext)) return $"Cuetra can not use {Path.GetFileName(source)}. Pick a PNG, GIF, WebP or JPEG picture.";
         var info = new FileInfo(source);
         if (!info.Exists) return $"{Path.GetFileName(source)} is not there any more. Pick it again.";
         if (info.Length > MostBytes) return $"{Path.GetFileName(source)} is over 50 MB. Pick a smaller picture.";
-        var bytes = File.ReadAllBytes(source);
-        var size = ImageSize.Read(bytes);
+        bytes = File.ReadAllBytes(source);
+        size = ImageSize.Read(bytes);
         if (size is null && ext != ".gif") return $"{Path.GetFileName(source)} does not look like a picture Cuetra can read. Save it again as a PNG.";
+        return null;
+    }
 
-        var part = _avatar.Main();
-        var first = part.Variants.Count == 0;
-        var file = FileFor(look.Id, when, ext);
+    /// <summary>Copies a picture in as one part's Neutral or Talking picture for an expression and saves. Returns what to tell the streamer.</summary>
+    public string AddPicture(PngPart part, string expression, string when, string source)
+    {
+        var look = _avatar.FindExpression(expression) ?? throw new ArgumentException($"There is no expression {expression}.", nameof(expression));
+        if (when is not (Quiet or Talking)) throw new ArgumentException($"A picture is neutral or talking, not {when}.", nameof(when));
+        if (part.IsGroup) return $"{part.Name} is a group, so it has no pictures. Pick one of its parts.";
+        if (Read(source, out var bytes, out var size) is { } problem) return problem;
+        var ext = Path.GetExtension(source).ToLowerInvariant();
+
+        var first = !_avatar.AllParts().Any(x => x.Part.Variants.Count > 0);
+        // The simple avatar keeps its old file names; parts get their own, kept in the part's pictures.
+        var simple = part == _avatar.Main() && part.Pictures.Count == 0;
+        var file = simple ? FileFor(look.Id, when, ext) : NewFile(part, ext);
         Directory.CreateDirectory(AvatarFolder);
         var target = Path.Combine(AvatarFolder, file);
         if (!string.Equals(Path.GetFullPath(source), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
             AtomicFile.WriteAllBytes(target, bytes);
-        var variant = part.For(look.Id, when);
-        if (variant is null) part.Variants.Add(variant = new PngVariant { Id = look.Id == PngExpression.DefaultId ? when : look.Id + "-" + when, Expression = look.Id, When = when });
-        else if (!string.Equals(variant.File, file, StringComparison.OrdinalIgnoreCase)) TryDelete(variant.File);
-        variant.File = file;
-        (variant.Width, variant.Height) = size ?? (0, 0);
-        if (first && size is { } s)
+        if (!simple) part.Pictures.Add(new PngPicture { File = file, Width = size?.Width ?? 0, Height = size?.Height ?? 0 });
+        Assign(part, look, when, file, size ?? (0, 0));
+        if (first && !_avatar.IsParts && size is { } s && _avatar.ParentOf(part) is null)
         {
             part.X = _avatar.Width / 2.0;
             part.Y = _avatar.Height / 2.0;
             part.Scale = Math.Round(Math.Min(1, 0.9 * Math.Min(_avatar.Width / (double)s.Width, _avatar.Height / (double)s.Height)), 3);
         }
         Save();
-        var of = look.Id == PngExpression.DefaultId ? "" : $" for {look.Name}";
+        var of = (look.Id == PngExpression.DefaultId ? "" : $" for {look.Name}") + (_avatar.IsParts ? $" of {part.Name}" : "");
         _activity.Info(Category, $"PNG Tuber: added {Path.GetFileName(source)} as the {Word(when)} picture{of}.");
         return $"Added as the {Word(when)} picture{of}.";
     }
 
-    /// <summary>Takes the Quiet or Talking picture away and saves.</summary>
-    public void RemovePicture(string when) => RemovePicture(PngExpression.DefaultId, when);
-
-    /// <summary>Takes an expression's Quiet or Talking picture away and saves.</summary>
-    public void RemovePicture(string expression, string when)
+    string NewFile(PngPart part, string ext)
     {
-        var part = _avatar.Main();
-        if (part.For(expression, when) is not { } v) return;
-        part.Variants.Remove(v);
-        TryDelete(v.File);
-        Save();
-        _activity.Info(Category, $"PNG Tuber: removed the {Word(when)} picture.");
+        string file;
+        do file = $"{part.Id}-{Guid.NewGuid().ToString("n")[..6]}{ext}";
+        while (File.Exists(Path.Combine(AvatarFolder, file)));
+        return file;
     }
 
-    static string Word(string when) => when == Talking ? "Talking" : "Quiet";
+    void Assign(PngPart part, PngExpression look, string when, string file, (int W, int H) size)
+    {
+        var variant = part.For(look.Id, when);
+        if (variant is null) part.Variants.Add(variant = new PngVariant { Id = look.Id == PngExpression.DefaultId ? when : look.Id + "-" + when, Expression = look.Id, When = when });
+        var old = variant.File;
+        variant.File = file;
+        (variant.Width, variant.Height) = size;
+        if (!string.Equals(old, file, StringComparison.OrdinalIgnoreCase)) DeleteIfUnused(old);
+    }
+
+    /// <summary>Copies pictures into a part's own pictures without putting them in a slot, and saves. Returns what to tell the streamer.</summary>
+    public string AddToLibrary(PngPart part, IEnumerable<string> sources)
+    {
+        if (part.IsGroup) return $"{part.Name} is a group, so it has no pictures.";
+        var added = 0;
+        string? problem = null;
+        foreach (var source in sources)
+        {
+            if (Read(source, out var bytes, out var size) is { } p) { problem = p; continue; }
+            var file = NewFile(part, Path.GetExtension(source).ToLowerInvariant());
+            Directory.CreateDirectory(AvatarFolder);
+            AtomicFile.WriteAllBytes(Path.Combine(AvatarFolder, file), bytes);
+            part.Pictures.Add(new PngPicture { File = file, Width = size?.Width ?? 0, Height = size?.Height ?? 0 });
+            added++;
+        }
+        if (added > 0) Save();
+        return problem is not null && added == 0 ? problem
+            : (added == 1 ? $"Added a picture to {part.Name}." : $"Added {added} pictures to {part.Name}.") + (problem is null ? "" : " " + problem);
+    }
+
+    /// <summary>Puts one of a part's own pictures in an expression's Neutral or Talking slot, and saves.</summary>
+    public void UsePicture(PngPart part, string expression, string when, string file)
+    {
+        var look = _avatar.FindExpression(expression) ?? throw new ArgumentException($"There is no expression {expression}.", nameof(expression));
+        var pic = part.Library().FirstOrDefault(p => string.Equals(p.File, file, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ArgumentException($"{file} is not one of {part.Name}'s pictures.", nameof(file));
+        if (!part.Pictures.Any(p => string.Equals(p.File, pic.File, StringComparison.OrdinalIgnoreCase))) part.Pictures.Add(pic);   // keep it when the slot changes
+        Assign(part, look, when, pic.File, (pic.Width, pic.Height));
+        Save();
+    }
+
+    /// <summary>Deletes one of a part's pictures, from every slot that uses it too, and saves.</summary>
+    public void RemoveFromLibrary(PngPart part, string file)
+    {
+        part.Pictures.RemoveAll(p => string.Equals(p.File, file, StringComparison.OrdinalIgnoreCase));
+        part.Variants.RemoveAll(v => string.Equals(v.File, file, StringComparison.OrdinalIgnoreCase));
+        DeleteIfUnused(file);
+        Save();
+    }
+
+    /// <summary>Takes the Neutral or Talking picture away and saves.</summary>
+    public void RemovePicture(string when) => RemovePicture(PngExpression.DefaultId, when);
+
+    /// <summary>Takes an expression's Neutral or Talking picture away and saves.</summary>
+    public void RemovePicture(string expression, string when) => RemovePicture(_avatar.Main(), expression, when);
+
+    /// <summary>Takes one part's picture for an expression out of its slot and saves. The file stays when the part keeps it.</summary>
+    public void RemovePicture(PngPart part, string expression, string when)
+    {
+        if (part.For(expression, when) is not { } v) return;
+        part.Variants.Remove(v);
+        DeleteIfUnused(v.File);
+        Save();
+        _activity.Info(Category, $"PNG Tuber: removed the {Word(when)} picture{(_avatar.IsParts ? " of " + part.Name : "")}.");
+    }
+
+    /// <summary>Deletes a file nothing uses any more: no part keeps it and no slot shows it.</summary>
+    void DeleteIfUnused(string file)
+    {
+        if (file.Length == 0) return;
+        var used = _avatar.AllParts().Any(x => x.Part.Pictures.Any(p => string.Equals(p.File, file, StringComparison.OrdinalIgnoreCase))
+            || x.Part.Variants.Any(v => string.Equals(v.File, file, StringComparison.OrdinalIgnoreCase)));
+        if (!used) TryDelete(file);
+    }
+
+    // ------------------------------------------------------------------ parts
+
+    /// <summary>Switches between the simple page and parts, and saves. Nothing is deleted either way.</summary>
+    public void SetMode(bool parts)
+    {
+        if (_avatar.IsParts == parts) return;
+        _avatar.Mode = parts ? PngAvatar.PartsMode : PngAvatar.Simple;
+        var main = _avatar.Main();
+        if (parts && main.Name == "Whole picture" && main.Variants.Count > 0) main.Name = "Avatar";
+        Save();
+        _activity.Info(Category, parts ? "PNG Tuber: switched to parts." : "PNG Tuber: switched to simple. Only the first part shows; the others are kept.");
+    }
+
+    /// <summary>Sets the canvas size, keeping each top part at the same spot on it, and saves. Returns what is wrong, or null.</summary>
+    public string? SetCanvas(int width, int height)
+    {
+        if (width < PngAvatar.SmallestCanvas || height < PngAvatar.SmallestCanvas || width > PngAvatar.BiggestCanvas || height > PngAvatar.BiggestCanvas)
+            return $"The canvas can be {PngAvatar.SmallestCanvas} to {PngAvatar.BiggestCanvas} pixels each way, not {width} x {height}.";
+        if (width == _avatar.Width && height == _avatar.Height) return null;
+        foreach (var p in _avatar.Parts)
+        {
+            p.X = Math.Round(p.X * width / _avatar.Width, 2);
+            p.Y = Math.Round(p.Y * height / _avatar.Height, 2);
+        }
+        _avatar.Width = width;
+        _avatar.Height = height;
+        Save();
+        _activity.Info(Category, $"PNG Tuber: the canvas is {width} x {height} now. Set the browser source in OBS to the same size.");
+        return null;
+    }
+
+    string NewPartName(string wanted)
+    {
+        var baseName = string.IsNullOrWhiteSpace(wanted) ? "Part" : wanted.Trim();
+        var name = baseName;
+        for (var n = 2; _avatar.AllParts().Any(x => string.Equals(x.Part.Name, name, StringComparison.OrdinalIgnoreCase)); n++) name = $"{baseName} {n}";
+        return name;
+    }
+
+    /// <summary>Makes a new part or group on top, in the middle of the canvas, and saves. Null when there are too many.</summary>
+    public PngPart? AddPart(string? name = null, bool group = false, PngPart? into = null)
+    {
+        if (_avatar.AllParts().Count() >= MostParts) return null;
+        var p = new PngPart { Id = "p" + Guid.NewGuid().ToString("n")[..8], Name = NewPartName(name ?? (group ? "Group" : "Part")), IsGroup = group };
+        var list = into?.Parts ?? _avatar.Parts;
+        list.Add(p);
+        var (x, y) = PngPlace.ParentWorld(_avatar, p).Invert().Apply(_avatar.Width / 2.0, _avatar.Height / 2.0);
+        (p.X, p.Y) = (Math.Round(x, 2), Math.Round(y, 2));
+        Save();
+        _activity.Info(Category, $"PNG Tuber: added the {(group ? "group" : "part")} {p.Name}.");
+        return p;
+    }
+
+    /// <summary>Makes a part from a picture file, named after it, with the picture as its Neutral one. Returns the part, or null with what is wrong.</summary>
+    public (PngPart? Part, string Said) AddPartFrom(string source, PngPart? into = null)
+    {
+        if (Read(source, out _, out var size) is { } problem) return (null, problem);
+        var p = AddPart(Path.GetFileNameWithoutExtension(source), into: into);
+        if (p is null) return (null, $"That is {MostParts} parts, the most there can be.");
+        var said = AddPicture(p, _avatar.Default().Id, Quiet, source);
+        if (size is { } s && s.Width > 0 && s.Height > 0)
+        {
+            // Pictures drawn on the full canvas, like most layered avatars, line up as they are; a bigger one is fitted.
+            var fit = Math.Min(_avatar.Width / (double)s.Width, _avatar.Height / (double)s.Height);
+            p.Scale = fit < 1 ? Math.Round(0.9 * fit, 3) : 1;
+            Save();
+        }
+        return (p, said);
+    }
+
+    /// <summary>Deletes a part, the parts inside it, and their pictures, and saves.</summary>
+    public void RemovePart(PngPart part)
+    {
+        var gone = _avatar.AllParts().Where(x => PngAvatar.Within(x.Part, part)).Select(x => x.Part).ToList();
+        _avatar.ListOf(part).Remove(part);
+        lock (_gate) foreach (var g in gone) _hidden.Remove(g.Id);
+        foreach (var g in gone)
+            foreach (var f in g.Library().Select(x => x.File).ToList()) DeleteIfUnused(f);
+        Save();
+        _activity.Info(Category, $"PNG Tuber: deleted {part.Name}.");
+    }
+
+    /// <summary>Copies a part, with its pictures shared, just above it, and saves.</summary>
+    public PngPart? DuplicatePart(PngPart part)
+    {
+        if (_avatar.AllParts().Count() >= MostParts) return null;
+        var json = JsonSerializer.Serialize(part);
+        var copy = JsonSerializer.Deserialize<PngPart>(json)!;
+        foreach (var (p, _, _) in new PngAvatar { Parts = { copy } }.AllParts()) p.Id = "p" + Guid.NewGuid().ToString("n")[..8];
+        copy.Name = NewPartName(part.Name);
+        // Each copy keeps its own files, so deleting one never takes the other's pictures.
+        var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (p, _, _) in new PngAvatar { Parts = { copy } }.AllParts())
+        {
+            foreach (var pic in p.Pictures) pic.File = CopyFile(p, pic.File, files);
+            foreach (var v in p.Variants) v.File = CopyFile(p, v.File, files);
+        }
+        var list = _avatar.ListOf(part);
+        list.Insert(list.IndexOf(part) + 1, copy);
+        Save();
+        return copy;
+    }
+
+    string CopyFile(PngPart owner, string file, Dictionary<string, string> done)
+    {
+        if (file.Length == 0) return file;
+        if (done.TryGetValue(file, out var again)) return again;
+        var to = NewFile(owner, Path.GetExtension(file));
+        try { File.Copy(Path.Combine(AvatarFolder, file), Path.Combine(AvatarFolder, to)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _activity.Warn(Category, $"PNG Tuber: could not copy the picture {file} ({e.Message}). The copy shares it.");
+            to = file;
+        }
+        return done[file] = to;
+    }
+
+    /// <summary>Moves a part above or below another, or into a group, keeping where it looks, and saves. Returns what is wrong, or null.</summary>
+    public string? MovePart(PngPart part, PngPart target, string where)
+    {
+        if (part == target) return null;
+        if (PngAvatar.Within(target, part)) return $"{part.Name} can not go inside a part that is inside it.";
+        if (where == "into")
+            PngPlace.Regroup(_avatar, part, target, target.Parts.Count);
+        else
+        {
+            var parent = _avatar.ParentOf(target);
+            // Drawing order is bottom first: "above" on screen means after it in the list.
+            var list = parent?.Parts ?? _avatar.Parts;
+            var at = list.IndexOf(target) + (where == "above" ? 1 : 0);
+            if (_avatar.ListOf(part) == list && list.IndexOf(part) < at) at--;
+            PngPlace.Regroup(_avatar, part, parent, at);
+        }
+        Save();
+        return null;
+    }
+
+    /// <summary>One step up or down in drawing order, among the parts it sits with, and saves.</summary>
+    public void Nudge(PngPart part, bool up)
+    {
+        var list = _avatar.ListOf(part);
+        var i = list.IndexOf(part);
+        var to = i + (up ? 1 : -1);
+        if (to < 0 || to >= list.Count) return;
+        (list[i], list[to]) = (list[to], list[i]);
+        Save();
+    }
+
+    /// <summary>Parts hidden by a step or the page's switch, on every browser source.</summary>
+    public IReadOnlyList<PngPart> HiddenParts()
+    {
+        lock (_gate) return _avatar.AllParts().Select(x => x.Part).Where(p => _hidden.Contains(p.Id)).ToList();
+    }
+
+    public bool IsHidden(PngPart part) { lock (_gate) return _hidden.Contains(part.Id); }
+
+    /// <summary>Shows or hides a part on stream until Cuetra restarts; null flips it. Fires the part trigger when it changes.</summary>
+    public void SetPartShown(PngPart part, bool? show, string by = "")
+    {
+        bool shown;
+        lock (_gate)
+        {
+            var now = !_hidden.Contains(part.Id);
+            shown = show ?? !now;
+            if (shown == now) return;
+            if (shown) _hidden.Remove(part.Id); else _hidden.Add(part.Id);
+        }
+        Bump();
+        if (Publish is { } publish)
+            Fire(publish, PartType, new() { ["pngPart"] = part.Name, ["pngPartId"] = part.Id, ["pngPartShown"] = shown, ["pngPartBy"] = by });
+    }
+
+    static string Word(string when) => when == Talking ? "Talking" : "Neutral";
 
     void TryDelete(string file)
     {
@@ -610,7 +874,7 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
     public string LiveJson()
     {
         lock (_gate)
-            return JsonSerializer.Serialize(new { v = _v, talking = TalkingNow(), from = FromNow(), expression = ShownNow(), rev = _rev });
+            return JsonSerializer.Serialize(new { v = _v, talking = TalkingNow(), from = FromNow(), expression = ShownNow(), hidden = _hidden.ToArray(), rev = _rev });
     }
 
     /// <summary>
@@ -647,17 +911,20 @@ public sealed class PngTuberService : IPlaybackWatcher, IDisposable
         var rev = Rev.ToString(CultureInfo.InvariantCulture);
         object PartData(PngPart p) => new
         {
-            id = p.Id, x = p.X, y = p.Y, scale = p.Scale, rotation = p.Rotation,
+            id = p.Id, name = p.Name, x = p.X, y = p.Y, scale = p.Scale, rotation = p.Rotation,
+            group = p.IsGroup, pictureX = p.PictureX, pictureY = p.PictureY, flipX = p.FlipX, flipY = p.FlipY,
+            missing = p.Missing, onlyIn = p.OnlyIn,
             variants = p.Variants.Where(v => v.File.Length > 0).Select(v => new { id = v.Id, expression = v.Expression, when = v.When, url = "/pngtuber/files/" + Uri.EscapeDataString(v.File) + "?r=" + rev, width = v.Width, height = v.Height }),
             parts = p.Parts.Select(PartData),
         };
         return new
         {
-            rev = Rev, name = a.Name, width = a.Width, height = a.Height,
+            rev = Rev, name = a.Name, width = a.Width, height = a.Height, mode = a.IsParts ? "parts" : "simple",
             motion = new { talkHop = a.Motion.TalkHop, hopPixels = a.Motion.HopPixels },
             first = a.Default().Id,
             expressions = a.Expressions.Select(e => new { id = e.Id, name = e.Name }),
-            parts = a.Parts.Select(PartData),
+            // Simple shows only the first part; the others wait for parts mode.
+            parts = (a.IsParts ? a.Parts : a.Parts.Take(1)).Select(PartData),
         };
     }
 

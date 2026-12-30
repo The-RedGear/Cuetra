@@ -3,18 +3,115 @@ using System.IO;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Cuetra.Core.PngTuber;
 using Cuetra.Presentation;
 
 namespace Cuetra.Desktop.Views;
 
 /// <summary>
 /// The PNG Tuber page's mouse and drop handling, passed straight to <see cref="PngTuberPage"/>:
-/// Meter (drag to set Talk at), Stage (drag to move, wheel to resize, arrow keys to nudge) and
-/// DropAs (drop a picture file on a slot).
+/// Meter (drag to set Talk at), Stage (pick, drag, size and turn, wheel to resize, arrow keys to nudge),
+/// DropAs (drop a picture file or one of the part's pictures on a slot), PartRow (drag rows in the parts
+/// list), DropParts (drop picture files on the list for new parts) and LibraryPicture (drag a part's picture).
 /// </summary>
 public static class PngTuberViews
 {
+    const string PartFormat = "Cuetra.PngPart", PictureFormat = "Cuetra.PngPicture";
+
+    public static readonly DependencyProperty PartRowProperty = DependencyProperty.RegisterAttached(
+        "PartRow", typeof(bool), typeof(PngTuberViews), new PropertyMetadata(false, OnPartRow));
+    public static bool GetPartRow(DependencyObject d) => (bool)d.GetValue(PartRowProperty);
+    public static void SetPartRow(DependencyObject d, bool value) => d.SetValue(PartRowProperty, value);
+
+    public static readonly DependencyProperty DropPartsProperty = DependencyProperty.RegisterAttached(
+        "DropParts", typeof(bool), typeof(PngTuberViews), new PropertyMetadata(false, OnDropParts));
+    public static bool GetDropParts(DependencyObject d) => (bool)d.GetValue(DropPartsProperty);
+    public static void SetDropParts(DependencyObject d, bool value) => d.SetValue(DropPartsProperty, value);
+
+    public static readonly DependencyProperty LibraryPictureProperty = DependencyProperty.RegisterAttached(
+        "LibraryPicture", typeof(string), typeof(PngTuberViews), new PropertyMetadata(null, OnLibraryPicture));
+    public static string? GetLibraryPicture(DependencyObject d) => (string?)d.GetValue(LibraryPictureProperty);
+    public static void SetLibraryPicture(DependencyObject d, string? value) => d.SetValue(LibraryPictureProperty, value);
+
+    static readonly DependencyProperty PressProperty = DependencyProperty.RegisterAttached(
+        "Press", typeof(Point?), typeof(PngTuberViews), new PropertyMetadata(null));
+
+    /// <summary>The page above an element whose DataContext is a row or a picture, not the page.</summary>
+    static PngTuberPage? PageAbove(DependencyObject d)
+    {
+        for (var at = d; at is not null; at = VisualTreeHelper.GetParent(at))
+            if (at is FrameworkElement { DataContext: PngTuberPage page }) return page;
+        return null;
+    }
+
+    static bool Dragged(UIElement u, MouseEventArgs a)
+    {
+        if (a.LeftButton != MouseButtonState.Pressed || u.GetValue(PressProperty) is not Point start) return false;
+        var now = a.GetPosition(u);
+        return Math.Abs(now.X - start.X) >= SystemParameters.MinimumHorizontalDragDistance || Math.Abs(now.Y - start.Y) >= SystemParameters.MinimumVerticalDragDistance;
+    }
+
+    // ------------------------------------------------------------------ parts list
+
+    static void OnPartRow(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement f || e.NewValue is not true) return;
+        f.AllowDrop = true;
+        f.PreviewMouseLeftButtonDown += (_, a) => f.SetValue(PressProperty, a.GetPosition(f));
+        f.PreviewMouseLeftButtonUp += (_, _) => f.SetValue(PressProperty, null);
+        f.PreviewMouseMove += (_, a) =>
+        {
+            if (!Dragged(f, a) || f.DataContext is not PngPartRow row) return;
+            f.SetValue(PressProperty, null);
+            DragDrop.DoDragDrop(f, new DataObject(PartFormat, row), DragDropEffects.Move);
+        };
+        f.DragOver += (_, a) =>
+        {
+            a.Effects = a.Data.GetDataPresent(PartFormat) || a.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Move : DragDropEffects.None;
+            a.Handled = true;
+        };
+        f.Drop += (_, a) =>
+        {
+            if (a.Data.GetData(PartFormat) is not PngPartRow moved || f.DataContext is not PngPartRow target || PageAbove(f) is not { } page) return;
+            // Top quarter: above it. Bottom quarter: below it. The middle of a group: into it.
+            var y = a.GetPosition(f).Y / Math.Max(1, f.ActualHeight);
+            var where = target.IsGroup && y is > 0.25 and < 0.75 ? "into" : y < 0.5 ? "above" : "below";
+            page.DropPart(moved, target, where);
+            a.Handled = true;
+        };
+    }
+
+    static void OnDropParts(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not UIElement u || e.NewValue is not true) return;
+        u.AllowDrop = true;
+        u.DragOver += (_, a) =>
+        {
+            if (a.Handled) return;
+            a.Effects = a.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            a.Handled = true;
+        };
+        u.Drop += (s, a) =>
+        {
+            if (a.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files) PageAbove(u)?.AddPartsFrom(files);
+            a.Handled = true;
+        };
+    }
+
+    static void OnLibraryPicture(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement f || e.OldValue is not null) return;
+        f.PreviewMouseLeftButtonDown += (_, a) => f.SetValue(PressProperty, a.GetPosition(f));
+        f.PreviewMouseLeftButtonUp += (_, _) => f.SetValue(PressProperty, null);
+        f.MouseMove += (_, a) =>
+        {
+            if (!Dragged(f, a) || GetLibraryPicture(f) is not { } file) return;
+            f.SetValue(PressProperty, null);
+            DragDrop.DoDragDrop(f, new DataObject(PictureFormat, file), DragDropEffects.Copy);
+        };
+    }
     public static readonly DependencyProperty MeterProperty = DependencyProperty.RegisterAttached(
         "Meter", typeof(bool), typeof(PngTuberViews), new PropertyMetadata(false, OnMeter));
     public static bool GetMeter(DependencyObject d) => (bool)d.GetValue(MeterProperty);
@@ -118,17 +215,32 @@ public static class PngTuberViews
         f.MouseLeftButtonDown += (s, a) =>
         {
             f.Focus();
-            f.CaptureMouse();
-            f.SetValue(LastProperty, a.GetPosition(f));
+            var at = a.GetPosition(f);
+            if (PageOf(f)?.StagePress(at.X, at.Y, Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) == true)
+            {
+                f.CaptureMouse();
+                f.SetValue(LastProperty, at);
+            }
             a.Handled = true;
         };
         f.MouseMove += (s, a) =>
         {
-            if (!f.IsMouseCaptured || f.GetValue(LastProperty) is not Point last) return;
+            if (!f.IsMouseCaptured || f.GetValue(LastProperty) is not Point) return;
             var now = a.GetPosition(f);
-            PageOf(f)?.MovePart(now.X - last.X, now.Y - last.Y);
+            PageOf(f)?.StageDrag(now.X, now.Y);
             f.SetValue(LastProperty, now);
         };
+        // Canvas pixels per screen pixel, so handles stay the same size however big the stage is.
+        void Zoom()
+        {
+            if (PageOf(f) is not { } page || f.ActualWidth <= 0 || PresentationSource.FromVisual(f) is null) return;
+            var a0 = f.PointToScreen(new Point(0, 0));
+            var a1 = f.PointToScreen(new Point(100, 0));
+            var dpi = VisualTreeHelper.GetDpi(f).DpiScaleX;
+            var screen = (a1.X - a0.X) / dpi;
+            if (screen > 0.01) page.StageZoom = 100 / screen;
+        }
+        f.LayoutUpdated += (_, _) => Zoom();
         f.MouseLeftButtonUp += (s, a) =>
         {
             f.ReleaseMouseCapture();
@@ -159,13 +271,14 @@ public static class PngTuberViews
         u.AllowDrop = true;
         u.DragOver += (s, a) =>
         {
-            a.Effects = a.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            a.Effects = a.Data.GetDataPresent(DataFormats.FileDrop) || a.Data.GetDataPresent(PictureFormat) ? DragDropEffects.Copy : DragDropEffects.None;
             a.Handled = true;
         };
         u.Drop += (s, a) =>
         {
-            if (a.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files && GetDropAs(u) is { } when)
-                PageOf(s)?.AddPicture(when, files[0]);
+            if (GetDropAs(u) is not { } when) return;
+            if (a.Data.GetData(PictureFormat) is string kept) PageAbove(u)?.UseLibraryPicture(kept, when);
+            else if (a.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files) PageAbove(u)?.AddPicture(when, files[0]);
             a.Handled = true;
         };
     }
@@ -207,6 +320,28 @@ public sealed class StarsConverter : IValueConverter
         var f = value is double d ? Math.Clamp(d, 0, 1) : 0;
         if (parameter as string == "rest") f = 1 - f;
         return new GridLength(Math.Max(f, 0.0001), GridUnitType.Star);
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>A PNG Tuber place from the page as a WPF transform, for a part's picture on the stage.</summary>
+public sealed class AffineConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is Affine m ? new MatrixTransform(new Matrix(m.M11, m.M12, m.M21, m.M22, m.X, m.Y)) : Transform.Identity;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>Path data text, like "M0,0 L10,0 Z", as a shape. Empty text draws nothing.</summary>
+public sealed class PathDataConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not string { Length: > 0 } text) return null;
+        try { return Geometry.Parse(text); }
+        catch (FormatException) { return null; }
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();

@@ -5,11 +5,11 @@ using Cuetra.Core.PngTuber;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Overlays > PNG Tuber: your avatar's Quiet and Talking pictures, the stage to place it on, the mic
+/// Overlays > PNG Tuber: your avatar's Neutral and Talking pictures, the stage to place it on, the mic
 /// level with the Talk at line, and the browser source address. Laid out like veadotube mini: what it
 /// hears on the left, pictures along the top, the avatar in the middle, settings on the right.
 /// </summary>
-public sealed class PngTuberPage : PageViewModel, IPageMenu
+public sealed partial class PngTuberPage : PageViewModel, IPageMenu
 {
     public const string DefaultMic = "Windows default";
     /// <summary>The meter and the Talk at slider run from this many dB up to 0.</summary>
@@ -51,7 +51,7 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
         CenterPart = new RelayCommand(() => { Part.X = CanvasWidth / 2.0; Part.Y = CanvasHeight / 2.0; RaiseStage(); Tuber.Save(); });
         AddExpression = new RelayCommand(() =>
         {
-            if (Tuber.AddExpression() is { } e) { Tuber.SetExpression(e.Id, 0, "page"); Message = $"Added {e.Name}. Give it a Quiet picture, a name and a hotkey."; }
+            if (Tuber.AddExpression() is { } e) { Tuber.SetExpression(e.Id, 0, "page"); Message = $"Added {e.Name}. Give it a Neutral picture, a name and a hotkey."; }
             else Message = $"That is {PngTuberService.MostExpressions} expressions, the most there can be.";
             RaiseExpressions();
         });
@@ -66,13 +66,15 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
             RaiseExpressions();
         }, () => Editing != Tuber.Avatar.Default());
         _s.Host.Voices.Changed += () => ui.Post(RebuildLooks);
+        InitParts();
         RefreshMics();
         RebuildExpressions();
         RebuildLooks();
     }
 
     PngTuberService Tuber => _s.Host.PngTuber;
-    PngPart Part => Tuber.Avatar.Main();
+    /// <summary>The part the slots, the size and the stage edit: the whole avatar in Simple, the picked part in Parts.</summary>
+    PngPart Part => Tuber.Avatar.IsParts ? Picked() : Tuber.Avatar.Main();
 
     public override string Title => "PNG Tuber";
     public override string? Subtitle => "Your avatar on stream. It talks when you do.";
@@ -110,7 +112,7 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
     /// <summary>Adds a picture, from the picker or dropped on a slot.</summary>
     public void AddPicture(string when, string file)
     {
-        try { Message = Tuber.AddPicture(Editing.Id, when, file); }
+        try { Message = Tuber.AddPicture(Part, Editing.Id, when, file); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Message = $"Could not add {Path.GetFileName(file)}: {e.Message}";
@@ -121,8 +123,9 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
 
     void Remove(string when)
     {
-        Tuber.RemovePicture(Editing.Id, when);
-        Message = when == PngTuberService.Talking ? "Talking picture removed. The Quiet picture shows all the time." : "Quiet picture removed.";
+        Tuber.RemovePicture(Part, Editing.Id, when);
+        Message = when == PngTuberService.Talking ? "Talking picture removed. The Neutral picture shows all the time." : "Neutral picture removed.";
+        RebuildParts();
         RaisePictures();
     }
 
@@ -198,7 +201,7 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
         var editing = Editing;
         var list = Tuber.Avatar.Expressions.Select(e =>
         {
-            var pic = Part.For(e.Id, PngTuberService.Quiet) ?? Part.For(e.Id, PngTuberService.Talking);
+            var pic = Tuber.Avatar.AllParts().Select(x => x.Part.For(e.Id, PngTuberService.Quiet) ?? x.Part.For(e.Id, PngTuberService.Talking)).FirstOrDefault(v => v is { File.Length: > 0 });
             return new PngExpressionTile(this, e, pic is { File.Length: > 0 } ? Path.Combine(Tuber.AvatarFolder, pic.File) : null, e == editing, e.Id == shown);
         }).ToList();
         Expressions.Clear();
@@ -212,6 +215,9 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
         Raise(nameof(IsFirstExpression)); Raise(nameof(CanEditBackAfter));
         DeleteExpression.NotifyCanExecuteChanged();
         RebuildLooks();
+        RebuildParts();
+        Raise(nameof(SlotsTitle)); Raise(nameof(UseFirstText));
+        RaiseShows();
         RaisePictures();
     }
 
@@ -272,6 +278,13 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
     /// <summary>Drag on the stage, in canvas pixels. Saved when the drag ends.</summary>
     public void MovePart(double dx, double dy)
     {
+        if (Tuber.Avatar.IsParts)
+        {
+            PngPlace.MoveBy(Tuber.Avatar, Part, dx, dy);
+            _dirty = true;
+            RaiseStage();
+            return;
+        }
         Part.X = Math.Round(Math.Clamp(Part.X + dx, 0, CanvasWidth), 1);
         Part.Y = Math.Round(Math.Clamp(Part.Y + dy, 0, CanvasHeight), 1);
         _dirty = true;
@@ -428,6 +441,7 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
         MenuEntry.Do("Open it in your browser", () => OpenPreview.Execute(null), Glyphs.Globe),
         MenuEntry.Do("Test talk", () => TestTalk.Execute(null), Glyphs.Play),
         MenuEntry.Do("Add an expression", () => AddExpression.Execute(null), Glyphs.Add),
+        MenuEntry.Do(Tuber.Avatar.IsParts ? "Switch to Simple" : "Switch to Parts", () => (Tuber.Avatar.IsParts ? UseSimple : UseParts).Execute(null), Glyphs.Puzzle),
         MenuEntry.Separator,
         MenuEntry.Do("Copy the data address for your own page", () => CopyJsonUrl.Execute(null), Glyphs.Copy),
         MenuEntry.Do("Open the avatar's folder", () => OpenFolder.Execute(null), Glyphs.Folder),
@@ -471,7 +485,7 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
         if (!Tuber.Listening && _level > MicLevel.Silence) { _level = MicLevel.Silence; Raise(nameof(LevelFraction)); Raise(nameof(LevelText)); }
     }
 
-    string _lastShown = "", _lastPicked = "";
+    string _lastShown = "", _lastPicked = "", _lastHidden = "";
 
     void OnChanged()
     {
@@ -481,6 +495,8 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
             _lastPicked = Tuber.PickedExpression;
             RaiseExpressions();
         }
+        var hidden = string.Join("|", Tuber.HiddenParts().Select(p => p.Id));
+        if (hidden != _lastHidden) { _lastHidden = hidden; RebuildParts(); Raise(nameof(ShownOnStream)); }
         Raise(nameof(IsTalking));
         Raise(nameof(TalkingText));
         Raise(nameof(ShownFile));
@@ -490,6 +506,7 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
     void RaisePictures()
     {
         Raise(nameof(QuietFile)); Raise(nameof(TalkingFile)); Raise(nameof(HasPicture)); Raise(nameof(HasNoPicture)); Raise(nameof(ShownFile));
+        RaisePartPictures();
         Raise(nameof(SizePercent));
         RemoveQuiet.NotifyCanExecuteChanged(); RemoveTalking.NotifyCanExecuteChanged();
         RaiseStage();
@@ -498,6 +515,7 @@ public sealed class PngTuberPage : PageViewModel, IPageMenu
     void RaiseStage()
     {
         Raise(nameof(PartWidth)); Raise(nameof(PartHeight)); Raise(nameof(PartLeft)); Raise(nameof(PartTop)); Raise(nameof(SizePercent));
+        RefreshStage();
     }
 }
 

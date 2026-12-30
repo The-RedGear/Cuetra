@@ -177,7 +177,7 @@ public class PngTuberTests
         tuber.AddPicture(PngTuberService.Quiet, Temp("calm.png", Png(400, 400)));
         tuber.AddPicture(PngTuberService.Talking, Temp("calm-open.png", Png(400, 400)));
         var happy = tuber.AddExpression("Happy")!;
-        Assert.Equal("Added as the Quiet picture for Happy.", tuber.AddPicture(happy.Id, PngTuberService.Quiet, Temp("smile.png", Png(400, 400))));
+        Assert.Equal("Added as the Neutral picture for Happy.", tuber.AddPicture(happy.Id, PngTuberService.Quiet, Temp("smile.png", Png(400, 400))));
         Assert.True(File.Exists(Path.Combine(tuber.AvatarFolder, happy.Id + "-quiet.png")));
         Assert.Equal("Happy 2", tuber.AddExpression("Happy")!.Name);   // names stay apart
 
@@ -499,7 +499,7 @@ public class PngTuberTests
             Assert.True(page.HasNoPicture);
             ui.NextOpenPath = Temp("me.png", Png(400, 200));
             page.PickQuiet.Execute(null);
-            Assert.Equal("Added as the Quiet picture.", page.Message);
+            Assert.Equal("Added as the Neutral picture.", page.Message);
             Assert.Equal(400, page.PartWidth);
             Assert.Equal(200, page.PartLeft);
 
