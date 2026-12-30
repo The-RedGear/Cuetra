@@ -402,9 +402,10 @@ public class AudioFilterTests
 
         // With no sounds, the voice is there to hear the preset on, with a line it reads.
         var page = new Cuetra.Presentation.AudioFiltersPage(s.Host, ui);
-        var robo = Assert.Single(page.TrySources);
+        Assert.Equal(new[] { "Voices", "Robo" }, page.TrySources.Select(t => t.Header ?? t.Name));
+        var robo = page.TrySources[1];
         Assert.True(robo.IsVoice);
-        Assert.Equal(robo, page.TrySources.Single());   // a list rebuilt after a save still matches the pick
+        Assert.Equal(robo, page.TrySource);   // a list rebuilt after a save still matches the pick
         Assert.True(page.TriesVoice);
         Assert.Equal("Hi, I am Robo.", page.TryTextHint);
 
@@ -414,12 +415,14 @@ public class AudioFilterTests
         Assert.True(string.IsNullOrEmpty(page.Message), page.Message);
         Assert.InRange(s.Output.Audio.Last().Duration.TotalSeconds, 0.9, 1.2);
 
-        // A sound shows first; picking it hides the line.
+        // Sounds come after voices, under their title and by category; picking one hides the line.
         File.WriteAllBytes(Path.Combine(s.Temp.Paths.Root, "boom.wav"), Tone(441, 0.5).ToWav());
-        s.Host.Voices.SaveSound(new VoiceSound { Name = "Boom", Files = { new SoundFile { Path = Path.Combine(s.Temp.Paths.Root, "boom.wav") } } });
-        Assert.Equal(new[] { ("Boom", false), ("Robo", true) }, page.TrySources.Select(t => (t.Name, t.IsVoice)));
+        s.Host.Voices.SaveSound(new VoiceSound { Name = "Boom", Group = "Hype", Files = { new SoundFile { Path = Path.Combine(s.Temp.Paths.Root, "boom.wav") } } });
+        Assert.Equal(new[] { "Voices", "Robo", "Sounds", "Hype", "Boom" }, page.TrySources.Select(t => t.Header ?? t.Name));
         Assert.Equal("Robo", page.TrySource!.Name);   // the pick stays when the list changes
-        page.TrySource = page.TrySources[0];
+        page.TrySource = page.TrySources[3];          // a title is not a pick
+        Assert.Equal("Robo", page.TrySource!.Name);
+        page.TrySource = page.TrySources[4];
         Assert.False(page.TriesVoice);
 
         // Voices names its filters that are on, the preset by name, and follows a rename.

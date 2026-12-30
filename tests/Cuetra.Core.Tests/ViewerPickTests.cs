@@ -136,7 +136,17 @@ public class ViewerPickTests
         await using var s = new Setup();
         var ui = new FakeShell();
         var page = new VoiceViewersPage(s.Host, ui);
-        Assert.Equal("All 2", page.PickCountText);
+        Assert.Equal("All 2 voices", page.PickCountText);
+        // The list under Picking in chat goes by category: no category first. The switches are the same rows.
+        var squid = s.Host.Voices.Find("Squidward")!;
+        squid.Group = "Bikini Bottom";
+        s.Host.Voices.Save(squid);
+        page = new VoiceViewersPage(s.Host, ui);
+        Assert.False(page.ShowPicks);
+        page.TogglePicks.Execute(null);
+        Assert.True(page.ShowPicks);
+        Assert.Equal(new[] { (null, "Plankton"), ("Bikini Bottom", "Squidward") }, page.PickGroups.Select(g => (g.Title, string.Join(",", g.Rows.Select(r => r.Name)))));
+        Assert.Same(page.PickRows.Single(r => r.Name == "Squidward"), page.PickGroups[1].Rows[0]);
         Assert.True(page.NeedsCommand);
         page.AddCommand.Execute(null);
         Assert.False(page.NeedsCommand);
@@ -146,7 +156,7 @@ public class ViewerPickTests
         s.Host.Speech.SetViewerVoice("kai", "Squidward", "you");
         page.PickRows.Single(r => r.Name == "Squidward").Allowed = false;
         Assert.Equal(["Plankton"], s.Host.Voices.ForViewers.Select(v => v.Name).ToArray());
-        Assert.Equal("1 of 2", page.PickCountText);
+        Assert.Equal("1 of 2 voices", page.PickCountText);
         var mia = page.Rows.Single(r => r.Viewer == "mia");
         var kai = page.Rows.Single(r => r.Viewer == "kai");
         Assert.Equal(("Them, in chat", "not used: viewers cannot pick it"), (mia.FromText, mia.Unused));

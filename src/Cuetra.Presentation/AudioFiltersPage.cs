@@ -23,10 +23,34 @@ public sealed class FilterPresetRow(AudioFilterPreset preset, string used) : Obs
     public string Color => FilterLooks.PresetColor;
 }
 
-/// <summary>Something to hear a preset on: one of your sounds, or one of your voices reading a line.</summary>
-public sealed record TrySource(string Id, string Name, bool IsVoice)
+/// <summary>
+/// One line in the "Hear it on" list: a voice or a sound to hear the preset on, or a title above them
+/// (Voices, Sounds, then each category and folder) that cannot be picked.
+/// </summary>
+public sealed record TrySource(string Id, string Name, bool IsVoice, string? Color = null, string? Header = null, bool IsSection = false)
 {
+    public bool IsHeader => Header is not null;
     public string Glyph => IsVoice ? Glyphs.Microphone : Glyphs.Sound;
+
+    /// <summary>A section title, then the ones in no category, then each category and its folders, in the order of their page.</summary>
+    internal static IEnumerable<TrySource> Section<T>(string title, IReadOnlyList<T> items, bool voice, Func<T, string> id, Func<T, string> name, Func<T, string?> color, Func<T, string?> group, Func<T, string?> folder)
+    {
+        if (items.Count == 0) yield break;
+        yield return new TrySource("", "", voice, Header: title, IsSection: true);
+        TrySource Pick(T i) => new(id(i), name(i), voice, color(i));
+        foreach (var i in items.Where(i => group(i) is null)) yield return Pick(i);
+        foreach (var g in items.Select(group).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var inGroup = items.Where(i => string.Equals(group(i), g, StringComparison.OrdinalIgnoreCase)).ToList();
+            yield return new TrySource("", "", voice, Header: g);
+            foreach (var i in inGroup.Where(i => folder(i) is null)) yield return Pick(i);
+            foreach (var f in inGroup.Select(folder).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                yield return new TrySource("", "", voice, Header: g + VoiceGroups.FolderSeparator + f);
+                foreach (var i in inGroup.Where(i => string.Equals(folder(i), f, StringComparison.OrdinalIgnoreCase))) yield return Pick(i);
+            }
+        }
+    }
 }
 
 /// <summary>A built-in filter on Voice > Audio filters.</summary>
@@ -57,7 +81,7 @@ public sealed class AudioFiltersPage : VoicePageBase, IPageMenu, IRowMenus
         Delete = new RelayCommand(() => { if (_selected is { } r) DeletePreset(r.Preset); }, () => _selected is not null);
         Hear = new AsyncCommand(TryAsync, ex => ui.Post(() => Note.Error(ex.Message)), () => _selected is not null) { Restartable = true };
         _presets.Changed += () => ui.Post(Refresh);
-        Store.Changed += () => ui.Post(() => { Raise(nameof(TrySources)); Raise(nameof(HasTrySources)); Raise(nameof(TrySource)); Raise(nameof(TriesVoice)); });
+        Store.Changed += () => ui.Post(() => { Raise(nameof(TrySources)); Raise(nameof(HasTrySources)); Raise(nameof(ManyTrySources)); Raise(nameof(TrySource)); Raise(nameof(TriesVoice)); });
         Refresh();
     }
 
@@ -92,24 +116,27 @@ public sealed class AudioFiltersPage : VoicePageBase, IPageMenu, IRowMenus
 
     public string UsedText => _selected is null ? "" : "Changes reach every sound, voice and step that uses " + _selected.Name + ".";
 
-    /// <summary>Your sounds, then your voices, to hear the preset on.</summary>
+    /// <summary>Your voices, then your sounds, each under its title and by category, to hear the preset on.</summary>
     public IReadOnlyList<TrySource> TrySources =>
-        Store.Sounds.Where(s => s.Enabled && s.Mode == SoundMode.Sound).Select(s => new TrySource(s.Id, s.Name, false))
-            .Concat(Store.All.Where(v => v.Enabled).Select(v => new TrySource(v.Id, v.Name, true))).ToList();
-    public bool HasTrySources => TrySources.Count > 0;
+        TrySource.Section("Voices", Store.All.Where(v => v.Enabled).ToList(), true, v => v.Id, v => v.Name, v => v.Color, v => v.Group, v => v.Folder)
+            .Concat(TrySource.Section("Sounds", Store.Sounds.Where(s => s.Enabled && s.Mode == SoundMode.Sound).ToList(), false, s => s.Id, s => s.Name, s => s.Color, s => s.Group, s => s.Folder))
+            .ToList();
+    public bool HasTrySources => TrySources.Any(t => !t.IsHeader);
+    /// <summary>A long list gets a search box at the top.</summary>
+    public bool ManyTrySources => TrySources.Count(t => !t.IsHeader) > 8;
 
     /// <summary>What Hear plays the preset on. Kept by id, so a list rebuilt after a save keeps the pick.</summary>
     public TrySource? TrySource
     {
         get
         {
-            var all = TrySources;
+            var all = TrySources.Where(t => !t.IsHeader).ToList();
             // The first one shown is kept as the pick, so a sound added later does not take its place.
             return _trySource = (_trySource is { } t ? all.FirstOrDefault(x => x.Id == t.Id && x.IsVoice == t.IsVoice) : null) ?? all.FirstOrDefault();
         }
         set
         {
-            if (value is null || value == _trySource) return;
+            if (value is null || value.IsHeader || value == _trySource) return;
             _trySource = value;
             Raise(); Raise(nameof(TriesVoice)); Raise(nameof(TryTextHint));
         }

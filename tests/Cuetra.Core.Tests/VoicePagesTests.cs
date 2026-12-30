@@ -55,8 +55,9 @@ public class VoicePagesTests
         speak.Text = "hello chat";
         Assert.Equal("10 characters", speak.CountText);
         speak.ShowOptions = true;
-        speak.SpeedChange = 3;
-        Assert.Equal("+3", speak.SpeedText);
+        speak.Filters.PickGroups.SelectMany(g => g.Items).Single(i => i.Name == "Echo").Pick.Execute(null);
+        speak.Volume = 50;
+        Assert.Equal("Echo, 50% volume", speak.OptionsText);
         speak.Speak.Execute(null);
         Assert.Equal("", speak.Text);
         await Until(() => output.Played.Count == 1 && player.Speaking && player.Text == "hello chat");   // the player sets its text last
@@ -69,7 +70,9 @@ public class VoicePagesTests
             return upNext.Length == 1 && upNext[0].StatusText == "Speaking";
         });
         Assert.Equal("Speaking", Assert.Single(speak.UpNext.ToArray()).StatusText);
-        Assert.Equal(3, engine.Made.Single().Voice.Speed);   // Speech options changed the speed for this message
+        // Filters and volume reach this message only, on top of the voice's own.
+        Assert.Equal("echo", Assert.Single(host.Speech.Messages.Single().Filters!).Type);
+        Assert.Equal(0, engine.Made.Single().Voice.Speed);
         await Until(() => queue.Rows.Count == 1 && queue.Rows[0].StatusText == "Speaking");
         Assert.Equal("typed here", host.Speech.Messages.Single().Origin);
         Assert.Equal("Plankton", queue.Rows[0].VoiceName);

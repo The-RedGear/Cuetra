@@ -131,8 +131,8 @@ public abstract class VoicePageBase : PageViewModel
 }
 
 /// <summary>
-/// Voice > Speak, Yaploq's Dashboard: pick a voice, type, Speak message. Speech options change the
-/// speed and volume for this message. Up next shows what waits.
+/// Voice > Speak, Yaploq's Dashboard: pick a voice, type, Speak message. Filters and volume change
+/// this message only, on top of the voice's own. Up next shows what waits.
 /// </summary>
 public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
 {
@@ -140,7 +140,7 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
     VoiceChoice? _voice;
     IReadOnlyList<VoiceChoice> _choices = Array.Empty<VoiceChoice>();
     bool _options;
-    double _speed, _volume = 100;
+    double _volume = 100;
     CancellationTokenSource? _preview;
 
     public VoiceSpeakPage(ShowHost host, IShellServices ui) : base(host, ui)
@@ -160,6 +160,8 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
         Queue.Changed += () => ui.Post(Refresh);
         Store.Changed += () => ui.Post(LoadChoices);
         Starters = new StarterPanel(host, Core.Hosting.StarterRecipes.Voice);
+        Filters = new FiltersEditor(null, host.FilterPresets, variables: false);
+        Filters.Changed += () => Raise(nameof(OptionsText));
         LoadChoices();
         Refresh();
     }
@@ -178,9 +180,20 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
     public bool HasVoices => VoiceChoices.Count > 0;
 
     public bool ShowOptions { get => _options; set => Set(ref _options, value); }
-    public double SpeedChange { get => _speed; set { if (Set(ref _speed, Math.Round(value))) Raise(nameof(SpeedText)); } }
-    public string SpeedText => _speed == 0 ? "Normal" : _speed > 0 ? "+" + _speed.ToString(CultureInfo.CurrentCulture) : _speed.ToString(CultureInfo.CurrentCulture);
-    public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) Raise(nameof(VolumeText)); } }
+    /// <summary>Filters for this message, run after the voice's own: Speed, Pitch, Echo, a preset.</summary>
+    public FiltersEditor Filters { get; }
+    /// <summary>Beside the Filters button when it is closed: what this message changes, like "Echo, 80% volume".</summary>
+    public string OptionsText
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (AudioFilterChain.Names(Filters.ToList().Where(f => !string.Equals(f.On?.Trim(), "false", StringComparison.OrdinalIgnoreCase)), _host.FilterPresets) is { Length: > 0 } names) parts.Add(names);
+            if (_volume != 100) parts.Add(VolumeText + " volume");
+            return string.Join(", ", parts);
+        }
+    }
+    public double Volume { get => _volume; set { if (Set(ref _volume, Math.Round(value))) { Raise(nameof(VolumeText)); Raise(nameof(OptionsText)); } } }
     public string VolumeText => _volume.ToString(CultureInfo.CurrentCulture) + "%";
 
     public ObservableCollection<SpeechRow> UpNext { get; } = new();
@@ -245,7 +258,8 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
         if (Resolve(Voice) is not { } v) { Note.Warn("Pick a voice first. Add one with the + button."); return; }
         Try(() =>
         {
-            Queue.Speak(new SpeechAsk(Text, v.Name, Origin: "typed here", SpeedChange: (int)_speed, VolumePercent: (int)_volume, From: SpeechFrom.SpeakPage));
+            var filters = Filters.ToList();
+            Queue.Speak(new SpeechAsk(Text, v.Name, Origin: "typed here", VolumePercent: (int)_volume, From: SpeechFrom.SpeakPage, Filters: filters.Count > 0 ? filters : null));
             Text = "";
             Note.Clear();
         });
@@ -255,6 +269,10 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
     {
         if (Resolve(Voice) is not { } v) { Note.Warn("Pick a voice first."); return; }
         var text = Text.Trim().Length > 0 ? Text : $"Hi, I am {v.Name}.";
+        // What Speak message would play: the voice's own filters, then this message's.
+        v = v.Copy();
+        v.Filters = (v.Filters ?? new()).Concat(Filters.ToList()).ToList();
+        v.Volume = Math.Clamp(v.Volume * (int)_volume / 100, 0, VoiceAlias.MaxVolume);
         _preview?.Cancel();
         _preview = new CancellationTokenSource();
         _ui.Post(Note.Clear);
@@ -1087,13 +1105,20 @@ public sealed class VoicePickRow : ObservableObject
 {
     readonly VoiceViewersPage _page;
     bool _allowed;
-    internal VoicePickRow(VoiceViewersPage page, VoiceAlias v) { _page = page; Id = v.Id; Name = v.Name; IsOn = v.Enabled; _allowed = v.ViewersCanPick; }
+    internal VoicePickRow(VoiceViewersPage page, VoiceAlias v) { _page = page; Id = v.Id; Name = v.Name; Color = v.Color; IsOn = v.Enabled; _allowed = v.ViewersCanPick; }
     public string Id { get; }
     public string Name { get; }
+    public string? Color { get; }
     public bool IsOn { get; }
     public string? Tip => IsOn ? null : "Off on Voice > Voices";
     public bool Allowed { get => _allowed && IsOn; set { if (Set(ref _allowed, value)) _page.Allow(new[] { Id }, value); } }
     internal void Show(bool allowed) => Set(ref _allowed, allowed, nameof(Allowed));
+}
+
+/// <summary>A category of voices in the Picking in chat list, with its switches. Title is null for voices in no category.</summary>
+public sealed record VoicePickGroup(string? Title, IReadOnlyList<VoicePickRow> Rows)
+{
+    public bool HasTitle => Title is not null;
 }
 
 /// <summary>One role's voice on Voice > Viewer voices. Changing the pick saves it.</summary>
@@ -1136,6 +1161,7 @@ public sealed class VoiceViewersPage : VoicePageBase, IPageMenu, IRowMenus
         AllowAll = new RelayCommand(() => Allow(PickRows.Select(r => r.Id), true));
         AllowNone = new RelayCommand(() => Allow(PickRows.Select(r => r.Id), false));
         AddCommand = new RelayCommand(AddPickCommand);
+        TogglePicks = new RelayCommand(() => ShowPicks = !ShowPicks);
         host.RecipesReloaded += _ => ui.Post(RefreshCommand);
         Store.Changed += () => ui.Post(Refresh);
         Queue.Changed += () => ui.Post(RefreshSwaps);
@@ -1148,7 +1174,14 @@ public sealed class VoiceViewersPage : VoicePageBase, IPageMenu, IRowMenus
     public ObservableCollection<ViewerVoiceRow> Rows { get; } = new();
     /// <summary>Every voice, with a switch for viewers picking it in chat.</summary>
     public ObservableCollection<VoicePickRow> PickRows { get; } = new();
-    public string PickCountText => Store.ForViewers.Count is var n && n == PickRows.Count ? (n == 1 ? "The one voice" : $"All {n}") : $"{n} of {PickRows.Count}";
+    public string PickCountText => Store.ForViewers.Count is var n && n == PickRows.Count ? (n == 1 ? "The one voice" : $"All {n} voices") : $"{n} of {PickRows.Count} voices";
+    /// <summary>The same switches, by category, for the list that opens under Picking in chat.</summary>
+    public IReadOnlyList<VoicePickGroup> PickGroups { get => _pickGroups; private set => Set(ref _pickGroups, value); }
+    IReadOnlyList<VoicePickGroup> _pickGroups = Array.Empty<VoicePickGroup>();
+    /// <summary>The list of voices is open. Closed, the panel is one line.</summary>
+    public bool ShowPicks { get => _showPicks; set => Set(ref _showPicks, value); }
+    bool _showPicks;
+    public RelayCommand TogglePicks { get; }
     public ObservableCollection<RoleVoiceRow> RoleRows { get; } = new();
     public ObservableCollection<SwapRow> SwapRows { get; } = new();
     public bool HasNone => Store.ViewerVoices.Count == 0;
@@ -1210,6 +1243,10 @@ public sealed class VoiceViewersPage : VoicePageBase, IPageMenu, IRowMenus
         {
             PickRows.Clear();
             foreach (var v in voices) PickRows.Add(new VoicePickRow(this, v));
+            // No category first, then each category in page order. Folders stay with their category.
+            PickGroups = PickRows.Zip(voices).GroupBy(x => x.Second.Group, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Key is null ? 0 : 1)
+                .Select(g => new VoicePickGroup(g.Key, g.Select(x => x.First).ToList())).ToList();
         }
         Raise(nameof(PickCountText));
     }
