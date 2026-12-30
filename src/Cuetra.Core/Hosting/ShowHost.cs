@@ -85,6 +85,10 @@ public sealed class ShowHost : IAsyncDisposable
         foreach (var service in VoiceServices.All) Speech.AddEngine(service);
         VoiceServices.Failed += (service, error) => Speech.PublishServiceProblem(service.Id, service.Title, error);
         SpeechOutputs = new Voice.SpeechOutputs(Speech, Voices, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
+        PngTuber = new global::Cuetra.Core.PngTuber.PngTuberService(Paths.PngTuber, Activity);
+        Overlay.PngTuberState = PngTuber.Data;
+        Overlay.PngTuberFolder = PngTuber.AvatarFolder;
+        Overlay.PngTuberLive = (after, ct) => PngTuber.WaitAsync(after, TimeSpan.FromSeconds(10), ct);
         // Viewer history subscribes before the recipes (and before the steps, which read it), so a run's own points and variables come after the line that set it off.
         ViewerHistory = new ViewerHistory(Paths.Root, Bus, Activity, time)
         {
@@ -346,6 +350,8 @@ public sealed class ShowHost : IAsyncDisposable
     }
     /// <summary>Captions page, /voice.json, "speech" events and the OBS text files.</summary>
     public Voice.SpeechOutputs SpeechOutputs { get; }
+    /// <summary>The PNG Tuber avatar, the mic and its browser source (Overlays > PNG Tuber).</summary>
+    public global::Cuetra.Core.PngTuber.PngTuberService PngTuber { get; }
     /// <summary>Press keys. The desktop app sets how keys are sent.</summary>
     public KeyboardControl Keyboard { get; } = new();
     /// <summary>Show notification. The desktop app sets how they are shown.</summary>
@@ -720,6 +726,7 @@ public sealed class ShowHost : IAsyncDisposable
         await Mods.DisposeAsync().ConfigureAwait(false);
         _scriptWatcher?.Dispose();
         _scriptDebounce?.Dispose();
+        PngTuber.Dispose();
         FirstWords.Dispose();
         GroupRules.Dispose();
         Rewards.Dispose();

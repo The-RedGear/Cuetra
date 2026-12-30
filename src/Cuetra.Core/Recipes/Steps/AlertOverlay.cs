@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using Cuetra.Core.Overlays;
+using Cuetra.Core.PngTuber;
 
 namespace Cuetra.Core.Recipes.Steps;
 
@@ -55,6 +56,18 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
 
     /// <summary>The leaderboard as /leaderboard.json gives it, with the address's query (stat, count, period). Set by the host.</summary>
     public Func<string, object>? LeaderboardState { get; set; }
+
+    /// <summary>The avatar as /pngtuber.json gives it to the PNG Tuber page. Set by the host.</summary>
+    public Func<object>? PngTuberState { get; set; }
+
+    /// <summary>UserData/PngTuber/default: the avatar's pictures, served under /pngtuber/files/. Set by the host.</summary>
+    public string? PngTuberFolder { get; set; }
+
+    /// <summary>
+    /// Answers /pngtuber/live?after=N: waits until talking starts or stops, then answers. Set by the host.
+    /// This is a long wait on purpose, so the mouth moves the moment you talk instead of on the next poll.
+    /// </summary>
+    public Func<long, CancellationToken, Task<string>>? PngTuberLive { get; set; }
 
     /// <summary>Starts the rolling credits on every page showing them; the event carries the credits too, for your own pages.</summary>
     public long RollCredits() => Send("credits.roll", CreditsState?.Invoke());
@@ -160,7 +173,15 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             var request = host.Length == 1 && host[0][5..].Trim() == new Uri(Url).Authority ? lines[0] : "";
             var target = request.Split(' ') is { Length: 3 } rl ? rl[1] : "";
             string status, type; byte[] body; string extra;
-            if (Dock is { } dock && (target == "/dock" || target.StartsWith("/dock/", StringComparison.Ordinal) || target.StartsWith("/dock?", StringComparison.Ordinal)))
+            if (PngTuberLive is { } live && (target == "/pngtuber/live" || target.StartsWith("/pngtuber/live?", StringComparison.Ordinal)))
+            {
+                timeout.CancelAfter(30000);
+                var after = target.IndexOf('?') is var q and >= 0 ? target[(q + 1)..].Split('&').Select(p => p.Split('='))
+                    .Where(p => p.Length == 2 && p[0] == "after").Select(p => long.TryParse(p[1], out var a) ? a : -1).DefaultIfEmpty(-1).First() : -1;
+                (status, type, body) = Text("200 OK", "application/json", await live(after, timeout.Token).ConfigureAwait(false));
+                extra = "Access-Control-Allow-Origin: *\r\n";
+            }
+            else if (Dock is { } dock && (target == "/dock" || target.StartsWith("/dock/", StringComparison.Ordinal) || target.StartsWith("/dock?", StringComparison.Ordinal)))
             {
                 // The dock sends messages and runs recipes: a longer wait, a body, and no reading from other pages.
                 timeout.CancelAfter(30000);
@@ -270,6 +291,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             case "/timers": return Text("200 OK", "application/json", JsonSerializer.Serialize(TimersState?.Invoke() ?? Array.Empty<object>()));
             case "/ads": return Text("200 OK", "text/html", AdsPage);
             case "/ads.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(AdsState?.Invoke() ?? new { status = "unknown" }));
+            case "/pngtuber": return Text("200 OK", "text/html", PngTuberSource.Html);
+            case "/pngtuber.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(PngTuberState?.Invoke() ?? new { parts = Array.Empty<object>() }));
             case "/goal": return Themed("goal");
             case "/goals": return Text("200 OK", "application/json", JsonSerializer.Serialize(GoalsState?.Invoke() ?? Array.Empty<object>()));
             case "/events":
@@ -280,6 +303,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         if (path.StartsWith("/fonts/", StringComparison.Ordinal) && OverlayFonts.Read(path[7..]) is { } font) return ("200 OK", "font/woff2", font);
         if (path.StartsWith("/theme-preview/", StringComparison.Ordinal) && Themes is { } themes && PageOf(path[15..]) is { } sample)
             return Text("200 OK", "text/html", OverlayThemePages.Dress(sample, path[15..], themes.PreviewCssFor(path[15..]), preview: true));
+        if (path.StartsWith("/pngtuber/files/", StringComparison.Ordinal) && PngTuberFolder is { } tuber && File(tuber, path[16..]) is { } picture)
+            return ("200 OK", TypeOf(picture), System.IO.File.ReadAllBytes(picture));
         if (path.StartsWith("/o/", StringComparison.Ordinal) && Folder is { } folder && File(folder, path[3..]) is { } file)
             return ("200 OK", TypeOf(file), System.IO.File.ReadAllBytes(file));
         return Text("404 Not Found", "text/plain", "Not found");
@@ -323,6 +348,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         ".txt" => "text/plain; charset=utf-8",
         ".svg" => "image/svg+xml",
         ".png" => "image/png",
+        ".apng" => "image/apng",
         ".jpg" or ".jpeg" => "image/jpeg",
         ".gif" => "image/gif",
         ".webp" => "image/webp",

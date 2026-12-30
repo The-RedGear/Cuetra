@@ -1,0 +1,331 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Cuetra.Core.PngTuber;
+
+namespace Cuetra.Presentation;
+
+/// <summary>
+/// Overlays > PNG Tuber: your avatar's Quiet and Talking pictures, the stage to place it on, the mic
+/// level with the Talk at line, and the browser source address. Laid out like veadotube mini: what it
+/// hears on the left, pictures along the top, the avatar in the middle, settings on the right.
+/// </summary>
+public sealed class PngTuberPage : PageViewModel, IPageMenu
+{
+    public const string DefaultMic = "Windows default";
+    /// <summary>The meter and the Talk at slider run from this many dB up to 0.</summary>
+    public const double Floor = -60;
+    static readonly string[] BackgroundNames = ["Clear", "Green", "Dark"];
+
+    readonly AppSession _s;
+    readonly IShellServices _ui;
+    double _level = MicLevel.Silence;
+    long _lastLevel;
+    bool _dirty;
+    IDisposable? _ticker;
+    int _saveIn;
+    string? _message;
+    int _background;
+    int _sources = -1;
+
+    public PngTuberPage(AppSession s, IShellServices ui)
+    {
+        _s = s;
+        _ui = ui;
+        Tuber.Changed += () => ui.Post(OnChanged);
+        Tuber.Heard += db =>
+        {
+            var now = Environment.TickCount64;
+            if (now - Interlocked.Read(ref _lastLevel) < 40) return;   // about 25 a second is plenty for a meter
+            Interlocked.Exchange(ref _lastLevel, now);
+            ui.Post(() => { _level = db; Raise(nameof(LevelFraction)); Raise(nameof(LevelText)); });
+        };
+        PickQuiet = new RelayCommand(() => Pick(PngTuberService.Quiet));
+        PickTalking = new RelayCommand(() => Pick(PngTuberService.Talking));
+        RemoveQuiet = new RelayCommand(() => Remove(PngTuberService.Quiet), () => QuietFile is not null);
+        RemoveTalking = new RelayCommand(() => Remove(PngTuberService.Talking), () => TalkingFile is not null);
+        TestTalk = new RelayCommand(() => Tuber.TestTalk());
+        CopyUrl = new RelayCommand(() => { ui.CopyText(Url); Message = "Copied. In OBS add a Browser source, paste it as the URL and set the size to " + SizeText + "."; });
+        CopyJsonUrl = new RelayCommand(() => { ui.CopyText(JsonUrl); Message = "Data address copied, for your own browser source."; });
+        OpenPreview = new RelayCommand(() => ui.OpenUrl(Url));
+        OpenFolder = new RelayCommand(() => { Directory.CreateDirectory(Tuber.AvatarFolder); ui.OpenFolder(Tuber.AvatarFolder); });
+        CenterPart = new RelayCommand(() => { Part.X = CanvasWidth / 2.0; Part.Y = CanvasHeight / 2.0; RaiseStage(); Tuber.Save(); });
+        RefreshMics();
+    }
+
+    PngTuberService Tuber => _s.Host.PngTuber;
+    PngPart Part => Tuber.Avatar.Main();
+
+    public override string Title => "PNG Tuber";
+    public override string? Subtitle => "Your avatar on stream. It talks when you do.";
+
+    public string? Message { get => _message; private set => Set(ref _message, value); }
+
+    // ------------------------------------------------------------------ pictures
+
+    string? FileOf(string when) =>
+        Part.For(when) is { File.Length: > 0 } v ? Path.Combine(Tuber.AvatarFolder, v.File) : null;
+
+    public string? QuietFile => FileOf(PngTuberService.Quiet);
+    public string? TalkingFile => FileOf(PngTuberService.Talking);
+    public bool HasPicture => QuietFile is not null || TalkingFile is not null;
+    public bool HasNoPicture => !HasPicture;
+
+    /// <summary>The picture on the stage now: Talking while you talk, when there is one.</summary>
+    public string? ShownFile => Part.Showing(IsTalking) is { File.Length: > 0 } v ? Path.Combine(Tuber.AvatarFolder, v.File) : null;
+
+    public RelayCommand PickQuiet { get; }
+    public RelayCommand PickTalking { get; }
+    public RelayCommand RemoveQuiet { get; }
+    public RelayCommand RemoveTalking { get; }
+
+    /// <summary>The file picker's filter for pictures Cuetra can use.</summary>
+    public static string PictureFilter => "Pictures (*.png;*.apng;*.gif;*.webp;*.jpg;*.jpeg)|" + string.Join(";", PngTuberService.PictureTypes.Select(t => "*" + t));
+
+    void Pick(string when)
+    {
+        var file = _ui.PickOpenFile(when == PngTuberService.Talking ? "Pick the Talking picture" : "Pick the Quiet picture", PictureFilter);
+        if (file is null) return;
+        AddPicture(when, file);
+    }
+
+    /// <summary>Adds a picture, from the picker or dropped on a slot.</summary>
+    public void AddPicture(string when, string file)
+    {
+        try { Message = Tuber.AddPicture(when, file); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Message = $"Could not add {Path.GetFileName(file)}: {e.Message}";
+            _s.Host.Activity.Error(PngTuberService.Category, $"PNG Tuber: could not add {Path.GetFileName(file)}: {e.Message}");
+        }
+        RaisePictures();
+    }
+
+    void Remove(string when)
+    {
+        Tuber.RemovePicture(when);
+        Message = when == PngTuberService.Talking ? "Talking picture removed. The Quiet picture shows all the time." : "Quiet picture removed.";
+        RaisePictures();
+    }
+
+    // ------------------------------------------------------------------ stage
+
+    public int CanvasWidth => Tuber.Avatar.Width;
+    public int CanvasHeight => Tuber.Avatar.Height;
+    public string SizeText => $"{CanvasWidth} x {CanvasHeight}";
+
+    (double W, double H) Natural()
+    {
+        var v = Part.Showing(IsTalking);
+        return v is { Width: > 0, Height: > 0 } ? (v.Width, v.Height) : (CanvasWidth * 0.6, CanvasHeight * 0.6);
+    }
+
+    public double PartWidth => Natural().W * Part.Scale;
+    public double PartHeight => Natural().H * Part.Scale;
+    public double PartLeft => Part.X - PartWidth / 2;
+    public double PartTop => Part.Y - PartHeight / 2;
+
+    /// <summary>Drag on the stage, in canvas pixels. Saved when the drag ends.</summary>
+    public void MovePart(double dx, double dy)
+    {
+        Part.X = Math.Round(Math.Clamp(Part.X + dx, 0, CanvasWidth), 1);
+        Part.Y = Math.Round(Math.Clamp(Part.Y + dy, 0, CanvasHeight), 1);
+        _dirty = true;
+        RaiseStage();
+    }
+
+    /// <summary>The mouse wheel on the stage: bigger or smaller. Saved when the drag ends or soon after.</summary>
+    public void ResizePart(double factor)
+    {
+        Part.Scale = Math.Round(Math.Clamp(Part.Scale * factor, 0.05, 10), 3);
+        RaiseStage();
+        SaveSoon();
+    }
+
+    public void EndMove()
+    {
+        if (!_dirty) return;
+        _dirty = false;
+        Tuber.Save();
+    }
+
+    /// <summary>The Size slider: 100 is the picture's own size.</summary>
+    public double SizePercent
+    {
+        get => Math.Round(Part.Scale * 100);
+        set { Part.Scale = Math.Clamp(value, 5, 1000) / 100; RaiseStage(); SaveSoon(); }
+    }
+
+    public RelayCommand CenterPart { get; }
+
+    /// <summary>What is behind the avatar on the stage: 0 clear, 1 green, 2 dark. Only on the stage, never on stream.</summary>
+    public int Background { get => _background; set { if (Set(ref _background, Math.Clamp(value, 0, 2))) Raise(nameof(BackgroundName)); } }
+    public string BackgroundName => BackgroundNames[_background];
+
+    // ------------------------------------------------------------------ voice
+
+    public ObservableCollection<string> Mics { get; } = new();
+
+    public string SelectedMic
+    {
+        get => Tuber.Avatar.Voice.Mic is { Length: > 0 } m ? m : DefaultMic;
+        set
+        {
+            var mic = value is null || value == DefaultMic ? "" : value;
+            if (mic == Tuber.Avatar.Voice.Mic) return;
+            Tuber.Avatar.Voice.Mic = mic;
+            Tuber.Save();
+            Raise();
+        }
+    }
+
+    public bool HasMic => Tuber.Mic is not null;
+
+    void RefreshMics()
+    {
+        var names = new List<string> { DefaultMic };
+        try { names.AddRange(Tuber.Mic?.Devices() ?? []); }
+        catch (Exception e) { _s.Host.Activity.Warn(PngTuberService.Category, $"PNG Tuber: could not list the mics: {e.Message}"); }
+        if (Tuber.Avatar.Voice.Mic is { Length: > 0 } saved && !names.Contains(saved)) names.Add(saved);
+        if (names.SequenceEqual(Mics)) return;
+        Mics.Clear();
+        foreach (var n in names) Mics.Add(n);
+        Raise(nameof(SelectedMic));
+    }
+
+    public double TalkAtDb
+    {
+        get => Tuber.Avatar.Voice.TalkAtDb;
+        set
+        {
+            var v = Math.Round(Math.Clamp(value, Floor, 0));
+            if (v == Tuber.Avatar.Voice.TalkAtDb) return;
+            Tuber.Avatar.Voice.TalkAtDb = v;
+            Raise(); Raise(nameof(TalkAtText)); Raise(nameof(TalkAtFraction));
+            SaveSoon();
+        }
+    }
+
+    public string TalkAtText => TalkAtDb.ToString("0", CultureInfo.InvariantCulture) + " dB";
+
+    /// <summary>Where the Talk at line sits on the meter, 0 at the bottom and 1 at the top.</summary>
+    public double TalkAtFraction => (TalkAtDb - Floor) / -Floor;
+
+    /// <summary>Dragging on the meter moves the Talk at line there.</summary>
+    public void SetTalkAtFraction(double f) => TalkAtDb = Floor + Math.Clamp(f, 0, 1) * -Floor;
+
+    public double StayOpenMs
+    {
+        get => Tuber.Avatar.Voice.StayOpenMs;
+        set
+        {
+            var v = (int)Math.Round(Math.Clamp(value, 0, 1000) / 10) * 10;
+            if (v == Tuber.Avatar.Voice.StayOpenMs) return;
+            Tuber.Avatar.Voice.StayOpenMs = v;
+            Raise(); Raise(nameof(StayOpenText));
+            SaveSoon();
+        }
+    }
+
+    public string StayOpenText => Tuber.Avatar.Voice.StayOpenMs.ToString(CultureInfo.InvariantCulture) + " ms";
+
+    /// <summary>The mic level on the meter, 0 at the bottom and 1 at the top.</summary>
+    public double LevelFraction => Math.Clamp((_level - Floor) / -Floor, 0, 1);
+    public string LevelText => _level <= Floor ? "Quiet" : _level.ToString("0", CultureInfo.InvariantCulture) + " dB";
+
+    public bool IsTalking => Tuber.IsTalking;
+
+    /// <summary>"Listening", or why not.</summary>
+    public string MicStatus => !HasMic ? "No mic here" : Tuber.Listening ? "Listening" : "Mic off";
+
+    public RelayCommand TestTalk { get; }
+
+    // ------------------------------------------------------------------ motion
+
+    public bool TalkHop
+    {
+        get => Tuber.Avatar.Motion.TalkHop;
+        set { if (value == Tuber.Avatar.Motion.TalkHop) return; Tuber.Avatar.Motion.TalkHop = value; Tuber.Save(); Raise(); }
+    }
+
+    // ------------------------------------------------------------------ on stream
+
+    public string Url => _s.Host.Overlay.Url.TrimEnd('/') + "/pngtuber";
+    public string JsonUrl => Url + ".json";
+
+    /// <summary>"In OBS: 1 open", or nothing while no browser source shows the avatar.</summary>
+    public string SourcesText => Tuber.Sources switch { 0 => "Not in OBS yet", 1 => "In OBS: 1 open", var n => $"In OBS: {n} open" };
+    public bool InObs => Tuber.Sources > 0;
+
+    public RelayCommand CopyUrl { get; }
+    public RelayCommand CopyJsonUrl { get; }
+    public RelayCommand OpenPreview { get; }
+    public RelayCommand OpenFolder { get; }
+
+    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    {
+        MenuEntry.Do("Copy the browser source address", () => CopyUrl.Execute(null), Glyphs.Copy),
+        MenuEntry.Do("Open it in your browser", () => OpenPreview.Execute(null), Glyphs.Globe),
+        MenuEntry.Do("Test talk", () => TestTalk.Execute(null), Glyphs.Play),
+        MenuEntry.Separator,
+        MenuEntry.Do("Copy the data address for your own page", () => CopyJsonUrl.Execute(null), Glyphs.Copy),
+        MenuEntry.Do("Open the avatar's folder", () => OpenFolder.Execute(null), Glyphs.Folder),
+    };
+
+    // ------------------------------------------------------------------ keeping up
+
+    public override void OnShown()
+    {
+        Tuber.PageOpen = true;
+        RefreshMics();
+        _ticker ??= _ui.Every(TimeSpan.FromMilliseconds(250), Tick);
+        Raise(nameof(MicStatus));
+    }
+
+    public override void OnHidden()
+    {
+        Tuber.PageOpen = false;
+        Flush();
+        _ticker?.Dispose();
+        _ticker = null;
+        _level = MicLevel.Silence;
+        Raise(nameof(LevelFraction));
+    }
+
+    void SaveSoon() => _saveIn = 3;   // about 750 ms after the last change: a slider drag is saved once
+
+    void Flush()
+    {
+        if (_saveIn <= 0 && !_dirty) return;
+        _saveIn = 0;
+        _dirty = false;
+        Tuber.Save();
+    }
+
+    void Tick()
+    {
+        if (_saveIn > 0 && --_saveIn == 0) Tuber.Save();
+        if (Tuber.Sources != _sources) { _sources = Tuber.Sources; Raise(nameof(SourcesText)); Raise(nameof(InObs)); }
+        Raise(nameof(MicStatus));
+        if (!Tuber.Listening && _level > MicLevel.Silence) { _level = MicLevel.Silence; Raise(nameof(LevelFraction)); Raise(nameof(LevelText)); }
+    }
+
+    void OnChanged()
+    {
+        Raise(nameof(IsTalking));
+        Raise(nameof(ShownFile));
+        RaiseStage();
+    }
+
+    void RaisePictures()
+    {
+        Raise(nameof(QuietFile)); Raise(nameof(TalkingFile)); Raise(nameof(HasPicture)); Raise(nameof(HasNoPicture)); Raise(nameof(ShownFile));
+        Raise(nameof(SizePercent));
+        RemoveQuiet.NotifyCanExecuteChanged(); RemoveTalking.NotifyCanExecuteChanged();
+        RaiseStage();
+    }
+
+    void RaiseStage()
+    {
+        Raise(nameof(PartWidth)); Raise(nameof(PartHeight)); Raise(nameof(PartLeft)); Raise(nameof(PartTop)); Raise(nameof(SizePercent));
+    }
+}

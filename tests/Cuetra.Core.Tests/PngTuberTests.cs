@@ -1,0 +1,251 @@
+using System.Text.Json;
+using Cuetra.Core.Activity;
+using Cuetra.Core.PngTuber;
+using Cuetra.Core.Recipes.Steps;
+using Cuetra.Presentation;
+using Xunit;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>PNG Tuber slice 1: the avatar file, hearing the mic, and the /pngtuber browser source over a real socket.</summary>
+public class PngTuberTests
+{
+    /// <summary>The first bytes of a PNG this size: enough for Cuetra to read its size.</summary>
+    static byte[] Png(int w, int h)
+    {
+        var b = new byte[64];
+        new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R' }.CopyTo(b, 0);
+        b[16] = (byte)(w >> 24); b[17] = (byte)(w >> 16); b[18] = (byte)(w >> 8); b[19] = (byte)w;
+        b[20] = (byte)(h >> 24); b[21] = (byte)(h >> 16); b[22] = (byte)(h >> 8); b[23] = (byte)h;
+        return b;
+    }
+
+    static string Temp(string name, byte[] bytes)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "cuetra-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(dir);
+        var file = Path.Combine(dir, name);
+        File.WriteAllBytes(file, bytes);
+        return file;
+    }
+
+    sealed class FakeMic : IMicInput
+    {
+        public List<string?> Opened { get; } = new();
+        public int Open;
+        public Action<short[], int>? Heard;
+        public bool Fail;
+        public IReadOnlyList<string> Devices() => ["Desk mic", "Headset"];
+        public IDisposable Listen(string? device, Action<short[], int> heard)
+        {
+            if (Fail) throw new InvalidOperationException("Windows said: the device is in use.");
+            Opened.Add(device);
+            Open++;
+            Heard = heard;
+            return new Closer(this);
+        }
+        sealed class Closer(FakeMic mic) : IDisposable { public void Dispose() { mic.Open--; mic.Heard = null; } }
+    }
+
+    static short[] Tone(short amplitude) => Enumerable.Range(0, 320).Select(i => i % 2 == 0 ? amplitude : (short)-amplitude).ToArray();
+
+    [Fact]
+    public void Talking_starts_at_the_line_and_stays_open_between_words()
+    {
+        var t = new TalkDetector { TalkAtDb = -30, StayOpenMs = 200 };
+        Assert.False(t.Hear(-45, 0));
+        Assert.True(t.Hear(-20, 10));    // louder than the line: talking
+        Assert.True(t.Talking);
+        Assert.False(t.Hear(-50, 150));  // a pause shorter than Stay open keeps the mouth open
+        Assert.True(t.Talking);
+        Assert.True(t.Hear(-50, 211));   // longer: closed
+        Assert.False(t.Talking);
+        t.Hear(-10, 300);
+        Assert.True(t.Reset());          // the mic stopped
+        Assert.False(t.Talking);
+    }
+
+    [Fact]
+    public void Mic_level_is_decibels_below_full_scale()
+    {
+        Assert.Equal(MicLevel.Silence, MicLevel.Db(new short[320]));
+        Assert.Equal(MicLevel.Silence, MicLevel.Db(ReadOnlySpan<short>.Empty));
+        Assert.InRange(MicLevel.Db(Tone(32767)), -0.1, 0.1);
+        Assert.InRange(MicLevel.Db(Tone(16384)), -6.2, -5.8);
+    }
+
+    [Fact]
+    public void Picture_sizes_are_read_from_png_gif_jpeg_and_webp()
+    {
+        Assert.Equal((640, 480), ImageSize.Read(Png(640, 480)));
+        Assert.Equal((300, 200), ImageSize.Read(new byte[] { (byte)'G', (byte)'I', (byte)'F', (byte)'8', (byte)'9', (byte)'a', 44, 1, 200, 0 }));
+        // JPEG: start, an APP0 block to skip, then the frame with height 120 and width 160.
+        var jpeg = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0, 0xFF, 0xC0, 0, 11, 8, 0, 120, 0, 160, 3, 0, 0, 0 };
+        Assert.Equal((160, 120), ImageSize.Read(jpeg));
+        var webp = new byte[30];
+        "RIFF"u8.CopyTo(webp); "WEBPVP8X"u8.CopyTo(webp.AsSpan(8));
+        webp[24] = 0xFF; webp[25] = 3;              // width - 1 = 1023
+        webp[27] = 0xFF; webp[28] = 1;              // height - 1 = 511
+        Assert.Equal((1024, 512), ImageSize.Read(webp));
+        Assert.Null(ImageSize.Read("not a picture"u8));
+    }
+
+    [Fact]
+    public void Adding_pictures_copies_them_in_fits_the_first_and_survives_a_restart()
+    {
+        using var d = new TempUserData();
+        var activity = new ActivityLog();
+        using (var tuber = new PngTuberService(d.Paths.PngTuber, activity, watch: false))
+        {
+            Assert.Contains("Added", tuber.AddPicture(PngTuberService.Quiet, Temp("me.png", Png(1600, 1000))));
+            var part = tuber.Avatar.Main();
+            Assert.Equal(400, part.X);
+            Assert.Equal(0.45, part.Scale);   // 90% of 800 / 1600
+            Assert.True(File.Exists(Path.Combine(tuber.AvatarFolder, "quiet.png")));
+            tuber.AddPicture(PngTuberService.Talking, Temp("open.png", Png(1600, 1000)));
+            Assert.Equal(0.45, part.Scale);   // only the first picture is fitted
+            Assert.Contains("PNG, GIF, WebP or JPEG", tuber.AddPicture(PngTuberService.Talking, Temp("me.bmp", Png(10, 10))));
+            Assert.Contains("does not look like a picture", tuber.AddPicture(PngTuberService.Talking, Temp("fake.png", "hello"u8.ToArray())));
+            part.X = 123;
+            tuber.Save();
+        }
+        using var again = new PngTuberService(d.Paths.PngTuber, activity, watch: false);
+        Assert.Equal(123, again.Avatar.Main().X);
+        Assert.Equal("talking.png", again.Avatar.Main().For(PngTuberService.Talking)!.File);
+        Assert.Equal(1600, again.Avatar.Main().For(PngTuberService.Quiet)!.Width);
+        again.RemovePicture(PngTuberService.Talking);
+        Assert.False(File.Exists(Path.Combine(again.AvatarFolder, "talking.png")));
+        Assert.Equal("quiet.png", again.Avatar.Main().Showing(talking: true)!.File);   // no Talking picture: Quiet shows while talking
+    }
+
+    [Fact]
+    public void A_broken_avatar_file_is_kept_aside_and_named_in_activity()
+    {
+        using var d = new TempUserData();
+        var folder = Path.Combine(d.Paths.PngTuber, "default");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "avatar.json"), "{ not json");
+        var activity = new ActivityLog();
+        using var tuber = new PngTuberService(d.Paths.PngTuber, activity, watch: false);
+        Assert.True(Make.HasActivity(activity, "avatar.json in UserData/PngTuber/default could not be read"));
+        Assert.Equal("{ not json", File.ReadAllText(Path.Combine(folder, "avatar.json.bad")));
+        Assert.Single(tuber.Avatar.Parts);
+    }
+
+    [Fact]
+    public void The_mic_opens_only_while_something_shows_the_avatar_and_hears_you_talk()
+    {
+        using var d = new TempUserData();
+        var mic = new FakeMic();
+        long now = 1000;
+        using var tuber = new PngTuberService(d.Paths.PngTuber, new ActivityLog(), () => now, watch: false) { Mic = mic };
+        tuber.CheckMic();
+        Assert.Equal(0, mic.Open);              // nothing shows the avatar: the mic stays closed
+        tuber.PageOpen = true;
+        Assert.Equal(1, mic.Open);
+        Assert.Null(mic.Opened.Single());       // Windows default
+        var changes = 0;
+        tuber.Changed += () => changes++;
+        mic.Heard!(Tone(16000), 320);           // about -6 dB, over the -34 dB line
+        Assert.True(tuber.IsTalking);
+        Assert.Equal(1, changes);
+        now += 1000;
+        mic.Heard!(new short[320], 320);        // silence after Stay open
+        Assert.False(tuber.IsTalking);
+
+        tuber.Avatar.Voice.Mic = "Headset";
+        tuber.Save();
+        tuber.CheckMic();
+        Assert.Equal("Headset", mic.Opened.Last());   // a new mic is opened in place of the old
+        Assert.Equal(1, mic.Open);
+        mic.Heard!(Tone(16000), 320);
+        tuber.PageOpen = false;
+        Assert.Equal(0, mic.Open);
+        Assert.False(tuber.IsTalking);          // closing the mic closes the mouth
+    }
+
+    [Fact]
+    public void A_mic_that_will_not_open_is_reported_once()
+    {
+        using var d = new TempUserData();
+        var activity = new ActivityLog();
+        using var tuber = new PngTuberService(d.Paths.PngTuber, activity, watch: false) { Mic = new FakeMic { Fail = true } };
+        tuber.PageOpen = true;
+        tuber.CheckMic();
+        tuber.CheckMic();
+        Assert.Single(activity.Snapshot(), e => e.Message.Contains("could not open the mic (Windows default)") && e.Message.Contains("device is in use"));
+    }
+
+    [Fact]
+    public async Task The_browser_source_gets_the_avatar_and_hears_talking_at_once()
+    {
+        using var d = new TempUserData();
+        using var tuber = new PngTuberService(d.Paths.PngTuber, new ActivityLog(), watch: false);
+        tuber.AddPicture(PngTuberService.Quiet, Temp("me.png", Png(400, 400)));
+        using var overlay = new AlertOverlay(0)
+        {
+            PngTuberState = tuber.Data,
+            PngTuberFolder = tuber.AvatarFolder,
+            PngTuberLive = (after, ct) => tuber.WaitAsync(after, TimeSpan.FromSeconds(10), ct),
+        };
+        using var http = new HttpClient { BaseAddress = new Uri(overlay.Url) };
+
+        Assert.Contains("/pngtuber/live", await http.GetStringAsync("pngtuber"));
+        var data = JsonDocument.Parse(await http.GetStringAsync("pngtuber.json")).RootElement;
+        Assert.Equal(800, data.GetProperty("width").GetInt32());
+        var url = data.GetProperty("parts")[0].GetProperty("variants")[0].GetProperty("url").GetString()!;
+        Assert.Equal(Png(400, 400), await http.GetByteArrayAsync(url.TrimStart('/')));
+        Assert.Equal(404, (int)(await http.GetAsync("pngtuber/files/..%2Favatar.json")).StatusCode);
+
+        var first = JsonDocument.Parse(await http.GetStringAsync("pngtuber/live?after=-1")).RootElement;
+        Assert.False(first.GetProperty("talking").GetBoolean());
+        var v = first.GetProperty("v").GetInt64();
+        var waiting = http.GetStringAsync($"pngtuber/live?after={v}");
+        await PresentationTests.Until(() => tuber.Sources == 1);
+        Assert.False(waiting.IsCompleted);      // nothing new yet: the browser source waits
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        tuber.HearDb(-10);
+        var answer = JsonDocument.Parse(await waiting).RootElement;
+        Assert.True(answer.GetProperty("talking").GetBoolean());
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), "the answer came when talking started, not on a timer");
+    }
+
+    [Fact]
+    public async Task The_page_moves_the_avatar_sets_the_line_and_saves()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var tuber = session.Host.PngTuber;
+            var page = new PngTuberPage(session, ui);
+            Assert.True(page.HasNoPicture);
+            ui.NextOpenPath = Temp("me.png", Png(400, 200));
+            page.PickQuiet.Execute(null);
+            Assert.Equal("Added as the Quiet picture.", page.Message);
+            Assert.Equal(400, page.PartWidth);
+            Assert.Equal(200, page.PartLeft);
+
+            page.MovePart(50, -500);
+            Assert.Equal(450, tuber.Avatar.Main().X);
+            Assert.Equal(0, tuber.Avatar.Main().Y);   // kept on the canvas
+            page.EndMove();
+            Assert.Contains("\"x\": 450", File.ReadAllText(tuber.AvatarFile));
+
+            page.SetTalkAtFraction(0.5);
+            Assert.Equal(-30, page.TalkAtDb);
+            Assert.Equal("-30 dB", page.TalkAtText);
+            page.StayOpenMs = 333;
+            Assert.Equal("330 ms", page.StayOpenText);
+
+            page.OnShown();
+            foreach (var tick in ui.Tickers.ToList()) { tick(); tick(); tick(); }   // the save waits a moment after the last change
+            Assert.Contains("\"talkAtDb\": -30", File.ReadAllText(tuber.AvatarFile));
+            Assert.Equal(PngTuberPage.DefaultMic, page.Mics.First());
+
+            page.CopyUrl.Execute(null);
+            Assert.EndsWith("/pngtuber", ui.Clipboard);
+            page.OnHidden();
+            Assert.False(tuber.PageOpen);
+        }
+    }
+}

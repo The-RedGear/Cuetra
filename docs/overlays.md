@@ -299,3 +299,12 @@ Voice > Queue reads messages aloud one at a time. Show what is being said any of
 **OBS Text sources.** `UserData/Overlays/Text/now-speaking.txt` has the words being read and `speaker.txt` who sent them. Both are empty while nothing is said. Turn them off on Voice > Output.
 
 **Your own page.** `Cuetra.on('speech', s => ...)` runs on every change with `speaking`, `paused`, `waiting`, `id`, `text` (the whole message), `part` (the part being read now), `user`, `platform`, `voice` and `color` (the voice's color). A page that just opened reads the same from `/voice.json`.
+
+## PNG Tuber on stream
+
+Overlays > PNG Tuber makes your avatar. Press Copy browser source and paste it into an OBS Browser source (800 x 800 is the canvas; any size works, the avatar is fitted in). It talks when you do: Cuetra listens to your mic and tells the page the moment you start or stop.
+
+For your own page:
+
+- `/pngtuber.json` is the avatar: `width`, `height`, `motion` (`talkHop`, `hopPixels`) and `parts`. Each part has `x` and `y` (its middle on the canvas), `scale`, `rotation` and `variants`, each with `when` (`quiet` or `talking`), `url`, `width` and `height`.
+- `/pngtuber/live?after=N` waits until talking starts or stops (or 10 seconds pass) and answers `{"v":8,"talking":true,"rev":3}`. Ask again with `after` set to `v`. Start with `after=-1`. When `rev` changes, read `/pngtuber.json` again.

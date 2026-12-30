@@ -489,6 +489,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var firstWordsNode = new NavNode("First Words", Glyphs.Smile, FirstWords);
         var quotesNode = new NavNode("Quotes", Glyphs.Quote, new QuotesPage(session, ui));
         var creditsNode = new NavNode("Credits", Glyphs.Lines, new CreditsPage(session, ui));
+        var pngTuberNode = new NavNode("PNG Tuber", Glyphs.Smile, new PngTuberPage(session, ui));
         // Spam filter and Word filter are two views of one list of rules.
         var spamRules = new SpamRuleList(session, ui);
         var spamPage = new SpamFilterViewModel(session, ui, spamRules);
@@ -559,7 +560,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode, currenciesNode) { Group = CommunityGroup };
         var moderationPlace = new NavNode("Moderation", Glyphs.Shield, spamPage, spamNode, wordFilterNode) { Group = CommunityGroup };
         // What viewers see on stream: browser sources and the credits roll.
-        var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, overlayThemesNode, chatOverlayNode, creditsNode) { Group = LookGroup };
+        var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, overlayThemesNode, chatOverlayNode, creditsNode, pngTuberNode) { Group = LookGroup };
         var speakPage = new VoiceSpeakPage(session.Host, ui);
         speakPage.Starters.Attach(session.Starters);
         var voiceSpeakNode = new NavNode("Speak", Glyphs.Chat, speakPage);

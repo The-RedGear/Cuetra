@@ -37,6 +37,8 @@ public sealed class UserDataPaths
     public string Voice => Path.Combine(Root, "Voice");
     /// <summary>Live: how scenes and audio inputs are grouped, with their icons and colors, one file per stream-app connection.</summary>
     public string Live => Path.Combine(Root, "Live");
+    /// <summary>PNG Tuber: one folder per avatar, with its avatar.json and pictures.</summary>
+    public string PngTuber => Path.Combine(Root, "PngTuber");
     /// <summary>Mods: one folder per mod, with its mod.json and .cs files (docs/mods.md).</summary>
     public string Mods => Path.Combine(Root, "Mods");
     /// <summary>What each mod saves, one folder per mod, kept apart so replacing a mod's folder keeps its data.</summary>
