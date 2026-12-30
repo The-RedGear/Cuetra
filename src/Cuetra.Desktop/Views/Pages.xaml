@@ -6550,8 +6550,8 @@
             <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Height="72" AcceptsReturn="True" TextWrapping="Wrap"
                      VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
                      Visibility="{Binding IsLong, Converter={StaticResource BoolToVisible}}" />
-            <ComboBox IsEditable="True" ItemsSource="{Binding Choices}" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
-                      Visibility="{Binding IsChoice, Converter={StaticResource BoolToVisible}}" />
+            <ComboBox IsEditable="True" ItemsSource="{Binding Choices}" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" views:FuzzyFind.On="True"
+                      Visibility="{Binding IsChoice, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{Binding Label}" />
             <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding PickedChoice}" Style="{StaticResource SearchCombo}"
                       views:ComboSearch.Show="{Binding ManyChoices}" AutomationProperties.Name="{Binding Label}"
                       Visibility="{Binding IsPickList, Converter={StaticResource BoolToVisible}}" />

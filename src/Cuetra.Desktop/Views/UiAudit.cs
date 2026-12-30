@@ -934,6 +934,30 @@ static class UiAudit
                 anchor.Close();
                 (recipe.Recipe.Icon, recipe.Recipe.Color) = (oldIcon, oldColor);
             }
+            // Typing in a type-to-pick box: "quot" opens the list on the recipes that look like it.
+            {
+                var names = shell.Recipes.Items.Select(r => r.Name).ToList();
+                var dlg = new StepEditorDialog(Core.Recipes.Catalog.Step("run"), new Core.Recipes.Step { Kind = "run" },
+                    new EditorChoices(names, none, none), host.Steps, isNew: true, ui);
+                var w = new DialogWindow(dlg) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                w.Show();
+                await Settle();
+                if (Walk(w).OfType<ComboBox>().FirstOrDefault(c => c.IsEditable && c.IsVisible) is { } combo
+                    && combo.Template?.FindName("PART_EditableTextBox", combo) is TextBox box)
+                {
+                    w.Activate();
+                    box.Focus();
+                    Keyboard.Focus(box);
+                    await Settle();
+                    foreach (var typed in new[] { "q", "qu", "quo", "quot" }) { box.Text = typed; box.CaretIndex = typed.Length; await Settle(); }
+                    await Task.Delay(300);
+                    SaveWhole(w, Path.Combine(folder, $"{theme} Type to pick.png"));
+                    if (Walk(combo).OfType<System.Windows.Controls.Primitives.Popup>().FirstOrDefault()?.Child is FrameworkElement list)
+                        SaveElement(list, dark ? "#1F1F22" : "#F7F5F6", Path.Combine(folder, $"{theme} Type to pick list.png"));
+                    report.AppendLine($"[INFO] {theme} type to pick: typed quot, list open {combo.IsDropDownOpen}, shows {string.Join(", ", combo.Items.OfType<string>())}, box says {combo.Text}");
+                }
+                w.Close();
+            }
             // The Add step and Add trigger menus, with their groups and logos, and Integrations opened.
             shell.Recipes.Selected = shell.Recipes.Items.First();
             foreach (var (name, entries, open) in new[] { ("Menu add step", shell.Recipes.StepListMenu(), "OBS Studio"), ("Menu add trigger", shell.Recipes.TriggerListMenu(), "Integrations") })

@@ -50,6 +50,7 @@ public class ObsEditorTests
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));   // only stops a hung test
             var ct = limit.Token;
             var commands = Channel.CreateUnbounded<string>();
+            var filterAsks = new System.Collections.Concurrent.ConcurrentQueue<string?>();
             WebSocket? server = null;
             var sending = new SemaphoreSlim(1);
             async Task Send(object frame)
@@ -90,6 +91,7 @@ public class ObsEditorTests
                             : source == "Game" ? new[] { new { filterName = "Shake" } } : Array.Empty<object>() },
                         _ => new { },
                     };
+                    if (type == "GetSourceFilterList") filterAsks.Enqueue(source);
                     if (type is "SetCurrentProgramScene" or "SetSceneItemEnabled" or "SetSourceFilterEnabled")
                         await commands.Writer.WriteAsync(type!, ct);
                     await Send(new { op = 7, d = new { requestId = req.GetProperty("requestId").GetString(), requestStatus = new { result = true, code = 100 }, responseData = data } });
@@ -147,10 +149,17 @@ public class ObsEditorTests
                 WaitHere(() => filter.Choices.Contains("Shake"));
                 Assert.DoesNotContain("Blur", filter.Choices);
 
+                // Typed letter by letter: OBS is asked for the filters once, for the whole name, not for C and Ca.
                 on.Value = "source";
-                source.Value = "Cam";
+                var sourceList = source.Choices;
+                foreach (var typed in new[] { "C", "Ca", "Cam" }) source.Value = typed;
                 // A dialog answer runs inside the click, so it waits here without awaiting.
                 WaitHere(() => filter.Choices.Contains("Blur") && filter.Choices.Contains("Color"));
+                Assert.Contains("Cam", filterAsks);
+                Assert.DoesNotContain("C", filterAsks);
+                Assert.DoesNotContain("Ca", filterAsks);
+                // Typing in Source never rebuilds the Source list itself.
+                Assert.Same(sourceList, source.Choices);
                 Assert.True(filter.IsChoice);
                 filter.Value = "Blur";
                 e.Fields.Single(f => f.Spec.Name == "action").Value = "toggle";

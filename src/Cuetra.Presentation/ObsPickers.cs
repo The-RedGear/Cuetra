@@ -20,8 +20,35 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
         void Refresh() => Apply(dialog, kind, connection?.Value);
         Refresh();
         if (connection is not null) connection.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) Refresh(); };
+        // Typing a scene or source only changes which filters to list, so only the filter list follows it,
+        // and only once you stop typing for a moment: not every list in the window on every letter.
         foreach (var source in dialog.Fields.Where(f => f.Spec.Name is "source" or "scene" or "on"))
-            source.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) Refresh(); };
+            source.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) FiltersLater(dialog, kind, connection?.Value); };
+    }
+
+    /// <summary>How long typing pauses before the filter list is asked for again.</summary>
+    internal static TimeSpan TypingPause = TimeSpan.FromMilliseconds(300);
+    int _filterAsk;
+    string? _filtersFor;
+
+    void FiltersLater(StepEditorDialog dialog, string kind, string? connectionName)
+    {
+        if (dialog.Fields.FirstOrDefault(f => Role(kind, f.Spec.Name) == "filter") is not { } field) return;
+        if (Pick(Page(kind), connectionName) is not { Execute: not null } link) return;
+        var ask = ++_filterAsk;
+        _ = Later();
+        async Task Later()
+        {
+            await Task.Delay(TypingPause).ConfigureAwait(false);
+            ui.Post(() =>
+            {
+                if (ask != _filterAsk) return;   // still typing
+                var source = FilterSource(dialog, kind);
+                if (source == _filtersFor) return;
+                field.SetOffer(true, WithCurrent(field.Choices, field.Value), () => "Loading filters...");
+                _ = LoadFilters(field, link, source);
+            });
+        }
     }
 
     void Apply(StepEditorDialog dialog, string kind, string? connectionName)
@@ -52,6 +79,7 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
                 var source = FilterSource(dialog, kind);
                 field.SetOffer(true, WithCurrent(field.Choices, field.Value), () => "Loading filters...");
                 _ = LoadFilters(field, link, source);
+                _filtersFor = source;
                 continue;
             }
             field.SetOffer(true, WithCurrent(Names(link, role), field.Value), null);
@@ -64,6 +92,7 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
         // Asked off the calling thread: the answer comes back through ui.Post, so nothing waits on that thread.
         try { list = source.Length == 0 || source.Contains('%') ? [] : await Task.Run(() => link.ListFiltersAsync(source)).ConfigureAwait(false); }
         catch (Exception) { list = []; }
+        _filtersFor = source;
         ui.Post(() => field.SetOffer(true, WithCurrent(list, field.Value),
             list.Count == 0 ? () => source.Length == 0 ? "Pick a source first, then its filters show here. You can still type a name." : "No filters on that source yet. You can still type a name or a %variable%." : null));
     }

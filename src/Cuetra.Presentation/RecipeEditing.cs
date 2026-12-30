@@ -1269,6 +1269,8 @@ public sealed class ArgField : ObservableObject
     /// <summary>A name list from OBS or another app: an editable dropdown. Off when the app is not connected, so the box stays a text field.</summary>
     internal void SetOffer(bool offer, IReadOnlyList<string> choices, Func<string?>? liveHelp)
     {
+        // The same list again redraws nothing, so a box you are typing in is left alone.
+        if (offer == _offerList && choices.SequenceEqual(Choices) && liveHelp is null && LiveHelp is null) return;
         _offerList = offer;
         Choices = choices;
         LiveHelp = liveHelp;

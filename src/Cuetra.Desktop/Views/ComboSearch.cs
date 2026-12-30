@@ -102,10 +102,10 @@ public static class ComboSearch
         return null;
     }
 
-    /// <summary>True when any text the row shows contains the search.</summary>
+    /// <summary>True when any text the row shows looks like the search: a word, a start of a word, initials or a small typo.</summary>
     static bool Shows(DependencyObject node, string query)
     {
-        if (node is TextBlock t && t.Text.Contains(query, StringComparison.OrdinalIgnoreCase)) return true;
+        if (node is TextBlock t && Presentation.NameMatch.Score(t.Text, query) > 0) return true;
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
             if (Shows(VisualTreeHelper.GetChild(node, i), query)) return true;
         return false;
