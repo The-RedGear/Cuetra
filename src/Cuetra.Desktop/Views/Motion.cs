@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using Cuetra.Presentation;
 
 namespace Cuetra.Desktop.Views;
 
@@ -20,9 +21,31 @@ public static class Motion
     public static readonly TimeSpan Switch = TimeSpan.FromMilliseconds(160);
     public static readonly TimeSpan Open = TimeSpan.FromMilliseconds(200);
 
-    static readonly IEasingFunction EaseOut = Freeze(new CubicEase { EasingMode = EasingMode.EaseOut });
+    /// <summary>The named timing curves from <see cref="MotionCurves"/>: Standard for changes in place, Enter for
+    /// things arriving, Exit for things leaving, Spring for things that move under your hand.</summary>
+    public static readonly IEasingFunction Standard = Curve(MotionCurves.Standard.At);
+    public static readonly IEasingFunction Enter = Curve(MotionCurves.Enter.At);
+    public static readonly IEasingFunction Exit = Curve(MotionCurves.Exit.At);
+    public static readonly IEasingFunction Spring = Curve(MotionCurves.Spring.At);
 
-    static T Freeze<T>(T f) where T : Freezable { f.Freeze(); return f; }
+    /// <summary>A switch knob springs across in this time: long enough to see the small overshoot settle.</summary>
+    public static readonly TimeSpan SpringTime = TimeSpan.FromMilliseconds(320);
+
+    static IEasingFunction Curve(Func<double, double> at)
+    {
+        var ease = new CurveEase(at);
+        ease.Freeze();
+        return ease;
+    }
+
+    /// <summary>Wraps a curve for WPF. Ease-in mode hands time straight to the curve, which already has its own shape.</summary>
+    sealed class CurveEase : EasingFunctionBase
+    {
+        readonly Func<double, double> _at;
+        public CurveEase(Func<double, double> at) { _at = at; EasingMode = EasingMode.EaseIn; }
+        protected override double EaseInCore(double normalizedTime) => _at(normalizedTime);
+        protected override Freezable CreateInstanceCore() => new CurveEase(_at);
+    }
 
     // ---- Show: fade an overlay in while true (hover and on layers) ----
     public static readonly DependencyProperty ShowProperty = DependencyProperty.RegisterAttached(
@@ -42,7 +65,7 @@ public static class Motion
         var show = (bool)e.NewValue;
         // Going out is a little faster than coming in.
         var ms = GetDuration(d) * (show ? 1 : 0.7);
-        To(el, UIElement.OpacityProperty, show ? 1 : 0, TimeSpan.FromMilliseconds(ms));
+        To(el, UIElement.OpacityProperty, show ? 1 : 0, TimeSpan.FromMilliseconds(ms), show ? Standard : Exit);
     }
 
     // ---- Pressed: sink a little while held ----
@@ -87,7 +110,7 @@ public static class Motion
         var to = (bool)e.NewValue ? GetTravel(d) : 0;
         // A switch drawn for the first time sits where it belongs: it only slides when you flip it.
         if (!el.IsLoaded) { move.BeginAnimation(TranslateTransform.XProperty, null); move.X = to; return; }
-        To(move, TranslateTransform.XProperty, to, Switch);
+        To(move, TranslateTransform.XProperty, to, SpringTime, Spring);
     }
 
     // ---- Enter: settle in (fade, and rise a few pixels) each time it is shown: popups, panels, settings ----
@@ -118,12 +141,12 @@ public static class Motion
     {
         if (!On || travel == 0) return;
         if (el.RenderTransform is not TranslateTransform move || move.IsFrozen) el.RenderTransform = move = new TranslateTransform();
-        el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, time) { EasingFunction = EaseOut });
-        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(travel, 0, time) { EasingFunction = EaseOut });
+        el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, time) { EasingFunction = Enter });
+        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(travel, 0, time) { EasingFunction = Enter });
     }
 
     /// <summary>Eases a value to <paramref name="to"/>, or sets it at once when motion is off or the element is not on screen yet.</summary>
-    public static void To(DependencyObject target, DependencyProperty property, double to, TimeSpan time)
+    public static void To(DependencyObject target, DependencyProperty property, double to, TimeSpan time, IEasingFunction? ease = null)
     {
         if (target is not IAnimatable a) return;
         var loaded = target is not FrameworkElement fe || fe.IsLoaded;
@@ -133,7 +156,7 @@ public static class Motion
             target.SetValue(property, to);
             return;
         }
-        a.BeginAnimation(property, new DoubleAnimation(to, time) { EasingFunction = EaseOut }, HandoffBehavior.SnapshotAndReplace);
+        a.BeginAnimation(property, new DoubleAnimation(to, time) { EasingFunction = ease ?? Standard }, HandoffBehavior.SnapshotAndReplace);
     }
 }
 
@@ -146,7 +169,7 @@ public static class DialogMotion
         var scale = new ScaleTransform(0.97, 0.97);
         root.RenderTransformOrigin = new Point(0.5, 0.5);
         root.RenderTransform = scale;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var ease = Motion.Enter;
         root.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.6, 1, Motion.Open) { EasingFunction = ease });
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, 1, Motion.Open) { EasingFunction = ease });
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, 1, Motion.Open) { EasingFunction = ease });

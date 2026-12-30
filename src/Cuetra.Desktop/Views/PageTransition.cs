@@ -29,7 +29,7 @@ public static class PageTransition
     static void Play(ContentControl c)
     {
         if (!Motion.On) return;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var ease = Motion.Enter;
         var time = TimeSpan.FromMilliseconds(180);
         c.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.6, 1, time) { EasingFunction = ease });
         if (c.RenderTransform is TranslateTransform t)
