@@ -388,6 +388,13 @@ public sealed class Trigger
     /// <summary>For Custom event triggers: the event name from Fire custom event. Empty or * is any.</summary>
     public string? EventName { get; set; }
 
+    /// <summary>For Audio level triggers (the input is in EventName): the level in dB, like -20.</summary>
+    public double? Level { get; set; }
+    /// <summary>For Audio level triggers: true fires when the input goes quiet, below Level, instead of loud.</summary>
+    public bool LevelBelow { get; set; }
+    /// <summary>For Audio level triggers: how long the level has to stay there first, in milliseconds.</summary>
+    public int? HoldMs { get; set; }
+
     /// <summary>For Reward redeemed triggers: the reward's id on the Rewards page. Empty or * is any reward.</summary>
     public string? Reward { get; set; }
 

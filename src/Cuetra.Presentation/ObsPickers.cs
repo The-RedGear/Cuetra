@@ -71,7 +71,7 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
             }
             if (link?.Execute is null)
             {
-                field.SetOffer(false, [], () => $"Connect {app} on Connections to pick a {(role == "source only" ? "source" : role)}. You can still type a name or a %variable%.");
+                field.SetOffer(false, [], () => $"Connect {app} on Connections to pick {(role == "audio input" ? "an audio input" : "a " + (role == "source only" ? "source" : role))}. You can still type a name or a %variable%.");
                 continue;
             }
             if (role == "filter")
@@ -120,6 +120,7 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
         "scene" => "scene",
         "source" when kind is "obs.screenshot" => "scene or source",
         "source" when kind is "meld.media" => null, // a file path, not a layer name
+        "input" when kind is Cuetra.Core.Hosting.AudioLevels.IfStep => "audio input",
         "source" when kind is "obs.filter" or "obs.random-filter" or "obs.filters-off" => "source only", // scenes have their own choice
         "on" => null,
         "source" or "input" or "layer" or "track" or "group" => "source",
@@ -145,6 +146,7 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
     static IReadOnlyList<string> Names(AppLink link, string role)
     {
         if (role == "scene") return Distinct(link.Scenes);
+        if (role == "audio input") return Distinct(link.Audio.Select(a => a.Name));
         if (role == "scene or source") return Distinct(link.Scenes.Concat(Sources(link)));
         if (role == "source only")
         {

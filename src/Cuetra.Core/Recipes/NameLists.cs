@@ -5,7 +5,7 @@ public enum NameList
 {
     RecipeGroup, CommandGroup, Command, Queue, Global, ViewerVariable, Signal, Cooldown, CustomEvent,
     Giveaway, RequestList, Vote, Scoreboard, CreditsSection, Reward, FileWatcher, FileTail, ProcessWatcher,
-    SocketClient, SocketServer, MidiOutput, VoiceCommand, CSharpStep, Voice, HeaderName, RandomRound, DailyRoll, IncomingWebhook, RewardGroup, PngExpression, PngPart, PngMove, PngAvatar,
+    SocketClient, SocketServer, MidiOutput, VoiceCommand, CSharpStep, Voice, HeaderName, RandomRound, DailyRoll, IncomingWebhook, RewardGroup, PngExpression, PngPart, PngMove, PngAvatar, AudioInput,
 }
 
 /// <summary>

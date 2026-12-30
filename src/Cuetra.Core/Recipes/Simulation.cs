@@ -71,6 +71,12 @@ public static class Simulation
                     ? new() { [Timers.Subathon.MarkKey] = mark, ["subathonMark"] = Timers.TimerSnapshot.Format(TimeSpan.FromSeconds(mark)), ["milestone"] = Viewers.WatchTimeService.Format(mark), ["milestoneSeconds"] = mark } : new(),
                 info is null ? Samples(t.Type!) : Samples(info)),
         };
+        if (Hosting.AudioLevels.RuleOf(t) is { } rule)
+            ev = ev with { Source = Hosting.AudioLevels.Source, Data = new Dictionary<string, object?>(ev.Data)
+            {
+                [Hosting.AudioLevels.RuleKey] = rule.Key, ["audioInput"] = rule.Input.Length > 0 ? rule.Input : "Mic/Aux",
+                ["audioLevel"] = rule.Below ? rule.Level - 10 : rule.Level + 5, ["audioThreshold"] = rule.Level, ["audioDirection"] = rule.Below ? "below" : "above",
+            } };
         if (string.Equals(t.Type, Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) && t.EventName is { Length: > 0 } named && named != "*")
             ev = ev with { Data = new Dictionary<string, object?>(ev.Data) { [Steps.CustomEventStep.NameKey] = named } };
         if (string.Equals(t.Type, Rewards.RewardService.RedeemedType, StringComparison.OrdinalIgnoreCase) && t.Reward is { Length: > 0 } reward && reward != "*")

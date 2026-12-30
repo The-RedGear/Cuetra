@@ -17,24 +17,40 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
     protected override string Describe(Exception ex) => ObsSession.Describe(ex, Profile.Host, Profile.Port, Profile.IsThisPc);
 
     ObsSession? _session;
-    volatile bool _meters;
+    volatile bool _live;
 
     public override bool HasMixer => true;
 
+    /// <summary>Live's meters on or off. OBS also sends levels while a recipe watches them (Audio level).</summary>
     public override Task WatchMeters(bool on)
     {
-        _meters = on;
+        _live = on;
+        return ApplyMeters();
+    }
+
+    bool MetersWanted => _live || Host.AudioLevels.Wanted;
+
+    Task ApplyMeters()
+    {
+        var on = MetersWanted;
         if (!on) Meters.Clear();
         return _session?.WatchMeters(on) ?? Task.CompletedTask;
     }
 
+    void AudioLevelsWanted() => _ = ApplyMeters();
+
     protected override async Task SessionAsync(CancellationToken stop)
     {
         var session = new ObsSession(new UriBuilder("ws", Profile.Host, Profile.Port).Uri, Secret, Profile.Id, Profile.Name, Profile.Host, new Listener(this));
-        await session.WatchMeters(_meters);
+        await session.WatchMeters(MetersWanted);
         _session = session;
+        Host.AudioLevels.WantedChanged += AudioLevelsWanted;
         try { await session.RunAsync(stop); }
-        finally { if (ReferenceEquals(_session, session)) _session = null; }
+        finally
+        {
+            Host.AudioLevels.WantedChanged -= AudioLevelsWanted;
+            if (ReferenceEquals(_session, session)) _session = null;
+        }
     }
 
     static AudioSource ToSource(ObsAudioInput i) => new(i.Name, i.Muted, i.VolumeDb, i.Monitor switch
@@ -90,7 +106,11 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
         }
         public override void Audio(IReadOnlyList<ObsAudioInput> inputs) => link.Audio = inputs.Select(ToSource).ToList();
         public override void AudioInput(ObsAudioInput input) => link.ChangeAudio(ToSource(input));
-        public override void Meters(string input, float left, float right) => link.Meters.Set(input, left, right);
+        public override void Meters(string input, float left, float right)
+        {
+            link.Meters.Set(input, left, right);
+            link.Host.AudioLevels.Feed(link.Name, input, left, right);
+        }
         public override void Inputs(IReadOnlyList<string> inputs) => link.Inputs = inputs;
         public override void Streaming(bool on) => link.Streaming = on ? "Live" : "Off";
         public override void Recording(bool on) => link.Recording = on ? "Recording" : "Off";
