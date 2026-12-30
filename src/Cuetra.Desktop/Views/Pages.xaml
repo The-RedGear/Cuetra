@@ -10563,6 +10563,7 @@
                 <ColumnDefinition Width="80" />
                 <ColumnDefinition Width="60" />
                 <ColumnDefinition Width="60" />
+                <ColumnDefinition Width="1.4*" />
                 <ColumnDefinition Width="60" />
             </Grid.ColumnDefinitions>
             <DockPanel>
@@ -10585,7 +10586,9 @@
             <TextBlock Grid.Column="3" Text="{Binding VolumeText}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             <TextBlock Grid.Column="4" Text="{Binding SpeedText}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
             <TextBlock Grid.Column="5" Text="{Binding PitchText}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-            <CheckBox Grid.Column="6" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" HorizontalAlignment="Left"
+            <TextBlock Grid.Column="6" Text="{Binding FiltersText}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       ToolTip="{Binding FiltersText}" Margin="0,0,10,0" />
+            <CheckBox Grid.Column="7" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" HorizontalAlignment="Left"
                       AutomationProperties.Name="On for chat" ToolTip="On: chat can switch to it with its tag. Off: only recipes and this page can use it." />
         </Grid>
     </DataTemplate>
@@ -10659,6 +10662,7 @@
                                     <ColumnDefinition Width="80" />
                                     <ColumnDefinition Width="60" />
                                     <ColumnDefinition Width="60" />
+                                    <ColumnDefinition Width="1.4*" />
                                     <ColumnDefinition Width="60" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="VOICE" Style="{StaticResource TableHeader}" Margin="18,0,0,0" />
@@ -10667,7 +10671,8 @@
                                 <TextBlock Grid.Column="3" Text="VOLUME" Style="{StaticResource TableHeader}" />
                                 <TextBlock Grid.Column="4" Text="SPEED" Style="{StaticResource TableHeader}" />
                                 <TextBlock Grid.Column="5" Text="PITCH" Style="{StaticResource TableHeader}" />
-                                <TextBlock Grid.Column="6" Text="ON" Style="{StaticResource TableHeader}" />
+                                <TextBlock Grid.Column="6" Text="FILTERS" Style="{StaticResource TableHeader}" />
+                                <TextBlock Grid.Column="7" Text="ON" Style="{StaticResource TableHeader}" />
                             </Grid>
                         </Border>
                         <TextBlock Text="No voices match." Style="{StaticResource Muted}" Margin="16,12" Visibility="{Binding NoMatches, Converter={StaticResource BoolToVisible}}" />
@@ -11015,12 +11020,21 @@
                                             <TextBlock Text="Hear it" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,16,6" Visibility="{Binding HasTrySounds, Converter={StaticResource BoolToVisible}}">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,16,6" Visibility="{Binding HasTrySources, Converter={StaticResource BoolToVisible}}">
                                         <TextBlock Text="on" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0" />
-                                        <ComboBox ItemsSource="{Binding TrySounds}" SelectedItem="{Binding TrySound}" MinWidth="140" MinHeight="30" AutomationProperties.Name="Sound to hear it on" />
+                                        <ComboBox ItemsSource="{Binding TrySources}" SelectedItem="{Binding TrySource}" MinWidth="160" MinHeight="30" AutomationProperties.Name="Sound or voice to hear it on">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" Opacity="0.75" />
+                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
                                     </StackPanel>
-                                    <TextBlock Text="Add a sound on Voice > Sounds to hear it." Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="10,0,16,6"
-                                               Visibility="{Binding HasTrySounds, Converter={StaticResource InverseBoolToVisible}}" />
+                                    <TextBlock Text="Add a sound or a voice to hear it." Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="10,0,16,6"
+                                               Visibility="{Binding HasTrySources, Converter={StaticResource InverseBoolToVisible}}" />
                                     <Button Style="{StaticResource ToolButton}" Command="{Binding Duplicate}" MinHeight="30" Margin="0,0,8,6">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="&#xE8C8;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
@@ -11034,6 +11048,8 @@
                                         </StackPanel>
                                     </Button>
                                 </WrapPanel>
+                                <TextBox Text="{Binding TryText, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding TryTextHint}" MaxLength="300" MinHeight="30" Margin="0,2,0,0"
+                                         AutomationProperties.Name="What the voice says" Visibility="{Binding TriesVoice, Converter={StaticResource BoolToVisible}}" />
                             </StackPanel>
                         </Grid>
                     </Border>

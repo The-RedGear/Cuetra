@@ -385,4 +385,48 @@ public class AudioFilterTests
         Assert.Contains(handler.Validate(new Step { Kind = "tts.speak", Args = { ["text"] = "hi", ["filters"] = AudioFilter.ToJson([new AudioFilter { Type = "echo", Settings = { ["delay"] = "9" } }]) } }),
             e => e.Contains("Echo delay goes from 20 ms"));
     }
+
+    [Fact]
+    public async Task Audio_filters_page_hears_a_preset_on_a_voice_and_Voices_lists_each_voices_filters()
+    {
+        await using var s = new Setup();
+        var cave = new AudioFilterPreset { Name = "Cave", Filters = [new AudioFilter { Type = "echo", Settings = { ["delay"] = "500", ["repeats"] = "0" } }] };
+        s.Host.FilterPresets.Save(cave);
+        s.Host.Voices.Save(new VoiceAlias
+        {
+            Name = "Robo", Engine = "tone", EngineVoice = "t",
+            Filters = [new AudioFilter { Type = "speed", Settings = { ["percent"] = "200" } }, new AudioFilter { Type = AudioFilter.PresetType, Settings = { ["preset"] = cave.Id } },
+                       new AudioFilter { Type = "reverb", On = "false" }],
+        });
+        var ui = new PresentationTests.FakeShell();
+
+        // With no sounds, the voice is there to hear the preset on, with a line it reads.
+        var page = new Cuetra.Presentation.AudioFiltersPage(s.Host, ui);
+        var robo = Assert.Single(page.TrySources);
+        Assert.True(robo.IsVoice);
+        Assert.Equal(robo, page.TrySources.Single());   // a list rebuilt after a save still matches the pick
+        Assert.True(page.TriesVoice);
+        Assert.Equal("Hi, I am Robo.", page.TryTextHint);
+
+        // It hears the preset alone: the echo, without the voice's own double speed.
+        page.TryText = "testing";
+        await page.Hear.ExecuteAsync();
+        Assert.True(string.IsNullOrEmpty(page.Message), page.Message);
+        Assert.InRange(s.Output.Audio.Last().Duration.TotalSeconds, 0.9, 1.2);
+
+        // A sound shows first; picking it hides the line.
+        File.WriteAllBytes(Path.Combine(s.Temp.Paths.Root, "boom.wav"), Tone(441, 0.5).ToWav());
+        s.Host.Voices.SaveSound(new VoiceSound { Name = "Boom", Files = { new SoundFile { Path = Path.Combine(s.Temp.Paths.Root, "boom.wav") } } });
+        Assert.Equal(new[] { ("Boom", false), ("Robo", true) }, page.TrySources.Select(t => (t.Name, t.IsVoice)));
+        Assert.Equal("Robo", page.TrySource!.Name);   // the pick stays when the list changes
+        page.TrySource = page.TrySources[0];
+        Assert.False(page.TriesVoice);
+
+        // Voices names its filters that are on, the preset by name, and follows a rename.
+        var voices = new Cuetra.Presentation.VoicesPage(s.Host, ui);
+        Assert.Equal("Speed, Cave", voices.Rows.Single().FiltersText);
+        cave.Name = "Deep cave";
+        s.Host.FilterPresets.Save(cave);
+        Assert.Equal("Speed, Deep cave", new Cuetra.Presentation.VoicesPage(s.Host, ui).Rows.Single().FiltersText);
+    }
 }

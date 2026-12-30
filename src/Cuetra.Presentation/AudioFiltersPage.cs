@@ -23,6 +23,12 @@ public sealed class FilterPresetRow(AudioFilterPreset preset, string used) : Obs
     public string Color => FilterLooks.PresetColor;
 }
 
+/// <summary>Something to hear a preset on: one of your sounds, or one of your voices reading a line.</summary>
+public sealed record TrySource(string Id, string Name, bool IsVoice)
+{
+    public string Glyph => IsVoice ? Glyphs.Microphone : Glyphs.Sound;
+}
+
 /// <summary>A built-in filter on Voice > Audio filters.</summary>
 public sealed record BuiltInFilterRow(string Name, string Blurb, string Glyph, string Color);
 
@@ -37,7 +43,8 @@ public sealed class AudioFiltersPage : VoicePageBase, IPageMenu, IRowMenus
     FilterPresetRow? _selected;
     FiltersEditor? _editor;
     string _name = "";
-    string? _trySound;
+    TrySource? _trySource;
+    string _tryText = "";
     bool _loading, _refreshing;
     CancellationTokenSource? _try;
 
@@ -50,7 +57,7 @@ public sealed class AudioFiltersPage : VoicePageBase, IPageMenu, IRowMenus
         Delete = new RelayCommand(() => { if (_selected is { } r) DeletePreset(r.Preset); }, () => _selected is not null);
         Hear = new AsyncCommand(TryAsync, ex => ui.Post(() => Note.Error(ex.Message)), () => _selected is not null) { Restartable = true };
         _presets.Changed += () => ui.Post(Refresh);
-        Store.Changed += () => ui.Post(() => { Raise(nameof(TrySounds)); Raise(nameof(HasTrySounds)); });
+        Store.Changed += () => ui.Post(() => { Raise(nameof(TrySources)); Raise(nameof(HasTrySources)); Raise(nameof(TrySource)); Raise(nameof(TriesVoice)); });
         Refresh();
     }
 
@@ -85,10 +92,35 @@ public sealed class AudioFiltersPage : VoicePageBase, IPageMenu, IRowMenus
 
     public string UsedText => _selected is null ? "" : "Changes reach every sound, voice and step that uses " + _selected.Name + ".";
 
-    /// <summary>Your sounds, to hear the preset on.</summary>
-    public IReadOnlyList<string> TrySounds => Store.Sounds.Where(s => s.Enabled && s.Mode == SoundMode.Sound).Select(s => s.Name).ToList();
-    public bool HasTrySounds => TrySounds.Count > 0;
-    public string? TrySound { get => _trySound ?? TrySounds.FirstOrDefault(); set => Set(ref _trySound, value); }
+    /// <summary>Your sounds, then your voices, to hear the preset on.</summary>
+    public IReadOnlyList<TrySource> TrySources =>
+        Store.Sounds.Where(s => s.Enabled && s.Mode == SoundMode.Sound).Select(s => new TrySource(s.Id, s.Name, false))
+            .Concat(Store.All.Where(v => v.Enabled).Select(v => new TrySource(v.Id, v.Name, true))).ToList();
+    public bool HasTrySources => TrySources.Count > 0;
+
+    /// <summary>What Hear plays the preset on. Kept by id, so a list rebuilt after a save keeps the pick.</summary>
+    public TrySource? TrySource
+    {
+        get
+        {
+            var all = TrySources;
+            // The first one shown is kept as the pick, so a sound added later does not take its place.
+            return _trySource = (_trySource is { } t ? all.FirstOrDefault(x => x.Id == t.Id && x.IsVoice == t.IsVoice) : null) ?? all.FirstOrDefault();
+        }
+        set
+        {
+            if (value is null || value == _trySource) return;
+            _trySource = value;
+            Raise(); Raise(nameof(TriesVoice)); Raise(nameof(TryTextHint));
+        }
+    }
+
+    /// <summary>A voice was picked: show the line it reads.</summary>
+    public bool TriesVoice => TrySource?.IsVoice == true;
+
+    /// <summary>What the voice reads. Empty reads "Hi, I am" and its name.</summary>
+    public string TryText { get => _tryText; set => Set(ref _tryText, value ?? ""); }
+    public string TryTextHint => TrySource is { IsVoice: true } v ? $"Hi, I am {v.Name}." : "";
 
     public RelayCommand New { get; }
     public RelayCommand Duplicate { get; }
@@ -198,8 +230,17 @@ public sealed class AudioFiltersPage : VoicePageBase, IPageMenu, IRowMenus
         _try?.Cancel();
         _try = new CancellationTokenSource();
         if (_selected is null || _editor is null) return;
-        var name = TrySound ?? throw new InvalidOperationException("Add a sound on Voice > Sounds to hear the preset on.");
-        var sound = Store.FindSound(name) ?? throw new InvalidOperationException($"There is no sound called {name}.");
+        var source = TrySource ?? throw new InvalidOperationException("Add a sound on Voice > Sounds or a voice on Voice > Voices to hear the preset on.");
+        // A copy with only this preset's filters, so you hear the preset itself, not the preset on top of the sound's or voice's own.
+        if (source.IsVoice)
+        {
+            var voice = Store.Find(source.Id) ?? throw new InvalidOperationException($"There is no voice called {source.Name}.");
+            voice.Filters = _editor.ToList();
+            var text = string.IsNullOrWhiteSpace(_tryText) ? $"Hi, I am {voice.Name}." : _tryText.Trim();
+            await Queue.PreviewAsync(voice, text, _try.Token);
+            return;
+        }
+        var sound = Store.FindSound(source.Id) ?? throw new InvalidOperationException($"There is no sound called {source.Name}.");
         sound.Filters = _editor.ToList();
         (sound.PitchLow, sound.PitchHigh, sound.SpeedLow, sound.SpeedHigh) = (0, 0, 100, 100);
         await Queue.PreviewSoundAsync(sound, _try.Token);

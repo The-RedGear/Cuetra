@@ -380,7 +380,7 @@ public sealed class VoiceRow : ObservableObject, IGroupedItem
     readonly VoicesPage _page;
     bool _enabled;
 
-    internal VoiceRow(VoicesPage page, VoiceAlias v, IconImage image, string engineName, string service, bool isDefault, bool hasPitch)
+    internal VoiceRow(VoicesPage page, VoiceAlias v, IconImage image, string engineName, string service, bool isDefault, bool hasPitch, string filters = "")
     {
         _page = page;
         Voice = v;
@@ -390,6 +390,7 @@ public sealed class VoiceRow : ObservableObject, IGroupedItem
         IsDefault = isDefault;
         Brand = ServiceBrand.For(v.Engine);
         PitchText = hasPitch ? Signed(v.Pitch) : "-";
+        FiltersText = filters;
         _enabled = v.Enabled;
     }
 
@@ -417,6 +418,8 @@ public sealed class VoiceRow : ObservableObject, IGroupedItem
     public bool IsDefault { get; }
     public string SpeedText => Signed(Voice.Speed);
     public string PitchText { get; }
+    /// <summary>The voice's filters that are on, presets by name: "Robot, Echo". Empty when it reads plain, so the column stays quiet.</summary>
+    public string FiltersText { get; }
 
     public bool Enabled
     {
@@ -454,6 +457,7 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus, IDragRows,
         };
         Store.Changed += () => ui.Post(Refresh);
         host.VoiceServices.Changed += () => ui.Post(Refresh);
+        host.FilterPresets.Changed += () => ui.Post(Refresh);   // a renamed preset shows its new name in Filters
         Refresh();
     }
 
@@ -618,7 +622,8 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus, IDragRows,
                 ?? (v.Engine == VoiceAlias.WindowsEngineId && known.Count > 0 ? WindowsName(v.EngineVoice) + " (not installed)" : ShortId(v.EngineVoice));
             var title = engine is null ? v.Engine : engine.Id == VoiceAlias.WindowsEngineId ? "Windows" : engine.Title;
             var pitch = engine is not VoiceService s || s.HasPitch;
-            _all.Add(new VoiceRow(this, v, IconImage.ResolveOrNone(v.Icon, _host.Icons), name, title, v.Id == def, pitch));
+            var filters = AudioFilterChain.Names((v.Filters ?? new()).Where(f => !string.Equals(f.On?.Trim(), "false", StringComparison.OrdinalIgnoreCase)), _host.FilterPresets);
+            _all.Add(new VoiceRow(this, v, IconImage.ResolveOrNone(v.Icon, _host.Icons), name, title, v.Id == def, pitch, filters));
         }
         Services = new[] { AllServices }.Concat(_all.Select(r => r.Service).Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase)).ToList();
         if (!Services.Contains(_service)) _service = AllServices;
