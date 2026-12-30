@@ -5,7 +5,7 @@ public enum NameList
 {
     RecipeGroup, CommandGroup, Command, Queue, Global, ViewerVariable, Signal, Cooldown, CustomEvent,
     Giveaway, RequestList, Vote, Scoreboard, CreditsSection, Reward, FileWatcher, FileTail, ProcessWatcher,
-    SocketClient, SocketServer, MidiOutput, VoiceCommand, CSharpStep, Voice, HeaderName, RandomRound, DailyRoll, IncomingWebhook, RewardGroup, PngExpression, PngPart, PngMove, PngAvatar, AudioInput, Scene, WindowProgram, LumiaCommand,
+    SocketClient, SocketServer, MidiOutput, VoiceCommand, CSharpStep, Voice, HeaderName, RandomRound, DailyRoll, IncomingWebhook, RewardGroup, PngExpression, PngPart, PngMove, PngAvatar, AudioInput, Scene, WindowProgram, LumiaCommand, LumiaLight,
 }
 
 /// <summary>
@@ -23,6 +23,7 @@ public static class NameLists
         ("command.group.state" or "command.group.if" or "command.list", "group") => NameList.CommandGroup,
         ("command.state" or "command.if", "command") => NameList.Command,
         ("lumia.command", "command") => NameList.LumiaCommand,
+        ("lumia.color", "lights") => NameList.LumiaLight,
         ("voice-control.command-state", "command") => NameList.VoiceCommand,
         (_, "queue") when stepKind.StartsWith("queue.", StringComparison.Ordinal) => NameList.Queue,
         ("global.set" or "global.add" or "global.get", "name") => NameList.Global,

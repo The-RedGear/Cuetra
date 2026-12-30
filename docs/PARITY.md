@@ -289,7 +289,7 @@ No: the nine Stream Deck MCP sub-actions (Execute MCP Action, MCP Get Action Inf
 
 Yes: Discord Basic Webhook, `discord.send` (DiscordTests); Pronouns Add Pronouns for User, `pronouns.get` Get pronouns, with the same variables and Variable Prefix, from alejo.io, kept for an hour (PronounsTests); Lumia Stream Send Command (`lumia.command`, chat command, chatbot command or alert, with a list of your Lumia commands) and Set To Default (`lumia.default`); IFTTT Notification (Basic) as Send IFTTT event (`ifttt.send`), through IFTTT's Webhooks service with your own key instead of the Streamer.bot website (LightsAndAppsTests, against a pretend Lumia and IFTTT).
 
-Part: Lumia Stream Set Color (`lumia.color`: color, brightness, fade, duration; no picking single lights and no Skip Queue), IFTTT Notification (Advanced) as Send IFTTT event with fields (`ifttt.send-json`, your own JSON fields, not Streamer.bot's Argument1Name ingredients).
+Part: Lumia Stream Set Color (`lumia.color`: color, brightness, fade, duration and which lights, picked from Lumia's list; no Skip Queue, which Lumia's API docs do not describe), IFTTT Notification (Advanced) as Send IFTTT event with fields (`ifttt.send-json`, your own JSON fields, not Streamer.bot's Argument1Name ingredients).
 
 Mtion (Get Active Clubhouse, Send Trigger); OBSBOT (Gimbal, Power, Take Snapshot, Zoom); Streamfog (Backgrounds, Lenses, Outfits); Streamlabs Spin Wheel; T.I.T.S. (6 trigger and throw items); Voicemod (12: voices, sounds, background effect, censor, hear my voice, mute, voice changer); VTube Studio (10: color tint, current model, load model, move model, reset tints, raw request, expression, hotkeys).
 

@@ -20,7 +20,7 @@ public class LightsAndAppsTests
             if (Down) throw new HttpRequestException("No connection could be made to " + request.RequestUri);
             var body = request.Content is null ? null : JsonNode.Parse(await request.Content.ReadAsStringAsync(ct));
             lock (Got) Got.Add((request.RequestUri!.AbsoluteUri, body));
-            var json = request.RequestUri!.AbsolutePath.EndsWith("/retrieve") ? """{"data":{"options":{"chat-command":{"values":["blue","red"]}}}}""" : """{"message":"ok"}""";
+            var json = request.RequestUri!.AbsolutePath.EndsWith("/retrieve") ? """{"status":200,"data":{"options":{"chat-command":{"values":["blue","red"]}},"lights":[{"id":"17","name":"Hue globe","type":"hue"},{"id":"19","name":"Hue go","type":"hue"},{"id":"167","type":"nanoleaf"}]}}""" : """{"message":"ok"}""";
             if (Status != HttpStatusCode.OK) json = """{"status":404,"code":"not_found","message":"No chat-command named \"blu\" exists."}""";
             return new HttpResponseMessage(Status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
         }
@@ -58,6 +58,13 @@ public class LightsAndAppsTests
         Assert.Equal("""{"type":"hex-color","params":{"value":"#FF4076","transition":500,"brightness":80,"duration":5000}}""", fake.Got[2].Body!.ToJsonString());
         Assert.Equal("""{"type":"hex-color","params":{"value":"#00FF00","transition":0,"hold":true}}""", fake.Got[3].Body!.ToJsonString());
         Assert.Equal("""{"type":"to-default"}""", fake.Got[4].Body!.ToJsonString());
+
+        // Only some lights: by name or id. Lumia is asked for its lights first.
+        fake.Got.Clear();
+        Assert.Null(await Run(host, Make.Step("lumia.color", ("color", "#112233"), ("lights", "hue GO, 167"))));
+        Assert.EndsWith("/api/retrieve?token=" + Token, fake.Got[0].Url);
+        Assert.Equal("""{"type":"hex-color","params":{"value":"#112233","transition":0,"lights":[{"type":"hue","value":"19"},{"type":"nanoleaf","value":"167"}],"hold":true}}""", fake.Got[1].Body!.ToJsonString());
+        Assert.Contains("Lumia Stream has no light called Desk. It has: Hue globe, Hue go, nanoleaf 167.", await Run(host, Make.Step("lumia.color", ("color", "#112233"), ("lights", "Desk"))));
 
         Assert.Contains("Color should be a hex color", await Run(host, Make.Step("lumia.color", ("color", "pink"))));
         Assert.Contains("brightness should be a whole number from 0 to 100", await Run(host, Make.Step("lumia.color", ("color", "#FFFFFF"), ("brightness", "300"))));
@@ -124,7 +131,8 @@ public class LightsAndAppsTests
 
         page.Lumia.Test.Execute(null);
         for (var i = 0; i < 100 && page.Lumia.Note.StartsWith("Checking"); i++) await Task.Delay(10);
-        Assert.Equal("Lumia Stream answered. It has 2 chat commands for Send Lumia command.", page.Lumia.Note);
+        Assert.Equal("Lumia Stream answered. It has 2 chat commands and 3 lights.", page.Lumia.Note);
+        Assert.Equal(["Hue globe", "Hue go", "nanoleaf 167"], host.LightsAndApps.LumiaLights.Select(l => l.Label));   // the Lights box lists them
         Assert.Equal(["blue", "red"], host.LightsAndApps.LumiaCommands);   // the Command box lists them
 
         page.Ifttt.Secret = Key;

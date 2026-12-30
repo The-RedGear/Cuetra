@@ -25,6 +25,7 @@ public sealed class NamePickers(Func<NameList, IReadOnlyList<string>> names)
         NameList.RecipeGroup => "No recipe groups yet. Type a name, or make one on the Recipes page.",
         NameList.CommandGroup => "No command groups yet. Type a name, or make one on the Commands page.",
         NameList.Command => "No commands yet. Type it as it is typed in chat, like !hello.",
+        NameList.LumiaLight => "No Lumia lights yet. Press Test on Connections > Lumia and IFTTT, or type a light's name.",
         NameList.LumiaCommand => "No Lumia commands yet. Paste your token on Connections > Lumia and IFTTT and press Test, or type a command's name.",
         NameList.Queue => "No queues yet. Type a name, or add one on the Queues page.",
         NameList.Reward => "No rewards yet. Add one on the Rewards page.",

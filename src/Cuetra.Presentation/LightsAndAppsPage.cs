@@ -17,7 +17,8 @@ public sealed class LightsAndAppsPage : PageViewModel, IPageMenu
             () => host.LightsAndApps.HasLumia, host.LightsAndApps.SetLumiaToken, async () =>
             {
                 var commands = (await host.LightsAndApps.LumiaCheckAsync().ConfigureAwait(true)).Count;
-                return $"Lumia Stream answered. It has {commands} chat command{(commands == 1 ? "" : "s")} for Send Lumia command.";
+                var lights = host.LightsAndApps.LumiaLights.Count;
+                return $"Lumia Stream answered. It has {commands} chat command{(commands == 1 ? "" : "s")} and {lights} light{(lights == 1 ? "" : "s")}.";
             }, host, "lumia");
         Ifttt = new KeyRow("IFTTT Webhooks key", "On ifttt.com open the Webhooks service and its Documentation page, then copy your key. Make applets with Receive a web request.",
             () => host.LightsAndApps.HasIfttt, host.LightsAndApps.SetIftttKey, async () =>

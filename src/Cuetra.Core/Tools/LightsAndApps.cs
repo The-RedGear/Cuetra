@@ -52,9 +52,14 @@ public sealed class LightsAndApps
         LumiaSendAsync(new JsonObject { ["type"] = type, ["params"] = new JsonObject { ["value"] = name } }, ct);
 
     /// <summary>Sets your lights to a hex color. Brightness 0 to 100 (null keeps Lumia's own), times in milliseconds. Duration 0 keeps it until something else changes it.</summary>
-    public Task LumiaColorAsync(string hex, int? brightness, int transition, int duration, CancellationToken ct = default)
+    public Task LumiaColorAsync(string hex, int? brightness, int transition, int duration, CancellationToken ct = default) =>
+        LumiaColorAsync(hex, brightness, transition, duration, [], ct);
+
+    /// <summary>The same, for only these lights (from LumiaLights). None means every light.</summary>
+    public Task LumiaColorAsync(string hex, int? brightness, int transition, int duration, IReadOnlyList<LumiaLight> lights, CancellationToken ct = default)
     {
         var p = new JsonObject { ["value"] = hex, ["transition"] = transition };
+        if (lights.Count > 0) p["lights"] = new JsonArray(lights.Select(l => (JsonNode)new JsonObject { ["type"] = l.Type, ["value"] = l.Id }).ToArray());
         if (brightness is { } b) p["brightness"] = b;
         if (duration > 0) p["duration"] = duration;
         else p["hold"] = true;
@@ -66,6 +71,38 @@ public sealed class LightsAndApps
 
     /// <summary>Lumia's chat commands from the last check, for the Command box's list.</summary>
     public IReadOnlyList<string> LumiaCommands { get; private set; } = [];
+
+    /// <summary>One light Lumia controls, from its retrieve answer. Some have no name of their own.</summary>
+    public sealed record LumiaLight(string Id, string Name, string Type)
+    {
+        /// <summary>What the Lights box lists and accepts: its name, or its kind and id when it has none.</summary>
+        public string Label => Name.Length > 0 ? Name : $"{Type} {Id}";
+    }
+
+    /// <summary>Lumia's lights from the last check, for the Lights box's list.</summary>
+    public IReadOnlyList<LumiaLight> LumiaLights { get; private set; } = [];
+
+    /// <summary>
+    /// Turns "Hue go, 17" into lights, by label or id, case ignored. Asks Lumia first when it has not been asked
+    /// this session. Throws with the names Lumia has when one is not there.
+    /// </summary>
+    public async Task<IReadOnlyList<LumiaLight>> FindLightsAsync(string names, CancellationToken ct = default)
+    {
+        var wanted = names.Split([',', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (wanted.Length == 0) return [];
+        if (LumiaLights.Count == 0) await LumiaCheckAsync(ct).ConfigureAwait(false);
+        var found = new List<LumiaLight>();
+        foreach (var w in wanted)
+        {
+            var light = LumiaLights.FirstOrDefault(l => l.Label.Equals(w, StringComparison.OrdinalIgnoreCase))
+                ?? LumiaLights.FirstOrDefault(l => l.Id.Equals(w, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException(LumiaLights.Count == 0
+                    ? $"Lumia Stream has no lights called {w}. It told Cuetra about no lights at all: add them in Lumia first."
+                    : $"Lumia Stream has no light called {w}. It has: {string.Join(", ", LumiaLights.Select(l => l.Label))}.");
+            if (!found.Contains(light)) found.Add(light);
+        }
+        return found;
+    }
 
     /// <summary>Asks Lumia what it has, to check the token works. Returns its chat commands, and keeps them for the step's list.</summary>
     public async Task<IReadOnlyList<string>> LumiaCheckAsync(CancellationToken ct = default)
@@ -83,6 +120,15 @@ public sealed class LightsAndApps
                 ? found.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!).ToList()
                 : new List<string>();
             LumiaCommands = names;
+            var lights = new List<LumiaLight>();
+            if (doc.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
+                && data.TryGetProperty("lights", out var list) && list.ValueKind == JsonValueKind.Array)
+                foreach (var l in list.EnumerateArray())
+                {
+                    string Text(string name) => l.TryGetProperty(name, out var v) ? v.ValueKind switch { JsonValueKind.String => v.GetString() ?? "", JsonValueKind.Number => v.GetRawText(), _ => "" } : "";
+                    if (Text("id") is { Length: > 0 } id) lights.Add(new LumiaLight(id, Text("name"), Text("type")));
+                }
+            LumiaLights = lights;
             return names;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { throw Unreachable(ex, token); }

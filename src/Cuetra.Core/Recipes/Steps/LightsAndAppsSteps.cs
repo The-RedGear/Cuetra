@@ -20,6 +20,7 @@ public sealed class LightsAndAppsStep(LightsAndApps? apps, string kind) : IStepH
             new("brightness", "Brightness", ArgKind.Number, Help: "0 to 100. Empty keeps the brightness Lumia uses.") { Min = 0, Max = 100 },
             new("transition", "Fade (ms)", ArgKind.Number, Default: "0", Help: "How long the change takes.") { Min = 0, Max = 60000 },
             new("duration", "For (ms)", ArgKind.Number, Default: "0", Help: "Go back to your default lights after this long. 0 keeps the color.") { Min = 0, Max = 3600000 },
+            new("lights", "Lights", ArgKind.Text, false, "Empty changes every light. Or names from Lumia, split by commas."),
         ]),
         new("lumia.default", "Lumia Stream", "Lights back to default", "Sets your Lumia Stream lights back to the default state you picked in Lumia.", []),
         new("ifttt.send", "IFTTT", "Send IFTTT event", "Starts an IFTTT applet made with Webhooks, Receive a web request. Text, Value 2 and Value 3 arrive as Value1, Value2 and Value3.", [
@@ -77,8 +78,9 @@ public sealed class LightsAndAppsStep(LightsAndApps? apps, string kind) : IStepH
                 var brightness = Number(step, ctx, "brightness", title, 0, 100, null);
                 var transition = Number(step, ctx, "transition", title, 0, 60000, 0) ?? 0;
                 var duration = Number(step, ctx, "duration", title, 0, 3600000, 0) ?? 0;
-                send = () => a.LumiaColorAsync(hex, brightness, transition, duration, ctx.CancellationToken);
-                what = $"Lumia lights to {hex}";
+                var names = ctx.OptionalArg(step, "lights")?.Trim() ?? "";
+                send = async () => await a.LumiaColorAsync(hex, brightness, transition, duration, await a.FindLightsAsync(names, ctx.CancellationToken).ConfigureAwait(false), ctx.CancellationToken).ConfigureAwait(false);
+                what = names.Length == 0 ? $"Lumia lights to {hex}" : $"{names} to {hex}";
                 break;
             }
             case "lumia.default":
