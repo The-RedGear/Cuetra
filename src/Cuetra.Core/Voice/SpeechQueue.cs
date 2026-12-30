@@ -429,7 +429,7 @@ public sealed class SpeechQueue : IAsyncDisposable
         if (pick.Problem is not null) { _ = _publish(SoundFailedType, data); return; }
         var where = (sound.Device is { Length: > 0 } own ? own : device) switch
         {
-            null or "" => settings.OutputDevice,
+            null or "" => settings.SoundOutput,
             SpeechFrom.PreviewDevice => settings.PreviewDevice,
             var named => named,
         };
@@ -989,9 +989,10 @@ public sealed class SpeechQueue : IAsyncDisposable
                 await gate.WaitAsync(ct).ConfigureAwait(false);
                 var output = Output ?? throw new InvalidOperationException("Speech can only be heard in the desktop app on Windows.");
                 var settings = _voices.Settings;
-                // A sound with its own device plays there; the rest go where the message or voice says.
+                // A sound with its own device plays there, then the Sound effects device; the rest go where the message or voice says.
                 var device = (part.Sound?.Device is { Length: > 0 } own ? own : m.Device) switch
                 {
+                    null or "" when part.Sound is not null && settings.SoundDevice is not null => settings.SoundOutput,
                     null or "" => part.Voice.Output ?? settings.OutputDevice,
                     SpeechFrom.PreviewDevice => settings.PreviewDevice,
                     var named => named,

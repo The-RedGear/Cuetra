@@ -551,6 +551,32 @@ public class AudioFilterTests
         Assert.Contains(speak.MenuFor(b.Pieces[0])!, m => m.Header == "Duplicate");
     }
 
+    [Fact]
+    public async Task Sound_effects_play_on_their_own_device_so_a_talking_avatar_only_hears_voices()
+    {
+        await using var s = new Setup();
+        s.Host.Voices.Save(new VoiceAlias { Name = "Ann", Engine = "tone", EngineVoice = "t" });
+        var fart = s.Host.Voices.SaveSound(new VoiceSound { Name = "Fart", Files = { new SoundFile { Path = Path.Combine(s.Folder("f.wav"), "f.wav") } } });
+        s.Host.Voices.SaveSettings(new VoiceSettings { OutputDevice = "VB-Cable", SoundDevice = "Speakers" });
+
+        var m = s.Host.Speech.Speak(new SpeechAsk("hi [Fart] bye"));
+        await m.Spoken;
+        Assert.Equal(new[] { "VB-Cable", "Speakers", "VB-Cable" }, s.Output.Played.Select(p => p.Device));
+        await s.Host.Speech.PlaySoundNowAsync(fart, null, false, null);
+        Assert.Equal("Speakers", s.Output.Last.Device);
+        // A step that names a device still wins.
+        await s.Host.Speech.PlaySoundNowAsync(fart, "Headphones", false, null);
+        Assert.Equal("Headphones", s.Output.Last.Device);
+
+        // The Windows default device, then back with the voices.
+        s.Host.Voices.SaveSettings(new VoiceSettings { OutputDevice = "VB-Cable", SoundDevice = VoiceSettings.WindowsDefault });
+        await s.Host.Speech.PlaySoundNowAsync(fart, null, false, null);
+        Assert.Null(s.Output.Last.Device);
+        s.Host.Voices.SaveSettings(new VoiceSettings { OutputDevice = "VB-Cable" });
+        await s.Host.Speech.PlaySoundNowAsync(fart, null, false, null);
+        Assert.Equal("VB-Cable", s.Output.Last.Device);
+    }
+
     static async Task Until(Func<bool> done)
     {
         for (var i = 0; i < 200 && !done(); i++) await Task.Delay(20);

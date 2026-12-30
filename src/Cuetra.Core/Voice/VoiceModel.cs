@@ -51,6 +51,15 @@ public sealed class VoiceSettings
     public string? OutputDevice { get; set; }
     /// <summary>Where Preview plays, so it never reaches the stream. Empty is the Windows default device.</summary>
     public string? PreviewDevice { get; set; }
+    /// <summary>
+    /// Where sound effects play: in messages and from Play sound. Empty plays them with the voices. Another
+    /// device keeps them out of what a talking avatar listens to. A sound or step with its own device still wins.
+    /// </summary>
+    public string? SoundDevice { get; set; }
+    /// <summary>SoundDevice set to the Windows default device, which is not the same as empty (with the voices).</summary>
+    public const string WindowsDefault = "windows-default";
+    /// <summary>The device a sound effect plays on when nothing else says: null is the Windows default device.</summary>
+    public string? SoundOutput => SoundDevice is null ? OutputDevice : SoundDevice == WindowsDefault ? null : SoundDevice;
     /// <summary>0 to 100, on top of each voice's own volume.</summary>
     public int Volume { get; set; } = 100;
     /// <summary>Writes now-speaking.txt and speaker.txt to Overlays/Text for OBS Text sources.</summary>

@@ -132,6 +132,17 @@ public class VoicePagesTests
         page.OutputDevice = "Windows default";
         Assert.Null(host.Voices.Settings.OutputDevice);
         Assert.Equal("62%", page.VolumeText);
+
+        // Sound effects: with the voices until another device is picked, and the Windows default is its own pick.
+        Assert.Equal(["Same as voices", "Windows default", "Speakers", "Headphones", "VB-Cable"], page.SoundDevices);
+        Assert.Equal("Same as voices", page.SoundDevice);
+        page.SoundDevice = "Speakers";
+        Assert.Equal("Speakers", host.Voices.Settings.SoundDevice);
+        page.SoundDevice = "Windows default";
+        Assert.Equal(VoiceSettings.WindowsDefault, host.Voices.Settings.SoundDevice);
+        Assert.Equal("Windows default", page.SoundDevice);
+        page.SoundDevice = "Same as voices";
+        Assert.Null(host.Voices.Settings.SoundDevice);
     }
     [Fact]
     public async Task Set_up_a_service_on_its_page_then_pick_its_voice_in_the_editor()

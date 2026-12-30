@@ -1076,7 +1076,7 @@ public sealed class VoiceOutputPage : VoicePageBase, IPageMenu
     }
 
     public override string Title => "Output";
-    public override string? Subtitle => "Where speech plays.";
+    public override string? Subtitle => "Where speech and sounds play.";
 
     public IReadOnlyList<string> Devices { get => _devices; private set => Set(ref _devices, value); }
     public RelayCommand Refresh { get; }
@@ -1092,6 +1092,17 @@ public sealed class VoiceOutputPage : VoicePageBase, IPageMenu
     {
         get => Store.Settings.PreviewDevice ?? DefaultDevice;
         set => Change(s => s.PreviewDevice = value == DefaultDevice ? null : value);
+    }
+
+    /// <summary>Same as voices, then the devices: pick another one to keep sounds out of a talking avatar.</summary>
+    public IReadOnlyList<string> SoundDevices { get => _soundDevices; private set => Set(ref _soundDevices, value); }
+    IReadOnlyList<string> _soundDevices = Array.Empty<string>();
+    public const string SameAsVoices = "Same as voices";
+
+    public string SoundDevice
+    {
+        get => Store.Settings.SoundDevice switch { null => SameAsVoices, VoiceSettings.WindowsDefault => DefaultDevice, var d => d };
+        set => Change(s => s.SoundDevice = value == SameAsVoices ? null : value == DefaultDevice ? VoiceSettings.WindowsDefault : value);
     }
 
     public double Volume
@@ -1122,18 +1133,19 @@ public sealed class VoiceOutputPage : VoicePageBase, IPageMenu
         edit(s);
         try { Store.SaveSettings(s); Note.Clear(); }
         catch (InvalidOperationException ex) { Note.Error(ex.Message); }
-        Raise(nameof(OutputDevice)); Raise(nameof(PreviewDevice)); Raise(nameof(Volume)); Raise(nameof(VolumeText)); Raise(nameof(WriteTextFiles));
+        Raise(nameof(OutputDevice)); Raise(nameof(PreviewDevice)); Raise(nameof(SoundDevice)); Raise(nameof(Volume)); Raise(nameof(VolumeText)); Raise(nameof(WriteTextFiles));
     }
 
     void Load()
     {
         var list = new List<string> { DefaultDevice };
         list.AddRange(VoiceEditorDialog.SafeDevices(_host));
-        foreach (var saved in new[] { Store.Settings.OutputDevice, Store.Settings.PreviewDevice })
-            if (saved is not null && !list.Contains(saved)) list.Add(saved);
+        foreach (var saved in new[] { Store.Settings.OutputDevice, Store.Settings.PreviewDevice, Store.Settings.SoundDevice })
+            if (saved is { Length: > 0 } && saved != VoiceSettings.WindowsDefault && !list.Contains(saved)) list.Add(saved);
         Devices = list;
+        SoundDevices = new[] { SameAsVoices }.Concat(list).ToList();
         Note.Clear();
-        Raise(nameof(OutputDevice)); Raise(nameof(PreviewDevice));
+        Raise(nameof(OutputDevice)); Raise(nameof(PreviewDevice)); Raise(nameof(SoundDevice));
     }
 }
 

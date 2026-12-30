@@ -466,6 +466,7 @@ public sealed class VoiceStore
             _file.Settings.DefaultVoiceId = keep;
             _file.Settings.OutputDevice = Blank(settings.OutputDevice);
             _file.Settings.PreviewDevice = Blank(settings.PreviewDevice);
+            _file.Settings.SoundDevice = Blank(settings.SoundDevice);
             Write();
         }
         Changed?.Invoke();
@@ -482,7 +483,7 @@ public sealed class VoiceStore
 
     static VoiceSettings Clone(VoiceSettings s) => new()
     {
-        DefaultVoiceId = s.DefaultVoiceId, OutputDevice = s.OutputDevice, PreviewDevice = s.PreviewDevice, Volume = s.Volume, WriteTextFiles = s.WriteTextFiles,
+        DefaultVoiceId = s.DefaultVoiceId, OutputDevice = s.OutputDevice, PreviewDevice = s.PreviewDevice, SoundDevice = s.SoundDevice, Volume = s.Volume, WriteTextFiles = s.WriteTextFiles,
         ViewerFilterTags = s.ViewerFilterTags,
     };
 }
