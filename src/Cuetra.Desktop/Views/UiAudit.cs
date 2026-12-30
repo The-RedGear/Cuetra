@@ -101,6 +101,15 @@ static class UiAudit
                     var page = $"{(dark ? "dark" : "light")} {w}x{h} {node.Title}";
                     var found = Check(window, page);
                     found.AddRange(ClickText(window, page));
+                    // The smallest window with the Activity bar closed gives the page a different height: check that too.
+                    if (w < 1000)
+                    {
+                        shell.ActivityOpen = false;
+                        await Settle();
+                        found.AddRange(Check(window, page + " (Activity closed)"));
+                        shell.ActivityOpen = true;
+                        await Settle();
+                    }
                     if (w > 1000) Save(window, Path.Combine(folder, $"{(dark ? "dark" : "light")} {Safe(node.Title)}.png"));
 
                     // A page taller than the window: page down one screen at a time, so nothing below the fold is skipped.
@@ -1433,9 +1442,11 @@ static class UiAudit
         var primaries = new List<string>();
         var offScale = new SortedDictionary<double, List<string>>();   // words off the type scale, by size: one line each
         var accent = (Application.Current?.TryFindResource("AccentBrush") as SolidColorBrush)?.Color;
+        var controls = new List<(FrameworkElement El, Rect Box)>();
         foreach (var el in Walk(root).OfType<FrameworkElement>())
         {
             if (!el.IsVisible || el.ActualWidth < 1 || el.ActualHeight < 1) continue;
+            if (el is ButtonBase or TextBox or ComboBox && el.IsHitTestVisible && Bounds(el, top, out var hit)) controls.Add((el, hit));
             // A sideways scroll bar under a row of choices or a form: things should wrap or shrink.
             // Tables and text boxes may scroll sideways; nothing else should.
             if (el is ScrollBar { Orientation: Orientation.Horizontal } bar && el.IsVisible && el.ActualHeight > 0
@@ -1546,6 +1557,19 @@ static class UiAudit
                 if (IsAncestor(a.El, b.El) || IsAncestor(b.El, a.El)) continue;
                 findings.Add(new("OVERLAP", Describe(a.El, a.Value), $"is drawn over {Describe(b.El, b.Value)}"));
             }
+        // A control drawn over another, like a bar of buttons sliding over a button when the panel gets short.
+        // Controls inside one another (a button in a list row) are fine.
+        for (var i = 0; i < controls.Count; i++)
+            for (var j = i + 1; j < controls.Count; j++)
+            {
+                var (a, b) = (controls[i], controls[j]);
+                var overlap = Rect.Intersect(Inset(a.Box), Inset(b.Box));
+                if (overlap.IsEmpty || overlap.Width < 3 || overlap.Height < 3) continue;
+                if (IsAncestor(a.El, b.El) || IsAncestor(b.El, a.El)) continue;
+                if (Within(a.Box, b.Box) || Within(b.Box, a.Box)) continue;   // a small button set inside a row on purpose, like a fold arrow
+                if (a.El.TemplatedParent is Control owner && owner == b.El.TemplatedParent) continue;   // parts of one control, like a combo box's button
+                findings.Add(new("OVERLAP", Describe(a.El, (a.El as ContentControl)?.Content as string ?? Label(a.El)), $"covers {Describe(b.El, (b.El as ContentControl)?.Content as string ?? Label(b.El))}"));
+            }
         // An icon and its words inside one control (button, box, menu line, switch) share a middle line.
         foreach (var group in texts.GroupBy(t => Owner(t.El)).Where(g => g.Key is not null))
         {
@@ -1625,6 +1649,8 @@ static class UiAudit
     }
 
     /// <summary>Line boxes include space above and below the letters; only ink touching counts.</summary>
+    static bool Within(Rect inner, Rect outer) => inner.Left >= outer.Left - 1 && inner.Right <= outer.Right + 1 && inner.Top >= outer.Top - 1 && inner.Bottom <= outer.Bottom + 1;
+
     static Rect Inset(Rect r) => new(r.X + 1, r.Y + r.Height * 0.2, Math.Max(0, r.Width - 2), Math.Max(0, r.Height * 0.6));
 
     static IEnumerable<DependencyObject> Walk(DependencyObject root)
