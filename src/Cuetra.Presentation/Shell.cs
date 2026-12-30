@@ -559,7 +559,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var voiceControlNode = new NavNode("Voice control", Glyphs.Megaphone, voiceControlPage);
         var controlsPlace = new NavNode("Controls", Glyphs.Keypad, streamDeckPage, streamDeckNode, midiNode, voiceControlNode) { Group = AutomateGroup };
         // What chat takes part in together, and the stream's goals and ads.
-        var activitiesPlace = new NavNode("Activities", "", Goals, goalsNode, pollsNode, predictionsNode, adsNode) { Drawing = Drawings.Hand, Group = CommunityGroup };
+        RequestLists = new RequestListsPage(session.Host, ui);
+        var requestListsNode = new NavNode(RequestLists.Title, Glyphs.List, RequestLists);
+        var activitiesPlace = new NavNode("Activities", "", Goals, goalsNode, pollsNode, predictionsNode, requestListsNode, adsNode) { Drawing = Drawings.Hand, Group = CommunityGroup };
         var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode, currenciesNode) { Group = CommunityGroup };
         var moderationPlace = new NavNode("Moderation", Glyphs.Shield, spamPage, spamNode, wordFilterNode) { Group = CommunityGroup };
         // What viewers see on stream: browser sources and the credits roll.
@@ -832,6 +834,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
     public PlatformStatus DiscordStatus { get; } = new("Discord");
     public PlatformStatus LightsStatus { get; } = new("Lumia and IFTTT");
     public LightsAndAppsPage LightsAndApps { get; private set; } = null!;
+    public RequestListsPage RequestLists { get; private set; } = null!;
 
     /// <summary>Incoming webhooks: listening, and whether public ones can be reached.</summary>
     public PlatformStatus WebhooksStatus { get; } = new("Webhooks");

@@ -185,6 +185,45 @@ public class ToolStepsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Skip_request_takes_one_off_and_gives_back_the_points_or_the_redemption_it_cost()
+    {
+        foreach (var who in new[] { "ava", "bob", "cy" }) _points.Add(new ViewerKey("twitch", "id-" + who), "coins", 100, "test");
+        var refunded = new List<string>();
+        _tools.RefundRedemption = (id, _) => { refunded.Add(id); return Task.CompletedTask; };
+        _runtime.Load(new[]
+        {
+            // Pays 30 coins with Spend points, then tells Add to list, so Skip can give them back
+            Make.Command("sr", "!sr", Make.Step("points.spend", ("currency", "coins"), ("amount", "30")), Make.Step("list.add", ("paid", "30"), ("currency", "coins"))),
+            // Stands in for a Reward redeemed recipe, which has %redemptionId%: the redemption is remembered by itself
+            Make.Command("rsr", "!rsr", Make.Step("set", ("name", "redemptionId"), ("value", "red-1"), ("autoType", "false")), Make.Step("list.add")),
+            Make.Command("next", "!next", Make.Step("list.next"), Say("now %listItem%")),
+            Make.Command("skip", "!skip", Branch(Make.Step("list.skip"), Say("skipped %listItem% gave %refunded%"), Say("nothing"))),
+            Make.Command("skipcy", "!skipcy", Branch(Make.Step("list.skip", ("which", "viewer"), ("target", "@Cy")), Say("skipped %listItem% gave %refunded%"), Say("nothing"))),
+            Make.Command("free", "!free", Make.Step("list.skip", ("which", "position"), ("target", "1"), ("refund", "false")), Say("took %listItem%")),
+        });
+
+        await Chat("ava", "!sr Song A");
+        Assert.Equal(70, Coins("ava"));
+        await Chat("bob", "!rsr Song B");
+        await Chat("cy", "!sr Song C");
+        Assert.True(_tools.Lists.Single().Items.All(i => i.Refundable));
+
+        await Chat("mod", "!next", Roles.Moderator);
+        await Chat("mod", "!skip", Roles.Moderator);        // the one playing now: Ava gets her 30 back
+        Assert.Equal(100, Coins("ava"));
+        await Chat("mod", "!skipcy", Roles.Moderator);      // by name, while waiting
+        Assert.Equal(100, Coins("cy"));
+        await Chat("mod", "!skip", Roles.Moderator);        // nothing picked now
+        Assert.Equal(new[] { "now Song A", "skipped Song A gave 30 coins", "skipped Song C gave 30 coins", "nothing" }, Sent);
+
+        await Chat("mod", "!next", Roles.Moderator);
+        await Chat("mod", "!skip", Roles.Moderator);        // a reward: refunded through Rewards
+        Assert.Equal(new[] { "red-1" }, refunded);
+        Assert.Equal("skipped Song B gave the redemption", Sent.Last());
+        Assert.Empty(_tools.Lists.Single().Items);
+    }
+
+    [Fact]
     public async Task Simulated_runs_use_their_own_copy_and_change_nothing_real()
     {
         _points.Add(new ViewerKey("twitch", "id-ava"), "coins", 100, "test");

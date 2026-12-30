@@ -63,6 +63,11 @@ public sealed class ShowHost : IAsyncDisposable
         Overlay.Themes = OverlayThemes = new Overlays.OverlayThemes(Paths.Overlays, Activity);
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
+        Tools.RefundRedemption = async (id, ct) =>
+        {
+            try { await Rewards.RefundAsync(id, ct).ConfigureAwait(false); }
+            catch (Rewards.RewardException ex) { throw new InvalidOperationException(ex.Message, ex); }
+        };
         Rewards.Renamed += (thing, from, to) => RenameUses(thing, from, to);
         PowerUps = new Rewards.PowerUpService(Paths.Rewards, Bus, Activity);
         Polls = new Rewards.PollService(Paths.Rewards, Twitch, Bus, Activity, time);
@@ -164,6 +169,7 @@ public sealed class ShowHost : IAsyncDisposable
         AudioLevels.Outputs(Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Watch = new ShowWatch(Runtime, Bus, () => WatchTime.IsLive, time, runLoop: time is null);
         Watch.Outputs(Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
+        ListOutputs = new Tools.ListOutputs(Tools, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Steps.Register(new Recipes.Steps.LiveStatsStep(Watch));
         Summary = new StreamSummary(Paths.Services, Bus, Goals, WatchTime, Watch, Activity, time);
         Summary.Outputs(Overlay, Path.Combine(Paths.Overlays, "Text"));
@@ -419,6 +425,7 @@ public sealed class ShowHost : IAsyncDisposable
     public Viewers.Pronouns Pronouns { get; }
     /// <summary>Counts each stream and fires Stream summary when it ends.</summary>
     public StreamSummary Summary { get; }
+    public Tools.ListOutputs ListOutputs { get; }
     /// <summary>Lumia Stream lights and IFTTT applets.</summary>
     public Tools.LightsAndApps LightsAndApps { get; }
     /// <summary>Listen for speech: speech to text on demand.</summary>

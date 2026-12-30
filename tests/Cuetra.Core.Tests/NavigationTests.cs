@@ -211,7 +211,7 @@ public class NavigationTests
             // Activities holds Goals, Polls, Predictions and Ads, each with its own switch.
             var activities = shell.Settings.Navigation.Single(r => r.Title == "Activities");
             Assert.True(activities.HasPages);
-            Assert.Equal(new[] { "Goals", "Polls", "Predictions", "Ads" }, shell.Nav.Single(n => n.Title == "Activities").Pages.Select(p => p.Title));
+            Assert.Equal(new[] { "Goals", "Polls", "Predictions", "Request lists", "Ads" }, shell.Nav.Single(n => n.Title == "Activities").Pages.Select(p => p.Title));
             activities.On = false;
             Assert.DoesNotContain(shell.ShownNav, n => n.Title == "Activities");
             shell.Settings.ResetNavigation.Execute(null);

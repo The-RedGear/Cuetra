@@ -55,6 +55,12 @@ public sealed class ListItem
     public string Text { get; set; } = "";
     public ToolViewer Viewer { get; set; } = new();
     public DateTimeOffset At { get; set; }
+    /// <summary>The reward redemption that paid for it, so Skip can refund it (Cuetra points or Channel Points).</summary>
+    public string? RedemptionId { get; set; }
+    /// <summary>Cuetra points it cost, when a command took them, so Skip can give them back.</summary>
+    public long Paid { get; set; }
+    public string? Currency { get; set; }
+    public bool Refundable => RedemptionId is { Length: > 0 } || Paid > 0 && Currency is { Length: > 0 };
 }
 
 public sealed class RequestList
@@ -233,6 +239,39 @@ public sealed class ShowTools
             Saved(simulated, giveaways: false);
             return result;
         }
+    }
+
+    /// <summary>Refunds a reward redemption by id. Set by the host to the Rewards page's refund.</summary>
+    public Func<string, CancellationToken, Task>? RefundRedemption { get; set; }
+
+    /// <summary>
+    /// Takes one request off a list: the one picked last (position 0), or the one waiting at a position from 1.
+    /// Null when there is none there.
+    /// </summary>
+    public ListItem? Take(string name, int position, bool simulated) => List(name, simulated, l =>
+    {
+        if (position == 0) { var p = l.Picked; l.Picked = null; return p; }
+        if (position < 1 || position > l.Items.Count) return null;
+        var it = l.Items[position - 1];
+        l.Items.RemoveAt(position - 1);
+        return it;
+    });
+
+    /// <summary>Gives back what a request cost. Returns what was given back, like "the redemption" or "500 coins", or "" when it cost nothing. Throws InvalidOperationException with the reason when it cannot.</summary>
+    public async Task<string> RefundAsync(ListItem item, CancellationToken ct = default)
+    {
+        if (item.RedemptionId is { Length: > 0 } id)
+        {
+            var refund = RefundRedemption ?? throw new InvalidOperationException("rewards are not available here, so the redemption was not refunded.");
+            await refund(id, ct).ConfigureAwait(false);
+            return "the redemption";
+        }
+        if (item.Paid > 0 && item.Currency is { Length: > 0 } currency)
+        {
+            _points.Add(new ViewerKey(item.Viewer.Platform, item.Viewer.UserId), currency, item.Paid, $"refund: request \"{item.Text}\" was skipped", item.Viewer.Login);
+            return $"{item.Paid} {currency}";
+        }
+        return "";
     }
 
     public IReadOnlyList<Giveaway> Giveaways { get { lock (_gate) return _giveaways.Values.Select(Clone).ToList(); } }

@@ -179,7 +179,7 @@ public class PresentationTests
             Assert.Empty(Pages("Timers"));
             Assert.Equal(new[] { "Stream Deck", "MIDI", "Voice control" }, Pages("Controls"));
             Assert.Equal(new[] { "Leaderboard", "Viewer Groups", "Watch time", "First Words" }, Pages("Viewers"));
-            Assert.Equal(new[] { "Goals", "Polls", "Predictions", "Ads" }, Pages("Activities"));
+            Assert.Equal(new[] { "Goals", "Polls", "Predictions", "Request lists", "Ads" }, Pages("Activities"));
             Assert.Equal(new[] { "Rewards", "Modes", "Tags", "Power Up Rewards", "Redemptions", "Redeem in chat", "Currencies" }, Pages("Rewards"));
             Assert.IsType<RewardsModesPage>(shell.Find("Modes").Page);
             Assert.IsType<RewardsTagsPage>(shell.Find("Tags").Page);

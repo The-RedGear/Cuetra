@@ -288,6 +288,7 @@ public static class Catalog
         ("list.undo", "Giveaways and lists", "Request lists"),
         ("list.show", "Giveaways and lists", "Request lists"),
         ("list.clear", "Giveaways and lists", "Request lists"),
+        ("list.skip", "Giveaways and lists", "Request lists"),
         ("vote.open", "Giveaways and lists", "Chat votes"),
         ("vote.close", "Giveaways and lists", "Chat votes"),
         ("vote.show", "Giveaways and lists", "Chat votes"),
@@ -929,6 +930,8 @@ public static class Catalog
             new("list", "List", ArgKind.Text, Default: "requests", Help: "Name it to keep more than one list."),
             new("item", "Request", ArgKind.Text, Default: "%rawInput%", Help: "%rawInput% is what they typed after the command."),
             new("perViewer", "Most per viewer", ArgKind.Number, Default: "1", Help: "0: no limit."),
+            new("paid", "Points paid", ArgKind.Number, false, "What a command took for it, so Skip request can give it back. A reward's redemption is remembered by itself."),
+            new("currency", "Currency", ArgKind.Currency, false, "The currency of Points paid."),
         }, StepChildren.ThenElse),
         new("list.next", "Request lists", "Pick next from list", "Takes the next request off the list. The True result runs with %listItem%, %listUser% and %listUserName%, the False result when the list is empty.", new ArgSpec[]
         {
@@ -949,6 +952,13 @@ public static class Catalog
             new("list", "List", ArgKind.Text, Default: "requests"),
             new("count", "How many", ArgKind.Number, Default: "5"),
         }),
+        new("list.skip", "Request lists", "Skip request", "Takes a request off without playing it, and gives back what it cost: the reward redemption (Cuetra points or Channel Points) or the points Add to list was told about. The True result runs when one was skipped. Sets %listItem%, %listUser%, %skipped% and %refunded%.", new ArgSpec[]
+        {
+            new("list", "List", ArgKind.Text, Default: "requests"),
+            new("which", "Which", ArgKind.Choice, true, Default: "picked", Choices: new[] { "picked", "position", "viewer" }),
+            new("target", "Position or viewer", ArgKind.Text, false, "A number from 1, or a viewer's name.") { ShownWhen = "which=position|viewer" },
+            new("refund", "Refund it", ArgKind.Bool, Default: "true"),
+        }, StepChildren.ThenElse),
         new("list.clear", "Request lists", "Clear list", "Empties a list. Sets %listCleared% to how many were on it.", new ArgSpec[]
         {
             new("list", "List", ArgKind.Text, Default: "requests"),

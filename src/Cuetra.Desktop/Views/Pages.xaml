@@ -8468,6 +8468,70 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type vm:RequestListsPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <TextBlock Text="{Binding Note}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel>
+                        <TextBlock Text="No requests yet" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Add an Add to list step to a command or reward. What viewers ask for shows here." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding Lists}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,0,0,16">
+                                <DockPanel Margin="0,8,0,4">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+                                        <Button Content="Next" Command="{Binding Next}" Style="{StaticResource PrimaryButton}" MinWidth="70" Margin="0,0,8,0" />
+                                        <Button Content="Clear..." Command="{Binding Clear}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource SectionTitle}" Margin="0" />
+                                        <TextBlock Text="{Binding CountText}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,2" VerticalAlignment="Bottom" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Border Style="{StaticResource SettingRow}" Visibility="{Binding HasNow, Converter={StaticResource BoolToVisible}}">
+                                    <DockPanel DataContext="{Binding Now}" views:RowMenu.Enabled="True">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="{Binding SkipText}" Command="{Binding Skip}" />
+                                        </StackPanel>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                            <TextBlock Style="{StaticResource RowTitle}" TextTrimming="CharacterEllipsis"><Run Text="Now: " /><Run Text="{Binding Text, Mode=OneWay}" /></TextBlock>
+                                            <TextBlock Style="{StaticResource RowText}"><Run Text="{Binding Viewer, Mode=OneWay}" /><Run Text=" - " /><Run Text="{Binding Paid, Mode=OneWay}" /></TextBlock>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <ItemsControl ItemsSource="{Binding Waiting}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Content="{Binding SkipText}" Command="{Binding Skip}" VerticalAlignment="Center" />
+                                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Position}" Style="{StaticResource Muted}" Width="28" VerticalAlignment="Center" />
+                                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                                        <TextBlock Text="{Binding Text}" Style="{StaticResource RowTitle}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Style="{StaticResource RowText}"><Run Text="{Binding Viewer, Mode=OneWay}" /><Run Text=" - " /><Run Text="{Binding Paid, Mode=OneWay}" /></TextBlock>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0"><Run Text="For OBS: " /><Run Text="{Binding TextFile, Mode=OneWay}" /></TextBlock>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,8,0,0"><Run Text="Custom overlays read every list at " /><Run Text="{Binding Url, Mode=OneWay}" /><Run Text=" and get the lists event." /></TextBlock>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:DiscordPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,18,24,24" MaxWidth="860" HorizontalAlignment="Left">

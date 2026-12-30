@@ -16,7 +16,7 @@ static class ToolSteps
         new CooldownIfStep(tools), new CooldownResetStep(tools),
         new ReserveStep(tools), new RefundStep(tools), new KeepStep(tools),
         new GiveawayOpenStep(tools), new GiveawayEnterStep(tools), new GiveawayPauseStep(tools), new GiveawayDrawStep(tools), new GiveawayEndStep(tools),
-        new ListAddStep(tools), new ListNextStep(tools, pass: false), new ListNextStep(tools, pass: true), new ListUndoStep(tools), new ListShowStep(tools), new ListClearStep(tools),
+        new ListAddStep(tools), new ListNextStep(tools, pass: false), new ListNextStep(tools, pass: true), new ListUndoStep(tools), new ListShowStep(tools), new ListClearStep(tools), new ListSkipStep(tools),
     };
 
     internal static ShowTools Need(ShowTools? tools, string title) =>
@@ -407,12 +407,18 @@ sealed class ListAddStep(ShowTools? tools) : ListStep(tools)
         var text = (ctx.OptionalArg(step, "item") ?? ctx.Vars.GetValueOrDefault("rawInput")?.ToString() ?? "").Trim();
         var who = ToolSteps.Viewer(ctx, Title);
         var max = string.IsNullOrWhiteSpace(ctx.OptionalArg(step, "perViewer")) ? 1 : (int)ctx.RequireLong(step, "perViewer");
+        // A Reward redeemed recipe: remember the redemption, so Skip request can refund it.
+        var redemption = ctx.Vars.GetValueOrDefault("redemptionId")?.ToString() is { Length: > 0 } r ? r : null;
+        var paid = string.IsNullOrWhiteSpace(ctx.OptionalArg(step, "paid")) ? 0 : ctx.RequireLong(step, "paid");
+        var currency = ctx.OptionalArg(step, "currency")?.Trim() ?? "";
+        if (paid < 0) throw new StepException($"{Title}: Points paid can not be below 0.");
+        if (paid > 0 && currency.Length == 0) throw new StepException($"{Title}: pick the currency the {paid} points were paid in, so Skip request can give them back.");
         var why = Tools.List(name, ctx.Simulated, l =>
         {
             Item(ctx, l, null);
             if (text.Length == 0) return "nothing was asked for";
             if (max > 0 && l.Items.Count(i => i.Viewer.Same(who)) >= max) return max == 1 ? "already on the list" : $"already has {max} on the list";
-            var item = new ListItem { Text = text, Viewer = who, At = DateTimeOffset.UtcNow };
+            var item = new ListItem { Text = text, Viewer = who, At = DateTimeOffset.UtcNow, RedemptionId = redemption, Paid = paid, Currency = paid > 0 ? currency : null };
             l.Items.Add(item);
             Item(ctx, l, item);
             ctx.Vars["listPosition"] = l.Items.Count;
@@ -496,6 +502,47 @@ sealed class ListShowStep(ShowTools? tools) : ListStep(tools)
             return 0;
         });
         return Task.FromResult(StepOutcome.Continue);
+    }
+}
+
+/// <summary>list.skip: takes a request off without playing it, and gives back what it cost.</summary>
+sealed class ListSkipStep(ShowTools? tools) : ListStep(tools)
+{
+    public override string Kind => "list.skip";
+    public override string Summary => "Skip a request and refund it";
+    protected override string Title => "Skip request";
+
+    public override async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
+    {
+        var name = NameOf(ctx, step);
+        var which = (ctx.OptionalArg(step, "which") ?? "picked").Trim().ToLowerInvariant();
+        var target = ctx.OptionalArg(step, "target")?.Trim() ?? "";
+        var refund = !string.Equals(ctx.OptionalArg(step, "refund")?.Trim(), "false", StringComparison.OrdinalIgnoreCase);
+        var position = which switch
+        {
+            "picked" => 0,
+            "position" => int.TryParse(target, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) && n >= 1 ? n
+                : throw new StepException($"{Title}: Position should be 1 or more, not \"{target}\"."),
+            "viewer" => Tools.List(name, ctx.Simulated, l => l.Items.FindIndex(i => i.Viewer.Login.Equals(target.TrimStart('@'), StringComparison.OrdinalIgnoreCase) || i.Viewer.Name.Equals(target.TrimStart('@'), StringComparison.OrdinalIgnoreCase)) + 1) is var at && at > 0 ? at : -1,
+            _ => throw new StepException($"{Title}: Which should be picked, position or viewer, not \"{which}\"."),
+        };
+        var item = position < 0 ? null : Tools.Take(name, position, ctx.Simulated);
+        var refunded = "";
+        if (item is not null && refund)
+        {
+            if (ctx.Simulated) refunded = item.Refundable ? "nothing (simulated)" : "";
+            else
+            {
+                try { refunded = await Tools.RefundAsync(item, ctx.CancellationToken).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is InvalidOperationException or Rewards.RewardException)
+                { throw new StepException($"{Title}: took \"{item.Text}\" off {name}, but could not refund it: {ex.Message}"); }
+            }
+        }
+        Tools.List(name, ctx.Simulated, l => { Item(ctx, l, item); return 0; });
+        ctx.Vars["skipped"] = item is not null;
+        ctx.Vars["refunded"] = refunded;
+        ToolSteps.Say(ctx, item is null ? $"Nothing to skip in {name}." : $"Skipped \"{item.Text}\" from {item.Viewer.Name}" + (refunded.Length > 0 ? $" and gave back {refunded}." : "."));
+        return await ToolSteps.Branch(item is not null, step, ctx).ConfigureAwait(false);
     }
 }
 
