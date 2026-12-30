@@ -173,13 +173,13 @@ public class CphScriptTests : IAsyncLifetime
             {
                 public bool Execute()
                 {
-                    CPH.ObsSetScene("BRB");
+                    CPH.ObsSetMediaState("BRB", "Clip", 0);
                     return true;
                 }
             }
             """)));
         Assert.False(missing.Success);
-        Assert.Equal("C# error on line 6: CPH.ObsSetScene is not in Cuetra yet. The References tab lists the CPH methods Cuetra has.", missing.Error);
+        Assert.Equal("C# error on line 6: CPH.ObsSetMediaState is not in Cuetra yet. The References tab lists the CPH methods Cuetra has.", missing.Error);
         var problem = await CSharpCheck.RunAsync("public class CPHInline\n{\n    public bool Execute() { CPH.TwitchPollCreate(); return true; }\n}");
         Assert.Equal(3, problem!.Line);
 

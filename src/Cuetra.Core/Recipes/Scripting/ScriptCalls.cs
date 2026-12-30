@@ -66,6 +66,18 @@ internal static class ScriptCalls
                 return result.Ok;
             }
 
+            case "chat.reply":
+            {
+                (string Platform, string Channel)? simulatedTarget = ctx.Simulated ? ("twitch", "simulated") : null;
+                var target = ctx.Chat.DefaultTarget ?? simulatedTarget
+                    ?? throw new StepException("CPH.TwitchReplyToMessage: Cuetra is not in a chat yet. Sign in to Twitch on the Connections page.");
+                var options = new SendOptions(Flag("useBot", true), Flag("fallback", true));
+                var replyTo = Text("replyTo").Trim();
+                var result = await ctx.Chat.SendAsync(target.Platform, target.Channel, Text("text"), replyTo.Length == 0 ? null : replyTo, ctx.Simulated, ctx.CancellationToken, ctx.RunId, options).ConfigureAwait(false);
+                if (!result.Ok) ctx.Activity.Warn("recipe.code", $"{ctx.Recipe.Name}: CPH.TwitchReplyToMessage did not send: {result.Error}", ctx.RunId, simulated: ctx.Simulated);
+                return result.Ok;
+            }
+
             case "websocket.broadcast":
             {
                 var who = Flag("json", true) ? "CPH.WebsocketBroadcastJson" : "CPH.WebsocketBroadcastString";
@@ -129,21 +141,49 @@ internal static class ScriptCalls
             }
 
             case "viewer.set":
+            case "viewer.get":
+            case "viewer.unset":
             {
                 var store = ctx.Runtime.Variables ?? throw new StepException("Viewer variables are not available here.");
-                var id = Text("userId").Trim();
+                var who = Text("method");
+                if (who.Length == 0) who = "SetTwitchUserVarById";
                 var name = Text("name").Trim();
-                if (id.Length == 0) throw new StepException("CPH.SetTwitchUserVarById: the user id is empty.");
                 if (!Variables.VariableStore.IsValidName(name))
-                    throw new StepException($"CPH.SetTwitchUserVarById: \"{name}\" cannot be a variable name. Use letters, numbers, and _ - . or :");
+                    throw new StepException($"CPH.{who}: \"{name}\" cannot be a variable name. Use letters, numbers, and _ - . or :");
+                var platform = Text("platform") is { Length: > 0 } p ? p : "twitch";
+                var id = Text("userId").Trim();
+                var login = Text("login").Trim().TrimStart('@').ToLowerInvariant();
+                if (id.Length == 0 && login.Length == 0) throw new StepException($"CPH.{who}: the user is empty.");
+                if (id.Length == 0)
+                {
+                    // A login: find the viewer's id from what Cuetra has seen
+                    id = store.ViewerVariables.FirstOrDefault(v => v.Platform == platform && string.Equals(v.Login, login, StringComparison.OrdinalIgnoreCase))?.UserId
+                        ?? ctx.Runtime.Points.FindByLogin(platform, login)?.UserId ?? "";
+                    if (id.Length == 0)
+                    {
+                        if (fn == "viewer.get") return null;
+                        if (fn == "viewer.unset") return false;
+                        throw new StepException($"CPH.{who}: Cuetra has not seen {login} in chat yet, so it does not know who that is. Use the ById version with their user id.");
+                    }
+                }
+                var key = new Points.ViewerKey(platform, id);
+                if (fn == "viewer.get") return store.GetViewer(key, name)?.Value;
+                if (fn == "viewer.unset")
+                {
+                    if (ctx.Simulated)
+                    {
+                        ctx.Activity.Info("variable", $"[simulated] would remove {name} for {(login.Length > 0 ? login : "viewer " + id)}", ctx.RunId, simulated: true);
+                        return store.GetViewer(key, name) is not null;
+                    }
+                    return store.DeleteViewer(key, name);
+                }
                 var value = (string?)args["value"] ?? "";
                 if (ctx.Simulated)
                 {
-                    ctx.Activity.Info("variable", $"[simulated] would set {name} = {Preview(value)} for Twitch viewer {id}", ctx.RunId, simulated: true);
+                    ctx.Activity.Info("variable", $"[simulated] would set {name} = {Preview(value)} for {(login.Length > 0 ? login : "Twitch viewer " + id)}", ctx.RunId, simulated: true);
                     return null;
                 }
-                var key = new Points.ViewerKey("twitch", id);
-                store.SetViewer(key, store.GetViewer(key, name)?.Login, name, value, ctx.RunId);
+                store.SetViewer(key, login.Length > 0 ? login : store.GetViewer(key, name)?.Login, name, value, ctx.RunId);
                 return null;
             }
 

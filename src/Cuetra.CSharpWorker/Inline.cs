@@ -306,6 +306,29 @@ public sealed class CphMethods
         Obs("obs.filter", connection, nameof(ObsSetFilterState), new() { ["source"] = source, ["filter"] = filterName, ["action"] = action });
     }
 
+    /// <summary>Switches OBS to a scene.</summary>
+    public void ObsSetScene(string sceneName, int connection = 0) => Obs("obs.scene", connection, nameof(ObsSetScene), new() { ["scene"] = sceneName ?? "" });
+
+    /// <summary>The scene that is live in OBS.</summary>
+    public string ObsGetCurrentScene(int connection = 0)
+    {
+        Obs("obs.get-scene", connection, nameof(ObsGetCurrentScene), new());
+        return _cuetra.Get("obsScene", "");
+    }
+
+    /// <summary>True while OBS is streaming.</summary>
+    public bool ObsIsStreaming(int connection = 0) { Obs("obs.status", connection, nameof(ObsIsStreaming), new()); return _cuetra.Get("obsStreaming", false); }
+    /// <summary>True while OBS is recording.</summary>
+    public bool ObsIsRecording(int connection = 0) { Obs("obs.status", connection, nameof(ObsIsRecording), new()); return _cuetra.Get("obsRecording", false); }
+    public void ObsStartRecording(int connection = 0) => Obs("obs.record", connection, nameof(ObsStartRecording), new() { ["action"] = "start" });
+    public void ObsStopRecording(int connection = 0) => Obs("obs.record", connection, nameof(ObsStopRecording), new() { ["action"] = "stop" });
+    public void ObsStartStreaming(int connection = 0) => Obs("obs.stream", connection, nameof(ObsStartStreaming), new() { ["action"] = "start" });
+    public void ObsStopStreaming(int connection = 0) => Obs("obs.stream", connection, nameof(ObsStopStreaming), new() { ["action"] = "stop" });
+    /// <summary>Shows a source in a scene.</summary>
+    public void ObsShowSource(string scene, string source, int connection = 0) => ObsSetSourceVisibility(scene, source, true, connection);
+    /// <summary>Hides a source in a scene.</summary>
+    public void ObsHideSource(string scene, string source, int connection = 0) => ObsSetSourceVisibility(scene, source, false, connection);
+
     void Obs(string kind, int connection, string method, Dictionary<string, object?> settings)
     {
         if (connection != 0)
@@ -398,6 +421,64 @@ public sealed class CphMethods
     /// </summary>
     public void SetTwitchUserVarById(string userId, string varName, object value, bool persisted = true) =>
         Call("viewer.set", new JsonObject { ["userId"] = userId ?? "", ["name"] = varName ?? "", ["value"] = Values.ToText(value) });
+
+    /// <summary>Sets a variable for one Twitch viewer by their login. Fails if Cuetra has not seen them yet: use SetTwitchUserVarById then.</summary>
+    public void SetTwitchUserVar(string userLogin, string varName, object value, bool persisted = true) =>
+        Call("viewer.set", new JsonObject { ["login"] = userLogin ?? "", ["name"] = varName ?? "", ["value"] = Values.ToText(value), ["method"] = nameof(SetTwitchUserVar) });
+
+    /// <summary>A Twitch viewer's variable as T, by login. T's default when it is not set.</summary>
+    public T GetTwitchUserVar<T>(string userLogin, string varName, bool persisted = true) =>
+        UserVar<T>(new JsonObject { ["login"] = userLogin ?? "", ["name"] = varName ?? "", ["method"] = nameof(GetTwitchUserVar) });
+
+    /// <summary>A Twitch viewer's variable as T, by user id. T's default when it is not set.</summary>
+    public T GetTwitchUserVarById<T>(string userId, string varName, bool persisted = true) =>
+        UserVar<T>(new JsonObject { ["userId"] = userId ?? "", ["name"] = varName ?? "", ["method"] = nameof(GetTwitchUserVarById) });
+
+    /// <summary>Removes a Twitch viewer's variable, by login.</summary>
+    public void UnsetTwitchUserVar(string userLogin, string varName, bool persisted = true) =>
+        Call("viewer.unset", new JsonObject { ["login"] = userLogin ?? "", ["name"] = varName ?? "", ["method"] = nameof(UnsetTwitchUserVar) });
+
+    /// <summary>Removes a Twitch viewer's variable, by user id.</summary>
+    public void UnsetTwitchUserVarById(string userId, string varName, bool persisted = true) =>
+        Call("viewer.unset", new JsonObject { ["userId"] = userId ?? "", ["name"] = varName ?? "", ["method"] = nameof(UnsetTwitchUserVarById) });
+
+    T UserVar<T>(JsonObject ask)
+    {
+        var raw = (string?)Call("viewer.get", ask);
+        if (raw is null) return default!;
+        if (typeof(T) == typeof(string) || typeof(T) == typeof(object)) return (T)(object)raw;
+        return Values.TryConvert(raw, out T value) ? value : default!;
+    }
+
+    // ------------------------------------------------------------------ chat and moderation
+
+    /// <summary>Sends a /me message: the same as SendMessage on Cuetra, which shows it as a normal message.</summary>
+    public void SendAction(string action, bool useBot = true, bool fallback = true) => SendMessage(action, useBot, fallback);
+
+    /// <summary>Replies to a chat message by its id, like %msgId%.</summary>
+    public void TwitchReplyToMessage(string message, string replyId, bool useBot = true, bool fallback = true) =>
+        Call("chat.reply", new JsonObject { ["text"] = message ?? "", ["replyTo"] = replyId ?? "", ["useBot"] = useBot, ["fallback"] = fallback });
+
+    /// <summary>Posts a highlighted announcement. Color is blue, green, orange, purple or empty for your main color.</summary>
+    public void TwitchAnnounce(string message, bool bot = false, string? color = null, bool fallback = false) =>
+        TryStep(nameof(TwitchAnnounce), "twitch.announce", new() { ["message"] = message ?? "", ["color"] = string.IsNullOrWhiteSpace(color) ? "primary" : color.Trim().ToLowerInvariant() });
+
+    /// <summary>Times a viewer out for duration seconds. False when Twitch said no.</summary>
+    public bool TwitchTimeoutUser(string username, int duration, string? reason = null, bool useBot = false) =>
+        TryStep(nameof(TwitchTimeoutUser), "twitch.timeout", new() { ["user"] = username ?? "", ["seconds"] = duration, ["reason"] = reason ?? "" });
+
+    /// <summary>Bans a viewer. False when Twitch said no.</summary>
+    public bool TwitchBanUser(string username, string? reason = null, bool useBot = false) =>
+        TryStep(nameof(TwitchBanUser), "twitch.ban", new() { ["user"] = username ?? "", ["reason"] = reason ?? "" });
+
+    /// <summary>Lifts a ban or timeout. False when Twitch said no.</summary>
+    public bool TwitchUnbanUser(string username, bool useBot = false) =>
+        TryStep(nameof(TwitchUnbanUser), "twitch.unban", new() { ["user"] = username ?? "" });
+
+    // ------------------------------------------------------------------ handy
+
+    /// <summary>A random whole number from min to max, both included.</summary>
+    public int Between(int min, int max) => min >= max ? min : Random.Shared.Next(min, max + 1);
 
     // ------------------------------------------------------------------ Twitch
 

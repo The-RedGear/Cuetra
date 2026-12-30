@@ -40,6 +40,10 @@ public static class CSharpWorker
         "DiscordPostTextToWebhook",
         "TtsSpeak",
         "GetViewerStats", "GetTopViewers",
+        "SetTwitchUserVar", "GetTwitchUserVar", "GetTwitchUserVarById", "UnsetTwitchUserVar", "UnsetTwitchUserVarById",
+        "SendAction", "TwitchReplyToMessage", "TwitchAnnounce", "TwitchTimeoutUser", "TwitchBanUser", "TwitchUnbanUser", "Between",
+        "ObsSetScene", "ObsGetCurrentScene", "ObsIsStreaming", "ObsIsRecording", "ObsStartRecording", "ObsStopRecording",
+        "ObsStartStreaming", "ObsStopStreaming", "ObsShowSource", "ObsHideSource",
     };
 
     public static string? Find()

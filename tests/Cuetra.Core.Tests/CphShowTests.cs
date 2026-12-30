@@ -139,6 +139,39 @@ public class CphShowTests
     }
 
     [Fact]
+    public async Task Scripts_read_set_and_remove_viewer_variables_by_login_and_roll_Between()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        host.Runtime.Variables!.SetViewer(new ViewerKey("twitch", "111"), "ava", "seen", "yes");   // Cuetra has seen Ava
+        host.Runtime.Load([new Recipe { Id = "s", Name = "Script", Steps = { Code("""
+            public class CPHInline
+            {
+                public bool Execute()
+                {
+                    CPH.SetTwitchUserVar("@Ava", "wins", 3, true);
+                    var wins = CPH.GetTwitchUserVar<int>("ava", "wins", true) + 1;
+                    CPH.SetTwitchUserVar("ava", "wins", wins, true);
+                    CPH.SetArgument("byId", CPH.GetTwitchUserVarById<string>("111", "wins", true));
+                    CPH.SetArgument("ghost", CPH.GetTwitchUserVar<int>("ghost", "wins", true));
+                    CPH.UnsetTwitchUserVar("ava", "seen", true);
+                    CPH.SetArgument("gone", CPH.GetTwitchUserVar<string>("ava", "seen", true) == null);
+                    var roll = CPH.Between(1, 3);
+                    CPH.SetArgument("roll", roll >= 1 && roll <= 3 && CPH.Between(5, 5) == 5);
+                    CPH.SetArgument("timeout", CPH.TwitchTimeoutUser("troll", 60, "spam"));
+                    return true;
+                }
+            }
+            """), Log("byId=%byId% ghost=%ghost% gone=%gone% roll=%roll% timeout=%timeout%") } }]);
+
+        var r = await host.Runtime.RunAsync("s");
+        Assert.True(r.Success, r.Error);
+        Assert.Contains("byId=4 ghost=0 gone=true roll=true timeout=false", Logged(host));   // no Twitch here, so the timeout says no
+        Assert.Contains("CPH.TwitchTimeoutUser:", Logged(host));
+        Assert.Null(host.Runtime.Variables.GetViewer(new ViewerKey("twitch", "111"), "seen"));
+    }
+
+    [Fact]
     public async Task Scripts_post_to_a_Discord_webhook_address_without_pings()
     {
         using var temp = new TempUserData();
