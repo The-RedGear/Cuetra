@@ -76,6 +76,8 @@ public sealed class ChatLookSettings
     /// <summary>The platform letter on the All tab.</summary>
     public bool PlatformIcon { get; set; } = true;
     public bool Badges { get; set; } = true;
+    /// <summary>Twitch viewers' pronouns from pronouns.alejo.io after their name. Off by default: it sends each chatter's name to alejo.io.</summary>
+    public bool Pronouns { get; set; }
     /// <summary>Show viewers' own name colors. Off: every name in your accent color.</summary>
     public bool OwnNameColors { get; set; } = true;
     /// <summary>Deleted messages and messages from timed out or banned viewers: crossed out, or removed.</summary>

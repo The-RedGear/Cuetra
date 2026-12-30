@@ -84,4 +84,38 @@ public class PronounsTests
         fake.Down = true;
         Assert.Contains("could not reach pronouns.alejo.io to look up sam", (await host.Runtime.RunStepsAsync("t", [Get("sam")], null, simulated: false)).Error);
     }
+
+    [Fact]
+    public async Task Chat_shows_pronouns_after_the_name_only_when_turned_on_and_looks_each_viewer_up_once()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var (fake, _) = Wire(host, new ManualTime());
+            var chat = shell.Chat;
+
+            await host.Chat.IngestAsync(Make.Chat("sam", "off by default"));
+            await PresentationTests.Until(() => chat.Messages.Count == 1);
+            Assert.Equal("", chat.Messages[0].Pronouns);
+            Assert.Empty(fake.Asked);   // nothing is sent to alejo.io until you turn it on
+
+            var on = host.Look.Settings.Copy();
+            on.Pronouns = true;
+            host.Look.Save(on);
+            await host.Chat.IngestAsync(Make.Chat("sam", "hi"));
+            await host.Chat.IngestAsync(Make.Chat("sam", "hello again"));
+            await host.Chat.IngestAsync(Make.Chat("nobody", "no pronouns set"));
+            await host.Chat.IngestAsync(Make.Chat("alejo_47", "pretend") with { Simulated = true });
+            await PresentationTests.Until(() => chat.Messages.Count(m => m.Pronouns == "They/Them") == 2);
+            Assert.Equal("", chat.Messages.Single(m => m.Text == "no pronouns set").Pronouns);
+            Assert.Equal("", chat.Messages.Single(m => m.Text == "pretend").Pronouns);
+            Assert.Single(fake.Asked, "/v1/users/sam");   // two lines, one lookup
+            Assert.DoesNotContain("/v1/users/alejo_47", fake.Asked);   // simulated chat is never looked up
+
+            await host.Chat.IngestAsync(Make.Chat("sam", "third"));
+            await PresentationTests.Until(() => chat.Messages.Any(m => m.Text == "third"));
+            Assert.Equal("They/Them", chat.Messages.Single(m => m.Text == "third").Pronouns);   // known: shown at once
+        }
+    }
 }

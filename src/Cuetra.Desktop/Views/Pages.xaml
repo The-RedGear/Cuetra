@@ -3610,6 +3610,15 @@
                     </DockPanel>
                 </Border>
                 <Border Style="{StaticResource CsRow}">
+                    <DockPanel>
+                        <CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding Pronouns}" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Pronouns" Style="{StaticResource CsName}" />
+                            <TextBlock Text="Twitch viewers, from pronouns.alejo.io. Sends chatters' names there." Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
                     <DockPanel><CheckBox Style="{StaticResource CsSwitch}" IsChecked="{Binding Badges}" /><TextBlock Text="Badges" Style="{StaticResource CsName}" /></DockPanel>
                 </Border>
                 <Border Style="{StaticResource CsRow}">

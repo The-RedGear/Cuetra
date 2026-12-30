@@ -669,6 +669,7 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
     public bool Time12 { get => _x.TimeStamps == "12h"; set { if (value) Change(x => x.TimeStamps = "12h"); } }
     public bool PlatformIcon { get => _x.PlatformIcon; set => Change(x => x.PlatformIcon = value); }
     public bool Badges { get => _x.Badges; set => Change(x => x.Badges = value); }
+    public bool Pronouns { get => _x.Pronouns; set => Change(x => x.Pronouns = value); }
     public bool OwnNameColors { get => _x.OwnNameColors; set => Change(x => x.OwnNameColors = value); }
     public bool OneNameColor { get => !_x.OwnNameColors; set { if (value) Change(x => x.OwnNameColors = false); } }
     public bool StrikeDeleted { get => !_x.RemoveDeleted; set { if (value) Change(x => x.RemoveDeleted = false); } }

@@ -123,7 +123,7 @@ public static class ChatInlines
         }
         PropertyChangedEventHandler handler = (_, a) =>
         {
-            if (a.PropertyName is nameof(ChatLine.Parts) or nameof(ChatLine.Badges) or nameof(ChatLine.IsDeleted) or nameof(ChatLine.Time) or nameof(ChatLine.HighlightLabel) or nameof(ChatLine.HighlightColor))
+            if (a.PropertyName is nameof(ChatLine.Parts) or nameof(ChatLine.Badges) or nameof(ChatLine.IsDeleted) or nameof(ChatLine.Time) or nameof(ChatLine.HighlightLabel) or nameof(ChatLine.HighlightColor) or nameof(ChatLine.Pronouns))
                 Build(block, line);
         };
         line.PropertyChanged += handler;
@@ -195,6 +195,12 @@ public static class ChatInlines
             else name.SetResourceReference(TextElement.ForegroundProperty, "AccentTextBrush");
             SetOpens(name, line);
             block.Inlines.Add(name);
+            if (line.Pronouns.Length > 0)
+            {
+                var pronouns = new Run(" " + line.Pronouns) { FontSize = Math.Max(9, line.Look.TextSize * 0.85) };
+                pronouns.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+                block.Inlines.Add(pronouns);
+            }
             block.Inlines.Add(new Run("  "));
         }
         var words = block.Inlines.Count;

@@ -108,6 +108,9 @@ public sealed class ChatLine : ObservableObject
     public string? Color { get; init; }
     public bool IsSelf { get; init; }
     public bool IsSimulated { get; init; }
+    string _pronouns = "";
+    /// <summary>"She/Her" after the name, when Chat settings show pronouns and the viewer set some on pronouns.alejo.io.</summary>
+    public string Pronouns { get => _pronouns; set => Set(ref _pronouns, value); }
     /// <summary>What a quick action on a simulated line did not really do.</summary>
     public bool IsNote => Message?.Note == true;
     public string Platform { get; init; } = "";
@@ -792,7 +795,27 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         };
         line.SetHighlight(HighlightFor(m));
         line.Actions = MessageActions(line);
+        ShowPronouns(line, m);
         return line;
+    }
+
+    bool _pronounsWarned;
+
+    /// <summary>Twitch viewers only, and not simulated chat: pretend names would be looked up on alejo.io for nothing.</summary>
+    void ShowPronouns(ChatLine line, ChatMessage m)
+    {
+        if (!_settings.Pronouns || m.Note || m.Simulated || !m.Platform.Equals("twitch", StringComparison.OrdinalIgnoreCase) || m.Author.Login.Length == 0) return;
+        var pronouns = _s.Host.Pronouns;
+        if (pronouns.TryKnown(m.Author.Login, out var known)) { line.Pronouns = known is null ? "" : Cuetra.Core.Viewers.Pronouns.Short(known); return; }
+        _ = pronouns.ForChatAsync(m.Author.Login).ContinueWith(t =>
+        {
+            if (t.IsCompletedSuccessfully) { if (t.Result is { } set) _ui.Post(() => line.Pronouns = Cuetra.Core.Viewers.Pronouns.Short(set)); }
+            else if (!_pronounsWarned)
+            {
+                _pronounsWarned = true;   // once a session, not once a line
+                _s.Host.Activity.Warn("chat", "Could not reach pronouns.alejo.io, so Chat shows no pronouns for now: " + t.Exception?.GetBaseException().Message);
+            }
+        }, TaskScheduler.Default);
     }
 
     /// <summary>An event Chat keeps: it shows in the chat, the Events tab, or both, as Chat settings say.</summary>

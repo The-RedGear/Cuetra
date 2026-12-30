@@ -77,6 +77,41 @@ public sealed class Pronouns
         return answer;
     }
 
+    readonly Dictionary<string, Task<Set?>> _asking = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>True when this viewer was looked up within the hour; found is null when they set none.</summary>
+    public bool TryKnown(string login, out Set? found)
+    {
+        login = login.Trim().TrimStart('@').ToLowerInvariant();
+        lock (_gate)
+        {
+            if (_users.TryGetValue(login, out var kept) && _time.GetUtcNow() - kept.At < KeepFor) { found = kept.Found; return true; }
+            found = null;
+            return false;
+        }
+    }
+
+    /// <summary>For the Chat window: one lookup per viewer however many lines they send at once. Throws like ForAsync.</summary>
+    public Task<Set?> ForChatAsync(string login)
+    {
+        login = login.Trim().TrimStart('@').ToLowerInvariant();
+        lock (_gate)
+        {
+            if (_asking.TryGetValue(login, out var open)) return open;
+            var task = Ask(login);
+            _asking[login] = task;
+            return task;
+        }
+        async Task<Set?> Ask(string who)
+        {
+            try { return (await ForAsync(who).ConfigureAwait(false)).Found; }
+            finally { lock (_gate) _asking.Remove(who); }
+        }
+    }
+
+    /// <summary>"She/Her" for the Chat window: the name without its brackets.</summary>
+    public static string Short(Set set) => set.Display.Trim('(', ')');
+
     async Task<Dictionary<string, (string Name, string Subject, string Object, bool Singular)>> ListAsync(CancellationToken ct)
     {
         lock (_gate) if (_list is { } kept) return kept;
