@@ -231,4 +231,39 @@ public sealed class AudioFilterEditorTests
         Pick(filters, "Telephone").Pick.Execute(null);
         Assert.Equal("telephone", AudioFilter.Parse(speak.Fields.Single(f => f.Spec.Name == "filters").Value, "Test").Single().Type);
     }
+
+    [Fact]
+    public void A_filter_weight_is_off_until_turned_on_and_shows_each_ones_chance()
+    {
+        var editor = new FiltersEditor([new AudioFilter { Type = "echo" }, new AudioFilter { Type = "reverb" }, new AudioFilter { Type = "lowpass" }], null, variables: true);
+        var (echo, reverb, low) = (editor.Rows[0], editor.Rows[1], editor.Rows[2]);
+        Assert.False(echo.HasWeight);
+        Assert.False(editor.HasWeights);
+        Assert.Equal("", echo.Chance);
+        Assert.All(editor.ToList(), f => Assert.Null(f.Weight));
+
+        echo.HasWeight = true;
+        reverb.HasWeight = true;
+        reverb.WeightNumber = 3;
+        Assert.True(editor.HasWeights);
+        Assert.Equal(("25%", "75%", ""), (echo.Chance, reverb.Chance, low.Chance));
+        Assert.Equal("weight 3, 75%", reverb.WeightChip);
+        Assert.Equal(new[] { "1", "3", null }, editor.ToList().Select(f => f.Weight));
+
+        // Off filters do not take a turn; a %variable% weight cannot be counted ahead.
+        reverb.On = false;
+        Assert.Equal("100%", echo.Chance);
+        reverb.On = true;
+        reverb.WeightVariable = true;
+        reverb.Weight = "%often%";
+        Assert.Equal("?", echo.Chance);
+
+        // Off again: the weight is gone, not kept at 1.
+        reverb.HasWeight = false;
+        Assert.Null(editor.ToList()[1].Weight);
+        Assert.False(reverb.WeightVariable);
+        // A preset folds open too, for its weight.
+        Assert.True(new FiltersEditor([AudioFilter.Preset("x")], null, variables: false).Rows[0].CanExpand);
+    }
 }
+

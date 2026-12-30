@@ -55,6 +55,7 @@ public sealed class FiltersEditor : ObservableObject
         foreach (var f in start ?? []) Rows.Add(new FilterRow(this, f.Copy(), expanded: false));
         Rows.CollectionChanged += (_, _) => Touch();
         AddFilter = new RelayCommand(() => { Search = ""; PickerOpen = !PickerOpen; });
+        RaiseChances();
     }
 
     public ObservableCollection<FilterRow> Rows { get; } = new();
@@ -70,8 +71,26 @@ public sealed class FiltersEditor : ObservableObject
     public event Action? Changed;
     internal void Touch()
     {
-        Raise(nameof(IsEmpty)); Raise(nameof(HasRows)); Raise(nameof(CountText)); Raise(nameof(PickGroups));
+        RaiseChances();
+        Raise(nameof(IsEmpty)); Raise(nameof(HasRows)); Raise(nameof(CountText)); Raise(nameof(PickGroups)); Raise(nameof(HasWeights));
         Changed?.Invoke();
+    }
+
+    /// <summary>Some filter has a weight: a line under the chain says how weights work.</summary>
+    public bool HasWeights => Rows.Any(r => r.HasWeight);
+
+    /// <summary>Each weighted filter's chance this time: its weight over the weights of the weighted filters that are on.</summary>
+    void RaiseChances()
+    {
+        var weighted = Rows.Where(r => r.HasWeight && r.On).ToList();
+        var numbers = weighted.Select(r => double.TryParse(r.Weight.Trim(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out var w) ? w : (double?)null).ToList();
+        var known = numbers.All(n => n is not null);
+        var total = known ? numbers.Sum(n => n!.Value) : 0;
+        foreach (var r in Rows)
+        {
+            var at = weighted.IndexOf(r);
+            r.SetChance(at < 0 ? null : !known ? "?" : numbers[at] is 0 or null || total <= 0 ? "never" : (100 * numbers[at]!.Value / total).ToString("0", CultureInfo.InvariantCulture) + "%");
+        }
     }
 
     public List<AudioFilter> ToList() => Rows.Select(r => r.ToFilter()).ToList();
@@ -145,7 +164,7 @@ public sealed class FilterRow : ObservableObject, IHasMenu
         _owner = owner;
         _filter = filter;
         _kind = AudioFilterKinds.Find(filter.Type);
-        _expanded = expanded && _kind is not null;
+        _expanded = expanded && (_kind is not null || string.Equals(filter.Type, AudioFilter.PresetType, StringComparison.OrdinalIgnoreCase));
         if (_kind is not null)
             foreach (var s in _kind.Settings)
             {
@@ -158,7 +177,64 @@ public sealed class FilterRow : ObservableObject, IHasMenu
             }
         Toggle = new RelayCommand(() => Expanded = !Expanded);
         Remove = new RelayCommand(() => _owner.Remove(this));
+        More = new RelayCommand(() => WeightNumber += 1);
+        Less = new RelayCommand(() => WeightNumber -= 1);
+        _weightVar = owner.AllowsVariables && HasWeight && !int.TryParse(_filter.Weight!.Trim(), out _);
     }
+
+    // ---- Weight: off by default, so the filter always runs. On, it joins the weighted filters and one of them is picked each time.
+    bool _weightVar;
+    string? _chance;
+
+    public bool HasWeight
+    {
+        get => !string.IsNullOrWhiteSpace(_filter.Weight);
+        set
+        {
+            if (value == HasWeight) return;
+            _filter.Weight = value ? "1" : null;
+            if (!value) _weightVar = false;
+            Raise(); Raise(nameof(Weight)); Raise(nameof(WeightNumber)); Raise(nameof(WeightVariable)); Raise(nameof(WeightIsStepper)); Raise(nameof(WeightChip)); Raise(nameof(WeightTakesVariable));
+            _owner.Touch();
+        }
+    }
+    public string Weight
+    {
+        get => _filter.Weight ?? "";
+        set
+        {
+            if (!HasWeight || value is null || value == _filter.Weight) return;
+            _filter.Weight = value;
+            Raise(); Raise(nameof(WeightNumber)); Raise(nameof(WeightChip));
+            _owner.Touch();
+        }
+    }
+    public int WeightNumber
+    {
+        get => int.TryParse(Weight.Trim(), out var w) ? Math.Clamp(w, 0, AudioFilterChain.MaxWeight) : 1;
+        set => Weight = Math.Clamp(value, 0, AudioFilterChain.MaxWeight).ToString(CultureInfo.InvariantCulture);
+    }
+    public bool CanUseVariable => _owner.AllowsVariables;
+    /// <summary>The {x} beside the weight shows only in a step, and only once the weight is on.</summary>
+    public bool WeightTakesVariable => CanUseVariable && HasWeight;
+    public bool WeightVariable
+    {
+        get => _weightVar;
+        set
+        {
+            if (!CanUseVariable || !Set(ref _weightVar, value)) return;
+            if (!value && !int.TryParse(Weight.Trim(), out _)) Weight = "1";
+            Raise(nameof(WeightIsStepper));
+        }
+    }
+    public bool WeightIsStepper => HasWeight && !_weightVar;
+    public RelayCommand More { get; }
+    public RelayCommand Less { get; }
+    /// <summary>Chance it is the weighted filter picked this time, like "40%", "never" or "?" for a %variable%. Empty without a weight.</summary>
+    public string Chance => _chance ?? "";
+    internal void SetChance(string? chance) { if (_chance == chance) return; _chance = chance; Raise(nameof(Chance)); Raise(nameof(WeightChip)); }
+    /// <summary>On the folded header: "weight 2, 40%". Empty without a weight.</summary>
+    public string WeightChip => !HasWeight ? "" : $"weight {(int.TryParse(Weight.Trim(), out var w) ? w.ToString(CultureInfo.InvariantCulture) : Weight.Trim())}" + (Chance.Length > 0 ? ", " + Chance : "");
 
     /// <summary>One end of a saved range ("-3 to 3"), or the whole value when it is one number or a %variable%.</summary>
     string RangePart(AudioFilterSetting s, bool low)
@@ -176,7 +252,8 @@ public sealed class FilterRow : ObservableObject, IHasMenu
     public string Name => IsPreset ? _owner.Presets?.Find(PresetKey)?.Name ?? PresetKey ?? "Preset" : _kind?.Name ?? _filter.Type;
     public string Glyph => FilterLooks.Glyph(IsPreset ? AudioFilter.PresetType : _filter.Type);
     public string Color => IsPreset ? FilterLooks.PresetColor : FilterLooks.Color(_kind?.Group ?? "");
-    public bool CanExpand => _kind is not null && Settings.Count > 0;
+    /// <summary>Every filter Cuetra knows folds open, a preset too, for its weight.</summary>
+    public bool CanExpand => _kind is not null || IsPreset;
     public bool Expanded { get => _expanded; set { if (Set(ref _expanded, value && CanExpand)) Raise(nameof(Chevron)); } }
     public string Chevron => _expanded ? "\uE70D" : "\uE76C";
     public RelayCommand Toggle { get; }
@@ -226,6 +303,7 @@ public sealed class FilterRow : ObservableObject, IHasMenu
         MenuEntry.Do("Move up", () => _owner.Move(this, -1), "\uE74A"),
         MenuEntry.Do("Move down", () => _owner.Move(this, 1), "\uE74B"),
         MenuEntry.Do(On ? "Turn off" : "Turn on", () => On = !On),
+        MenuEntry.Do(HasWeight ? "Remove weight" : "Give it a weight", () => { HasWeight = !HasWeight; if (HasWeight) Expanded = true; }),
         MenuEntry.Do("Remove", () => _owner.Remove(this), Glyphs.Delete),
     ];
 }

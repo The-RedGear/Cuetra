@@ -754,3 +754,15 @@ Personalities live in `Connections/ai-replies.json` under `personalities` (each 
 | `preset` | `preset`: a preset's name or id from Voice > Audio filters (saved in `Voice/filter-presets.json`) |
 
 A setting left out uses its default. A value out of range, a preset that does not exist, or more than 20 filters fails the step with the recipe's name.
+
+A filter can also have a `weight` (a number from 0 to 1000, or a %variable%). It is left out by default, and then the filter always runs. Filters with a weight take turns: each time, one of them is picked by weight and the rest are skipped; 0 is never picked. Filters without a weight still always run.
+
+```json
+[
+  { "type": "reverb" },
+  { "type": "preset", "settings": { "preset": "Cave" }, "weight": "1" },
+  { "type": "preset", "settings": { "preset": "Robot" }, "weight": "3" }
+]
+```
+
+In anything read aloud, a filter's or preset's name in brackets turns it on for the words after it: `Hello [echo] can you hear me [echo] now plain`. The same tag again, or `[/echo]`, turns it off, and switching voice starts plain again. Tag filters run after the voice's own filters and the step's, and on [sound] tags that come after them. A voice wins over a sound, and a sound over a filter, when names are the same; a filter's full name wins over a voice whose name only starts with it.

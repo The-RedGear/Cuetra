@@ -18,8 +18,13 @@ public sealed class AudioFilter
     public string On { get; set; } = "true";
     /// <summary>Setting key to value: a number, a range like "-3 to 3" where the kind allows one, or a %variable%. For a preset, "preset" is its name.</summary>
     public Dictionary<string, string> Settings { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// Off (null) by default: the filter always runs. With a weight, it joins the chain's weighted
+    /// filters and one of them is picked each time, by weight; 0 is never. A number or a %variable%.
+    /// </summary>
+    public string? Weight { get; set; }
 
-    public AudioFilter Copy() => new() { Type = Type, On = On, Settings = new(Settings, StringComparer.OrdinalIgnoreCase) };
+    public AudioFilter Copy() => new() { Type = Type, On = On, Settings = new(Settings, StringComparer.OrdinalIgnoreCase), Weight = Weight };
 
     public const string PresetType = "preset";
     public static AudioFilter Preset(string name) => new() { Type = PresetType, Settings = new(StringComparer.OrdinalIgnoreCase) { ["preset"] = name } };
@@ -175,15 +180,57 @@ public static class AudioFilterChain
     public static List<ReadyFilter> Prepare(IEnumerable<AudioFilter>? filters, Func<string, string>? render, AudioFilterPresets? presets, Random rng, string what) =>
         Prepare(filters, render, presets, rng, what, null);
 
+    /// <summary>Most a weight can be, so a typo like 1000000 reads as a mistake.</summary>
+    public const int MaxWeight = 1000;
+
+    /// <summary>
+    /// The filters that run this time: every one that is on and has no weight, and one of the
+    /// weighted ones, picked by weight (none when every weight is 0). Order stays as saved.
+    /// </summary>
+    static List<AudioFilter> Choose(IEnumerable<AudioFilter>? filters, Func<string, string>? render, Random rng, string what)
+    {
+        var on = new List<AudioFilter>();
+        foreach (var f in filters ?? [])
+        {
+            var text = (render is null ? f.On : render(f.On ?? "true"))?.Trim();
+            if (string.IsNullOrEmpty(text)) text = "true";
+            if (!bool.TryParse(text, out var isOn)) throw new InvalidOperationException($"{what}: a filter's on switch should be true or false, not \"{text}\".");
+            if (isOn) on.Add(f);
+        }
+        var weights = new Dictionary<AudioFilter, double>(ReferenceEqualityComparer.Instance);
+        foreach (var f in on.Where(f => !string.IsNullOrWhiteSpace(f.Weight)))
+        {
+            var raw = (render is null ? f.Weight! : render(f.Weight!)).Trim();
+            if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var w) || !double.IsFinite(w) || w < 0 || w > MaxWeight)
+                throw new InvalidOperationException($"{what}: {Name(f)} weight should be a number from 0 to {MaxWeight}, not \"{raw}\".");
+            weights[f] = w;
+        }
+        if (weights.Count == 0) return on;
+        AudioFilter? picked = null;
+        var total = weights.Values.Sum();
+        if (total > 0)
+        {
+            double roll;
+            lock (rng) roll = rng.NextDouble() * total;
+            foreach (var (f, w) in weights)
+            {
+                if (w <= 0) continue;
+                picked = f;
+                if ((roll -= w) < 0) break;
+            }
+        }
+        return on.Where(f => !weights.ContainsKey(f) || ReferenceEquals(f, picked)).ToList();
+    }
+
+    static string Name(AudioFilter f) => string.Equals(f.Type, AudioFilter.PresetType, StringComparison.OrdinalIgnoreCase)
+        ? "the preset " + (f.Settings.GetValueOrDefault("preset") ?? "")
+        : AudioFilterKinds.Find(f.Type)?.Name ?? f.Type;
+
     static List<ReadyFilter> Prepare(IEnumerable<AudioFilter>? filters, Func<string, string>? render, AudioFilterPresets? presets, Random rng, string what, string? inPreset)
     {
         var ready = new List<ReadyFilter>();
-        foreach (var f in filters ?? [])
+        foreach (var f in Choose(filters, render, rng, what))
         {
-            var on = (render is null ? f.On : render(f.On ?? "true"))?.Trim();
-            if (string.IsNullOrEmpty(on)) on = "true";
-            if (!bool.TryParse(on, out var isOn)) throw new InvalidOperationException($"{what}: a filter's on switch should be true or false, not \"{on}\".");
-            if (!isOn) continue;
             if (string.Equals(f.Type, AudioFilter.PresetType, StringComparison.OrdinalIgnoreCase))
             {
                 var name = f.Settings.GetValueOrDefault("preset")?.Trim() ?? "";

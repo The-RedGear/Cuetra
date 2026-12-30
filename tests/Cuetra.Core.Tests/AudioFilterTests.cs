@@ -432,4 +432,77 @@ public class AudioFilterTests
         s.Host.FilterPresets.Save(cave);
         Assert.Equal("Speed, Deep cave", new Cuetra.Presentation.VoicesPage(s.Host, ui).Rows.Single().FiltersText);
     }
+
+    [Fact]
+    public void A_weight_is_off_by_default_and_weighted_filters_take_turns_by_weight()
+    {
+        // No weight: always runs. Weights: one of them each time, by weight; 0 never.
+        var chain = new List<AudioFilter>
+        {
+            new() { Type = "reverb" },
+            new() { Type = "echo", Weight = "1" },
+            new() { Type = "lowpass", Weight = "0" },
+            new() { Type = "pitch", Weight = "%w%", Settings = { ["semitones"] = "2" } },
+        };
+        Assert.Null(new AudioFilter { Type = "echo" }.Weight);
+        Assert.DoesNotContain("weight", AudioFilter.ToJson([new AudioFilter { Type = "echo" }]), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("2", AudioFilter.Parse(AudioFilter.ToJson([new AudioFilter { Type = "echo", Weight = "2" }]), "t").Single().Weight);
+
+        var rng = new Random(7);
+        var counts = new Dictionary<string, int>();
+        for (var i = 0; i < 2000; i++)
+        {
+            var ready = AudioFilterChain.Prepare(chain, t => t.Replace("%w%", "3"), null, rng, "Test");
+            Assert.Equal("reverb", ready[0].Kind.Id);
+            Assert.Equal(2, ready.Count);
+            counts[ready[1].Kind.Id] = counts.GetValueOrDefault(ready[1].Kind.Id) + 1;
+        }
+        Assert.False(counts.ContainsKey("lowpass"));
+        Assert.InRange(counts["pitch"] / (double)counts["echo"], 2.6, 3.4);
+
+        // Every weight 0: none of the weighted ones runs, the rest still do.
+        var none = AudioFilterChain.Prepare([new AudioFilter { Type = "reverb" }, new AudioFilter { Type = "echo", Weight = "0" }], null, null, rng, "Test");
+        Assert.Equal(new[] { "reverb" }, none.Select(r => r.Kind.Id));
+
+        // A bad weight names the filter and the step.
+        var ex = Assert.Throws<InvalidOperationException>(() => AudioFilterChain.Prepare([new AudioFilter { Type = "echo", Weight = "lots" }], null, null, rng, "Speak step"));
+        Assert.Equal("Speak step: Echo weight should be a number from 0 to 1000, not \"lots\".", ex.Message);
+    }
+
+    [Fact]
+    public void Filter_tags_turn_a_filter_on_for_what_follows_until_the_same_tag_or_a_new_voice()
+    {
+        var a = new VoiceAlias { Id = "a", Name = "Ann" };
+        var b = new VoiceAlias { Id = "b", Name = "Echo Chamber" };
+        var boom = new VoiceSound { Name = "Boom" };
+        var cave = new FilterTag("Cave", AudioFilter.Preset("cave01"));
+        var tags = FilterTag.All(null).Append(cave).ToList();
+        string Show(SpeechSegment x) => x.Text + "|" + string.Join("+", x.Filters.Select(f => f.Type == AudioFilter.PresetType ? f.Settings["preset"] : f.Type));
+
+        var parts = VoiceTags.Split("hi [echo] there [boom] [Cave] deep [echo] still [/cave] plain [Ann] fresh [nope] stays", a, "start", [a, b], [boom], tags);
+        Assert.Equal(new[] { "hi|", "there|echo", "[Boom]|echo", "deep|echo+cave01", "still|cave01", "plain fresh [nope] stays|" }, parts.Select(Show));
+
+        // A voice switch starts plain; a filter's full name beats the start of a voice's name.
+        parts = VoiceTags.Split("[echo] one [Echo Chamber] two", a, "start", [a, b], null, tags);
+        Assert.Equal(new[] { ("Ann", "one|echo"), ("Echo Chamber", "two|") }, parts.Select(x => (x.Voice.Name, Show(x))));
+        // Without filters to look at, [echo] is left as it is.
+        Assert.Equal("[echo] one", VoiceTags.Split("[echo] one", a, "start", [a]).Single().Text);
+    }
+
+    [Fact]
+    public async Task Speak_runs_the_filters_its_tags_turn_on()
+    {
+        await using var s = new Setup();
+        s.Host.Voices.Save(new VoiceAlias { Name = "Robo", Engine = "tone", EngineVoice = "t" });
+        var (ok, log) = await s.Run(new(), "tts.speak", ("text", "plain words [echo] with an echo"), ("voice", "Robo"), ("wait", "true"));
+        Assert.True(ok, log);
+        var played = s.Output.Audio.ToList();
+        Assert.Equal(2, played.Count);
+        Assert.True(played[1].Duration.TotalSeconds > played[0].Duration.TotalSeconds + 0.2, log);   // the echo's tail
+        var said = s.Host.Speech.Messages.Single();
+        Assert.Empty(said.Parts[0].TagFilters);
+        Assert.Equal("echo", said.Parts[1].TagFilters.Single().Type);
+        Assert.Equal("plain words with an echo", said.Text.Replace("[echo] ", ""));
+    }
 }
+

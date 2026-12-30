@@ -177,7 +177,7 @@ public static class HelpTopics
         ["VoiceSoundsPage"] = T("Sounds", "Sound effects that play inside read-aloud messages, and the censor sound.", null,
             "Add a sound and give it a short name.",
             "Write the name in brackets in a message to play it."),
-        ["AudioFiltersPage"] = T("Audio filters", "Change how a sound or voice sounds: pitch, speed, reverb, echo and more. Save a few together as a preset, like Cave.", "Filters run top to bottom. A preset is picked like any filter, on a sound, a voice, or a Play sound or Speak step.",
+        ["AudioFiltersPage"] = T("Audio filters", "Change how a sound or voice sounds: pitch, speed, reverb, echo and more. Save a few together as a preset, like Cave.", "Filters run top to bottom. Give some a weight and one of them is picked each time. In a message, [echo] or [cave] turns one on for the words after it.",
             "Press New preset and give it a name.",
             "Add filters and set them.",
             "Press Hear it, then pick the preset anywhere."),

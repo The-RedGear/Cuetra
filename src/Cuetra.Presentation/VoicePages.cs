@@ -159,6 +159,7 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
         OpenQueue = new RelayCommand(() => GoQueue?.Invoke());
         Queue.Changed += () => ui.Post(Refresh);
         Store.Changed += () => ui.Post(LoadChoices);
+        host.FilterPresets.Changed += () => ui.Post(LoadChoices);
         Starters = new StarterPanel(host, Core.Hosting.StarterRecipes.Voice);
         Filters = new FiltersEditor(null, host.FilterPresets, variables: false);
         Filters.Changed += () => Raise(nameof(OptionsText));
@@ -217,6 +218,9 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
     public IReadOnlyList<TagChip> SoundTags { get => _soundTags; private set { Set(ref _soundTags, value); Raise(nameof(HasSoundTags)); } }
     IReadOnlyList<TagChip> _soundTags = Array.Empty<TagChip>();
     public bool HasSoundTags => _soundTags.Count > 0;
+    /// <summary>Your presets, then the built-in filters by group: pick one to add its [tag], which turns it on from there. The same tag again turns it off.</summary>
+    public IReadOnlyList<TagChip> FilterTags { get => _filterTags; private set => Set(ref _filterTags, value); }
+    IReadOnlyList<TagChip> _filterTags = Array.Empty<TagChip>();
     /// <summary>Long lists get a search box at the top.</summary>
     public bool ManyVoiceTags => _voiceTags.Count > 8;
     public bool ManySoundTags => _soundTags.Count > 8;
@@ -248,6 +252,19 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu
         VoiceChoices = Choices(withWindows: true);
         VoiceTags = TagChip.List(Store.All.Where(v => v.Enabled).ToList(), v => v.Name, v => v.Color, v => v.Group, v => v.Folder, sound: false);
         SoundTags = TagChip.List(Store.Sounds.Where(s => s.Enabled).ToList(), s => s.Name, s => s.Color, s => s.Group, s => s.Folder, sound: true);
+        var presets = _host.FilterPresets.All;
+        var filterTags = new List<TagChip>();
+        if (presets.Count > 0)
+        {
+            filterTags.Add(new TagChip("", null, false, "Your presets"));
+            filterTags.AddRange(presets.Select(p => new TagChip("[" + p.Name + "]", FilterLooks.PresetColor, false)));
+        }
+        foreach (var g in AudioFilterKinds.All.GroupBy(k => k.Group))
+        {
+            filterTags.Add(new TagChip("", null, false, g.Key));
+            filterTags.AddRange(g.Select(k => new TagChip("[" + k.Name.ToLowerInvariant() + "]", FilterLooks.Color(k.Group), false)));
+        }
+        FilterTags = filterTags;
         Raise(nameof(ManyVoiceTags)); Raise(nameof(ManySoundTags));
         Voice = VoiceChoices.FirstOrDefault(c => c.Key == keep) ?? VoiceChoices.FirstOrDefault(c => c.Key == Store.Default?.Id) ?? VoiceChoices.FirstOrDefault();
         Raise(nameof(HasVoices));

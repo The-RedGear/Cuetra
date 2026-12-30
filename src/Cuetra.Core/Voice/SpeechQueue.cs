@@ -56,6 +56,8 @@ public sealed class SpeechPart
     public string Said { get; internal set; }
     /// <summary>A bleep tone in place of words the spam filter took out.</summary>
     public bool IsBleep { get; }
+    /// <summary>Filters [filter] tags turned on for this stretch, like [echo]. They run after the voice's own and the message's.</summary>
+    public IReadOnlyList<AudioFilter> TagFilters { get; init; } = [];
     /// <summary>Why this voice, like "the [Plankton] tag" or "the default voice".</summary>
     public string Why { get; internal set; }
     public SpeechStatus Status { get; internal set; } = SpeechStatus.Waiting;
@@ -256,21 +258,21 @@ public sealed class SpeechQueue : IAsyncDisposable
         var chat = _voices.All.Where(v => v.Enabled).Select(v => Adjust(v, ask)).ToList();
         var sounds = _voices.Sounds.Where(x => x.Enabled).ToList();
         text = ReplaceWords(text, sounds);
-        var segments = VoiceTags.Split(text, start, why, chat, sounds);
+        var segments = VoiceTags.Split(text, start, why, chat, sounds, FilterTag.All(FilterPresets));
         if (segments.Count == 0) throw new InvalidOperationException("There is nothing to say once the voice tags are taken out.");
         var parts = new List<SpeechPart>();
         string? skippedBy = null;
         var screened = false;
         foreach (var s in segments)
         {
-            if (s.Sound is { } effect) { parts.Add(new SpeechPart(s.Voice, s.Text, s.Why, sound: effect)); continue; }
+            if (s.Sound is { } effect) { parts.Add(new SpeechPart(s.Voice, s.Text, s.Why, sound: effect) { TagFilters = s.Filters }); continue; }
             var fallback = ReferenceEquals(s.Voice, start) ? spare : null;
             var screen = ask.UseFilter ? Screen?.Invoke(s.Text, [ask.Who, ask.Login]) : null;
-            if (screen is null) { parts.Add(new SpeechPart(s.Voice, s.Text, s.Why) { Fallback = fallback }); continue; }
+            if (screen is null) { parts.Add(new SpeechPart(s.Voice, s.Text, s.Why) { Fallback = fallback, TagFilters = s.Filters }); continue; }
             screened = true;
             if (screen.SkipRule is not null) { skippedBy = screen.SkipRule; parts.Add(new SpeechPart(s.Voice, s.Text, s.Why)); break; }
             foreach (var piece in screen.Pieces)
-                parts.Add(new SpeechPart(s.Voice, piece.Text, s.Why, piece.Bleep, piece.Bleep && piece.Sound is { } censor ? _voices.FindSound(censor) : null) { Fallback = fallback });
+                parts.Add(new SpeechPart(s.Voice, piece.Text, s.Why, piece.Bleep, piece.Bleep && piece.Sound is { } censor ? _voices.FindSound(censor) : null) { Fallback = fallback, TagFilters = s.Filters });
         }
         if (skippedBy is null && parts.Count == 0) skippedBy = NothingLeft;
         var rules = _voices.Pronunciations;
@@ -382,13 +384,13 @@ public sealed class SpeechQueue : IAsyncDisposable
         foreach (var part in parts)
         {
             ct.ThrowIfCancellationRequested();
-            if (part.Sound is { } sound) clips.Add(LoadSound(sound, ask.Who is { Length: > 0 }, extra: ask.Filters).Audio);
+            if (part.Sound is { } sound) clips.Add(LoadSound(sound, ask.Who is { Length: > 0 }, extra: WithTags(ask.Filters, part)).Audio);
             else if (part.IsBleep) clips.Add(Bleep());
             else
             {
                 var engine = Engine(part.Voice.Engine) ?? throw new InvalidOperationException(NoEngine(part.Voice.Engine));
                 var audio = await engine.SynthesizeAsync(part.Said, part.Voice, ct).ConfigureAwait(false);
-                clips.Add(Voiced(audio, part.Voice, ask.Filters).WithVolume(part.Voice.Volume));
+                clips.Add(Voiced(audio, part.Voice, WithTags(ask.Filters, part)).WithVolume(part.Voice.Volume));
             }
         }
         return SpeechAudio.Join(clips);
@@ -834,7 +836,7 @@ public sealed class SpeechQueue : IAsyncDisposable
             ct.ThrowIfCancellationRequested();
             if (part.Sound is { } sound)
             {
-                var pick = LoadSound(sound, m.Who is { Length: > 0 }, extra: m.Filters);
+                var pick = LoadSound(sound, m.Who is { Length: > 0 }, extra: WithTags(m.Filters, part));
                 lock (_gate) { part.SoundFile = pick.File; part.SoundProblem = pick.Problem; part.IsPause = pick.Pause; part.SoundPitch = pick.Pitch; part.SoundSpeed = pick.Speed; }
                 return pick.Audio;
             }
@@ -842,11 +844,11 @@ public sealed class SpeechQueue : IAsyncDisposable
             lock (_gate) { part.Status = SpeechStatus.Making; if (m.Status == SpeechStatus.Waiting) m.Status = SpeechStatus.Making; }
             Raise();
             SpeechAudio audio;
-            try { audio = await SayAsync(part, m.Filters, ct).ConfigureAwait(false); }
+            try { audio = await SayAsync(part, WithTags(m.Filters, part), ct).ConfigureAwait(false); }
             catch (Exception ex) when (part.Fallback is not null && !ct.IsCancellationRequested)
             {
                 UseFallback(m, part, ex.Message);
-                audio = await SayAsync(part, m.Filters, ct).ConfigureAwait(false);
+                audio = await SayAsync(part, WithTags(m.Filters, part), ct).ConfigureAwait(false);
             }
             lock (_gate)
             {
@@ -872,6 +874,10 @@ public sealed class SpeechQueue : IAsyncDisposable
         var chain = (voice.Filters ?? new()).Concat(extra ?? []).ToList();
         return chain.Count == 0 ? audio : Filtered(audio, chain, $"The voice {voice.Name}", preview).Audio;
     }
+
+    /// <summary>The message's filters, then the ones this part's [filter] tags turned on.</summary>
+    static IReadOnlyList<AudioFilter>? WithTags(IReadOnlyList<AudioFilter>? message, SpeechPart part) =>
+        part.TagFilters.Count == 0 ? message : (message ?? []).Concat(part.TagFilters).ToList();
 
     /// <summary>The streamer's presets from Voice > Audio filters, for preset filters.</summary>
     public AudioFilterPresets? FilterPresets { get; set; }
