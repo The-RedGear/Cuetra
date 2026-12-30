@@ -258,7 +258,10 @@ public sealed class SpeechQueue : IAsyncDisposable
         var chat = _voices.All.Where(v => v.Enabled).Select(v => Adjust(v, ask)).ToList();
         var sounds = _voices.Sounds.Where(x => x.Enabled).ToList();
         text = ReplaceWords(text, sounds);
-        var segments = VoiceTags.Split(text, start, why, chat, sounds, FilterTag.All(FilterPresets));
+        // A viewer's message uses filter tags only when Viewer voices allows it, and never with numbers.
+        var viewer = ask.Who is { Length: > 0 };
+        var filterTags = viewer && !_voices.Settings.ViewerFilterTags ? null : FilterTag.All(FilterPresets);
+        var segments = VoiceTags.Split(text, start, why, chat, sounds, filterTags, filterValues: !viewer, note: n => _activity.Warn("voice", n));
         if (segments.Count == 0) throw new InvalidOperationException("There is nothing to say once the voice tags are taken out.");
         var parts = new List<SpeechPart>();
         string? skippedBy = null;
@@ -1045,7 +1048,12 @@ public sealed class SpeechQueue : IAsyncDisposable
         }
         finally
         {
-            lock (_gate) { _current = null; _currentPart = null; }
+            lock (_gate)
+            {
+                _current = null; _currentPart = null;
+                // A replay plays the same message again: once it is over it leaves no second copy in the history.
+                if (m.ReplayOf is not null && !m.IsOpen) _all.Remove(m);
+            }
             Raise();
             CheckEmptied();
         }
@@ -1053,6 +1061,7 @@ public sealed class SpeechQueue : IAsyncDisposable
 
     void Trim()
     {
+        _all.RemoveAll(m => m.ReplayOf is not null && !m.IsOpen && m != _current);
         // Oldest first; keep the newest. Never drop one that is still waiting or speaking.
         while (_all.Count > HistorySize && _all.FindIndex(m => !m.IsOpen) is var i and >= 0) _all.RemoveAt(i);
         var done = _all.Where(m => !m.IsOpen && m.CanReplay).ToList();

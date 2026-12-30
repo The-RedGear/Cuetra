@@ -293,6 +293,9 @@ public class SpeechQueueTests
         Assert.Equal(2, engine.Made.Count);   // not made again
         Assert.Equal(["hello", "there", "hello", "there"], output.Texts);
         Assert.Equal(m.Id, again.ReplayOf);
+        for (var i = 0; i < 100 && host.Speech.Messages.Count > 1; i++) await Task.Delay(20);
+        Assert.Equal(m.Id, Assert.Single(host.Speech.Messages).Id);   // no second copy in the history
+        Assert.True(m.CanReplay);
 
         var path = Path.Combine(temp.Paths.Root, "out", "saved.wav");
         host.Speech.SaveAudio(m.Id, path);

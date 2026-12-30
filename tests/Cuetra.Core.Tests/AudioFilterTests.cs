@@ -269,9 +269,19 @@ public class AudioFilterTests
         speak.CopyText.Execute(speak.Recent[1]);
         Assert.Equal("second [Robo] one", ui.Clipboard);
         speak.Voice = speak.VoiceChoices.First(c => c.Name == "Robo");
-        Assert.Equal(new[] { "Copy text", "Use again" }, speak.MenuFor(speak.Recent[2])!.Select(m => m.Header));
         speak.UseAgain.Execute(speak.Recent[2]);
         Assert.Equal(("first one", "Beep"), (speak.Text, speak.Voice!.Name));
+
+        // Play again and Save audio, for messages that still have their recording.
+        Assert.True(speak.Recent[2].CanReplay);
+        Assert.Equal(new[] { "Copy text", "Use again", "Play again", "Save audio" }, speak.MenuFor(speak.Recent[2])!.Select(m => m.Header));
+        ui.NextSavePath = Path.Combine(s.Temp.Paths.Root, "first.wav");
+        speak.SaveAudio.Execute(speak.Recent[2]);
+        Assert.True(File.Exists(ui.NextSavePath));
+        var played = s.Output.Audio.Count;
+        speak.PlayAgain.Execute(speak.Recent[2]);
+        await Until(() => s.Output.Audio.Count == played + 1);
+        Assert.Equal(3, speak.Recent.Count);   // a replay is not a new message in Recent
 
         // Up and Down: only what was typed here, newest first, back to what you were writing.
         speak.Text = "";
@@ -295,6 +305,67 @@ public class AudioFilterTests
         ui.Clipboard = null;
         queue.MenuFor(row)![0].Command!.Execute(null);
         Assert.Equal("first one", ui.Clipboard);
+    }
+
+    [Fact]
+    public void Filter_tags_take_a_number_named_values_or_a_range_and_clamp_what_is_out_of_range()
+    {
+        var a = new VoiceAlias { Id = "a", Name = "Ann" };
+        var tags = FilterTag.All(null).Append(new FilterTag("Big cave", AudioFilter.Preset("c1"))).ToList();
+        var notes = new List<string>();
+        string Values(SpeechSegment x) => x.Text + "|" + string.Join("+", x.Filters.Select(f => f.Type + "(" + string.Join(",", f.Settings.Select(kv => kv.Key + "=" + kv.Value)) + ")"));
+
+        var parts = VoiceTags.Split("a [echo 50] b [echo 20] c [echo] d [pitch -3 to 3] e [pitch 40] f [echo delay=300 mix=40] g [/echo] h", a, "start", [a], null, tags, note: notes.Add);
+        Assert.Equal(new[]
+        {
+            "a|",
+            "b|echo(delay=300,repeats=40,mix=50)",
+            "c|echo(delay=300,repeats=40,mix=20)",          // a new number changes it, it stays on
+            "d|",                                           // [echo] alone turns it off
+            "e|pitch(semitones=-3 to 3)",
+            "f|pitch(semitones=12)",                        // 40 is out of range: the nearest end
+            "g|pitch(semitones=12)+echo(delay=300,repeats=40,mix=40)",
+            "h|pitch(semitones=12)",
+        }, parts.Select(Values));
+        Assert.Equal(new[] { "[pitch 40]: Pitch goes from -12 to +12, so it used 12." }, notes);
+
+        // Mistakes say what happened and use the default; a preset takes no numbers.
+        notes.Clear();
+        parts = VoiceTags.Split("[echo loud] a [reverb size=9] b [Big cave 5] c", a, "start", [a], null, tags, note: notes.Add);
+        Assert.Equal("Echo delay", AudioFilterKinds.Find("echo")!.Settings[0].Named(AudioFilterKinds.Find("echo")!));
+        Assert.Equal(new[]
+        {
+            "[echo loud]: Echo mix should be a number, not \"loud\", so it used 50.",
+            "[reverb size=9]: Reverb has no setting called size. It has room, mix.",
+            "[Big cave 5]: a preset takes no numbers, so Big cave played as it is saved.",
+        }, notes);
+        Assert.Equal("preset", parts[^1].Filters[^1].Type);
+
+        // Without values allowed (a viewer), [pitch 12] works as plain [pitch].
+        parts = VoiceTags.Split("[pitch 12] hi", a, "start", [a], null, tags, filterValues: false);
+        Assert.Equal("0", parts.Single().Filters.Single().Settings["semitones"]);
+    }
+
+    [Fact]
+    public async Task Viewers_use_filter_tags_only_when_allowed_and_never_with_numbers()
+    {
+        await using var s = new Setup();
+        s.Host.Voices.Save(new VoiceAlias { Name = "Robo", Engine = "tone", EngineVoice = "t" });
+        var off = s.Host.Speech.Speak(new SpeechAsk("hi [echo] there", "Robo", Who: "gear"));
+        await off.Spoken;
+        Assert.All(off.Parts, p => Assert.Empty(p.TagFilters));
+        Assert.Contains("[echo]", off.Parts.Single().Text);   // read as written, like any unknown tag
+
+        var page = new VoiceViewersPage(s.Host, new PresentationTests.FakeShell());
+        Assert.False(page.ViewerFilterTags);
+        page.ViewerFilterTags = true;
+        Assert.True(s.Host.Voices.Settings.ViewerFilterTags);
+        var on = s.Host.Speech.Speak(new SpeechAsk("hi [pitch 12] there", "Robo", Who: "gear"));
+        await on.Spoken;
+        Assert.Equal("0", on.Parts[1].TagFilters.Single().Settings["semitones"]);   // the tag works, the number does not
+        var mine = s.Host.Speech.Speak(new SpeechAsk("hi [pitch 12] there", "Robo"));
+        await mine.Spoken;
+        Assert.Equal("12", mine.Parts[1].TagFilters.Single().Settings["semitones"]);
     }
 
     static async Task Until(Func<bool> done)

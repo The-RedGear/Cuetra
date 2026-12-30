@@ -122,6 +122,14 @@ public abstract class VoicePageBase : PageViewModel
         return new SpeechRow(m, IconImage.Resolve(first?.Icon ?? "chat", _host.Icons), first?.Color ?? "#5A5A63", isNow);
     }
 
+    /// <summary>Asks where, then saves a message's recording as a .wav file. For Queue and Speak.</summary>
+    protected void SaveRecording(SpeechRow r)
+    {
+        var path = _ui.PickSaveFile("Save the audio", "Wave audio (*.wav)|*.wav", "speech-" + r.Message.Id + ".wav");
+        if (path is null) return;
+        Try(() => { Queue.SaveAudio(r.Message.Id, path); Note.Ok("Saved " + Path.GetFileName(path) + "."); });
+    }
+
     protected void Try(Action a)
     {
         try { a(); }
@@ -159,6 +167,8 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu, IRowMenus
         OpenQueue = new RelayCommand(() => GoQueue?.Invoke());
         CopyText = new RelayCommand(p => { if (p is SpeechRow r) { ui.CopyText(r.Text); Note.Ok("Copied."); } });
         UseAgain = new RelayCommand(p => { if (p is SpeechRow r) Reuse(r.Message); });
+        PlayAgain = new RelayCommand(p => { if (p is SpeechRow { CanReplay: true } r) Try(() => { Queue.Replay(r.Message.Id); Note.Ok("Playing it again."); }); });
+        SaveAudio = new RelayCommand(p => { if (p is SpeechRow { CanReplay: true } r) SaveRecording(r); });
         PreviousInput = new RelayCommand(() => StepInput(+1), () => CanStep(+1));
         NextInput = new RelayCommand(() => StepInput(-1), () => CanStep(-1));
         Queue.Changed += () => ui.Post(Refresh);
@@ -232,6 +242,10 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu, IRowMenus
     public RelayCommand CopyText { get; }
     /// <summary>Puts a message's text back in the box, with its first voice picked, to change or send again.</summary>
     public RelayCommand UseAgain { get; }
+    /// <summary>Plays the saved recording again, the same audio, not made again. Only messages that still have one.</summary>
+    public RelayCommand PlayAgain { get; }
+    /// <summary>Saves the recording as a .wav file.</summary>
+    public RelayCommand SaveAudio { get; }
     /// <summary>Up and Down in the message box: what you typed here before, newest first, like a command line.</summary>
     public RelayCommand PreviousInput { get; }
     public RelayCommand NextInput { get; }
@@ -271,11 +285,21 @@ public sealed class VoiceSpeakPage : VoicePageBase, IPageMenu, IRowMenus
         Note.Ok("Back in the box. Change it or press Speak.");
     }
 
-    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is not SpeechRow r ? null : new[]
+    public IReadOnlyList<MenuEntry>? MenuFor(object row)
     {
-        MenuEntry.Do("Copy text", () => CopyText.Execute(r), Glyphs.Copy),
-        MenuEntry.Do("Use again", () => UseAgain.Execute(r), Glyphs.Edit),
-    };
+        if (row is not SpeechRow r) return null;
+        var list = new List<MenuEntry>
+        {
+            MenuEntry.Do("Copy text", () => CopyText.Execute(r), Glyphs.Copy),
+            MenuEntry.Do("Use again", () => UseAgain.Execute(r), Glyphs.Edit),
+        };
+        if (r.CanReplay)
+        {
+            list.Add(MenuEntry.Do("Play again", () => PlayAgain.Execute(r), Glyphs.Play));
+            list.Add(MenuEntry.Do("Save audio", () => SaveAudio.Execute(r), Glyphs.Save));
+        }
+        return list;
+    }
 
     /// <summary>Set by the shell.</summary>
     public Action? GoServices { get; set; }
@@ -477,12 +501,7 @@ public sealed class VoiceQueuePage : VoicePageBase, IPageMenu, IRowMenus
         MenuEntry.Do("Stop and clear everything", () => { Queue.StopAll(); Note.Ok("Stopped, and dropped everything waiting."); }, Glyphs.Delete),
     };
 
-    void DoSave(SpeechRow r)
-    {
-        var path = _ui.PickSaveFile("Save the audio", "Wave audio (*.wav)|*.wav", "speech-" + r.Message.Id + ".wav");
-        if (path is null) return;
-        Try(() => { Queue.SaveAudio(r.Message.Id, path); Note.Ok("Saved " + Path.GetFileName(path) + "."); });
-    }
+    void DoSave(SpeechRow r) => SaveRecording(r);
 
     void Refresh()
     {
@@ -492,6 +511,7 @@ public sealed class VoiceQueuePage : VoicePageBase, IPageMenu, IRowMenus
         Rows.Clear();
         foreach (var m in Queue.Messages)
         {
+            if (m.ReplayOf is not null) continue;   // Play again: the same message, not a new row
             if (_filter == 1 && !(m.IsOpen && m != now)) continue;
             if (_filter == 2 && m.Status != SpeechStatus.Failed) continue;
             var row = Row(m, m == now);
@@ -1296,6 +1316,20 @@ public sealed class VoiceViewersPage : VoicePageBase, IPageMenu, IRowMenus
     public bool ShowPicks { get => _showPicks; set => Set(ref _showPicks, value); }
     bool _showPicks;
     public RelayCommand TogglePicks { get; }
+    /// <summary>Viewers' messages can use [echo] and other filter tags, without numbers. Off by default.</summary>
+    public bool ViewerFilterTags
+    {
+        get => Store.Settings.ViewerFilterTags;
+        set
+        {
+            if (value == ViewerFilterTags) return;
+            var settings = Store.Settings;
+            settings.ViewerFilterTags = value;
+            try { Store.SaveSettings(settings); Note.Clear(); }
+            catch (InvalidOperationException ex) { Note.Error(ex.Message); }
+            Raise();
+        }
+    }
     public ObservableCollection<RoleVoiceRow> RoleRows { get; } = new();
     public ObservableCollection<SwapRow> SwapRows { get; } = new();
     public bool HasNone => Store.ViewerVoices.Count == 0;

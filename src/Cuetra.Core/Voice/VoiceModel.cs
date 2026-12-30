@@ -55,6 +55,11 @@ public sealed class VoiceSettings
     public int Volume { get; set; } = 100;
     /// <summary>Writes now-speaking.txt and speaker.txt to Overlays/Text for OBS Text sources.</summary>
     public bool WriteTextFiles { get; set; } = true;
+    /// <summary>
+    /// Viewers' messages can use [echo] and the other filter tags. Off by default. Numbers in a viewer's
+    /// tag, like [pitch 12], are always left out: only you and your recipes can set values.
+    /// </summary>
+    public bool ViewerFilterTags { get; set; }
 }
 
 /// <summary>Saved in Voice/voices.json.</summary>

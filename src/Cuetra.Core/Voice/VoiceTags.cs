@@ -16,6 +16,15 @@ public sealed record FilterTag(string Name, AudioFilter Filter)
         (presets?.All ?? []).Select(p => new FilterTag(p.Name, AudioFilter.Preset(p.Id)))
             .Concat(AudioFilterKinds.All.Select(k => new FilterTag(k.Name, AudioFilter.New(k))))
             .ToList();
+
+    public bool IsPreset => string.Equals(Filter.Type, AudioFilter.PresetType, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The setting a bare number sets, as in [echo 50] or [pitch -3]: how strong it is (mix) when the
+    /// filter has that, otherwise its first setting (semitones, percent, cutoff, bits).
+    /// </summary>
+    public static AudioFilterSetting? Main(AudioFilterKind kind) =>
+        kind.Settings.FirstOrDefault(s => s.Key == "mix") ?? kind.Settings.FirstOrDefault();
 }
 
 /// <summary>
@@ -25,6 +34,9 @@ public sealed record FilterTag(string Name, AudioFilter Filter)
 /// A sound's full name plays it. A filter's or preset's full name, like [echo], turns that filter
 /// on for what follows; the same tag again or [/echo] turns it off, and so does switching voice.
 /// A voice wins over a sound, and a sound over a filter, when names are the same.
+/// A filter tag can set values: [echo 50] sets its main setting (Main), [echo delay=300 mix=40] names
+/// them, and [pitch -3 to 3] is a range picked each time. Values out of range are moved to the nearest
+/// end, with a note. [echo 30] while echo is on changes it instead of turning it off.
 /// </summary>
 public static class VoiceTags
 {
@@ -32,7 +44,7 @@ public static class VoiceTags
     static readonly Regex Tag = new(@"\[([^\[\]]{1,40})\]", RegexOptions.Compiled);
 
     public static IReadOnlyList<SpeechSegment> Split(string text, VoiceAlias start, string startWhy, IReadOnlyList<VoiceAlias> voices, IReadOnlyList<VoiceSound>? sounds = null,
-        IReadOnlyList<FilterTag>? filters = null)
+        IReadOnlyList<FilterTag>? filters = null, bool filterValues = true, Action<string>? note = null)
     {
         var parts = new List<SpeechSegment>();
         var current = start;
@@ -53,15 +65,22 @@ public static class VoiceTags
                 var sound = sounds?.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
                 if (sound is null)
                 {
-                    // A filter: [echo] turns it on, or off again; [/echo] turns it off.
+                    // A filter: [echo] turns it on, or off again; [/echo] turns it off; [echo 50] turns it on with values.
                     var closing = name.StartsWith('/');
-                    var tag = filters?.FirstOrDefault(f => string.Equals(f.Name, closing ? name[1..].Trim() : name, StringComparison.OrdinalIgnoreCase));
+                    var (tag, args) = FindFilter(closing ? name[1..].Trim() : name, filters);
                     if (tag is null) continue;   // nothing by that name: left in the text
                     buffer.Append(text, at, m.Index - at);
                     Flush();
                     var was = on.FindIndex(f => f.Name == tag.Name);
-                    if (was >= 0) on.RemoveAt(was);
-                    else if (!closing) on.Add(tag);
+                    if (args.Length > 0 && !closing && tag.IsPreset) { note?.Invoke($"[{name}]: a preset takes no numbers, so {tag.Name} played as it is saved."); args = ""; }
+                    if (args.Length > 0 && !closing && !filterValues) args = "";   // a viewer's numbers are left out: the tag works as plain [echo]
+                    if (closing) { if (was >= 0) on.RemoveAt(was); }
+                    else if (args.Length == 0) { if (was >= 0) on.RemoveAt(was); else on.Add(tag); }
+                    else
+                    {
+                        var set = tag with { Filter = WithValues(tag, args, name, note) };
+                        if (was >= 0) on[was] = set; else on.Add(set);
+                    }
                     at = m.Index + m.Length;
                     continue;
                 }
@@ -95,7 +114,63 @@ public static class VoiceTags
 
         IReadOnlyList<AudioFilter> Now() => on.Select(f => f.Filter.Copy()).ToList();
         static bool Same(IReadOnlyList<AudioFilter> a, IReadOnlyList<AudioFilter> b) =>
-            a.Count == b.Count && a.Zip(b).All(x => x.First.Type == x.Second.Type && x.First.Settings.GetValueOrDefault("preset") == x.Second.Settings.GetValueOrDefault("preset"));
+            a.Count == b.Count && a.Zip(b).All(x => x.First.Type == x.Second.Type && x.First.Settings.Count == x.Second.Settings.Count
+                && x.First.Settings.All(kv => x.Second.Settings.TryGetValue(kv.Key, out var v) && v == kv.Value));
+    }
+
+    /// <summary>The filter a tag names, and what follows its name: "echo" gives Echo and "", "echo delay=300" gives Echo and "delay=300".</summary>
+    static (FilterTag? Tag, string Args) FindFilter(string body, IReadOnlyList<FilterTag>? filters)
+    {
+        if (filters is null || body.Length == 0) return (null, "");
+        if (filters.FirstOrDefault(f => string.Equals(f.Name, body, StringComparison.OrdinalIgnoreCase)) is { } exact) return (exact, "");
+        // The longest name that the tag starts with, then a space: a preset called "Big cave" wins over one called "Big".
+        var named = filters.Where(f => body.Length > f.Name.Length + 1 && body[f.Name.Length] == ' ' && body.StartsWith(f.Name, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(f => f.Name.Length).FirstOrDefault();
+        return named is null ? (null, "") : (named, body[(named.Name.Length + 1)..].Trim());
+    }
+
+    /// <summary>A copy of the tag's filter with the values a tag gave: one number for its main setting, or key=value pairs.</summary>
+    static AudioFilter WithValues(FilterTag tag, string args, string tagText, Action<string>? note)
+    {
+        var f = tag.Filter.Copy();
+        var kind = AudioFilterKinds.Find(f.Type);
+        if (kind is null) return f;
+        var pairs = new List<(string? Key, string Value)>();
+        if (args.Contains('='))
+        {
+            foreach (var token in args.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eq = token.IndexOf('=');
+                if (eq > 0) pairs.Add((token[..eq].Trim(), token[(eq + 1)..].Trim()));
+                else if (pairs.Count > 0) pairs[^1] = (pairs[^1].Key, pairs[^1].Value + " " + token);   // "semitones=-3 to 3"
+            }
+        }
+        else pairs.Add((null, args));
+        foreach (var (key, value) in pairs)
+        {
+            var s = key is null ? FilterTag.Main(kind) : kind.Settings.FirstOrDefault(x => string.Equals(x.Key, key, StringComparison.OrdinalIgnoreCase));
+            if (s is null)
+            {
+                note?.Invoke($"[{tagText}]: {kind.Name} has no setting called {key}. It has {string.Join(", ", kind.Settings.Select(x => x.Key))}.");
+                continue;
+            }
+            if (AudioFilterChain.ParseRange(value) is not { } r)
+            {
+                note?.Invoke($"[{tagText}]: {s.Named(kind)} should be a number, not \"{value}\", so it used {s.DefaultText}.");
+                continue;
+            }
+            var (lo, hi) = r;
+            if (!s.Range && lo != hi)
+            {
+                note?.Invoke($"[{tagText}]: {s.Named(kind)} takes one number, so it used {s.Format(lo)}.");
+                hi = lo;
+            }
+            var (low, high) = (Math.Clamp(lo, s.Min, s.Max), Math.Clamp(hi, s.Min, s.Max));
+            if (low != lo || high != hi)
+                note?.Invoke($"[{tagText}]: {s.Named(kind)} goes from {s.Show(s.Min)} to {s.Show(s.Max)}, so it used {AudioFilterChain.RangeText(low, high)}.");
+            f.Settings[s.Key] = AudioFilterChain.RangeText(low, high);
+        }
+        return f;
     }
 
     /// <summary>The voice a tag names: a full name, else the only name that starts with it.</summary>

@@ -483,5 +483,6 @@ public sealed class VoiceStore
     static VoiceSettings Clone(VoiceSettings s) => new()
     {
         DefaultVoiceId = s.DefaultVoiceId, OutputDevice = s.OutputDevice, PreviewDevice = s.PreviewDevice, Volume = s.Volume, WriteTextFiles = s.WriteTextFiles,
+        ViewerFilterTags = s.ViewerFilterTags,
     };
 }
