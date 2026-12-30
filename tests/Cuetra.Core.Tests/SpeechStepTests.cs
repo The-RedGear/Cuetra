@@ -182,6 +182,36 @@ public class SpeechStepTests
         Assert.Contains("oh beep", engine.Made.Select(x => x.Text));
     }
 
+    [Fact]
+    public async Task Wait_for_its_whole_queue_holds_on_until_that_steps_last_message_and_no_other()
+    {
+        using var temp = new TempUserData();
+        var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        await using var _ = host;
+        var output = new FakeOutput();   // each message plays until finished by hand
+        host.Speech.AddEngine(new FakeVoices());
+        host.Speech.Output = output;
+        host.Runtime.Load([
+            new Recipe { Id = "puppet", Name = "Puppet", Steps = { Speak("%message%", ("wait", "true"), ("waitAll", "true")), Log("hide after %message%") } },
+            new Recipe { Id = "other", Name = "Other", Steps = { Speak("someone else") } },
+        ]);
+        var first = host.Runtime.RunAsync("puppet", new() { ["message"] = "one" });
+        await Until(() => output.Texts.Contains("one"));
+        var second = host.Runtime.RunAsync("puppet", new() { ["message"] = "two" });
+        await Until(() => host.Speech.Messages.Any(m => m.Text == "two"));
+        await host.Runtime.RunAsync("other", new());
+
+        output.Played.Single(p => p.Text == "one").Finish();
+        await Until(() => output.Texts.Contains("two"));
+        await Task.Delay(100);
+        Assert.False(first.IsCompleted);   // its own step still has "two" to say: the puppet stays up
+
+        output.Played.Single(p => p.Text == "two").Finish();
+        Assert.True((await first.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+        Assert.True((await second.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+        Assert.Contains(host.Speech.Messages, m => m.Text == "someone else" && m.IsOpen);   // another step's message is not waited for
+    }
+
     static async Task Until(Func<bool> condition)
     {
         var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);

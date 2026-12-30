@@ -6912,7 +6912,12 @@
                 <TextBlock Text="User logins, separated by commas" />
                 <TextBox Text="{Binding UserList, UpdateSourceTrigger=PropertyChanged}" />
                 <TextBlock Text="Viewer groups, separated by commas" />
-                <TextBox Text="{Binding GroupList, UpdateSourceTrigger=PropertyChanged}" />
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <TextBox Text="{Binding GroupList, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Viewer groups" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding ViewerGroups}" SelectedItem="{Binding AddGroup}" Width="170" Margin="8,0,0,0"
+                              ToolTip="Add one of your viewer groups" AutomationProperties.Name="Add a viewer group" />
+                </Grid>
                 <WrapPanel>
                     <CheckBox Content="Persist %counter%" IsChecked="{Binding PersistTotal}" />
                     <CheckBox Content="Persist %userCounter%" IsChecked="{Binding PersistUsers}" />
@@ -6972,7 +6977,7 @@
 
             <StackPanel Visibility="{Binding IsCustomEvent, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
                 <TextBlock Text="{Binding EventNameLabel}" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                <TextBox Text="{Binding EventName, UpdateSourceTrigger=PropertyChanged}" Tag="round-won" Width="280" HorizontalAlignment="Left" AutomationProperties.Name="Event name" />
+                <ComboBox IsEditable="True" ItemsSource="{Binding EventNameChoices}" Text="{Binding EventName, UpdateSourceTrigger=PropertyChanged}" Tag="round-won" Width="280" HorizontalAlignment="Left" AutomationProperties.Name="Event name" />
             </StackPanel>
 
             <StackPanel Visibility="{Binding HasAt, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">

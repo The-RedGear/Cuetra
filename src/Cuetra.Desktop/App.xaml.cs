@@ -160,6 +160,12 @@ public partial class App : Application
             await Views.ObsPickerAudit.RunAsync(shell, _session, _services, pickersAudit);
             return;
         }
+        // --ui-audit-name-pickers folder: step editors whose settings name something, each list dropped open, both themes.
+        if (ArgValue(e.Args, "--ui-audit-name-pickers") is { } namesAudit)
+        {
+            await Views.NamePickerAudit.RunAsync(shell, _session, namesAudit);
+            return;
+        }
         // --ui-audit-sounds folder: Edit sound, the Add filter picker, Play sound and Edit voice with filters, both themes. Plays nothing.
         if (ArgValue(e.Args, "--ui-audit-sounds") is { } soundsAudit)
         {

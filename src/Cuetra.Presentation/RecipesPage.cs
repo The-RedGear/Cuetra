@@ -895,7 +895,7 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
         return string.IsNullOrWhiteSpace(name) ? lines : $"{name.Trim()}   ({lines})";
     }
 
-    internal static string Summarize(Step s) => s.Kind switch
+    internal static string Summarize(Step s, Func<string, string?>? recipeName = null) => s.Kind switch
     {
         "chat.send" => $"\"{s.Arg("text")}\"" + (s.Arg("reply") == "true" ? " as a reply" : ""),
         "log" => s.Arg("message") ?? "",
@@ -912,20 +912,20 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
         "case" => s.Arg("otherwise") == "true" ? "otherwise" : s.Arg("values") ?? "",
         "repeat" => $"{s.Arg("times")} times",
         "foreach" => s.Arg("items") ?? "",
-        "run" => s.Arg("to") is { Length: > 0 } to ? $"{s.Arg("recipe")}: {to}" : s.Arg("recipe") ?? "",
+        "run" => s.Arg("to") is { Length: > 0 } to ? $"{RecipeOf(s, recipeName)}: {to}" : RecipeOf(s, recipeName) ?? "",
         "web.fetch" => $"{(s.Arg("method") is { Length: > 0 } m ? m : "GET")} {s.Arg("url")}",
         "file.read" => $"{s.Arg("read") ?? "whole file"} of {s.Arg("path")}",
         "file.write" => $"{s.Arg("mode") ?? "add a line"} in {s.Arg("path")}",
         "file.exists" => s.Arg("path") ?? "",
-        "recipe.state" or "trigger.state" => $"{s.Arg("recipe")}{(s.Arg("trigger") is { Length: > 0 } t ? ", trigger " + t : "")}: {s.Arg("turn") ?? "off"}",
+        "recipe.state" or "trigger.state" => $"{RecipeOf(s, recipeName)}{(s.Arg("trigger") is { Length: > 0 } t ? ", trigger " + t : "")}: {s.Arg("turn") ?? "off"}",
         "recipe.group.state" or "command.group.state" => $"{s.Arg("group")}: {s.Arg("turn") ?? "off"}",
         "command.state" => $"{s.Arg("command")}: {s.Arg("turn") ?? "off"}",
         "queue.state" => $"{s.Arg("action") ?? "pause"} {s.Arg("queue")}",
-        "recipe.if" => s.Arg("recipe") ?? "",
+        "recipe.if" => RecipeOf(s, recipeName) ?? "",
         "command.if" => s.Arg("command") ?? "",
         "queue.if" => s.Arg("queue") ?? "",
-        "state.set" => $"{s.Arg("recipe")}: {s.Arg("to") ?? "flip"}",
-        "state.if" => $"{s.Arg("recipe")} is {s.Arg("state")}",
+        "state.set" => $"{RecipeOf(s, recipeName)}: {s.Arg("to") ?? "flip"}",
+        "state.if" => $"{RecipeOf(s, recipeName)} is {s.Arg("state")}",
         "points.add" or "points.remove" or "points.spend" => $"{s.Arg("amount")} {s.Arg("currency")}",
         "points.get" or "points.top" => s.Arg("currency") ?? "",
         "timer.start" or "timer.pause" or "timer.reset" => s.Arg("timer") ?? "",
@@ -942,6 +942,13 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
         "watchtime.reset" => $"{Who(s)}, {s.Arg("count") ?? "this stream"}",
         _ => Plain(s),
     };
+
+    /// <summary>A step's recipe by the name you gave it, not its file id. A %variable% or a recipe that is gone shows as written.</summary>
+    static string? RecipeOf(Step s, Func<string, string?>? recipeName) =>
+        s.Arg("recipe") is { } id && recipeName is not null && !id.Contains('%') && recipeName(id.Trim()) is { Length: > 0 } name ? name : s.Arg("recipe");
+
+    /// <summary>The name of the recipe with this id, for step summaries.</summary>
+    internal string? RecipeName(string id) => _s.Host.Runtime.Find(id)?.Name;
 
     /// <summary>
     /// The quiet line beside a step's name for steps without their own wording: only the values you

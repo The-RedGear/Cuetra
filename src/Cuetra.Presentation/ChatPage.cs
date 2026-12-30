@@ -1367,20 +1367,11 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     IReadOnlyList<QuickButton> MessageActions(ChatLine line)
     {
         if (line.IsNote || line.Message is not { } m) return Array.Empty<QuickButton>();
-        var on = new[] { m.Platform };
-        var user = m.Author.Login;
-        // Like Streamer.bot: your quick actions first, as their own colored buttons (ones you set to
-        // Collapse wait in the ⋮ menu), then reply and moderation on viewers' messages. Yours work on
-        // every message, your own and simulated ones too.
-        var list = Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Message)
+        // The buttons on hover are your quick actions only (ones you set to Collapse wait in the menu).
+        // Reply, Delete message and Time out live in the right-click menu. Yours work on every message,
+        // your own and simulated ones too.
+        return Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Message)
             .Where(q => q.On(m.Platform) && !q.Collapsed).Select(q => Button(q, m, null)).ToList();
-        if (!m.IsSelf && !m.Simulated)
-        {
-            list.Add(new("Reply", new IconImage("reply", "\uE97A", null), null, new RelayCommand(() => Draft = $"@{m.Author.DisplayName} " + Draft)));
-            list.Add(Mod("Time out for 10 minutes", Glyphs.Timer, () => _s.Host.Slash.RunAsync($"/timeout {user} 600", on, SlashFrom.RealLine)));
-            list.Add(Mod("Delete message", Glyphs.Delete, () => _s.Host.Slash.DeleteAsync(m)));
-        }
-        return list;
     }
 
     IReadOnlyList<QuickButton> EventActions(ChatLine line)
@@ -1437,20 +1428,23 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
                     }), IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color));
                 list.Add(MenuEntry.Separator);
             }
-            if (!m.IsSelf && !m.Simulated)
+            if (!m.Simulated)
             {
                 var on = new[] { m.Platform };
                 var user = m.Author.Login;
                 MenuEntry Slash(string header, string glyph, string line) => MenuEntry.Do(header, () => _ = RunSlash(line, on), glyph);
-                list.Add(MenuEntry.Do("Reply", () => Draft = $"@{c.Author} " + Draft, Glyphs.Chat));
-                list.Add(MenuEntry.Sub("Moderate", "\uEA18",
-                    Slash("Time out 1 minute", Glyphs.Timer, $"/timeout {user} 60"),
-                    Slash("Time out 10 minutes", Glyphs.Timer, $"/timeout {user} 600"),
-                    Slash("Time out 1 hour", Glyphs.Timer, $"/timeout {user} 3600"),
-                    MenuEntry.Do("Delete message", () => _ = Run(() => _s.Host.Slash.DeleteAsync(m)), Glyphs.Delete),
-                    MenuEntry.Separator,
-                    Slash("Ban", "\uE8F8", $"/ban {user}"),
-                    Slash("Unban", "\uE8F8", $"/unban {user}")));
+                if (!m.IsSelf) list.Add(MenuEntry.Do("Reply", () => Draft = $"@{c.Author} " + Draft, "\uE97A"));
+                list.Add(MenuEntry.Do("Delete message", () => _ = Run(() => _s.Host.Slash.DeleteAsync(m)), Glyphs.Delete));
+                if (!m.IsSelf)
+                {
+                    list.Add(MenuEntry.Sub("Time out", Glyphs.Timer,
+                        Slash("1 minute", Glyphs.Timer, $"/timeout {user} 60"),
+                        Slash("10 minutes", Glyphs.Timer, $"/timeout {user} 600"),
+                        Slash("1 hour", Glyphs.Timer, $"/timeout {user} 3600")));
+                    list.Add(MenuEntry.Sub("Ban", "\uE8F8",
+                        Slash("Ban", "\uE8F8", $"/ban {user}"),
+                        Slash("Unban", "\uE8F8", $"/unban {user}")));
+                }
                 if (m.Platform == "twitch")
                     list.Add(MenuEntry.Sub("Twitch", Glyphs.Twitch,
                         Slash("Shoutout", "\uE789", $"/shoutout {user}"),
@@ -1458,8 +1452,8 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
                         Slash("Remove VIP", "\uEB51", $"/unvip {user}"),
                         Slash("Make moderator", "\uEA18", $"/mod {user}"),
                         Slash("Remove moderator", "\uEA18", $"/unmod {user}")));
+                list.Add(MenuEntry.Separator);
             }
-            list.Add(MenuEntry.Separator);
         }
         else if (c.Event is { } ev)
         {

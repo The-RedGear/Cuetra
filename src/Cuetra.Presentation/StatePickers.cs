@@ -22,13 +22,25 @@ public sealed class StatePickers(Func<string, Recipe?> find)
         void Refresh()
         {
             target.Recheck();
-            target.SetOffer(true, Choices(kind, Picked(recipe), target.Value), null);
+            target.OfferNames(Named(kind, Picked(recipe)));
         }
         Refresh();
         recipe.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) Refresh(); };
     }
 
-    Recipe? Picked(ArgField recipe) => recipe.Value.Trim() is { Length: > 0 } id && !id.Contains('%') ? find(id) : null;
+    Recipe? Picked(ArgField recipe) => recipe.Stored is { Length: > 0 } id && !id.Contains('%') ? find(id) : null;
+
+    /// <summary>The choices in words: Turn on, Turn off, Flip, Go to Intro. Each saves its short value. Exposed for tests.</summary>
+    internal static IReadOnlyList<KeyValuePair<string, string>> Named(string kind, Recipe? r)
+    {
+        var words = r is null ? new List<(string Value, string Label)>() : RecipeStates.DoesChoices(r).ToList();
+        if (r?.Type == RecipeType.Router) words.Add((RecipeStates.Route, "Pick by its rules"));
+        return Choices(kind, r, null).Select(v => KeyValuePair.Create(v,
+            kind == "state.if" ? Word(v) : words.FirstOrDefault(w => w.Value.Equals(v, StringComparison.OrdinalIgnoreCase)).Label ?? Word(v))).ToList();
+    }
+
+    /// <summary>On and Off read as words; a state's own name shows as you wrote it.</summary>
+    static string Word(string v) => v.Equals(RecipeStates.On, StringComparison.OrdinalIgnoreCase) ? "On" : v.Equals(RecipeStates.Off, StringComparison.OrdinalIgnoreCase) ? "Off" : v;
 
     /// <summary>What a step can ask the recipe for. Exposed for tests.</summary>
     internal static IReadOnlyList<string> Choices(string kind, Recipe? r, string? current)

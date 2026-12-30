@@ -244,9 +244,9 @@ public class SimulatedClickTests
         await using var app = await App.Open(statsLive: false);
         await app.Line(simulated: true);
         var real = await app.Line(simulated: false);
-        real.Actions.Single(a => a.Label.StartsWith("Time out")).Run.Execute(null);
+        app.Shell.Chat.MenuFor(real)!.Click("Time out", "10 minutes");
         await PresentationTests.Until(() => app.Calls.Count == 1);
-        app.Shell.Chat.MenuFor(real)!.Click("Moderate", "Ban");
+        app.Shell.Chat.MenuFor(real)!.Click("Ban", "Ban");
         await PresentationTests.Until(() => app.Calls.Count == 2);
         using var http = Dock(app);
         await Post(http, "mod", new { action = "timeout", line = real.Message!.Id, seconds = 60 });

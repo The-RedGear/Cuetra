@@ -21,7 +21,7 @@ public enum SpeechStatus { Waiting, Making, Speaking, Done, Failed, Skipped, Cle
 /// <param name="Roles">The viewer's roles, for role voices.</param>
 public sealed record SpeechAsk(string Text, string? Voice = null, string? Who = null, string? Platform = null, string? Origin = null, int SpeedChange = 0, int VolumePercent = 100,
     int PitchChange = 0, string? Device = null, SpeechPriority Priority = SpeechPriority.Normal, bool UseFilter = true, string? From = null,
-    string? Login = null, IReadOnlyList<string>? Roles = null, IReadOnlyList<AudioFilter>? Filters = null);
+    string? Login = null, IReadOnlyList<string>? Roles = null, IReadOnlyList<AudioFilter>? Filters = null, string? Batch = null);
 
 /// <summary>Normal waits its turn; Next goes before everything waiting; Now also stops what is speaking.</summary>
 public enum SpeechPriority { Normal, Next, Now }
@@ -81,7 +81,7 @@ public sealed class SpeechMessage
     internal SpeechMessage(string id, string text, SpeechAsk ask, DateTimeOffset created, IReadOnlyList<SpeechPart> parts)
     {
         Id = id; Text = text; Who = ShownWho = ask.Who; Platform = ask.Platform; Origin = ask.Origin; Created = created; Parts = parts;
-        From = ask.From ?? SpeechFrom.Recipe; Device = ask.Device; Filters = ask.Filters;
+        From = ask.From ?? SpeechFrom.Recipe; Device = ask.Device; Filters = ask.Filters; Batch = ask.Batch;
         if (PracticeScope.Current is { } scope) { Practice = true; PracticeRun = scope.Token; }
     }
     /// <summary>Asked for by a run set off from simulated chat. You hear it, but the events it raises are simulated too.</summary>
@@ -97,6 +97,8 @@ public sealed class SpeechMessage
     internal IReadOnlyList<AudioFilter>? Filters { get; }
     /// <summary>What asked for it: one of SpeechFrom's values.</summary>
     public string From { get; }
+    /// <summary>The one Speak step that queued it, so that step can wait for all of its own messages. Null for others.</summary>
+    public string? Batch { get; }
     /// <summary>Where it plays when set: "preview" or a device's name. Null uses the voice's own output.</summary>
     public string? Device { get; }
     public string Id { get; }
@@ -215,6 +217,23 @@ public sealed class SpeechQueue : IAsyncDisposable
     /// <summary>Newest first: what is waiting, what is speaking, then history.</summary>
     public IReadOnlyList<SpeechMessage> Messages { get { lock (_gate) return _all.AsEnumerable().Reverse().ToList(); } }
     public int Waiting { get { lock (_gate) return _all.Count(m => m.IsOpen && m != _current); } }
+
+    /// <summary>
+    /// Waits until no message from this batch (one Speak step) is waiting or speaking, counting ones
+    /// that join while it waits. Other steps' and other voices' messages are not waited for.
+    /// </summary>
+    public async Task WaitForBatchAsync(string batch, CancellationToken ct = default)
+    {
+        while (true)
+        {
+            List<SpeechMessage> open;
+            lock (_gate) open = _all.Where(m => m.IsOpen && string.Equals(m.Batch, batch, StringComparison.Ordinal)).ToList();
+            if (open.Count == 0) return;
+            // A failed or skipped message counts as done here; its own step reports it.
+            await Task.WhenAll(open.Select(m => m.Spoken.ContinueWith(static _ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default)))
+                .WaitAsync(ct).ConfigureAwait(false);
+        }
+    }
     /// <summary>What waits to be said, in the order it will play (not the one speaking now).</summary>
     public IReadOnlyList<SpeechMessage> Queued { get { lock (_gate) return _all.Where(m => m.IsOpen && m != _current).ToList(); } }
 

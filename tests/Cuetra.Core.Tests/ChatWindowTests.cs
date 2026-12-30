@@ -142,7 +142,29 @@ public class ChatWindowViewTests
             var first = shell.Chat.Messages.Single(m => !m.IsEvent);
             Assert.Equal("first", first.Highlight);
             Assert.Equal("Subscriber, 14 months", Assert.Single(first.Badges).Title);
-            Assert.Equal(new[] { "Reply", "Time out for 10 minutes", "Delete message" }, first.Actions.Select(a => a.Label));
+            Assert.Empty(first.Actions);   // hover keeps room for quick actions; reply and moderation are in the menu
+            var menu = shell.Chat.MenuFor(first)!.Select(e => e.Header).Where(h => h.Length > 0).ToList();
+            Assert.Equal(new[] { "Reply", "Delete message", "Time out", "Ban", "Twitch" }, menu.Take(5));
+        }
+    }
+
+    [Fact]
+    public async Task Your_own_message_menu_has_no_double_line_and_offers_delete_but_not_time_out()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            host.Store.Save(new Recipe { Id = "say", Name = "Say", Triggers = { new Trigger { Kind = TriggerKind.Event, Type = Core.Chat.QuickActions.Message, Name = "Read Message", Collapse = true } } });
+            host.ReloadRecipes();
+            await host.Chat.IngestAsync(Make.Chat("theredgear", "test") with { IsSelf = true });
+            await PresentationTests.Until(() => shell.Chat.Messages.Count == 1);
+            var menu = shell.Chat.MenuFor(shell.Chat.Messages[0])!;
+            for (var i = 1; i < menu.Count; i++) Assert.False(menu[i].IsSeparator && menu[i - 1].IsSeparator, "two lines in a row at " + i);
+            var headers = menu.Select(e => e.Header).ToList();
+            Assert.Contains("Delete message", headers);
+            Assert.DoesNotContain("Time out", headers);
+            Assert.DoesNotContain("Reply", headers);
         }
     }
 }

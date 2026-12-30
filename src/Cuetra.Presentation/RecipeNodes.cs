@@ -209,7 +209,7 @@ public sealed class NodeGraph
             var box = new NodeBox(_page, kind, $"{key}/{i}")
             {
                 Step = step, Parent = list, Container = container, OriginX = ox, OriginY = oy,
-                Title = info?.Title ?? step.Kind, Summary = RecipesViewModel.Summarize(step), Category = info?.Category ?? "Other",
+                Title = info?.Title ?? step.Kind, Summary = RecipesViewModel.Summarize(step, _page.RecipeName), Category = info?.Category ?? "Other",
                 Enabled = step.Enabled, TextColor = _page.StepLook.TextColor(step, step.Enabled), Faded = _page.StepLook.Fades(step.Enabled), IsFailed = _page.IsFailedStep(step), IsRandom = kind == NodeKind.Group && GroupStep.IsRandom(step),
             };
             box.X = spot is not null ? ox + spot.X : cx;

@@ -82,7 +82,38 @@ public class RunSwitchToTests
             recipe.Value = "lamp";
             Assert.True(to.IsShown);
             Assert.True(to.IsChoice);
-            Assert.Equal(new[] { "flip", "on", "off" }, to.Choices);
+            Assert.Equal(new[] { "Flip", "Turn on", "Turn off" }, to.Choices);
+            to.Value = "Turn off";
+            Assert.Equal("off", to.Stored);
+        }
+    }
+
+    [Fact]
+    public async Task Recipe_boxes_show_the_name_you_gave_the_recipe_and_save_its_id()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            session.Host.Store.Save(new Recipe { Id = "sock-puppet", Name = "Sock Puppet", Type = RecipeType.Switch,
+                States = new() { new() { Name = "On" }, new() { Name = "Off" } } });
+            session.Host.ReloadRecipes();
+            var none = Array.Empty<string>();
+            var names = new[] { KeyValuePair.Create("sock-puppet", "Sock Puppet") };
+            var step = new Step { Kind = "run", Args = { ["recipe"] = "sock-puppet", ["to"] = "on" } };
+            var dialog = new StepEditorDialog(Catalog.Step("run"), step, new EditorChoices(new[] { "sock-puppet" }, none, none, RecipeNames: names), session.Host.Steps, isNew: false, ui);
+            new StatePickers(id => session.Host.Runtime.Find(id)).Bind(dialog, "run");
+            var recipe = dialog.Fields.Single(f => f.Spec.Name == "recipe");
+            var to = dialog.Fields.Single(f => f.Spec.Name == "to");
+
+            Assert.Equal("Sock Puppet", recipe.Value);
+            Assert.Equal(new[] { "Sock Puppet" }, recipe.Choices);
+            Assert.Equal("Turn on", to.Value);
+
+            to.Value = "Flip";
+            dialog.Ok.Execute(null);
+            Assert.Equal("sock-puppet", dialog.Result!.Arg("recipe"));
+            Assert.Equal("flip", dialog.Result!.Arg("to"));
+            Assert.Equal("Sock Puppet: flip", RecipesViewModel.Summarize(dialog.Result!, id => session.Host.Runtime.Find(id)?.Name));
         }
     }
 }

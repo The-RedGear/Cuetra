@@ -95,7 +95,7 @@ public sealed class StepItem : IHasMenu
     public string Title => IsBranch ? (Branch == "then" ? "True result" : "False result") : Step is null ? "" : Catalog.Step(Step.Kind)?.Title ?? Step.Kind;
     public string CountText => IsBranch ? $"({Parent.Count})" : "";
     public string Category => Step is null ? "" : Catalog.Step(Step.Kind)?.Category ?? "Other";
-    public string Summary => Step is null ? (IsBranch ? "" : "Empty. Right-click to add a step inside, or drop one here.") : RecipesViewModel.Summarize(Step);
+    public string Summary => Step is null ? (IsBranch ? "" : "Empty. Right-click to add a step inside, or drop one here.") : RecipesViewModel.Summarize(Step, _page.RecipeName);
     public bool Enabled => Step?.Enabled ?? Owner?.Enabled ?? true;
 
     /// <summary>Settings > Recipes colors: a Comment's color, or the turned-off color. Null: the usual text color.</summary>
@@ -118,7 +118,7 @@ public sealed class StepItem : IHasMenu
 public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<string> Currencies, IReadOnlyList<string> Timers, IReadOnlyList<string>? Groups = null, IReadOnlyList<string>? Subathons = null, IReadOnlyList<string>? Personalities = null, IReadOnlyList<string>? Webhooks = null,
     IReadOnlyList<KeyValuePair<string, string>>? Rewards = null, IReadOnlyList<string>? Voices = null, IReadOnlyList<string>? Devices = null, IReadOnlyList<string>? MyVoices = null, IReadOnlyList<string>? Sounds = null,
     IReadOnlyList<string>? RewardModes = null, IReadOnlyList<string>? RewardScenes = null, IReadOnlyList<string>? RewardTags = null,
-    IReadOnlyList<KeyValuePair<string, string>>? Goals = null)
+    IReadOnlyList<KeyValuePair<string, string>>? Goals = null, IReadOnlyList<KeyValuePair<string, string>>? RecipeNames = null)
 {
     /// <summary>Goals by name; ones that share a name also show their id. A goal that is gone keeps its id, so nothing is lost on Save.</summary>
     internal string GoalName(string? id) => id is null ? "" : (Goals ?? []).FirstOrDefault(g => g.Key.Equals(id.Trim(), StringComparison.OrdinalIgnoreCase)).Value ?? id;
@@ -775,7 +775,58 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         _s.Host.Rewards.ModesInUse(),
         _s.Host.Rewards.ScenesInUse(),
         _s.Host.Rewards.TagsInUse(),
-        GoalChoices());
+        GoalChoices(),
+        RecipeNameChoices());
+
+    /// <summary>Recipes by name, saved by id. Two recipes with one name also show their id, so each can be picked.</summary>
+    IReadOnlyList<KeyValuePair<string, string>> RecipeNameChoices()
+    {
+        var recipes = _s.Host.Runtime.Recipes;
+        return recipes.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(r => KeyValuePair.Create(r.Id, string.IsNullOrWhiteSpace(r.Name) ? r.Id
+                : recipes.Count(o => string.Equals(o.Name, r.Name, StringComparison.OrdinalIgnoreCase)) > 1 ? $"{r.Name} ({r.Id})" : r.Name.Trim()))
+            .ToList();
+    }
+
+    /// <summary>The names a text setting can pick from: what the show has, plus what other steps already use.</summary>
+    IReadOnlyList<string> NamesFor(NameList list)
+    {
+        var h = _s.Host;
+        var all = h.Runtime.Recipes;
+        var commands = all.SelectMany(r => r.Triggers).Where(t => t.Kind == TriggerKind.Command).ToList();
+        IEnumerable<string?> made;
+        try
+        {
+            made = list switch
+            {
+                NameList.RecipeGroup => all.Select(r => r.Group),
+                NameList.CommandGroup => commands.Select(t => t.Group),
+                NameList.Command => commands.Select(t => t.Command),
+                NameList.Queue => h.Runtime.QueueDefinitions.Select(q => q.Name).Concat(all.Select(r => r.Queue)),
+                NameList.Global => h.Variables.Globals.Select(g => g.Name),
+                NameList.ViewerVariable => h.Variables.ViewerVariables.Select(v => v.Name),
+                NameList.CustomEvent => all.SelectMany(r => r.Triggers).Where(t => t.Kind == TriggerKind.Event && string.Equals(t.Type, Cuetra.Core.Recipes.Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase)).Select(t => t.EventName).Where(n => n != "*"),
+                NameList.Giveaway => h.Tools.Giveaways.Select(g => g.Name),
+                NameList.RequestList => h.Tools.Lists.Select(l => l.Name),
+                NameList.Vote => h.Kit.OpenVotes().Select(v => v.Name),
+                NameList.CreditsSection => Cuetra.Core.Tools.CreditsService.BuiltIn.Select(b => b.Title).Concat(h.Credits.Sections().Select(s => s.Title)),
+                NameList.Reward => h.Rewards.Rewards.Select(r => r.Name),
+                NameList.RewardGroup => h.Rewards.Rewards.Select(r => r.Group),
+                NameList.FileWatcher => h.Files.Watchers.Select(w => w.Name),
+                NameList.FileTail => h.Files.Tails.Select(t => t.Name),
+                NameList.ProcessWatcher => h.Processes.Processes.Select(p => p.Name),
+                NameList.SocketClient => h.Sockets.Clients.Select(c => c.Name),
+                NameList.SocketServer => h.Sockets.Servers.Select(s => s.Name),
+                NameList.MidiOutput => h.Midi.OutputSetups.Select(d => d.Name),
+                NameList.VoiceCommand => h.VoiceControl.Settings.Commands.Select(c => c.Name),
+                NameList.Voice => h.Speech.VoiceNames(),
+                NameList.IncomingWebhook => h.Webhooks.All.Select(w => w.Name),
+                _ => [],
+            };
+        }
+        catch (InvalidOperationException) { made = []; }
+        return NameLists.Tidy(made.Concat(NameLists.UsedIn(all, list)));
+    }
 
     IReadOnlyList<KeyValuePair<string, string>> GoalChoices()
     {
@@ -788,6 +839,9 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         try { return _s.Host.Speech.Output?.Devices() ?? Array.Empty<string>(); }
         catch (InvalidOperationException) { return Array.Empty<string>(); }
     }
+
+    /// <summary>The step editor as Edit opens it, with every list filled in. For checks and audits.</summary>
+    public StepEditorDialog EditorFor(Step step) => NewStepEditor(Catalog.Step(step.Kind), step, isNew: false, showWeight: false);
 
     StepEditorDialog NewStepEditor(StepInfo? info, Step step, bool isNew, bool showWeight)
     {
@@ -802,6 +856,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         };
         new ObsPickers(_s, _ui).Bind(dialog, step.Kind);
         new StatePickers(id => _s.Host.Runtime.Find(id)).Bind(dialog, step.Kind);
+        new NamePickers(NamesFor).Bind(dialog, step.Kind);
         return dialog;
     }
 
@@ -988,7 +1043,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         // Triggers that need nothing typed in (raid, sub, any event) go straight in.
         if (info.Kind is TriggerKind.Command or TriggerKind.Timer || info.Type is EventTypes.ChatMessage or Hotkey.Type)
         {
-            var dialog = new TriggerEditorDialog(trigger, info, Choices(), isNew: true) { Variables = Panel() };
+            var dialog = new TriggerEditorDialog(trigger, info, Choices(), isNew: true) { Variables = Panel(), Names = NamesFor };
             _ui.ShowDialog(dialog);
             if (!dialog.Accepted) return;
             trigger = dialog.Result!;
@@ -1007,6 +1062,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         var dialog = new TriggerEditorDialog(item.Trigger, Catalog.TriggerFor(item.Trigger), Choices(), isNew: false)
         {
             Variables = Panel(),
+            Names = NamesFor,
             Reset = users => _s.Host.Runtime.Counters.Update(key + (users ? ":users" : ":total"), null, false)
         };
         _ui.ShowDialog(dialog);
@@ -1322,6 +1378,30 @@ public sealed class ArgField : ObservableObject
         LiveHelp = liveHelp;
         foreach (var n in new[] { nameof(IsChoice), nameof(IsPlain), nameof(Choices), nameof(ManyChoices), nameof(HelpText), nameof(HelpInline), nameof(HasHelpTip) }) Raise(n);
     }
+    IReadOnlyList<KeyValuePair<string, string>>? _names;
+
+    /// <summary>
+    /// A list that shows names but saves something else: recipes by name (saved as their id), Switch to
+    /// as Turn on (saved as on). Each pair is what is saved, then what is shown. What you type that is no
+    /// name on the list is saved as typed.
+    /// </summary>
+    internal void OfferNames(IReadOnlyList<KeyValuePair<string, string>> names, Func<string?>? liveHelp = null)
+    {
+        _names = names;
+        var shown = Shown(_value);
+        if (!string.Equals(shown, _value, StringComparison.Ordinal)) { _value = shown; Raise(nameof(Value)); Raise(nameof(PickedChoice)); }
+        var list = names.Select(n => n.Value).ToList();
+        if (_value.Trim() is { Length: > 0 } c && !c.Contains('%') && !list.Contains(c, StringComparer.OrdinalIgnoreCase)) list.Add(c);
+        SetOffer(true, list, liveHelp);
+    }
+
+    string Shown(string stored) => _names is null || stored.Contains('%') ? stored
+        : _names.FirstOrDefault(n => n.Key.Equals(stored.Trim(), StringComparison.OrdinalIgnoreCase)) is { Value: { } name } ? name : stored;
+
+    /// <summary>What Save writes: the id or value behind the picked name.</summary>
+    public string Stored => _names is null || _value.Contains('%') ? _value.Trim()
+        : _names.FirstOrDefault(n => n.Value.Equals(_value.Trim(), StringComparison.OrdinalIgnoreCase)) is { Key: { } key } ? key : _value.Trim();
+
     /// <summary>Voices and sound devices: a list to pick from, with a search box once it is long.</summary>
     public bool IsPickList => Spec.Kind is ArgKind.Voice or ArgKind.AudioDevice && !_useVariable;
     public bool ManyChoices => Choices.Count > 8;
@@ -1452,6 +1532,8 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
             ArgKind.AudioDevice => WithCurrent(choices.Devices ?? new[] { Cuetra.Core.Voice.SpeechFrom.StreamOutput, Cuetra.Core.Voice.SpeechFrom.PreviewOutput }, step.Arg(a.Name)),
             _ => Array.Empty<string>(),
         })).ToList();
+        if (choices.RecipeNames is { } recipeNames)
+            foreach (var f in Fields.Where(f => f.Spec.Kind == ArgKind.Recipe)) f.OfferNames(recipeNames);
         foreach (var f in Fields.Where(f => f.Spec.Kind is ArgKind.Icon or ArgKind.Color))
         {
             f.ResolveIcon = id => IconImage.ResolveOrNone(id, Icons);
@@ -1700,6 +1782,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
                 continue;
             }
             if (f.Spec.Kind == ArgKind.Goal && v.Length > 0 && !f.UseVariable) v = _choices.GoalId(v);
+            else if (!f.IsLong) v = f.Stored;
             if (v.Length > 0) step.Args[f.Spec.Name] = f.IsLong ? f.Value : v;
         }
         foreach (var o in Others)
@@ -1974,6 +2057,38 @@ public sealed class TriggerEditorDialog : DialogViewModel
         : "Event name, from Fire custom event (empty for any)";
     public string EventName { get => _eventName; set => Set(ref _eventName, value); }
     string _eventName = "";
+
+    /// <summary>Where the name lists come from. Set by the Recipes page.</summary>
+    public Func<NameList, IReadOnlyList<string>>? Names { get; init; }
+
+    /// <summary>Which list the Which box offers: webhooks, clients, servers, programs, tails, watchers or custom events.</summary>
+    internal NameList EventNameList => IsWebhook ? NameList.IncomingWebhook
+        : IsSocket ? (Type.Trim().StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) ? NameList.SocketClient : NameList.SocketServer)
+        : IsProcess ? NameList.ProcessWatcher
+        : IsWatcher ? (Type.Trim().StartsWith("file-io.", StringComparison.OrdinalIgnoreCase) ? NameList.FileTail : NameList.FileWatcher)
+        : NameList.CustomEvent;
+
+    /// <summary>The names to pick from for the Which box. It still takes a name typed by hand.</summary>
+    public IReadOnlyList<string> EventNameChoices => IsCustomEvent && Names is not null ? Names(EventNameList) : Array.Empty<string>();
+
+    /// <summary>Your viewer groups, for the allowed groups list.</summary>
+    public IReadOnlyList<string> ViewerGroups => _choices.Groups ?? Array.Empty<string>();
+
+    /// <summary>Picking a group from the list adds it to Viewer groups, once.</summary>
+    public string? AddGroup
+    {
+        get => null;
+        set
+        {
+            if (value?.Trim() is not { Length: > 0 } g) return;
+            var have = GroupList.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+            if (!have.Contains(g, StringComparer.OrdinalIgnoreCase)) have.Add(g);
+            GroupList = string.Join(", ", have);
+            Raise(nameof(GroupList));
+            Raise(nameof(AddGroup));
+        }
+    }
+
     public IReadOnlyList<string> Timers { get; }
     public IReadOnlyList<string> EventTypes => EventTypeChoices;
     public IReadOnlyList<string> Sources => SourceChoices;
@@ -1988,7 +2103,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
     public string Gesture { get; set; } = "";
-    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsGoal)); Raise(nameof(AtHint)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel)); Raise(nameof(HasGif));
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsGoal)); Raise(nameof(AtHint)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(EventNameChoices)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel)); Raise(nameof(HasGif));
                     RefreshVoiceList(); } } }
     public string Source { get => _source; set => Set(ref _source, value); }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }

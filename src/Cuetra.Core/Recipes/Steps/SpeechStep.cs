@@ -13,6 +13,8 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
     public static readonly string[] SwapActions = ["start", "end"];
     public const string StreamOutput = SpeechFrom.StreamOutput, PreviewOutput = SpeechFrom.PreviewOutput;
 
+    const string WaitAllHelp = "Also waits for more messages from this same step that line up meanwhile, so a character on screen stays up until the last one is read. Other voices and steps are not waited for.";
+
     public static readonly StepInfo[] Definitions =
     [
         new("tts.speak", "Sound", "Speak text", "Read text aloud in the speech queue on the Voice page, like a viewer's message or %user% just followed. Messages wait their turn, so two never talk over each other. [Voice name] tags in the text switch voices and [sound] tags play your sounds. Links are read as \"link\". Sets %speechId%, and %speechSkipped% to true when it was not queued.", [
@@ -27,6 +29,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
             new("filters", "Filters", ArgKind.Filters, Help: "Audio filters on this message, after the voice's own. [sound] tags in it get them too."),
             new("filter", "Spam filter", ArgKind.Bool, Default: "true", Help: "Rules set to Voice or Both check this text.") { Section = "Queue" },
             new("wait", "Wait until said", ArgKind.Bool, Default: "false"),
+            new("waitAll", "Wait for its whole queue", ArgKind.Bool, Default: "false", Help: WaitAllHelp) { ShownWhen = "wait" },
             new("maxWaiting", "Skip when this many wait", ArgKind.Number, Help: "Not queued when the queue already has this many waiting. Empty always queues.") { Min = 1, SliderTo = 20 }]),
         new("tts.read-chat", "Sound", "Read chat message", "Read a viewer's chat message aloud in their own voice: the voice they picked or you gave them on Voice > Viewer voices, else their role's voice, else your default. Put it on a Chat message trigger. [Voice] tags switch voices and [sound] tags play sounds. Sets %speechId%, and %speechSkipped% to true when it was not read.", [
             new("text", "Message", ArgKind.LongText, Default: "%message%", Help: "Empty reads %message%."),
@@ -38,6 +41,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
             new("maxLength", "Read at most (characters)", ArgKind.Number, Help: "Longer messages are cut. Empty reads up to " + MaxLength + ".") { Min = 10, Max = MaxLength, SliderTo = 300 },
             new("filter", "Spam filter", ArgKind.Bool, Default: "true") { Section = "Queue" },
             new("wait", "Wait until said", ArgKind.Bool, Default: "false"),
+            new("waitAll", "Wait for its whole queue", ArgKind.Bool, Default: "false", Help: WaitAllHelp) { ShownWhen = "wait" },
             new("maxWaiting", "Skip when this many wait", ArgKind.Number, Help: "Busy chat: not read when the queue already has this many waiting.") { Min = 1, SliderTo = 20 }]),
         new("tts.viewer-voice", "Sound", "Viewer voice", "Give a viewer their own voice for everything of theirs read aloud, take it away, or look it up. For a !voice command: Set, with %input0% as the voice; a name that does not exist, or that viewers cannot pick on the Viewer voices page, sets %viewerVoiceOk% to false and %viewerVoiceProblem%, so the recipe can tell them. Sets %viewerVoice% and %viewerVoiceBefore%.", [
             new("action", "Do", ArgKind.Choice, true, Default: ViewerActions[0], Choices: ViewerActions),
@@ -398,6 +402,8 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
         var volume = Number("volume", 100, 0, 100, "volume");
         var voice = ctx.OptionalArg(step, "voice")?.Trim();
         var wait = Flag("wait", false);
+        var waitAll = wait && Flag("waitAll", false);
+        var batch = $"{ctx.Recipe.Id}#{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(step)}";
         var filter = Flag("filter", true);
         var priority = (ctx.OptionalArg(step, "priority")?.Trim().ToLowerInvariant()) switch
         {
@@ -432,6 +438,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
                 if (ctx.QueueSpeechOnly || !wait) return StepOutcome.Continue;
                 try { await ready.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false); }
                 catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
+                if (waitAll && ready.Batch is { } readyBatch) await queueNow.WaitForBatchAsync(readyBatch, ctx.CancellationToken).ConfigureAwait(false);
                 return StepOutcome.Continue;
             }
         }
@@ -449,7 +456,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
         {
             message = queueNow.Speak(new SpeechAsk(text, string.IsNullOrEmpty(voice) ? null : voice,
                 who, Var("platform"), $"{title} in {ctx.Recipe.Name}", rate, volume, pitch, device,
-                ctx.QueueSpeechOnly ? SpeechPriority.Normal : priority, filter, from, login, roles, SoundStep.RenderFilters(ctx, step, queueNow.FilterPresets, title)));
+                ctx.QueueSpeechOnly ? SpeechPriority.Normal : priority, filter, from, login, roles, SoundStep.RenderFilters(ctx, step, queueNow.FilterPresets, title), batch));
         }
         catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
         ctx.Vars["speechId"] = message.Id;
@@ -461,6 +468,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
         if (!wait) return StepOutcome.Continue;
         try { await message.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false); }
         catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
+        if (waitAll) await queueNow.WaitForBatchAsync(batch, ctx.CancellationToken).ConfigureAwait(false);
         return StepOutcome.Continue;
     }
 }

@@ -26,7 +26,7 @@ public sealed class CompactStepsTests
         {
             "text", "voice | playOn", "priority | who",
             "## Sound", "slider rate", "slider pitch", "slider volume", "editor filters",
-            "## Queue", "chips filter wait", "slider maxWaiting",
+            "## Queue", "chips filter wait waitAll", "slider maxWaiting",
         }, dlg.Rows.Select(Show));
 
         // Every setting is still there, once.
