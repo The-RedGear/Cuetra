@@ -36,6 +36,9 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     /// <summary>Every goal as /goals gives it, for a page that just opened. Set by GoalOutputs.</summary>
     public Func<object>? GoalsState { get; set; }
 
+    /// <summary>OBS audio input levels as /audio.json gives them. Set by AudioLevels; reading it keeps levels coming.</summary>
+    public Func<object>? AudioState { get; set; }
+
     /// <summary>Your Twitch ads as /ads.json gives them: next ad, running ad, snoozes. Set by AdOutputs.</summary>
     public Func<object>? AdsState { get; set; }
 
@@ -309,6 +312,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             case "/voice.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(SpeechState?.Invoke() ?? new { speaking = false }));
             case "/timers": return Text("200 OK", "application/json", JsonSerializer.Serialize(TimersState?.Invoke() ?? Array.Empty<object>()));
             case "/ads": return Text("200 OK", "text/html", AdsPage);
+            case "/audio.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(AudioState?.Invoke() ?? new { inputs = Array.Empty<object>() }));
             case "/ads.json": return Text("200 OK", "application/json", JsonSerializer.Serialize(AdsState?.Invoke() ?? new { status = "unknown" }));
             case "/pngtuber": return Text("200 OK", "text/html", PngTuberSource.Html);
             case "/pngtuber.json":

@@ -161,11 +161,13 @@ public sealed class ShowHost : IAsyncDisposable
 
         Mods.RunSteps = (name, steps, simulated) => Runtime.RunStepsAsync(name, steps, null, simulated);
         AudioLevels = new AudioLevels(Runtime, Bus, time);
+        AudioLevels.Outputs(Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Watch = new ShowWatch(Runtime, Bus, () => WatchTime.IsLive, time, runLoop: time is null);
         Window = new ActiveWindow(Runtime, Bus, time, runLoop: time is null);
         Steps.Register(new Recipes.Steps.ActiveWindowStep(Window));
         Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels));
-        Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets) ?? PngTubers.Variable(name);
+        Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels, AudioLevels.GetStep));
+        Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets) ?? PngTubers.Variable(name) ?? AudioLevels.Variable(name);
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
         Ads.Marks = () => global::Cuetra.Core.Ads.AdService.MarksIn(Runtime.Recipes);

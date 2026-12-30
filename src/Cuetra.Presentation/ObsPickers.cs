@@ -120,7 +120,7 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
         "scene" => "scene",
         "source" when kind is "obs.screenshot" => "scene or source",
         "source" when kind is "meld.media" => null, // a file path, not a layer name
-        "input" when kind is Cuetra.Core.Hosting.AudioLevels.IfStep => "audio input",
+        "input" when kind is Cuetra.Core.Hosting.AudioLevels.IfStep or Cuetra.Core.Hosting.AudioLevels.GetStep => "audio input",
         "source" when kind is "obs.filter" or "obs.random-filter" or "obs.filters-off" => "source only", // scenes have their own choice
         "on" => null,
         "source" or "input" or "layer" or "track" or "group" => "source",

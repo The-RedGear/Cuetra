@@ -132,6 +132,57 @@ public class AudioLevelTests
     }
 
     [Fact]
+    public async Task Get_audio_level_the_variable_the_overlay_data_and_the_text_file()
+    {
+        using var d = new TempUserData();
+        var time = new ManualTime();
+        await using var host = new ShowHost(d.Paths, time, writeLogFiles: false);
+        Assert.False(host.AudioLevels.Wanted);
+
+        // A step setting with %audioLevel.name% needs levels, like the steps do.
+        var said = new Recipe { Id = "say", Name = "say" };
+        said.Steps.Add(Make.Step("global.set", ("name", "mic"), ("value", "%audioLevel.Mic-Aux%")));
+        host.Runtime.Load([said]);
+        Assert.True(host.AudioLevels.Wanted);
+
+        host.AudioLevels.Feed("OBS", "Mic/Aux", 0.1f, 0f);       // -20 dB
+        host.AudioLevels.Feed("OBS", "Desktop Audio", 0.5f, 0.5f);
+        await host.Runtime.RunAsync("say");
+        Assert.Equal("-20", host.Variables.GetGlobal("mic")!.Value);
+        Assert.Equal(-20.0, host.AudioLevels.Variable("audioLevel.mic-aux"));
+        Assert.Equal(AudioLevels.Silence, host.AudioLevels.Variable("audioLevel.Nope"));
+        Assert.Null(host.AudioLevels.Variable("somethingElse"));
+
+        var get = await host.Runtime.RunStepsAsync("t", [Make.Step(AudioLevels.GetStep, ("input", "Desktop Audio")), Make.Step("global.set", ("name", "desk"), ("value", "%audioLevel% %audioInput%"))], null, simulated: false);
+        Assert.True(get.Success);
+        Assert.Equal("-6 Desktop Audio", host.Variables.GetGlobal("desk")!.Value);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(host.AudioLevels.Payload());
+        Assert.Contains("\"name\":\"Mic/Aux\"", json);
+        Assert.Contains("\"variable\":\"audioLevel.Mic-Aux\"", json);
+        Assert.Contains("\"db\":-20", json);
+
+        var text = host.AudioLevels.TextPath!;
+        Assert.Contains("Mic/Aux: -20 dB", File.ReadAllText(text));
+        time.Advance(TimeSpan.FromSeconds(2));
+        host.AudioLevels.Feed("OBS", "Mic/Aux", 1f, 1f);
+        Assert.Contains("Mic/Aux: 0 dB", File.ReadAllText(text));
+        Assert.DoesNotContain("Desktop Audio", File.ReadAllText(text));   // OBS stopped sending it
+
+        // A browser source reading /audio.json keeps levels coming for a minute, with no recipe.
+        host.Runtime.Load([]);
+        Assert.False(host.AudioLevels.Wanted);
+        var changes = 0;
+        host.AudioLevels.WantedChanged += () => changes++;
+        Assert.Contains("\"variable\":\"audioLevel.Mic-Aux\"", System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /audio.json HTTP/1.1").Body));
+        Assert.True(host.AudioLevels.Wanted);
+        time.Advance(TimeSpan.FromMinutes(2));
+        host.AudioLevels.Feed("OBS", "Mic/Aux", 1f, 1f);
+        Assert.False(host.AudioLevels.Wanted);
+        Assert.Equal(2, changes);
+    }
+
+    [Fact]
     public void The_trigger_editor_saves_the_input_direction_level_and_hold()
     {
         var trigger = new Trigger { Kind = TriggerKind.Event, Source = AudioLevels.Source, Type = AudioLevels.Type };

@@ -417,6 +417,7 @@ public static class Catalog
         ("obs.monitor", "OBS Studio", null),
         ("obs.audio-track", "OBS Studio", null),
         ("obs.audio-if", "OBS Studio", null),
+        ("obs.audio-get", "OBS Studio", null),
         ("obs.random-filter", "OBS Studio", null),
         ("obs.filters-off", "OBS Studio", null),
         ("slobs.scene", "Streamlabs Desktop", null),

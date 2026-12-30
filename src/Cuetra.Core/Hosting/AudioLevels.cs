@@ -18,6 +18,14 @@ public sealed class AudioLevels
     /// <summary>The event's data names the rule it met, so only triggers with those exact settings run.</summary>
     public const string RuleKey = "audioRule";
     public const string IfStep = "obs.audio-if";
+    public const string GetStep = "obs.audio-get";
+    /// <summary>%audioLevel.Mic-Aux% is Mic/Aux's level now: the input's name with anything but letters, digits, dots and dashes as a dash.</summary>
+    public const string VariablePrefix = "audioLevel.";
+    public const string TextName = "audio.txt";
+    /// <summary>A browser source that read /audio.json keeps levels coming this long.</summary>
+    static readonly TimeSpan AskedFor = TimeSpan.FromMinutes(1);
+    static readonly TimeSpan SendEvery = TimeSpan.FromMilliseconds(100);
+    static readonly TimeSpan WriteEvery = TimeSpan.FromSeconds(1);
     /// <summary>What the meters read at silence. OBS sends 0, which is minus infinity in dB.</summary>
     public const double Silence = -100;
     /// <summary>A level older than this reads as no level at all: OBS stopped sending.</summary>
@@ -30,7 +38,60 @@ public sealed class AudioLevels
     readonly Dictionary<string, (double Db, DateTimeOffset At)> _levels = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, (DateTimeOffset? Since, bool Fired)> _state = new(StringComparer.Ordinal);
     IReadOnlyList<Rule> _rules = [];
-    bool _wanted;
+    bool _wanted, _usedByRecipes, _warned;
+    DateTimeOffset _askedUntil, _sentAt, _writtenAt;
+    string? _written;
+    Recipes.Steps.AlertOverlay? _overlay;
+    string? _textFolder;
+    Activity.ActivityLog? _activity;
+
+    /// <summary>Sends levels to browser sources (the audio event and /audio.json) and to Overlays/Text/audio.txt.</summary>
+    public void Outputs(Recipes.Steps.AlertOverlay overlay, string textFolder, Activity.ActivityLog activity)
+    {
+        _overlay = overlay;
+        _textFolder = textFolder;
+        _activity = activity;
+        overlay.AudioState = () => { Asked(); return Payload(); };
+    }
+
+    public string? TextPath => _textFolder is null ? null : Path.Combine(_textFolder, TextName);
+
+    /// <summary>A browser source read /audio.json: keep levels coming for a minute.</summary>
+    public void Asked()
+    {
+        lock (_gate) _askedUntil = _time.GetUtcNow() + AskedFor;
+        UpdateWanted();
+    }
+
+    /// <summary>Every input's level now, as /audio.json and the audio event give it. Names are part of the overlay format.</summary>
+    public object Payload()
+    {
+        lock (_gate)
+        {
+            var now = _time.GetUtcNow();
+            return new
+            {
+                inputs = _levels.Where(l => now - l.Value.At < Stale).OrderBy(l => l.Key, StringComparer.OrdinalIgnoreCase)
+                    .Select(l => new { name = l.Key, variable = VariablePrefix + Slug(l.Key), db = l.Value.Db, level = Math.Round(Math.Pow(10, l.Value.Db / 20), 4) }).ToList(),
+            };
+        }
+    }
+
+    public static string Slug(string input) => new(input.Trim().Select(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '-').ToArray());
+
+    /// <summary>%audioLevel.Mic-Aux%: an input's level in dB now, or null when the name is not one.</summary>
+    public object? Variable(string name)
+    {
+        if (!name.StartsWith(VariablePrefix, StringComparison.OrdinalIgnoreCase)) return null;
+        var slug = name[VariablePrefix.Length..];
+        lock (_gate)
+        {
+            var now = _time.GetUtcNow();
+            foreach (var (input, l) in _levels)
+                if (Slug(input).Equals(slug, StringComparison.OrdinalIgnoreCase)) return now - l.At < Stale ? l.Db : Silence;
+        }
+        return Silence;   // an input OBS is not sending reads as silence, like a muted mic
+    }
 
     public AudioLevels(RecipeRuntime runtime, EventBus bus, TimeProvider? time = null)
     {
@@ -67,19 +128,32 @@ public sealed class AudioLevels
         var recipes = _runtime.Recipes;
         var rules = recipes.Where(r => r.Enabled).SelectMany(r => r.Triggers.Where(t => t.Enabled)).Select(RuleOf).OfType<Rule>()
             .DistinctBy(r => r.Key).ToList();
-        var wanted = rules.Count > 0 || recipes.Any(r => r.Enabled && Uses(RecipeStates.TopSteps(r)));
-        bool changed;
+        var used = rules.Count > 0 || recipes.Any(r => r.Enabled && Uses(RecipeStates.TopSteps(r)));
         lock (_gate)
         {
             _rules = rules;
             foreach (var k in _state.Keys.Where(k => !rules.Any(r => k.StartsWith(r.Key + "#", StringComparison.Ordinal))).ToList()) _state.Remove(k);
+            _usedByRecipes = used;
+        }
+        UpdateWanted();
+    }
+
+    void UpdateWanted()
+    {
+        bool changed;
+        lock (_gate)
+        {
+            var wanted = _usedByRecipes || _askedUntil > _time.GetUtcNow();
             changed = wanted != _wanted;
             _wanted = wanted;
         }
         if (changed) WantedChanged?.Invoke();
     }
 
-    static bool Uses(IEnumerable<Step> steps) => steps.Any(s => s.Enabled && (s.Kind == IfStep || Uses(s.Then ?? []) || Uses(s.Else ?? []) || Uses(s.Steps ?? [])));
+    /// <summary>The steps, and any step setting with %audioLevel.name%, need levels.</summary>
+    static bool Uses(IEnumerable<Step> steps) => steps.Any(s => s.Enabled && (s.Kind is IfStep or GetStep
+        || s.Args.Values.Any(v => v.Contains("%" + VariablePrefix, StringComparison.OrdinalIgnoreCase))
+        || Uses(s.Then ?? []) || Uses(s.Else ?? []) || Uses(s.Steps ?? [])));
 
     /// <summary>OBS's level (0 to 1, its own scale) as dB, like -20. Silence is -100.</summary>
     public static double ToDb(float level) => level <= 0.00001f ? Silence : Math.Max(Silence, Math.Round(20 * Math.Log10(level), 1));
@@ -102,6 +176,40 @@ public sealed class AudioLevels
     }
 
     /// <summary>One input's levels from an OBS connection, left and right. Called many times a second, so it stays cheap.</summary>
+    void Publish(DateTimeOffset now)
+    {
+        bool send, write, expired;
+        lock (_gate)
+        {
+            send = _overlay is not null && now - _sentAt >= SendEvery;
+            if (send) _sentAt = now;
+            write = _textFolder is not null && now - _writtenAt >= WriteEvery;
+            if (write) _writtenAt = now;
+            expired = _wanted && !_usedByRecipes && _askedUntil <= now;
+        }
+        if (expired) UpdateWanted();   // no browser source asked lately: Live alone decides again
+        if (send) _overlay!.Send("audio", Payload());
+        if (!write) return;
+        string text;
+        lock (_gate)
+            text = string.Join(Environment.NewLine, _levels.Where(l => now - l.Value.At < Stale).OrderBy(l => l.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(l => $"{l.Key}: {l.Value.Db.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} dB"));
+        if (text == _written) return;
+        try
+        {
+            Directory.CreateDirectory(_textFolder!);
+            Storage.AtomicFile.WriteAllText(TextPath!, text);
+            _written = text;
+            _warned = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (_warned) return;
+            _warned = true;
+            _activity?.Warn("audio", $"Could not write {TextName} in Overlays/Text, so an OBS Text source there shows old levels: {ex.Message}");
+        }
+    }
+
     public void Feed(string connection, string input, float left, float right)
     {
         var db = ToDb(Math.Max(left, right));
@@ -125,6 +233,7 @@ public sealed class AudioLevels
                 _state[key] = (since, fired);
             }
         }
+        Publish(now);
         if (fire is null) return;
         foreach (var rule in fire)
             _ = _bus.PublishAsync(new ShowEvent
