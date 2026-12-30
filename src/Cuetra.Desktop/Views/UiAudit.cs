@@ -887,6 +887,7 @@ static class UiAudit
                 ("Editor goal", () => new GoalEditorDialog(host, null, Core.Goals.GoalType.Followers, ui)),
                 ("Editor power-up", () => new PowerUpEditorDialog(host, null, ui) { Color = "#4CC38A" }),
                 ("Editor voice", () => new VoiceEditorDialog(host, null, ui) { Name = "Bot" }),
+                ("Add step menu", () => new MenuLayoutDialog(session.StepMenu, RecipesViewModel.AreaGlyph)),
                 ("Picker power-up", () => new LookDialog(new PowerUpEditorDialog(host, null, ui) { Color = "#4CC38A" })),
                 ("Editor step chat header", () => new StepEditorDialog(Core.Recipes.Catalog.Step("chat.header.show"),
                     new Core.Recipes.Step { Kind = "chat.header.show", Args = { ["text"] = "Make sure to watch %user%'s clip!", ["untilDone"] = "true", ["icon"] = "megaphone", ["color"] = "#EB0028" } },

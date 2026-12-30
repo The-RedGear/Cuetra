@@ -45,6 +45,11 @@ public sealed class Preferences
 
     /// <summary>The streaming apps shown in menus (obs, slobs, meld). Null until you pick: then OBS and the apps in use.</summary>
     public List<string>? StreamingApps { get; set; }
+    /// <summary>Add menus in Settings: the areas in the order picked, and the ones hidden.</summary>
+    public List<string>? StepMenuOrder { get; set; }
+    public List<string>? StepMenuHidden { get; set; }
+    public List<string>? TriggerMenuOrder { get; set; }
+    public List<string>? TriggerMenuHidden { get; set; }
 
     /// <summary>Settings > Navigation: places and pages hidden from the menu ("Rewards", "Connections/Discord").</summary>
     public List<string> HiddenNav { get; set; } = new();

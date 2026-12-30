@@ -533,45 +533,21 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             var groups = area.Where(s => s.Group is not null).GroupBy(s => s.Group!).Select(g => MenuEntry.Sub(g.Key, null, g.Select(Item).ToArray()));
             areas.Add(MenuEntry.Area(area.Key, AreaGlyph(area.Key), area.Key, loose.Concat(groups).ToArray()));
         }
-        AddInGroups(menu, areas, StepAreaGroups);
+        AddInGroups(menu, areas, _s.StepMenu);
         return menu.ToArray();
     }
 
-    /// <summary>
-    /// The Add step menu's areas, in groups split by a line: what viewers see and hear, your platforms
-    /// and apps, your community, the logic of a recipe, then files, this PC and code. Areas from mods
-    /// and anything new go in a last group of their own.
-    /// </summary>
-    internal static readonly string[][] StepAreaGroups =
-    [
-        ["Chat", "Sound", "Voice", "Overlays", "AI"],
-        ["Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Stream Deck"],
-        ["Viewers", "Points and timers", "Giveaways and lists"],
-        ["Flow", "On and off", "Variables", "Text and math"],
-        ["Files and web", "This PC", "Code"],
-    ];
-
-    /// <summary>The Add trigger menu's areas, grouped the same way.</summary>
-    internal static readonly string[][] TriggerAreaGroups =
-    [
-        ["Core", "Chat", "AI"],
-        ["Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "Elgato"],
-        ["Integrations"],
-        ["Cuetra", "Custom"],
-    ];
-
-    static void AddInGroups(List<MenuEntry> menu, List<MenuEntry> areas, string[][] groups)
+    /// <summary>The areas in the groups and order from Add menus in Settings, with a line before each group.</summary>
+    static void AddInGroups(List<MenuEntry> menu, List<MenuEntry> areas, MenuLayout layout)
     {
-        var rest = areas.Where(a => !groups.Any(g => g.Contains(a.Header))).ToList();
-        foreach (var group in groups.Select(g => g.Select(h => areas.FirstOrDefault(a => a.Header == h)).OfType<MenuEntry>().ToList()).Append(rest))
+        foreach (var group in layout.Arrange(areas, a => a.Header))
         {
-            if (group.Count == 0) continue;
             menu.Add(MenuEntry.Separator);
             menu.AddRange(group);
         }
     }
 
-    static string? AreaGlyph(string area) => area switch
+    public static string? AreaGlyph(string area) => area switch
     {
         "Flow" => Glyphs.Command,
         "Chat" => Glyphs.Chat,
@@ -636,11 +612,11 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
                 .Select(g => MenuEntry.Area(g.Key, null, g.Key, g.OrderBy(t => !t.Live).Select(Item).ToArray()));
             areas.Add(MenuEntry.Area(area.Key, TriggerAreaGlyph(area.Key), area.Key, loose.Concat(groups).ToArray()));
         }
-        AddInGroups(menu, areas, TriggerAreaGroups);
+        AddInGroups(menu, areas, _s.TriggerMenu);
         return menu.ToArray();
     }
 
-    static string? TriggerAreaGlyph(string area) => area switch
+    public static string? TriggerAreaGlyph(string area) => area switch
     {
         "Core" => Glyphs.Command,
         "Chat" => Glyphs.Chat,

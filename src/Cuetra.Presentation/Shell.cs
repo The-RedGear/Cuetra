@@ -41,6 +41,9 @@ public sealed class AppSession : IAsyncDisposable
     public AiServicesPage AiServices { get; }
     public VisiblePlatforms Platforms { get; } = new();
     public StreamingApps Apps { get; } = new();
+    /// <summary>Add menus in Settings: the order and hidden areas of the Add step and Add trigger menus.</summary>
+    public MenuLayout StepMenu { get; } = new("Add step menu", MenuLayout.StepGroups);
+    public MenuLayout TriggerMenu { get; } = new("Add trigger menu", MenuLayout.TriggerGroups);
 
     /// <summary>Settings > Show starter recipes, shared by every page that offers them.</summary>
     public StarterSwitch Starters { get; } = new();
@@ -414,6 +417,16 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         _isDark = _prefs.Dark;
         session.Platforms.Load(_prefs.Platforms, on => { _prefs.Platforms = on.ToList(); _prefs.Save(PrefsPath); });
         session.Apps.Load(_prefs.StreamingApps, id => AppInUse(session, id), on => { _prefs.StreamingApps = on.ToList(); _prefs.Save(PrefsPath); });
+        session.StepMenu.Load(_prefs.StepMenuOrder, _prefs.StepMenuHidden, (order, hidden) =>
+        {
+            (_prefs.StepMenuOrder, _prefs.StepMenuHidden) = (order.Count > 0 ? order : null, hidden.Count > 0 ? hidden : null);
+            _prefs.Save(PrefsPath);
+        });
+        session.TriggerMenu.Load(_prefs.TriggerMenuOrder, _prefs.TriggerMenuHidden, (order, hidden) =>
+        {
+            (_prefs.TriggerMenuOrder, _prefs.TriggerMenuHidden) = (order.Count > 0 ? order : null, hidden.Count > 0 ? hidden : null);
+            _prefs.Save(PrefsPath);
+        });
         foreach (var (page, id) in new (ConnectionsPage, string)[] { (session.Obs, "obs"), (session.Streamlabs, "slobs"), (session.Meld, "meld") })
             page.ConnectionAdded += () => session.Apps.Set(id, true);
         session.Starters.Load(_prefs.ShowStarters, on => { _prefs.ShowStarters = on; _prefs.Save(PrefsPath); });

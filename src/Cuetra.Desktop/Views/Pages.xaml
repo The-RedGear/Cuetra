@@ -6201,6 +6201,54 @@
 
     <!-- Icon and color for anything with a look: recipes, categories, folders, commands, voices, sounds,
          rewards, quick actions. A live preview of the row on top, with Clear, then the picker. -->
+    <!-- The Change popup of Add menus in Settings: each area in its group, with Up, Down and a switch. -->
+    <DataTemplate DataType="{x:Type vm:MenuLayoutDialog}">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <Button DockPanel.Dock="Right" Content="Reset" Command="{Binding Reset}" MinHeight="30" Padding="12,0" ToolTip="Cuetra's order, every area shown" AutomationProperties.Name="Reset" />
+                <TextBlock Text="Hidden areas still show when you search." Style="{StaticResource Muted}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="520" Focusable="False">
+                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" AutomationProperties.Name="Areas">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border x:Name="Row" Background="{DynamicResource RowBrush}" CornerRadius="6" Padding="10,4,6,4" Margin="0,0,0,4">
+                                <DockPanel>
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Shown}" VerticalAlignment="Center" Margin="8,0,0,0"
+                                              AutomationProperties.Name="{Binding Name, StringFormat='Show {0}'}" />
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding Down}" ToolTip="Move down" AutomationProperties.Name="{Binding Name, StringFormat='Move {0} down'}">
+                                        <TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="12" />
+                                    </Button>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding Up}" ToolTip="Move up" AutomationProperties.Name="{Binding Name, StringFormat='Move {0} up'}">
+                                        <TextBlock Text="&#xE70E;" Style="{StaticResource Glyph}" FontSize="12" />
+                                    </Button>
+                                    <Grid DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Visibility="{Binding Logo, Converter={StaticResource PlatformLogo}, ConverterParameter=letter}" />
+                                        <Border CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}"
+                                                Background="{Binding Logo, Converter={StaticResource PlatformLogo}, ConverterParameter=tile}"
+                                                Visibility="{Binding Logo, Converter={StaticResource PlatformLogo}, ConverterParameter=shown}">
+                                            <Image Source="{Binding Logo, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Margin="3" Stretch="Uniform" />
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock x:Name="AreaName" Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding GroupStart}" Value="True">
+                                    <Setter TargetName="Row" Property="Margin" Value="0,14,0,4" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Shown}" Value="False">
+                                    <Setter TargetName="AreaName" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:LookDialog}">
         <StackPanel>
             <TextBlock Text="Preview" Style="{StaticResource Muted}" Margin="0,0,0,6" />
@@ -14207,6 +14255,24 @@
                                 <DockPanel>
                                     <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}" />
                                     <TextBlock Text="{Binding Label}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="Add menus" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="Put the areas you use most at the top, or hide the ones you never use." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,-4,0,8" />
+                <ItemsControl ItemsSource="{Binding AddMenus}" Focusable="False" AutomationProperties.Name="Add menus">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingRow}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Change" Command="{Binding Change}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat='Change {0}'}" />
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" />
+                                        <TextBlock Text="{Binding Summary}" Style="{StaticResource RowText}" />
+                                    </StackPanel>
                                 </DockPanel>
                             </Border>
                         </DataTemplate>

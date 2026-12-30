@@ -68,12 +68,14 @@ public sealed class SettingsViewModel : PageViewModel, IPageMenu
     public string ShortcutHelp => Presentation.Shortcuts.Help;
     readonly AppSession _s;
     readonly ShellViewModel _shell;
+    readonly IShellServices _ui;
     string? _message;
 
     public SettingsViewModel(ShellViewModel shell, AppSession s, IShellServices ui)
     {
         _shell = shell;
         _s = s;
+        _ui = ui;
         OpenUserData = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Root));
         OpenBackups = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Backups));
         BrowseUserData = new RelayCommand(() => shell.OpenUserData.Execute(null));
@@ -148,6 +150,14 @@ public sealed class SettingsViewModel : PageViewModel, IPageMenu
     /// <summary>Settings > Platforms > Streaming apps: an app that is off has no actions or triggers in the menus.</summary>
     public IReadOnlyList<StreamingAppSwitch> Apps => _apps ??= StreamingApps.All.Select(a => new StreamingAppSwitch(a, _s.Apps, m => Message = m)).ToList();
     IReadOnlyList<StreamingAppSwitch>? _apps;
+
+    /// <summary>Add menus in Settings: one row each for Add step and Add trigger, with Change.</summary>
+    public IReadOnlyList<MenuLayoutRow> AddMenus => _addMenus ??=
+    [
+        new(_s.StepMenu, () => _ui.ShowDialog(new MenuLayoutDialog(_s.StepMenu, RecipesViewModel.AreaGlyph))),
+        new(_s.TriggerMenu, () => _ui.ShowDialog(new MenuLayoutDialog(_s.TriggerMenu, RecipesViewModel.TriggerAreaGlyph))),
+    ];
+    IReadOnlyList<MenuLayoutRow>? _addMenus;
 
     /// <summary>Settings > Updates.</summary>
     public UpdatesViewModel Updates => _shell.Updates;
