@@ -330,6 +330,12 @@ public sealed class EditList
     /// <summary>The clip kind and data for a row, or null when that row cannot be copied (a header line).</summary>
     public Func<object, (string Kind, object Data)?>? CopyOf { get; init; }
 
+    /// <summary>
+    /// Tidies a selection of several rows before any key runs on it: list order instead of click order,
+    /// and nothing that is already inside another selected row. Null: the rows as they come.
+    /// </summary>
+    public Func<IReadOnlyList<object>, IReadOnlyList<object>>? Narrow { get; init; }
+
     /// <summary>The clip kinds Paste takes here.</summary>
     public IReadOnlyList<string> Accepts { get; init; } = Array.Empty<string>();
 
@@ -394,6 +400,7 @@ public static class Edits
     /// <summary>Runs an edit key. False when it does nothing in this list, so the key goes on to whatever else wants it.</summary>
     public static bool Run(EditList list, EditKey key, IReadOnlyList<object> rows, IShellServices ui)
     {
+        if (rows.Count > 1 && list.Narrow is { } narrow) rows = narrow(rows);
         var clipboard = key == EditKey.Paste ? ui.ReadClipboardText() : null;
         if (key == EditKey.Paste && list.PasteAt is not null && Clip.Read(clipboard) is { } wrong && !list.Accepts.Contains(wrong.Kind))
         {
@@ -477,9 +484,13 @@ public static class Edits
     /// ones this list has. A page puts these where its own Duplicate and Delete used to be.
     /// </summary>
     /// <param name="delete">The Delete line's text, like "Delete category". Null: "Delete".</param>
-    public static IReadOnlyList<MenuEntry> Lines(EditList list, object row, IShellServices ui, bool rename = false, string? delete = null)
+    public static IReadOnlyList<MenuEntry> Lines(EditList list, object row, IShellServices ui, bool rename = false, string? delete = null) =>
+        Lines(list, new[] { row }, ui, rename, delete);
+
+    /// <summary>The same lines for a selection of several rows: Copy copies them all.</summary>
+    public static IReadOnlyList<MenuEntry> Lines(EditList list, IReadOnlyList<object> rows, IShellServices ui, bool rename = false, string? delete = null)
     {
-        var rows = new[] { row };
+        if (rows.Count > 1 && list.Narrow is { } narrow) rows = narrow(rows);
         var clip = list.PasteAt is null ? null : ui.ReadClipboardText();
         var lines = new List<MenuEntry>();
         void Add(EditKey key, string header, string? glyph)

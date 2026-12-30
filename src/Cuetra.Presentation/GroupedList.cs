@@ -273,6 +273,9 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
 
     static string? FolderProblem(string t) => ListLooks.CheckGroupName(t)?.Replace("group", "folder").Replace("Group", "Folder");
 
+    /// <summary>After a category is renamed: the old name, then the new one, for recipes that name it.</summary>
+    public Action<string, string>? GroupRenamed { get; init; }
+
     void RenameGroup(string group)
     {
         var prompt = new PromptDialog($"Rename {group}", "Category name", group, "Rename", t => ListLooks.CheckGroupName(t)
@@ -287,6 +290,7 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
             saved.Name = name;
             _store.Save();
         }, changedItems: true);
+        GroupRenamed?.Invoke(group, name);
     }
 
     void DeleteGroup(string group)

@@ -720,6 +720,9 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
                 r.Recipe.Group = name;
                 _s.Host.Store.Save(r.Recipe);
             }
+            // Turn recipe group on or off steps that named it follow too, read fresh so the new category stays.
+            _s.Host.ReloadRecipes();
+            _s.Host.RenameUses(NamedThing.RecipeCategory, oldName, name);
         }, reload: true);
     }
 
@@ -766,6 +769,7 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
     /// <summary>The menu for several selected recipes: what can change for all of them at once.</summary>
     public IReadOnlyList<MenuEntry>? MenuForMany(IReadOnlyList<object> rows)
     {
+        if (rows.Any(r => r is StepItem)) return StepMenuForMany(rows);
         var recipes = rows.OfType<RecipeRow>().ToList();
         if (recipes.Count < 2) return null;
         var allTracked = recipes.All(r => r.Recipe.TrackOnLeaderboards);
@@ -908,7 +912,7 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
         "case" => s.Arg("otherwise") == "true" ? "otherwise" : s.Arg("values") ?? "",
         "repeat" => $"{s.Arg("times")} times",
         "foreach" => s.Arg("items") ?? "",
-        "run" => s.Arg("recipe") ?? "",
+        "run" => s.Arg("to") is { Length: > 0 } to ? $"{s.Arg("recipe")}: {to}" : s.Arg("recipe") ?? "",
         "web.fetch" => $"{(s.Arg("method") is { Length: > 0 } m ? m : "GET")} {s.Arg("url")}",
         "file.read" => $"{s.Arg("read") ?? "whole file"} of {s.Arg("path")}",
         "file.write" => $"{s.Arg("mode") ?? "add a line"} in {s.Arg("path")}",

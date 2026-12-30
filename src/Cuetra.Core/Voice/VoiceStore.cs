@@ -153,6 +153,9 @@ public sealed class VoiceStore
     /// <summary>Raised after any change.</summary>
     public event Action? Changed;
 
+    /// <summary>A sound or voice got a new name: the old name, then the new one. Recipes that named it follow.</summary>
+    public event Action<Recipes.NamedThing, string, string>? Renamed;
+
     public IReadOnlyList<VoiceAlias> All { get { lock (_gate) return _file.Voices.Select(v => v.Copy()).ToList(); } }
 
     public VoiceSettings Settings
@@ -279,14 +282,17 @@ public sealed class VoiceStore
             _activity.Error("voice", $"The sound {(s.Name.Length > 0 ? s.Name : "(no name)")} was not saved. {problem}");
             throw new InvalidOperationException(problem);
         }
+        string? oldName;
         lock (_gate)
         {
             NotBroken();
             var i = _file.Sounds.FindIndex(o => o.Id == s.Id);
+            oldName = i >= 0 ? _file.Sounds[i].Name : null;
             if (i >= 0) _file.Sounds[i] = s; else _file.Sounds.Add(s);
             Write();
         }
         Changed?.Invoke();
+        if (oldName is not null && !oldName.Equals(s.Name, StringComparison.Ordinal)) Renamed?.Invoke(Recipes.NamedThing.Sound, oldName, s.Name);
         return s.Copy();
     }
 
@@ -335,15 +341,18 @@ public sealed class VoiceStore
         // A folder belongs to a category: no category, no folder.
         v.Folder = v.Group is null || string.IsNullOrWhiteSpace(v.Folder) ? null : v.Folder.Trim();
         if (Problem(v) is { } problem) throw new InvalidOperationException(problem);
+        string? oldName;
         lock (_gate)
         {
             NotBroken();
             var i = _file.Voices.FindIndex(o => o.Id == v.Id);
+            oldName = i >= 0 ? _file.Voices[i].Name : null;
             if (i >= 0) _file.Voices[i] = v; else _file.Voices.Add(v);
             if (_file.Settings.DefaultVoiceId is null) _file.Settings.DefaultVoiceId = v.Id;
             Write();
         }
         Changed?.Invoke();
+        if (oldName is not null && !oldName.Equals(v.Name, StringComparison.Ordinal)) Renamed?.Invoke(Recipes.NamedThing.Voice, oldName, v.Name);
         return v.Copy();
     }
 

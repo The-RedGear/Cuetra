@@ -586,6 +586,7 @@ public static class Catalog
         new("run", "Core", "Run another recipe", "Runs a recipe right here, with the same variables, then carries on.", new ArgSpec[]
         {
             new("recipe", "Recipe", ArgKind.Recipe, true),
+            new("to", "Switch to", ArgKind.Text, Help: "For a switch, cycle or other recipe with states: on, off, flip, next, previous or a state's name. Empty does what its triggers do."),
         }),
         new("event.fire", "Core", "Fire custom event", "Starts every recipe with a Custom event trigger for this name, at the same time as this one carries on. They get this run's variables, %eventName% and any values you add.", new ArgSpec[]
         {

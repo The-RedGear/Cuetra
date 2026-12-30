@@ -148,6 +148,12 @@ public partial class App : Application
             await Views.UiAudit.LooksAsync(shell, _session, _services, looksAudit);
             return;
         }
+        // --ui-audit-obs-pickers folder: a pretend local OBS and the OBS filter step's Scene box, typed into letter by letter.
+        if (ArgValue(e.Args, "--ui-audit-obs-pickers") is { } pickersAudit)
+        {
+            await Views.ObsPickerAudit.RunAsync(shell, _session, _services, pickersAudit);
+            return;
+        }
         // --ui-audit-sounds folder: Edit sound, the Add filter picker, Play sound and Edit voice with filters, both themes. Plays nothing.
         if (ArgValue(e.Args, "--ui-audit-sounds") is { } soundsAudit)
         {

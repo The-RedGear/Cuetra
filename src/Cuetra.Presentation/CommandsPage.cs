@@ -67,6 +67,8 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
             },
             m => Message = m, Refresh)
         {
+            // Turn command group on or off steps that named the category follow it.
+            GroupRenamed = (from, to) => s.Host.RenameUses(NamedThing.CommandGroup, from, to),
             AddHere = (group, folder) => new[] { MenuEntry.Do("Add command here...", () => Create(group.Length == 0 ? null : group, folder: folder), Glyphs.Add) },
         };
         NewGroupCommand = new RelayCommand(() => List.NewCategory());

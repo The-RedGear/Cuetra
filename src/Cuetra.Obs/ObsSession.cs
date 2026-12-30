@@ -93,6 +93,10 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
 
     static string Hash(string text) => Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
+    /// <summary>How many times, and how far apart, the first questions are asked again while OBS is still loading.</summary>
+    internal static int StartupRetries = 30;
+    internal static TimeSpan StartupRetryDelay = TimeSpan.FromSeconds(2);
+
     public async Task RunAsync(CancellationToken stop)
     {
         using var socket = new ClientWebSocket();
@@ -146,6 +150,36 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
             listener.Scene(scene ?? "");
             listener.Items([]);
             if (scene != null) _ = Ask("GetSceneItemList", "live:items", new { sceneName = scene });
+        }
+        // OBS still loading answers "not ready" (code 207). Those first questions are asked again a little
+        // later, or the scene and source lists stay empty until the next reconnect.
+        var startupTries = new Dictionary<string, int>(StringComparer.Ordinal);
+        bool AskAgainLater(string answered)
+        {
+            var type = answered switch
+            {
+                "initial" => "GetCurrentProgramScene",
+                "live:scenes" => "GetSceneList",
+                "live:inputs" => "GetInputList",
+                "live:stream" => "GetStreamStatus",
+                "live:record" => "GetRecordStatus",
+                _ => null,
+            };
+            if (type is null) return false;
+            var tries = startupTries.GetValueOrDefault(answered) + 1;
+            if (tries > StartupRetries) return false;
+            startupTries[answered] = tries;
+            _ = Later();
+            return true;
+            async Task Later()
+            {
+                try
+                {
+                    await Task.Delay(StartupRetryDelay, stop);
+                    await Ask(type, answered);
+                }
+                catch (Exception) { /* the session ended; the next connect asks again */ }
+            }
         }
         // Answers to these feed the live panel; the session never waits on them.
         await Ask("GetCurrentProgramScene", "initial");
@@ -265,6 +299,7 @@ public sealed class ObsSession(Uri endpoint, string password, string id, string 
                 if (op == 7 && d.GetProperty("requestId").GetString() is { } answered)
                 {
                     d.TryGetProperty("responseData", out var result);
+                    if (!Succeeded(d) && (answered != "initial" || scene == null) && AskAgainLater(answered)) continue;
                     if (answered == "initial" && scene == null)
                     {
                         if (result.ValueKind == JsonValueKind.Object) { scene = result.GetProperty("currentProgramSceneName").GetString(); ShowScene(scene); }

@@ -124,6 +124,9 @@ public sealed class ViewerGroups
 
     public event Action? Changed;
 
+    /// <summary>A group got a new name: the old name, then the new one. Recipes that named it follow.</summary>
+    public event Action<string, string>? Renamed;
+
     /// <summary>A group was added, removed or cleared, or viewers joined or left one: (what, group, those viewers).</summary>
     public event Action<string, string, IReadOnlyList<GroupMember>>? GroupChanged;
 
@@ -176,6 +179,7 @@ public sealed class ViewerGroups
             Save();
         }
         Raise();
+        if (!from.Trim().Equals(to, StringComparison.Ordinal)) Renamed?.Invoke(from.Trim(), to);
     }
 
     public bool Delete(string name)

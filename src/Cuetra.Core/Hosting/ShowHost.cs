@@ -44,6 +44,7 @@ public sealed class ShowHost : IAsyncDisposable
         Tunnel = new global::Cuetra.Core.Tools.WebhookTunnel(Webhooks, Activity);
         if (writeLogFiles && Webhooks.StartTunnel) Tunnel.Start(WebhookServer.Port);
         Groups = new ViewerGroups(Paths.Groups, Activity);
+        Groups.Renamed += (from, to) => RenameUses(NamedThing.ViewerGroup, from, to);
         Tools = new Tools.ShowTools(Paths.Services, Points, Activity);
         Quotes = new Tools.QuoteBook(Paths.Services, Activity);
         Credits = new Tools.CreditsService(Paths.Services, Bus, Activity, time);
@@ -62,6 +63,7 @@ public sealed class ShowHost : IAsyncDisposable
         Overlay.Themes = OverlayThemes = new Overlays.OverlayThemes(Paths.Overlays, Activity);
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);
+        Rewards.Renamed += (thing, from, to) => RenameUses(thing, from, to);
         PowerUps = new Rewards.PowerUpService(Paths.Rewards, Bus, Activity);
         Polls = new Rewards.PollService(Paths.Rewards, Twitch, Bus, Activity, time);
         Ads = new global::Cuetra.Core.Ads.AdService(Bus, Activity, Twitch, time, runLoop: time is null);
@@ -77,6 +79,7 @@ public sealed class ShowHost : IAsyncDisposable
         GoalOutputs = new GoalOutputs(Goals, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Header = new ChatHeader(Bus, Look, Chat, Goals, Ads, Polls, () => Variables, time);
         Voices = new Voice.VoiceStore(Paths.Voice, Activity);
+        Voices.Renamed += (thing, from, to) => RenameUses(thing, from, to);
         Speech = new Voice.SpeechQueue(Voices, Activity, PublishCuetraAsync, time);
         VoiceServices = new Voice.Services.VoiceServices(Paths.Voice, Secrets, Activity);
         foreach (var service in VoiceServices.All) Speech.AddEngine(service);
@@ -524,6 +527,31 @@ public sealed class ShowHost : IAsyncDisposable
         foreach (var r in changed) Store.Save(r);
         if (changed.Count > 0) Activity.Info("ai", $"Renamed the personality {current} to {name}, and in the {changed.Count} recipe(s) that use it.");
         return changed.Count;
+    }
+
+    /// <summary>
+    /// After something recipes point at by name is renamed (a sound, a voice, a viewer group, a queue...),
+    /// changes the name in every recipe that uses it and saves them. Returns how many recipes changed.
+    /// </summary>
+    public int RenameUses(NamedThing thing, string from, string to)
+    {
+        if (from.Trim().Equals(to.Trim(), StringComparison.Ordinal)) return 0;
+        var changed = NameUse.Rename(Runtime.Recipes, thing, from, to);
+        var saved = 0;
+        foreach (var r in changed)
+        {
+            try { Store.Save(r); saved++; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                Activity.Error("recipes", $"Renamed the {NameUse.Label(thing)} {from.Trim()} to {to.Trim()}, but could not save {r.Name}: {ex.Message} It still says {from.Trim()}.");
+            }
+        }
+        if (saved > 0)
+        {
+            Activity.Info("recipes", $"Renamed the {NameUse.Label(thing)} {from.Trim()} to {to.Trim()} in {saved} recipe(s) that use it.");
+            ReloadRecipes();
+        }
+        return saved;
     }
 
     /// <summary>Adds or changes a Discord webhook. A new name is changed in every Post to Discord step too.</summary>

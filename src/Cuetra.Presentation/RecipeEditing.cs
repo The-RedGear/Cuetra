@@ -801,6 +801,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             Iconify = _s.Host.Iconify,
         };
         new ObsPickers(_s, _ui).Bind(dialog, step.Kind);
+        new StatePickers(id => _s.Host.Runtime.Find(id)).Bind(dialog, step.Kind);
         return dialog;
     }
 

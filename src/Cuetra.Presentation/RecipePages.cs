@@ -112,9 +112,7 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
                     return original is null ? $"There is already a queue called {name}. Pick another name." : $"There is already a queue called {name}.";
                 if (original is not null)
                 {
-                    var users = data.Recipes.Count(r => comparer.Equals(r.Queue, original));
                     if (comparer.Equals(original, "default")) return "The default queue keeps its name. To add another queue, press New queue.";
-                    if (users > 0) return $"{users} recipe{(users == 1 ? " uses" : "s use")} {original}, so its name stays. To add another queue, press New queue.";
                     if (host.Runtime.IsPaused(original)) return $"Resume {original} before renaming it.";
                 }
             }
@@ -127,6 +125,8 @@ public sealed class QueuesViewModel : PageViewModel, IRowMenus, IPageMenu, IDrag
             if (index < 0) queues.Add(definition);
             host.Store.SaveQueues(queues);
             host.ReloadRecipes();
+            // A new name follows into every recipe in this queue and every step that names it.
+            if (original is not null && !string.Equals(original, name, StringComparison.Ordinal)) host.RenameUses(NamedThing.Queue, original, name);
             return null;
         }
         catch (Exception ex) { return $"Could not save the queue: {ex.Message}"; }

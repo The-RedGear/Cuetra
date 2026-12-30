@@ -18,7 +18,7 @@ public class QueueEditorTests
     // rename it. For the default queue, or any queue a recipe used, that was refused, and no new queue
     // could be made. New queue now always opens an empty window that adds a queue.
     [Fact]
-    public async Task New_queue_after_editing_a_used_queue_adds_a_queue_instead_of_renaming_it()
+    public async Task Renaming_a_used_queue_moves_its_recipes_and_New_queue_starts_empty()
     {
         var (session, shell, ui, d) = await PresentationTests.Open();
         using (d)
@@ -28,12 +28,18 @@ public class QueueEditorTests
                 var page = (QueuesViewModel)shell.Find("Queues").Page!;
                 Assert.Contains(session.Host.Runtime.Recipes, r => r.Queue == "alerts");
 
-                // Editing alerts, a name change is refused with what to do instead.
-                Answer(ui, q => q.QueueName = "music");
+                // Renaming alerts takes its recipes with it, then back again.
+                var users = session.Host.Runtime.Recipes.Count(r => r.Queue == "alerts");
+                Answer(ui, q => q.QueueName = "big-alerts");
                 page.Edit(page.Items.Single(q => q.Name == "alerts"));
                 Assert.Equal("Edit queue: alerts", Last(ui).Title);
-                Assert.Contains("New queue", Last(ui).Error);
-                Assert.False(Last(ui).Accepted);
+                Assert.True(Last(ui).Accepted, Last(ui).Error);
+                Assert.Equal(users, session.Host.Runtime.Recipes.Count(r => r.Queue == "big-alerts"));
+                Assert.DoesNotContain(session.Host.Runtime.Recipes, r => r.Queue == "alerts");
+                Answer(ui, q => q.QueueName = "alerts");
+                page.Edit(page.Items.Single(q => q.Name == "big-alerts"));
+                Assert.True(Last(ui).Accepted, Last(ui).Error);
+                Assert.Equal(users, session.Host.Runtime.Recipes.Count(r => r.Queue == "alerts"));
 
                 // New queue starts empty and adds the queue, whatever was edited before.
                 Answer(ui, q => { Assert.Equal("", q.QueueName); q.QueueName = " music "; q.Blocking = true; });

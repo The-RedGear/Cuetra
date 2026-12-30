@@ -1435,7 +1435,7 @@
                                            Visibility="{Binding HasStateNote, Converter={StaticResource BoolToVisible}}" />
                                 <Grid>
                                     <ListBox ItemsSource="{Binding Steps}" Style="{StaticResource StepList}" views:RowMenu.List="steps" views:DragRows.List="True"
-                                             SelectedItem="{Binding FocusedStep}" views:ScrollSelected.Enabled="True"
+                                             SelectedItem="{Binding FocusedStep}" SelectionMode="Extended" views:ScrollSelected.Enabled="True"
                                              Visibility="{Binding ShowList, Converter={StaticResource BoolToVisible}}" />
                                     <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Background="{DynamicResource ContentBrush}"
                                             Visibility="{Binding ShowNodes, Converter={StaticResource BoolToVisible}}">

@@ -908,11 +908,13 @@ public sealed class RecipeRuntime : IAsyncDisposable
         finally { ctx.QueueSpeechOnly = false; }
     }
 
-    internal async Task RunInlineAsync(string recipeId, RunContext parent, string? does = null)
+    internal async Task RunInlineAsync(string recipeId, RunContext parent, string? does = null, bool mustHaveStates = false)
     {
         if (parent.Depth >= MaxInlineDepth)
             throw new StepException($"run: recipes are nested more than {MaxInlineDepth} deep. Check for a recipe that runs itself.");
         var recipe = Find(recipeId) ?? throw new StepException($"run: no recipe with id '{recipeId}'.");
+        if (mustHaveStates && !RecipeStates.HasStates(recipe))
+            throw new StepException($"Run another recipe: {recipe.Name} is a normal recipe, so it has nothing to switch to \"{does}\". Leave Switch to empty, or make it a switch or cycle recipe.");
         var child = new RunContext(parent.RunId, recipe, parent.Event, parent.Vars, parent.SimulatedRun, parent.Depth + 1, this, parent.CancellationToken, parent.SimulateLocal);
         Activity.Info("recipe", $"Run {recipe.Name} (inside {parent.Recipe.Name})", parent.RunId, simulated: parent.Simulated);
         // Run another recipe on one with states does what its triggers usually do, not what started this run.

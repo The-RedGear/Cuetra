@@ -75,6 +75,7 @@ public sealed partial class RewardService
             SaveRules();
         }
         _activity.Info("rewards", $"Renamed the tag {from} to {to}.");
+        Renamed?.Invoke(Recipes.NamedThing.RewardTag, from, to);
         await ApplyHoldsAsync(ct).ConfigureAwait(false);
         Raise();
     }
@@ -169,6 +170,7 @@ public sealed partial class RewardService
             SaveRules();
         }
         _activity.Info("rewards", $"Renamed the mode {from} to {to}.");
+        Renamed?.Invoke(Recipes.NamedThing.RewardMode, from, to);
         await ApplyHoldsAsync(ct).ConfigureAwait(false);
         Raise();
     }
@@ -245,6 +247,7 @@ public sealed partial class RewardService
             SaveRules();
         }
         _activity.Info("rewards", $"Renamed the scene {from} to {to}.");
+        Renamed?.Invoke(Recipes.NamedThing.RewardScene, from, to);
         await ApplyHoldsAsync(ct).ConfigureAwait(false);
         Raise();
     }

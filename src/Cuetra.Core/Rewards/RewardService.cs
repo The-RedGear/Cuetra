@@ -80,6 +80,9 @@ public sealed partial class RewardService : IDisposable
     /// <summary>Raised after every change to rewards or redemptions. UI code must marshal.</summary>
     public event Action? Changed;
 
+    /// <summary>A tag, mode or scene got a new name: what it is, the old name, then the new one. Recipes that named it follow.</summary>
+    public event Action<Recipes.NamedThing, string, string>? Renamed;
+
     public IReadOnlyList<Reward> Rewards { get { lock (_gate) return _file.Rewards.Select(r => r.Copy()).ToList(); } }
     public string Command { get { lock (_gate) return _file.Command; } }
     /// <summary>The mode the stream is in, from Rewards > Modes.</summary>

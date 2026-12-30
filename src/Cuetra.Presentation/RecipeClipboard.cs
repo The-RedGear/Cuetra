@@ -283,6 +283,7 @@ public sealed partial class RecipesViewModel : IEditKeys
         Say = Say,
         Accepts = new[] { "step" },
         CopyOf = row => row is StepItem { Step: { } s } ? ("step", s) : null,
+        Narrow = OutermostSteps,
         Duplicate = DuplicateSteps,
         PasteAt = (clip, at) =>
         {
@@ -302,7 +303,7 @@ public sealed partial class RecipesViewModel : IEditKeys
         },
         Delete = rows =>
         {
-            var doomed = rows.OfType<StepItem>().Where(i => i.Step is not null).ToList();
+            var doomed = OutermostSteps(rows).OfType<StepItem>().Where(i => i.Step is not null).ToList();
             if (doomed.Count == 0) return null;
             var inside = doomed.Sum(i => (i.Step!.Then?.Count ?? 0) + (i.Step.Else?.Count ?? 0) + (i.Step.Steps?.Count ?? 0));
             if (inside > 0)
@@ -316,4 +317,40 @@ public sealed partial class RecipesViewModel : IEditKeys
         },
         Open = row => { if (row is StepItem i) i.EditCommand.Execute(null); },
     };
+
+    /// <summary>
+    /// Steps picked with Shift or Ctrl, in the order the list shows them, leaving out any step that is
+    /// inside another picked one (it travels with it). Rows that are not steps are kept, last.
+    /// </summary>
+    internal IReadOnlyList<object> OutermostSteps(IReadOnlyList<object> rows)
+    {
+        var picked = rows.OfType<StepItem>().Where(i => i.Step is not null).ToList();
+        var inside = new HashSet<Step>(ReferenceEqualityComparer.Instance);
+        foreach (var item in picked) Walk(Children(item.Step!), s => inside.Add(s));
+        return picked.Where(i => !inside.Contains(i.Step!))
+            .OrderBy(i => Steps.IndexOf(i) is var at && at < 0 ? int.MaxValue : at)
+            .Cast<object>()
+            .Concat(rows.Where(r => r is not StepItem { Step: not null }))
+            .ToList();
+
+        static List<Step> Children(Step s) => (s.Then ?? new()).Concat(s.Else ?? new()).Concat(s.Steps ?? new()).ToList();
+    }
+
+    /// <summary>Right-click on several selected steps: copy, cut, duplicate or delete them all, or turn them all on or off.</summary>
+    IReadOnlyList<MenuEntry>? StepMenuForMany(IReadOnlyList<object> rows)
+    {
+        var steps = OutermostSteps(rows).OfType<StepItem>().Where(i => i.Step is not null).ToList();
+        if (steps.Count < 2 || EditsFor("steps") is not { } edits) return null;
+        var allOn = steps.All(i => i.Step!.Enabled);
+        var lines = new List<MenuEntry>(Edits.Lines(edits, steps.Cast<object>().ToList(), _ui))
+        {
+            MenuEntry.Separator,
+            MenuEntry.Check($"{steps.Count} steps on", allOn, () =>
+            {
+                ChangeSelected(_ => { foreach (var i in steps) i.Step!.Enabled = !allOn; });
+                Say(allOn ? $"Turned off {steps.Count} steps." : $"Turned on {steps.Count} steps.");
+            }),
+        };
+        return lines;
+    }
 }

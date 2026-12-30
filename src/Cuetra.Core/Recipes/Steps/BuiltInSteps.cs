@@ -368,7 +368,8 @@ sealed class RunRecipeStep : IStepHandler
     public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
         var id = ctx.RequireArg(step, "recipe");
-        await ctx.Runtime.RunInlineAsync(id, ctx).ConfigureAwait(false);
+        var to = ctx.OptionalArg(step, "to")?.Trim() is { Length: > 0 } t ? t : null;
+        await ctx.Runtime.RunInlineAsync(id, ctx, to, mustHaveStates: to is not null).ConfigureAwait(false);
         return StepOutcome.Continue;
     }
 }

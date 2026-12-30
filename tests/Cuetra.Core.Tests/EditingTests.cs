@@ -118,6 +118,43 @@ public class EditingTests
     }
 
     [Fact]
+    public async Task Several_steps_picked_with_Shift_copy_in_list_order_and_a_block_brings_its_own_steps_once()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var block = Make.Step("if", ("left", "%x%"), ("op", "isEmpty"));
+            block.Then = new() { Log("inside") };
+            var page = Page(session, ui, NewRecipe("alpha", Log("one"), block, Log("three")), NewRecipe("beta"));
+            page.Selected = page.Items.Single(r => r.Id == "alpha");
+            var one = page.Steps.Single(s => s.Step?.Arg("message") == "one");
+            var ifRow = page.Steps.Single(s => s.Kind == "if");
+            var inside = page.Steps.Single(s => s.Step?.Arg("message") == "inside");
+            var three = page.Steps.Single(s => s.Step?.Arg("message") == "three");
+
+            // Picked bottom up, the way Shift-click after a click lower down hands them over, with the step inside the block too.
+            Assert.True(Run(page, "steps", EditKey.Copy, ui, three, inside, ifRow, one));
+            var clip = Clip.Read(ui.Clipboard)!;
+            Assert.Equal(new[] { "log", "if", "log" }, clip.As<Step>().Select(s => s.Kind));
+            Assert.Equal("one", clip.As<Step>()[0].Arg("message"));
+            Assert.Single(clip.As<Step>()[1].Then!);
+            Assert.Contains("Copied 3 steps", page.LastResult);
+
+            page.Selected = page.Items.Single(r => r.Id == "beta");
+            Assert.True(Run(page, "steps", EditKey.Paste, ui));
+            Assert.Equal(new[] { "log", "if", "log" }, session.Host.Runtime.Find("beta")!.Steps.Select(s => s.Kind));
+
+            // Right-clicking the selection offers them all at once, and turning them off turns off all three.
+            page.Selected = page.Items.Single(r => r.Id == "alpha");
+            var rows = new object[] { page.Steps[^1], page.Steps[0], page.Steps.Single(s => s.Kind == "if") };
+            var menu = page.MenuForMany(rows)!;
+            Assert.Contains(menu, m => m.Header == "Copy");
+            menu.Click("3 steps on");
+            Assert.All(session.Host.Runtime.Find("alpha")!.Steps, s => Assert.False(s.Enabled));
+        }
+    }
+
+    [Fact]
     public async Task Cut_takes_the_step_out_and_paste_puts_it_after_the_selected_one()
     {
         var (session, _, ui, d) = await PresentationTests.Open();
