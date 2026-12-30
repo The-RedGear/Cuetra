@@ -26,7 +26,9 @@ public sealed class StepRegistry
         r.Register(new AudioLevelStep(null));
         r.Register(new AudioLevelStep(null, Hosting.AudioLevels.GetStep));
         r.Register(new ActiveWindowStep(null));
-        r.Register(new PronounsStep(null));   // ShowHost registers it again with the live levels
+        r.Register(new PronounsStep(null));
+        r.Register(new SpeechToTextStep(null, Voice.SpeechToText.ListenStep));
+        r.Register(new SpeechToTextStep(null, Voice.SpeechToText.StopStep));   // ShowHost registers it again with the live levels
         foreach (var info in SoundStep.Definitions) r.Register(new SoundStep(info, sound, speech, voices));
         var play = (SoundStep)r.Find("sound.play")!;
         r.Register(new OldSoundStep(SoundStep.OldFolder, play));

@@ -167,6 +167,9 @@ public sealed class ShowHost : IAsyncDisposable
         Steps.Register(new Recipes.Steps.ActiveWindowStep(Window));
         Pronouns = new Viewers.Pronouns(time);
         Steps.Register(new Recipes.Steps.PronounsStep(Pronouns));
+        SpeechToText = new Voice.SpeechToText(Bus, Activity, Overlay, Path.Combine(Paths.Overlays, "Text"));
+        Steps.Register(new Recipes.Steps.SpeechToTextStep(SpeechToText, Voice.SpeechToText.ListenStep));
+        Steps.Register(new Recipes.Steps.SpeechToTextStep(SpeechToText, Voice.SpeechToText.StopStep));
         Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels));
         Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels, AudioLevels.GetStep));
         Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets) ?? PngTubers.Variable(name) ?? AudioLevels.Variable(name);
@@ -406,6 +409,8 @@ public sealed class ShowHost : IAsyncDisposable
     public ActiveWindow Window { get; }
     /// <summary>Twitch viewers' pronouns from alejo.io, for Get pronouns.</summary>
     public Viewers.Pronouns Pronouns { get; }
+    /// <summary>Listen for speech: speech to text on demand.</summary>
+    public Voice.SpeechToText SpeechToText { get; }
     public TimerService Timers { get; }
     public VariableStore Variables { get; }
     public IconLibrary Icons { get; }

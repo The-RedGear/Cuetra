@@ -518,6 +518,8 @@ public static class Catalog
 
         ("keys.press", "This PC", null),
         ("window.get", "This PC", null),
+        ("stt.listen", "This PC", null),
+        ("stt.stop", "This PC", null),
         ("notify.show", "This PC", null),
 
         ("code.python", "Code", null),
@@ -1040,6 +1042,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.AudioLevelStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.ActiveWindowStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PronounsStep.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.SpeechToTextStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SoundStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.SpeechStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.CoreStep.Definitions)
@@ -1118,6 +1121,8 @@ public static class Catalog
         yield return new("obs.audio-level", "OBS Studio", "Audio level", "An OBS audio input, like your mic, gets louder than a level you pick (or quieter, with Goes below) and stays there for a moment. Fires once, then again only after the level crosses back.", TriggerKind.Event, global::Cuetra.Core.Hosting.AudioLevels.Type, global::Cuetra.Core.Hosting.AudioLevels.Source)
             { Group = "General", Via = "obs-websocket", Live = true, Variables = new[] { "audioInput", "audioLevel", "audioThreshold", "audioDirection", "obs.name" } };
         foreach (var t in WatchTriggers()) yield return t;
+        yield return new(global::Cuetra.Core.Voice.SpeechToText.HeardType, "Core", "Speech heard", "Listen for speech turned what you said into text. Use it for captions, a chat message or a command you say out loud. %speechFrom% is the recipe that listened.", TriggerKind.Event, global::Cuetra.Core.Voice.SpeechToText.HeardType, global::Cuetra.Core.Voice.SpeechToText.Source)
+            { Group = "This PC", Variables = new[] { "speechText", "speechFrom" } };
         yield return new(global::Cuetra.Core.Hosting.ActiveWindow.ChangedType, "Core", "Active window changed", "You switched to another program on your PC, like from your browser to a game. Pick one program or any. Change the scene, the category or your PNG Tuber's look to match.", TriggerKind.Event, global::Cuetra.Core.Hosting.ActiveWindow.ChangedType, global::Cuetra.Core.Hosting.ActiveWindow.Source)
             { Group = "This PC", Variables = new[] { "windowProgram", "windowName", "windowTitle", "previousWindowProgram", "previousWindowTitle" } };
         foreach (var t in SubathonTriggers()) yield return t;
