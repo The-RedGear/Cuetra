@@ -10285,7 +10285,7 @@
                             </Button>
                             <StackPanel>
                                 <TextBlock Text="Parts" Style="{StaticResource PanelTitle}" />
-                                <TextBlock Text="Top draws on top. Drag to reorder." Style="{StaticResource RowText}" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock Text="Top draws on top. Drag to reorder, or onto a group to put it inside." Style="{StaticResource RowText}" FontSize="12" TextWrapping="Wrap" />
                             </StackPanel>
                         </DockPanel>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent" views:PngTuberViews.DropParts="True">

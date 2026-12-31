@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -104,22 +105,80 @@ public static class PngTuberViews
         {
             if (!Dragged(f, a) || f.DataContext is not PngPartRow row) return;
             f.SetValue(PressProperty, null);
+            // The row's button holds the mouse from the press: let go of it, or the drag fights it and a click follows the drop.
+            Mouse.Captured?.ReleaseMouseCapture();
             DragDrop.DoDragDrop(f, new DataObject(PartFormat, row), DragDropEffects.Move);
+            ShowLanding(null, null);
         };
         f.DragOver += (_, a) =>
         {
-            a.Effects = a.Data.GetDataPresent(PartFormat) || a.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Move : DragDropEffects.None;
+            if (a.Data.GetData(PartFormat) is PngPartRow moved && f.DataContext is PngPartRow target)
+            {
+                var where = Where(f, a, target);
+                var can = moved != target && !PngAvatar.Within(target.Part, moved.Part);
+                a.Effects = can ? DragDropEffects.Move : DragDropEffects.None;
+                ShowLanding(can ? f : null, where);
+            }
+            else a.Effects = a.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
             a.Handled = true;
         };
+        f.DragLeave += (_, _) => ShowLanding(null, null);
         f.Drop += (_, a) =>
         {
-            if (a.Data.GetData(PartFormat) is not PngPartRow moved || f.DataContext is not PngPartRow target || PageAbove(f) is not { } page) return;
-            // Top quarter: above it. Bottom quarter: below it. The middle of a group: into it.
-            var y = a.GetPosition(f).Y / Math.Max(1, f.ActualHeight);
-            var where = target.IsGroup && y is > 0.25 and < 0.75 ? "into" : y < 0.5 ? "above" : "below";
-            page.DropPart(moved, target, where);
+            ShowLanding(null, null);
+            if (a.Data.GetData(PartFormat) is not PngPartRow moved) return;   // picture files go on to the list: new parts
             a.Handled = true;
+            if (f.DataContext is not PngPartRow target || PageAbove(f) is not { } page || moved == target || PngAvatar.Within(target.Part, moved.Part)) return;
+            page.DropPart(moved, target, Where(f, a, target));
         };
+    }
+
+    static string Where(FrameworkElement f, DragEventArgs a, PngPartRow target) =>
+        PngTuberPage.DropWhere(target, a.GetPosition(f).Y / Math.Max(1, f.ActualHeight));
+
+    // The line (or box, for into a group) that shows where a dragged part will land. One at a time.
+    static LandingAdorner? _landing;
+
+    static void ShowLanding(FrameworkElement? row, string? where)
+    {
+        if (_landing is not null && (row is null || _landing.AdornedElement != row))
+        {
+            AdornerLayer.GetAdornerLayer(_landing.AdornedElement)?.Remove(_landing);
+            _landing = null;
+        }
+        if (row is null || where is null) return;
+        if (_landing is null)
+        {
+            if (AdornerLayer.GetAdornerLayer(row) is not { } layer) return;
+            var indent = row.DataContext is PngPartRow r ? r.Indent : 0;
+            _landing = new LandingAdorner(row, indent);
+            layer.Add(_landing);
+        }
+        _landing.Where = where;
+    }
+
+    sealed class LandingAdorner(UIElement row, double indent) : Adorner(row)
+    {
+        string _where = "";
+        public string Where { get => _where; set { if (_where == value) return; _where = value; InvalidateVisual(); } }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            IsHitTestVisible = false;
+            var brush = Application.Current.TryFindResource("AccentBrush") as Brush ?? Brushes.OrangeRed;
+            var size = AdornedElement.RenderSize;
+            var pen = new Pen(brush, 2);
+            if (_where == "into")
+            {
+                dc.DrawRoundedRectangle(null, pen, new Rect(1, 1, Math.Max(0, size.Width - 2), Math.Max(0, size.Height - 2)), 6, 6);
+                return;
+            }
+            // Between rows, at the row's own indent, so it shows which level it lands on.
+            var y = _where == "above" ? 0 : size.Height + 1;
+            var x = 6 + indent;
+            dc.DrawEllipse(brush, null, new Point(x, y), 3.5, 3.5);
+            dc.DrawLine(pen, new Point(x + 2, y), new Point(size.Width - 4, y));
+        }
     }
 
     static void OnDropParts(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -129,15 +188,23 @@ public static class PngTuberViews
         u.DragOver += (_, a) =>
         {
             if (a.Handled) return;
-            a.Effects = a.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            // A part dragged under the last row goes to the very bottom, out of any group. Not in the gaps between rows.
+            a.Effects = a.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy
+                : a.Data.GetDataPresent(PartFormat) && UnderTheRows(u, a) ? DragDropEffects.Move : DragDropEffects.None;
+            ShowLanding(null, null);
             a.Handled = true;
         };
         u.Drop += (s, a) =>
         {
+            if (a.Handled) return;
             if (a.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files) PageAbove(u)?.AddPartsFrom(files);
+            else if (a.Data.GetData(PartFormat) is PngPartRow moved && UnderTheRows(u, a)) PageAbove(u)?.DropPartAtBottom(moved);
             a.Handled = true;
         };
     }
+
+    static bool UnderTheRows(UIElement list, DragEventArgs a) =>
+        list is ScrollViewer { Content: FrameworkElement rows } && a.GetPosition(rows).Y > rows.ActualHeight - 6;
 
     static void OnLibraryPicture(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {

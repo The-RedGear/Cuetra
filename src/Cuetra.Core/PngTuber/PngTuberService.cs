@@ -769,6 +769,14 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
         return null;
     }
 
+    /// <summary>Moves a part out of any group to the very bottom of the list, drawn under everything, keeping where it looks, and saves.</summary>
+    public void MovePartToBottom(PngPart part)
+    {
+        if (_avatar.Parts.IndexOf(part) == 0) return;
+        PngPlace.Regroup(_avatar, part, null, 0);
+        Save();
+    }
+
     /// <summary>One step up or down in drawing order, among the parts it sits with, and saves.</summary>
     public void Nudge(PngPart part, bool up)
     {

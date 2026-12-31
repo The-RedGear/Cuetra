@@ -102,6 +102,52 @@ public class PngTuberEditingTests
     }
 
     [Fact]
+    public async Task Dragging_rows_puts_parts_in_folders_where_you_let_go_reorders_them_and_takes_them_back_out()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = new PngTuberPage(session, ui);
+            ui.NextOpenPath = Temp("me.png", Png(400, 400));
+            page.PickQuiet.Execute(null);
+            page.UseParts.Execute(null);
+            ui.NextOpenPath = Temp("Hat.png", Png(100, 50));
+            page.AddParts.Execute(null);
+            ui.NextOpenPath = Temp("Eyes.png", Png(100, 50));
+            page.AddParts.Execute(null);
+            page.PartRows.Single(r => r.Name == "Avatar").Pick.Execute(null);
+            page.AddGroup.Execute(null);
+            string Rows() => string.Join(", ", page.PartRows.Select(r => new string('>', (int)(r.Indent / 18)) + r.Name));
+            PngPartRow Row(string name) => page.PartRows.Single(r => r.Name == name);
+            var group = page.PartRows.Single(r => r.IsGroup).Name;
+            Assert.Equal($"{group}, Eyes, Hat, Avatar", Rows());
+
+            page.DropPart(Row("Hat"), Row(group), "into");
+            Assert.Equal($"{group}, >Hat, Eyes, Avatar", Rows());
+            page.DropPart(Row("Eyes"), Row(group), "into");
+            Assert.Equal($"{group}, >Eyes, >Hat, Avatar", Rows());
+            page.DropPart(Row("Hat"), Row("Eyes"), "above");     // reorder inside the folder
+            Assert.Equal($"{group}, >Hat, >Eyes, Avatar", Rows());
+            page.DropPart(Row("Hat"), Row("Avatar"), "below");   // back out, under everything
+            Assert.Equal($"{group}, >Eyes, Avatar, Hat", Rows());
+            page.DropPart(Row("Avatar"), Row(group), "above");   // a whole folder's worth of order at the top level
+            Assert.Equal($"Avatar, {group}, >Eyes, Hat", Rows());
+
+            // Where a drop lands, as the list shows it: the lower part of a folder row is the top of the folder.
+            Assert.Equal("above", PngTuberPage.DropWhere(Row(group), 0.1));
+            Assert.Equal("into", PngTuberPage.DropWhere(Row(group), 0.9));
+            Assert.Equal("below", PngTuberPage.DropWhere(Row("Hat"), 0.9));
+            page.DropPart(Row("Hat"), Row(group), PngTuberPage.DropWhere(Row(group), 0.9));
+            Assert.Equal($"Avatar, {group}, >Hat, >Eyes", Rows());   // right under the folder, where you let go
+
+            // Under the list: out of the folder, under everything.
+            page.DropPartAtBottom(Row("Hat"));
+            Assert.Equal($"Avatar, {group}, >Eyes, Hat", Rows());
+            Assert.Equal("Hat", page.PartTitle);
+        }
+    }
+
+    [Fact]
     public async Task Parts_are_renamed_in_the_list_with_F2_or_a_double_click_and_Esc_keeps_the_old_name()
     {
         var (session, _, ui, d) = await PresentationTests.Open();

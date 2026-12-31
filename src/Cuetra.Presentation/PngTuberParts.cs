@@ -165,6 +165,22 @@ public sealed partial class PngTuberPage
         PartsChanged();
     }
 
+    /// <summary>
+    /// Where a row dropped at <paramref name="y"/> (0 at its top, 1 at its bottom) lands, as the list shows it.
+    /// A group's lower part is the top of the group, where its first part shows, so it goes in there:
+    /// "below" a group would drop it under all of the group's parts, far from where you let go.
+    /// </summary>
+    public static string DropWhere(PngPartRow target, double y) =>
+        target.IsGroup ? (y < 0.3 ? "above" : "into") : (y < 0.5 ? "above" : "below");
+
+    /// <summary>A row dropped on the empty space under the list: out of any group, under everything.</summary>
+    public void DropPartAtBottom(PngPartRow moved)
+    {
+        Tuber.MovePartToBottom(moved.Part);
+        _picked = moved.Part;
+        PartsChanged();
+    }
+
     /// <summary>A row dropped on another row: above it, below it, or into it.</summary>
     public void DropPart(PngPartRow moved, PngPartRow target, string where)
     {
