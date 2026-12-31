@@ -27,6 +27,15 @@ public sealed class VoiceCommand
     public VoiceCommand Copy() => (VoiceCommand)MemberwiseClone();
 }
 
+/// <summary>What came of something heard: a command ran, Dictation fired, it was too unsure, or it was no command.</summary>
+public enum VoiceHeardKind { Ran, Dictation, TooUnsure, NotACommand }
+
+/// <summary>
+/// One line of the Heard log. <see cref="Command"/> is the command that ran, or for a miss the one Windows
+/// thought it was closest to (null when none). <see cref="Needed"/> is the confidence it needed.
+/// </summary>
+public sealed record VoiceHeard(DateTimeOffset At, string Text, double Percent, string? Command, VoiceHeardKind Kind, int Needed);
+
 public sealed class VoiceControlSettings
 {
     /// <summary>Start listening when Cuetra opens.</summary>
@@ -108,6 +117,49 @@ public sealed class VoiceControl : IDisposable
     public string Status { get; private set; } = "Off";
     /// <summary>What was heard last and what came of it, for the page.</summary>
     public string? LastHeard { get; private set; }
+
+    /// <summary>How many lines the Heard log keeps.</summary>
+    public const int HeardKept = 200;
+    readonly List<VoiceHeard> _heard = new();
+    readonly Dictionary<string, int> _firedToday = new(StringComparer.OrdinalIgnoreCase);
+    DateOnly _today;
+
+    /// <summary>Everything heard since Cuetra opened, newest first, up to <see cref="HeardKept"/>.</summary>
+    public IReadOnlyList<VoiceHeard> HeardLog { get { lock (_gate) return Enumerable.Reverse(_heard).ToList(); } }
+
+    /// <summary>How many times a command ran today (since midnight, while Cuetra was open).</summary>
+    public int FiredToday(string name)
+    {
+        lock (_gate) return _today == DateOnly.FromDateTime(DateTime.Now) && _firedToday.TryGetValue(name, out var n) ? n : 0;
+    }
+
+    /// <summary>Adds one more thing to say to a command, like a line from the Heard log. False when it already had it.</summary>
+    public bool AddPhrase(string name, string phrase)
+    {
+        phrase = (phrase ?? "").Trim().Trim('"').Trim();
+        if (phrase.Length == 0) throw new ArgumentException("There is nothing to add.");
+        var c = Settings.Commands.FirstOrDefault(x => Same(x.Name, name)) ?? throw new ArgumentException($"There is no voice command called {name}.");
+        if (c.PhraseList().Any(p => Same(p, phrase))) return false;
+        c.Phrases = string.Join("\n", c.PhraseList().Append(phrase));
+        SaveCommand(c.Name, c);
+        return true;
+    }
+
+    /// <summary>Puts a line in the Heard log. Internal so tests can add lines without a microphone.</summary>
+    internal void Log(VoiceHeard h)
+    {
+        lock (_gate)
+        {
+            _heard.Add(h);
+            if (_heard.Count > HeardKept) _heard.RemoveAt(0);
+            if (h.Kind == VoiceHeardKind.Ran && h.Command is { } name)
+            {
+                var today = DateOnly.FromDateTime(h.At.LocalDateTime);
+                if (today != _today) { _firedToday.Clear(); _today = today; }
+                _firedToday[name] = _firedToday.GetValueOrDefault(name) + 1;
+            }
+        }
+    }
 
     /// <summary>The languages Windows can recognize here, like en-US.</summary>
     public static IReadOnlyList<string> Languages()
@@ -250,7 +302,13 @@ public sealed class VoiceControl : IDisposable
         }
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         engine.SpeechRecognized += (_, e) => OnHeard(e.Result, s);
-        engine.SpeechRecognitionRejected += (_, e) => { if (e.Result?.Text is { Length: > 0 } t) Heard($"Heard \"{t}\", not a command."); };
+        engine.SpeechRecognitionRejected += (_, e) =>
+        {
+            if (e.Result?.Text is not { Length: > 0 } t) return;
+            var closest = s.Commands.FirstOrDefault(c => c.Name == e.Result.Grammar?.Name)?.Name;
+            Log(new VoiceHeard(DateTimeOffset.Now, t, Math.Round(e.Result.Confidence * 100, 1), closest, VoiceHeardKind.NotACommand, s.Confidence));
+            Heard($"Heard \"{t}\", not a command.");
+        };
         engine.RecognizeCompleted += (_, e) =>
         {
             var stillOurs = false;
@@ -314,6 +372,7 @@ public sealed class VoiceControl : IDisposable
         var needed = command is { OwnConfidence: true } ? command.Confidence : s.Confidence;
         if (percent < needed)
         {
+            Log(new VoiceHeard(DateTimeOffset.Now, r.Text, percent, command?.Name, VoiceHeardKind.TooUnsure, needed));
             Heard($"Heard \"{r.Text}\" at {percent.ToString(CultureInfo.InvariantCulture)}%, below {needed}%, so nothing ran.");
             return;
         }
@@ -342,6 +401,7 @@ public sealed class VoiceControl : IDisposable
             data["altPhraseConfidencePercent" + i] = Math.Round(alt.Confidence * 100, 1);
             i++;
         }
+        Log(new VoiceHeard(DateTimeOffset.Now, r.Text, percent, command?.Name, command is null ? VoiceHeardKind.Dictation : VoiceHeardKind.Ran, needed));
         Heard(command is null ? $"Heard \"{r.Text}\" ({percent.ToString(CultureInfo.InvariantCulture)}%): Dictation." : $"Heard \"{r.Text}\" ({percent.ToString(CultureInfo.InvariantCulture)}%): {command.Name}.");
         _ = _bus.PublishAsync(new ShowEvent { Source = Source, Type = dictation ? DictationType : CommandType, Text = null, Data = data });
     }

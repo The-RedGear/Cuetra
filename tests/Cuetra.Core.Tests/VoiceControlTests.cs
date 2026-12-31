@@ -164,4 +164,72 @@ public class VoiceControlTests
         Assert.Contains("NOW true", Log(host));
         Assert.Contains("there is no voice command called Nope", Log(host));
     }
+
+    [Fact]
+    public async Task Heard_keeps_what_ran_and_what_was_too_unsure_with_the_command_it_was_close_to()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var vc = host.VoiceControl;
+        vc.SaveSettings(false, "en-US", 30, false);
+        vc.SaveCommand(null, new VoiceCommand { Name = "Camera", Phrases = "switch to camera" });
+        vc.SaveCommand(null, new VoiceCommand { Name = "Picky", Phrases = "start the raid", OwnConfidence = true, Confidence = 100 });
+
+        await Hear(host, "switch to camera", "start the raid");
+        var log = vc.HeardLog;
+        var ran = Assert.Single(log, h => h.Kind == VoiceHeardKind.Ran);
+        Assert.Equal("Camera", ran.Command);
+        Assert.Equal(1, vc.FiredToday("camera"));
+        var missed = Assert.Single(log, h => h.Command == "Picky");
+        Assert.Equal(VoiceHeardKind.TooUnsure, missed.Kind);
+        Assert.Equal(100, missed.Needed);
+        Assert.Same(log[0], log.OrderByDescending(h => h.At).First());   // newest first
+    }
+
+    [Fact]
+    public async Task The_page_shows_heard_lines_and_turns_one_into_a_word_or_a_command()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var vc = host.VoiceControl;
+        vc.SaveCommand(null, new VoiceCommand { Name = "Scene: gameplay", Phrases = "go to game", Location = VoiceControl.Exact });
+        var r = new Recipe { Id = "g", Name = "Switch to Game scene", Triggers = { new Trigger { Kind = TriggerKind.Event, Type = VoiceControl.CommandType, Source = VoiceControl.Source, EventName = "scene: gameplay" } } };
+        r.Steps.Add(Make.Step("log", ("message", "x")));
+        host.Runtime.Load(new[] { r });
+        var now = DateTimeOffset.Now;
+        vc.Log(new VoiceHeard(now.AddSeconds(-3), "go to game", 91, "Scene: gameplay", VoiceHeardKind.Ran, 60));
+        vc.Log(new VoiceHeard(now.AddSeconds(-2), "go to gamer", 52, "Scene: gameplay", VoiceHeardKind.TooUnsure, 60));
+        vc.Log(new VoiceHeard(now.AddSeconds(-1), "that was so close", 88, null, VoiceHeardKind.NotACommand, 60));
+
+        var ui = new PresentationTests.FakeShell();
+        var page = new VoiceControlPage(host, ui);
+        Assert.Equal(["\"that was so close\"", "\"go to gamer\"", "\"go to game\""], page.Heard.Select(h => h.Said));
+        Assert.Equal("No command, 88%", page.Heard[0].Outcome);
+        Assert.Equal("Close to Scene: gameplay, 52%, under 60%", page.Heard[1].Outcome);
+        Assert.Equal("warn", page.Heard[1].Tone);
+        Assert.Equal("ok", page.Heard[2].Tone);
+        var row = Assert.Single(page.Commands);
+        Assert.Equal(["\"go to game\""], row.Words);
+        Assert.Equal("Runs Switch to Game scene", row.Runs);
+        Assert.Equal("ran once today", row.Fired);
+
+        page.HeardFilter = 2;
+        Assert.Equal(2, page.Heard.Count);
+        page.HeardFilter = 1;
+        Assert.Single(page.Heard);
+        page.HeardFilter = 0;
+
+        // The near miss becomes another word for the command it was close to.
+        var add = page.Heard[1].BuildMenu().Single(m => m.Header == "Add it to Scene: gameplay");
+        add.Command!.Execute(null);
+        Assert.Equal(["go to game", "go to gamer"], vc.Settings.Commands.Single().PhraseList());
+        Assert.Equal(2, page.Commands.Single().Words.Count);
+        // Adding it again changes nothing.
+        Assert.False(vc.AddPhrase("scene: gameplay", "Go To Gamer"));
+
+        // Anything said can start a new command with it as the words.
+        page.Heard[0].BuildMenu().Single(m => m.Header == "Make it a command...").Command!.Execute(null);
+        var dlg = Assert.IsType<VoiceCommandDialog>(ui.Dialogs.Last());
+        Assert.Equal("that was so close", dlg.Phrases);
+    }
 }

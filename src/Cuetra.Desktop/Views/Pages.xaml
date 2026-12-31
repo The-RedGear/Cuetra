@@ -9109,89 +9109,138 @@
         </ScrollViewer>
     </DataTemplate>
 
+    <!-- Controls > Voice control: settings in one strip, commands with the words that run them, and everything heard on the right. -->
     <DataTemplate DataType="{x:Type vm:VoiceControlPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
+            <StackPanel Margin="24,18,24,24" MaxWidth="1200" HorizontalAlignment="Left">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Listening}" VerticalAlignment="Center" AutomationProperties.Name="Listening" />
-                        <StackPanel Margin="0,0,16,0">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Listening" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Border Style="{StaticResource SettingRow}" Padding="16,10">
+                    <WrapPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Margin="0,4,24,4" VerticalAlignment="Center">
+                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Listening}" VerticalAlignment="Center" AutomationProperties.Name="Listening" />
+                            <TextBlock Text="Listening" Style="{StaticResource RowTitle}" VerticalAlignment="Center" Margin="10,0,8,0" />
+                            <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" MaxWidth="320" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,24,4" VerticalAlignment="Center">
+                            <TextBlock Text="Language" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ComboBox ItemsSource="{Binding Languages}" Text="{Binding Locale, UpdateSourceTrigger=LostFocus}" IsEditable="True" Width="100" VerticalAlignment="Center" AutomationProperties.Name="Language"
+                                      ToolTip="Empty uses the Windows language. Windows listens to its default mic." />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,24,4" VerticalAlignment="Center">
+                            <TextBlock Text="Sure of it" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBox Text="{Binding Confidence, UpdateSourceTrigger=LostFocus}" Width="48" VerticalAlignment="Center" AutomationProperties.Name="Confidence"
+                                     ToolTip="0 to 100. Anything Windows is less sure of is ignored, and shows as missed in Heard." />
+                            <TextBlock Text="%" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="4,0,0,0" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,24,4" VerticalAlignment="Center">
+                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Dictation}" VerticalAlignment="Center" AutomationProperties.Name="Dictation" />
+                            <TextBlock Text="Dictation" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="Anything else you say fires Voice Control Dictation." />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,4" VerticalAlignment="Center">
+                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding AutoStart}" VerticalAlignment="Center" AutomationProperties.Name="Listen when Cuetra opens" />
+                            <TextBlock Text="Listen when Cuetra opens" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="8,0,0,0" />
+                        </StackPanel>
+                    </WrapPanel>
+                </Border>
+                <Grid Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.15*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" MinWidth="280" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewCommand}" Padding="10,3" MinHeight="30" FontSize="13" VerticalAlignment="Bottom">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" />
+                                    <TextBlock Text="New command" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Text="Commands" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
+                        </DockPanel>
+                        <Border Style="{StaticResource SettingRow}" Visibility="{Binding NoCommands, Converter={StaticResource BoolToVisible}}">
+                            <StackPanel>
+                                <TextBlock Text="No voice commands yet" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="Press New command, or right-click something you said in Heard." Style="{StaticResource RowText}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <TextBlock Text="{Binding LastHeard}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding AutoStart}" VerticalAlignment="Center" AutomationProperties.Name="Listen when Cuetra opens" />
-                        <TextBlock Text="Listen when Cuetra opens" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Dictation}" VerticalAlignment="Center" AutomationProperties.Name="Dictation" />
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="Dictation" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Anything else you say fires Voice Control Dictation." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Languages}" Text="{Binding Locale, UpdateSourceTrigger=LostFocus}" IsEditable="True" Width="140" VerticalAlignment="Center" AutomationProperties.Name="Language" />
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="Language" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Empty uses the Windows language." Style="{StaticResource RowText}" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <TextBox DockPanel.Dock="Right" Text="{Binding Confidence, UpdateSourceTrigger=LostFocus}" Width="70" VerticalAlignment="Center" AutomationProperties.Name="Confidence" />
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="Confidence (0 to 100)" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Anything Windows is less sure of is ignored." Style="{StaticResource RowText}" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <DockPanel Margin="0,22,0,2">
-                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewCommand}" Padding="10,3" MinHeight="30" FontSize="13" VerticalAlignment="Bottom">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
-                            <TextBlock Text="New voice command" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <TextBlock Text="Commands" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Bottom" />
-                </DockPanel>
-                <TextBlock Text="Each fires Voice Control Command." Style="{StaticResource RowText}" Margin="0,0,0,8" />
-                <Border Style="{StaticResource SettingRow}" Visibility="{Binding NoCommands, Converter={StaticResource BoolToVisible}}">
-                    <TextBlock Text="No voice commands yet" Style="{StaticResource RowTitle}" />
-                </Border>
-                <ItemsControl ItemsSource="{Binding Commands}" Focusable="False">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
-                                <DockPanel>
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Content="Edit..." Command="{Binding Edit}" MinWidth="70" Margin="0,0,12,0" />
-                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" ToolTip="On or off" AutomationProperties.Name="Voice command on" />
-                                    </StackPanel>
-                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding Where}" Style="{StaticResource Muted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </Border>
+                        <ItemsControl ItemsSource="{Binding Commands}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource SettingRow}" views:RowMenu.Enabled="True">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button Content="Edit" Command="{Binding Edit}" MinWidth="60" Margin="0,0,12,0" />
+                                                    <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" ToolTip="On or off" AutomationProperties.Name="Voice command on" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                            <WrapPanel Margin="0,6,0,0">
+                                                <ItemsControl ItemsSource="{Binding Words}" Focusable="False">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border CornerRadius="10" Padding="9,2" Margin="0,0,6,4" Background="{DynamicResource ChipBrush}">
+                                                                <TextBlock Text="{Binding}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <Button Command="{Binding AddWord}" Style="{StaticResource FlatButton}" Padding="8,1" MinHeight="22" FontSize="12" Margin="0,0,0,4" ToolTip="Add another thing to say">
+                                                    <TextBlock Text="+ word" FontSize="12" />
+                                                </Button>
+                                            </WrapPanel>
+                                            <DockPanel Margin="0,4,0,0">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Fired}" Style="{StaticResource Muted}" FontSize="12" Margin="12,0,0,0" />
+                                                <TextBlock Text="&#xE945;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding Runs}" Style="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Where}" Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,0" />
                                         </StackPanel>
-                                        <TextBlock Text="{Binding Phrases}" Style="{StaticResource RowText}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
-                                    </StackPanel>
-                                </DockPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                    <Border Grid.Column="2" Style="{StaticResource Panel}" Padding="14,10" VerticalAlignment="Top">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <ListBox DockPanel.Dock="Right" ItemsSource="{Binding HeardFilters}" SelectedIndex="{Binding HeardFilter}" Style="{StaticResource SegmentList}" AutomationProperties.Name="Show" />
+                                <TextBlock Text="Heard" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding NothingHeardText}" Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,6"
+                                       Visibility="{Binding NothingHeard, Converter={StaticResource BoolToVisible}}" />
+                            <ItemsControl ItemsSource="{Binding Heard}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,6" Background="Transparent" views:RowMenu.Enabled="True">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Left" Text="{Binding Time}" Style="{StaticResource Muted}" FontSize="12" Width="74" />
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Said}" TextWrapping="Wrap" FontSize="13" />
+                                                    <TextBlock Text="{Binding Outcome}" FontSize="12" TextWrapping="Wrap">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Tone}" Value="ok"><Setter Property="Foreground" Value="{DynamicResource OkTextBrush}" /></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Tone}" Value="warn"><Setter Property="Foreground" Value="{DynamicResource WarnBrush}" /></DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Right-click a line to make it a command or add it as a word." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>
