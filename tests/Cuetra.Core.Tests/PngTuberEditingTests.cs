@@ -27,6 +27,34 @@ public class PngTuberEditingTests
     }
 
     [Fact]
+    public async Task A_closed_page_skips_refreshes_while_you_talk_and_catches_up_when_opened()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = new PngTuberPage(session, ui);
+            var raised = 0;
+            page.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PngTuberPage.IsTalking)) raised++; };
+
+            // Closed: the mouth opening and shutting does no work on the page.
+            session.Host.PngTuber.TalkFor(5000);
+            Assert.True(session.Host.PngTuber.IsTalking);
+            Assert.Equal(0, raised);
+
+            // Opening it catches up at once and shows the mouth open.
+            page.OnShown();
+            Assert.True(raised > 0);
+            Assert.True(page.IsTalking);
+
+            // Open: the page follows along.
+            var before = raised;
+            session.Host.PngTuber.TestTalk();
+            await PresentationTests.Until(() => raised > before);
+            page.OnHidden();
+        }
+    }
+
+    [Fact]
     public async Task Keys_flip_turn_and_size_and_Ctrl_Z_and_Ctrl_Y_take_them_back_and_forth()
     {
         var (session, _, ui, d) = await PresentationTests.Open();

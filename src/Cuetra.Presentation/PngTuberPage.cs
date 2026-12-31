@@ -32,7 +32,11 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         _s = s;
         _ui = ui;
         // The avatars, not one avatar: the page follows whichever is on show.
-        _s.Host.PngTubers.Changed += () => ui.Post(OnChanged);
+        // Talking flips this many times a second: one refresh for each burst, and none while the page is closed.
+        _s.Host.PngTubers.Changed += () =>
+        {
+            if (Interlocked.Exchange(ref _changePending, 1) == 0) ui.Post(() => { Interlocked.Exchange(ref _changePending, 0); if (_open) OnChanged(); else _changedWhileClosed = true; });
+        };
         _s.Host.PngTubers.Heard += db =>
         {
             var now = Environment.TickCount64;
@@ -481,6 +485,8 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
     public override void OnShown()
     {
         Avatars.PageOpen = true;
+        _open = true;
+        if (_changedWhileClosed) { _changedWhileClosed = false; OnChanged(); }
         Raise(nameof(OtherPcs)); Raise(nameof(Url)); Raise(nameof(PinnedUrl)); Raise(nameof(JsonUrl));   // switched on Overlays > Workspace
         RefreshMics();
         _ticker ??= _ui.Every(TimeSpan.FromMilliseconds(250), Tick);
@@ -491,6 +497,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
     public override void OnHidden()
     {
         Avatars.PageOpen = false;
+        _open = false;
         Flush();
         _ticker?.Dispose();
         _ticker = null;
@@ -518,6 +525,8 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
     }
 
     string _lastShown = "", _lastPicked = "", _lastHidden = "";
+    int _changePending;
+    bool _open, _changedWhileClosed = true;
 
     void OnChanged()
     {

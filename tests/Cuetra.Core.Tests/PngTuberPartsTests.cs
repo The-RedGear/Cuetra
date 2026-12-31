@@ -71,6 +71,21 @@ public class PngTuberPartsTests
     }
 
     [Fact]
+    public void Pictures_only_inside_a_group_still_count_so_the_browser_source_does_not_ask_for_pictures()
+    {
+        using var d = new TempUserData();
+        using var tuber = new PngTuberService(d.Paths.PngTuber, new ActivityLog(), watch: false);
+        tuber.SetMode(parts: true);
+        Assert.Contains("\"hasPictures\":false", JsonSerializer.Serialize(tuber.Data()));
+        // Like a Group on top with the Avatar and Eyes inside it, and no picture on the top part itself.
+        var group = tuber.AddPart("Group", group: true)!;
+        var (eyes, _) = tuber.AddPartFrom(Temp("Eyes.png", Png(200, 100)));
+        Assert.Null(tuber.MovePart(eyes!, group, "into"));
+        Assert.Contains("\"hasPictures\":true", JsonSerializer.Serialize(tuber.Data()));
+        Assert.Contains("a.hasPictures", PngTuberSource.Html);
+    }
+
+    [Fact]
     public void Parts_hide_or_use_the_first_expression_and_can_show_only_in_some()
     {
         var p = new PngPart();

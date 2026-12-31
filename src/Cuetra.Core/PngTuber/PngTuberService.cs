@@ -1179,6 +1179,8 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
             first = a.Default().Id,
             fade = a.FadeMs,
             fps = a.Fps,
+            // Any picture in any part, groups included, so the page only asks for pictures when there are none.
+            hasPictures = (a.IsParts ? a.AllParts().Select(x => x.Part) : [a.Main()]).Any(p => p.Variants.Any(v => v.File.Length > 0)),
             filters = FiltersSaved(),
             expressions = a.Expressions.Select(e => new { id = e.Id, name = e.Name }),
             // Simple shows only the first part; the others wait for parts mode.

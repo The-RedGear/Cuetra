@@ -343,17 +343,27 @@ public static class PngTuberViews
 /// </summary>
 public sealed class FilePictureConverter : IValueConverter
 {
+    // Decoded pictures by path, kept while the file is unchanged. The stage asks again on every mouth flap
+    // and blink, and decoding a big PNG each time made the page lag.
+    static readonly Dictionary<string, (DateTime Written, long Length, BitmapImage Image)> Cache = new(StringComparer.OrdinalIgnoreCase);
+    const int MostCached = 96;
+
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        if (value is not string path || !File.Exists(path)) return null;
+        if (value is not string path) return null;
         try
         {
+            var info = new FileInfo(path);
+            if (!info.Exists) return null;
+            if (Cache.TryGetValue(path, out var kept) && kept.Written == info.LastWriteTimeUtc && kept.Length == info.Length) return kept.Image;
             var image = new BitmapImage();
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;
             image.StreamSource = new MemoryStream(File.ReadAllBytes(path));
             image.EndInit();
             image.Freeze();
+            if (Cache.Count >= MostCached) Cache.Clear();
+            Cache[path] = (info.LastWriteTimeUtc, info.Length, image);
             return image;
         }
         catch (Exception e) when (e is IOException or NotSupportedException or UnauthorizedAccessException or FileFormatException)

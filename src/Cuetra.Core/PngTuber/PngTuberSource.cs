@@ -265,7 +265,7 @@ public static class PngTuberSource
             (a.parts || []).forEach(p => addPart(p, av));
             hasBlink = !!av.querySelector('img[data-when="blink"]');
             if (move) move = (a.moves || []).find(m => m.id === move.id) || null;
-            help.style.display = (a.parts || []).some(p => (p.variants || []).length) ? 'none' : 'grid';
+            help.style.display = a.hasPictures ? 'none' : 'grid';
             av.style.filter = '';
             for (const key in fx) paint(key, fx[key].cur);
             fit();
