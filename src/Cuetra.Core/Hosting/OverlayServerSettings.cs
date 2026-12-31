@@ -29,7 +29,7 @@ public sealed class OverlayServerSettings
     }
 
     /// <summary>Turns Other PCs on or off, saves it, and says what happened.</summary>
-    public static string Set(string connections, AlertOverlay overlay, ActivityLog activity, bool on)
+    public static string Set(string connections, AlertOverlay overlay, ActivityLog activity, bool on, INetworkGate? gate = null)
     {
         if (overlay.SetOtherPcs(on) is { } problem)
         {
@@ -40,7 +40,8 @@ public sealed class OverlayServerSettings
         AtomicFile.WriteJson(Path.Combine(connections, FileName), new OverlayServerSettings { OtherPcs = on });
         var said = on
             ? overlay.NetworkAddress() is { } ip
-                ? $"Other PCs on your network can load browser sources now, at {overlay.Url}. Copy the links again: they use {ip} instead of 127.0.0.1. If Windows asks, allow Cuetra on private networks."
+                ? $"Other PCs on your network can load browser sources now, at {overlay.Url}. Copy the links again: they use {ip} instead of 127.0.0.1."
+                    + (gate?.Check(overlay.Port) is { Blocked: true } check ? " " + check.Said : "")
                 : "Other PCs are let in, but Cuetra found no network on this PC. Links still say 127.0.0.1 until it is connected."
             : "Browser sources work on this PC only again. Links say 127.0.0.1.";
         activity.Info("overlay", said);

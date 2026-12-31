@@ -16,7 +16,9 @@ Use the port that address shows: it is 18764 unless that port was busy when Cuet
 
 ## OBS on another PC
 
-Only this PC can open browser sources until you turn on OBS on another PC (Overlays > Workspace under the list, the page menu, or Use it anywhere on the PNG Tuber page). Then every browser source, built in or your own, works from any PC on your home network, and every Copy button gives this PC's network address, like `http://192.168.1.20:18764/pngtuber`, in place of `127.0.0.1`. Copy the links again after turning it on and paste them into OBS on the other PC. If Windows asks, allow Cuetra on private networks. It stays on next time (`Connections/overlay-server.json`).
+Only this PC can open browser sources until you turn on OBS on another PC (Overlays > Workspace under the list, the page menu, or Use it anywhere on the PNG Tuber page). Then every browser source, built in or your own, works from any PC on your home network, and every Copy button gives this PC's network address, like `http://192.168.1.20:18764/pngtuber`, in place of `127.0.0.1`. Copy the links again after turning it on and paste them into OBS on the other PC. It stays on next time (`Connections/overlay-server.json`).
+
+Windows Firewall can still turn the other PC away, most often because this PC's network is set to Public. Cuetra checks: when Windows blocks it, an amber note shows under the switch with a Let other PCs in button. Click it and say yes when Windows asks: Cuetra adds one firewall rule for its browser sources, for PCs on your own network only. To test from the other PC, open the copied link in its web browser first.
 
 It works whichever PC runs what: Cuetra on the gaming PC with OBS on the stream PC, the other way round, or both on one PC (leave it off). Requests must name this PC by its network address, its PC name, `127.0.0.1` or `localhost`, so a web page can not reach Cuetra through a made-up name. If your router hands this PC a new address, Cuetra's links follow it, but sources already in OBS keep the old one: reserve the address in your router, or use the PC name in the link (`http://GAMING-PC:18764/...`).
 

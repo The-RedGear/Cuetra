@@ -410,6 +410,8 @@ public sealed class ShowHost : IAsyncDisposable
     /// <summary>The AI reply step's Claude connection, settings and default personality.</summary>
     public Ai.AiReplies Replies { get; }
     public AlertOverlay Overlay { get; } = new();
+    /// <summary>Windows Firewall, to say when it turns OBS on another PC away. Set by the desktop app; null in tests and elsewhere.</summary>
+    public INetworkGate? Gate { get; set; }
     /// <summary>Which theme each built-in overlay wears, and the themes you saved.</summary>
     public Overlays.OverlayThemes OverlayThemes { get; }
     public StepRegistry Steps { get; }

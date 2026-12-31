@@ -31,6 +31,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
     {
         _s = s;
         _ui = ui;
+        OtherPcsGate = new OtherPcsGate(s.Host, m => Message = m, ui.Post);
         // The avatars, not one avatar: the page follows whichever is on show.
         // Talking flips this many times a second: one refresh for each burst, and none while the page is closed.
         _s.Host.PngTubers.Changed += () =>
@@ -437,6 +438,9 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
 
     public string Url => _s.Host.Overlay.Url.TrimEnd('/') + "/pngtuber";
 
+    /// <summary>Says when Windows still turns other PCs away, with a button to let them in.</summary>
+    public OtherPcsGate OtherPcsGate { get; }
+
     /// <summary>Other PCs on your network can load browser sources, the same switch as on Overlays > Workspace.</summary>
     public bool OtherPcs
     {
@@ -444,8 +448,9 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         set
         {
             if (value == _s.Host.Overlay.OtherPcs) return;
-            Message = Cuetra.Core.Hosting.OverlayServerSettings.Set(_s.Host.Paths.Connections, _s.Host.Overlay, _s.Host.Activity, value);
+            Message = Cuetra.Core.Hosting.OverlayServerSettings.Set(_s.Host.Paths.Connections, _s.Host.Overlay, _s.Host.Activity, value, _s.Host.Gate);
             Raise(nameof(OtherPcs)); Raise(nameof(Url)); Raise(nameof(PinnedUrl)); Raise(nameof(JsonUrl));
+            OtherPcsGate.Refresh();
         }
     }
     public string JsonUrl => Url + ".json";
@@ -488,6 +493,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         _open = true;
         if (_changedWhileClosed) { _changedWhileClosed = false; OnChanged(); }
         Raise(nameof(OtherPcs)); Raise(nameof(Url)); Raise(nameof(PinnedUrl)); Raise(nameof(JsonUrl));   // switched on Overlays > Workspace
+        OtherPcsGate.Refresh();
         RefreshMics();
         _ticker ??= _ui.Every(TimeSpan.FromMilliseconds(250), Tick);
         StartFrames();

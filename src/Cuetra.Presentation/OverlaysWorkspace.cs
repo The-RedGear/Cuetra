@@ -129,6 +129,7 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
     {
         _s = s;
         _ui = ui;
+        OtherPcsGate = new OtherPcsGate(s.Host, m => Message = m, ui.Post);
         Library = new OverlayLibrary(s.Host.Paths.Overlays, s.Host.Activity);
         List = new GroupedList<OverlayRow>(new ListGroups(Path.Combine(s.Host.Paths.Overlays, "_groups.json"), s.Host.Activity), "overlay", "overlays", s, ui,
             (row, group, folder) => Library.Move(row.Id, group, folder), m => Message = m, Rebuild)
@@ -174,9 +175,19 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
         set
         {
             if (value == _s.Host.Overlay.OtherPcs) return;
-            Message = Cuetra.Core.Hosting.OverlayServerSettings.Set(_s.Host.Paths.Connections, _s.Host.Overlay, _s.Host.Activity, value);
+            Message = Cuetra.Core.Hosting.OverlayServerSettings.Set(_s.Host.Paths.Connections, _s.Host.Overlay, _s.Host.Activity, value, _s.Host.Gate);
             Raise(nameof(OtherPcs)); Raise(nameof(OtherPcsText));
+            OtherPcsGate.Refresh();
         }
+    }
+
+    /// <summary>Says when Windows still turns other PCs away, with a button to let them in.</summary>
+    public OtherPcsGate OtherPcsGate { get; }
+
+    public override void OnShown()
+    {
+        base.OnShown();
+        OtherPcsGate.Refresh();
     }
 
     /// <summary>Where other PCs find browser sources, or what to turn on.</summary>

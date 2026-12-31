@@ -56,6 +56,7 @@ public partial class App : Application
         host.Speech.AddEngine(voices);
         host.Speech.Output = new WaveOutput();
         host.PngTubers.Mic = new WindowsMic();
+        host.Gate = new WindowsNetworkGate();
         host.VoiceServices.Decoder = new MediaFoundationDecoder();
         host.Speech.Decoder = host.VoiceServices.Decoder;   // MP3 and FLAC sound effects
         _ = host.VoiceServices.RefreshAllAsync();   // voice lists for services already set up; problems go to Activity
