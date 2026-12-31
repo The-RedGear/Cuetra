@@ -83,6 +83,17 @@ public sealed class CanvasLayer
     public double CropR { get; set; }
     public double CropB { get; set; }
 
+    /// <summary>
+    /// Mask: the layer shows only inside a shape. One of <see cref="CanvasMasks"/>; empty for none. Soft edge
+    /// fades the border over that many pixels, Inside out shows the layer everywhere but the shape, Round is
+    /// the corners of a rounded box, and MaskFile is the picture of a Picture mask, kept with the canvas.
+    /// </summary>
+    public string? Mask { get; set; }
+    public double MaskSoft { get; set; }
+    public bool MaskInvert { get; set; }
+    public double MaskRound { get; set; } = 40;
+    public string? MaskFile { get; set; }
+
     /// <summary>True when this kind of layer can be cropped and some of it is.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsCropped => CanvasKinds.Croppable(Kind) && (CropL > 0 || CropT > 0 || CropR > 0 || CropB > 0);
@@ -105,12 +116,28 @@ public sealed class CanvasLayer
 }
 
 /// <summary>The kinds of layer, the files each takes, and how big a new one starts.</summary>
+/// <summary>The masks a layer can take.</summary>
+public static class CanvasMasks
+{
+    public const string Circle = "circle", Rounded = "rounded", Star = "star", Heart = "heart", Below = "below", Picture = "picture";
+
+    public static readonly IReadOnlyList<string> All = [Circle, Rounded, Star, Heart, Below, Picture];
+
+    public static string Title(string? mask) => mask switch
+    {
+        Circle => "Circle", Rounded => "Rounded box", Star => "Star", Heart => "Heart", Below => "Layer below", Picture => "Picture", _ => "None",
+    };
+}
+
 public static class CanvasKinds
 {
     public const string Picture = "picture", Video = "video", Sound = "sound", Text = "text", Shape = "shape",
         Code = "code", Folder = "folder", Page = "page", Widget = "widget";
 
     public static readonly IReadOnlyList<string> All = [Picture, Video, Sound, Text, Shape, Code, Folder, Page, Widget];
+
+    /// <summary>Kinds that show something, which can take a mask. A sound shows nothing.</summary>
+    public static bool Maskable(string kind) => kind != Sound;
 
     /// <summary>Kinds that show a picture, a video or a page, which can be cropped.</summary>
     public static bool Croppable(string kind) => kind is Picture or Video or Page or Widget or Folder;
@@ -305,6 +332,9 @@ public sealed class CanvasStore
             l.Rotation = double.IsFinite(l.Rotation) ? ((l.Rotation + 180) % 360 + 360) % 360 - 180 : 0;
             l.Opacity = Math.Clamp(double.IsFinite(l.Opacity) ? l.Opacity : 1, 0, 1);
             l.ClampCrop();
+            if (l.Mask is { Length: > 0 } mask && !CanvasMasks.All.Contains(mask)) l.Mask = null;
+            l.MaskSoft = Math.Clamp(double.IsFinite(l.MaskSoft) ? l.MaskSoft : 0, 0, 500);
+            l.MaskRound = Math.Clamp(double.IsFinite(l.MaskRound) ? l.MaskRound : 40, 0, 5000);
             l.Volume = Math.Clamp(double.IsFinite(l.Volume) ? l.Volume : 1, 0, 1);
             l.Size = Math.Clamp(double.IsFinite(l.Size) ? l.Size : 64, 4, 1000);
             l.Corner = Math.Max(0, double.IsFinite(l.Corner) ? l.Corner : 0);
@@ -557,11 +587,25 @@ public sealed class CanvasStore
             text, font = l.Font, fontCss = OverlayFonts.FaceCss(l.Font), size = Math.Round(l.Size, 2), color = l.Color, bold = l.Bold, italic = l.Italic, align = l.Align, shadow = l.Shadow,
             shape = l.Shape, fill = l.Fill, corner = Math.Round(l.Corner, 2), border = l.Border, borderWidth = Math.Round(l.BorderWidth, 2),
             name = editing ? l.Name : null,
+            mask = MaskPayload(canvas, l),
             // Crop: left, top, right, bottom, as shares of the picture.
             crop = l.IsCropped ? new[] { Math.Round(l.CropL, 4), Math.Round(l.CropT, 4), Math.Round(l.CropR, 4), Math.Round(l.CropB, 4) } : null,
             // A step's animated change: the page eases from where the layer is to here, once per number.
             tw = change is { Seconds: > 0 } ? new object[] { change.Seq, Math.Round(change.Seconds, 3), change.Ease } : null,
         };
+    }
+
+    /// <summary>The page's mask for a layer, or null for none. A Picture mask with no picture yet is none.</summary>
+    object? MaskPayload(string canvas, CanvasLayer l)
+    {
+        if (l.Mask is not { Length: > 0 } kind || !CanvasKinds.Maskable(l.Kind)) return null;
+        string? src = null;
+        if (kind == CanvasMasks.Picture)
+        {
+            if (l.MaskFile is not { Length: > 0 } f) return null;
+            src = $"/{_route}/{canvas}/{Uri.EscapeDataString(f).Replace("%2F", "/")}";
+        }
+        return new { k = kind, soft = Math.Round(l.MaskSoft, 2), inv = l.MaskInvert, round = Math.Round(l.MaskRound, 2), src };
     }
 
     /// <summary>A picture layer's web address with its %variables% filled in. Null while it is not a whole address, like a variable that is still empty.</summary>

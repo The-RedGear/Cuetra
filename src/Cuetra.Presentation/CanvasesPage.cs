@@ -659,6 +659,11 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
                 catch (IOException e) { Message = $"Could not copy {Path.GetFileName(source)}: {e.Message}"; continue; }
             }
             else if (clip.Canvas == _canvas.Id) { copy.X += 20; copy.Y += 20; }
+            if (clip.Canvas != _canvas.Id && copy.MaskFile is { Length: > 0 } && _store.MediaFile(clip.Canvas, copy.MaskFile) is { } maskSource)
+            {
+                try { copy.MaskFile = _store.AddMedia(_canvas.Id, maskSource); }
+                catch (IOException e) { Message = $"Could not copy {Path.GetFileName(maskSource)}: {e.Message}"; copy.MaskFile = null; copy.Mask = null; }
+            }
             AddLayer(copy);
         }
     }

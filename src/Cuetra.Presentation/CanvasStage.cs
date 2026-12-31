@@ -345,6 +345,7 @@ public sealed partial class CanvasesPage
             Raise(n);
         TextColor?.Refresh(); FillColor?.Refresh(); BorderColor?.Refresh();
         RaiseCrop();
+        RaiseMask();
     }
 
     double Num(Func<CanvasLayer, double> read) => Selected is { } l ? read(l) : 0;

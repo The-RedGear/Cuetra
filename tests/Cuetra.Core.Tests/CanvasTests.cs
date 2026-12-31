@@ -672,4 +672,98 @@ public class CanvasTests
             Assert.Contains("l.crop", CanvasPage.Html);
         }
     }
+
+    // ------------------------------------------------------------------ masks
+
+    [Fact]
+    public async Task A_mask_is_picked_in_the_inspector_saved_and_sent_to_the_page()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            AddPicture(page);
+            Assert.True(page.IsMaskable);
+            Assert.Equal("None", page.MaskTitles[page.MaskIndex]);
+            Assert.False(page.HasMask);
+
+            page.MaskIndex = page.MaskTitles.ToList().IndexOf("Rounded box");
+            Assert.True(page.HasMask);
+            Assert.True(page.MaskIsRounded);
+            page.MaskSoft = 12;
+            page.MaskRound = 60;
+            page.MaskInvert = true;
+            var l = Only(page);
+            Assert.Equal((CanvasMasks.Rounded, 12.0, 60.0, true), (l.Mask, l.MaskSoft, l.MaskRound, l.MaskInvert));
+            Assert.Contains("\"mask\":{\"k\":\"rounded\",\"soft\":12,\"inv\":true,\"round\":60,\"src\":null}", session.Host.Canvases.Json(page.Canvas!));
+            Assert.Equal(CanvasMasks.Rounded, session.Host.Canvases.Find(page.Canvas!.Id)!.Layers.Single().Mask);
+
+            page.MaskIndex = 0;
+            Assert.Null(Only(page).Mask);
+            Assert.Contains("\"mask\":null", session.Host.Canvases.Json(page.Canvas!));
+            page.Undo();
+            Assert.Equal(CanvasMasks.Rounded, Only(page).Mask);
+
+            // A sound shows nothing, so it takes no mask.
+            page.Edit(c => c.Layers.Add(new CanvasLayer { Kind = CanvasKinds.Sound, Name = "ding" }));
+            page.Select(page.Canvas!.Layers[^1].Id);
+            Assert.False(page.IsMaskable);
+            Assert.Contains("mask(el, l, p)", CanvasPage.Html);
+        }
+    }
+
+    [Fact]
+    public async Task A_picture_mask_keeps_its_picture_with_the_canvas_and_pasting_elsewhere_copies_it()
+    {
+        var (session, _, ui, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            AddPicture(page);
+            var first = page.Canvas!.Id;
+            ui.NextOpenPath = null;
+            page.MaskIndex = page.MaskTitles.ToList().IndexOf("Picture");
+            Assert.True(page.MaskIsPicture);
+            Assert.Contains("Choose a picture", page.MaskNote);
+            Assert.Contains("\"mask\":null", session.Host.Canvases.Json(page.Canvas!));   // nothing to mask with yet
+
+            var ring = Path.Combine(d.Paths.Root, "ring.png");
+            File.WriteAllBytes(ring, [137, 80, 78, 71]);
+            ui.NextOpenPath = ring;
+            page.ChooseMaskPicture.Execute(null);
+            Assert.Equal("ring.png", page.MaskFileName);
+            Assert.Null(page.MaskNote);
+            Assert.Contains($"\"src\":\"/canvas/{first}/media/ring.png\"", session.Host.Canvases.Json(page.Canvas!));
+
+            Assert.True(page.Key("C", true, false, false));
+            page.Back.Execute(null);
+            page.NewCanvas.Execute(null);
+            Assert.True(page.Key("V", true, false, false));
+            var pasted = Only(page);
+            Assert.Equal("media/ring.png", pasted.MaskFile);
+            Assert.NotNull(session.Host.Canvases.MediaFile(page.Canvas!.Id, pasted.MaskFile));
+        }
+    }
+
+    [Fact]
+    public async Task Layer_below_says_what_it_fills_and_a_bad_mask_in_a_file_is_dropped()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            AddPicture(page);
+            page.MaskIndex = page.MaskTitles.ToList().IndexOf("Layer below");
+            Assert.Contains("Nothing is under this layer", page.MaskNote);
+
+            page.Edit(c => c.Layers.Insert(0, new CanvasLayer { Kind = CanvasKinds.Text, Name = "Title", Text = "LIVE" }));
+            Assert.Equal("Shows only inside Title.", page.MaskNote);
+            page.Edit(c => c.Layers.Insert(1, new CanvasLayer { Kind = CanvasKinds.Video, Name = "Clip" }));
+            Assert.Contains("Clip's box", page.MaskNote);
+
+            var c = session.Host.Canvases.New("Odd");
+            c.Layers.Add(new CanvasLayer { Kind = CanvasKinds.Picture, Mask = "triangle", MaskSoft = double.NaN, MaskRound = -5 });
+            session.Host.Canvases.Save(c);
+            var back = session.Host.Canvases.Find(c.Id)!.Layers.Single();
+            Assert.Null(back.Mask);
+            Assert.Equal((0.0, 0.0), (back.MaskSoft, back.MaskRound));
+        }
+    }
 }

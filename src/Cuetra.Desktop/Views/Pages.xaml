@@ -11358,6 +11358,36 @@
                                         <TextBlock Text="Locked" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" ToolTip="A locked layer can not be picked or moved on the stage" />
                                     </DockPanel>
 
+                                    <!-- Mask -->
+                                    <StackPanel Visibility="{Binding IsMaskable, Converter={StaticResource BoolToVisible}}" Margin="0,8,0,0">
+                                        <DockPanel>
+                                            <TextBlock Text="Mask" Style="{StaticResource CanvasLabel}" Width="66" />
+                                            <ComboBox ItemsSource="{Binding MaskTitles}" SelectedIndex="{Binding MaskIndex}" MinHeight="28" AutomationProperties.Name="Mask"
+                                                      ToolTip="Show this layer only inside a shape" />
+                                        </DockPanel>
+                                        <StackPanel Visibility="{Binding HasMask, Converter={StaticResource BoolToVisible}}" Margin="66,6,0,0">
+                                            <DockPanel Margin="0,0,0,4" Visibility="{Binding MaskIsPicture, Converter={StaticResource BoolToVisible}}">
+                                                <Button DockPanel.Dock="Right" Content="Choose..." Command="{Binding ChooseMaskPicture}" Margin="6,0,0,0" />
+                                                <TextBlock Text="{Binding MaskFileName}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding MaskFileName}" />
+                                            </DockPanel>
+                                            <DockPanel Margin="0,0,0,4" Visibility="{Binding MaskIsRounded, Converter={StaticResource BoolToVisible}}">
+                                                <TextBlock Text="Corners" Style="{StaticResource CanvasLabel}" Width="72" />
+                                                <TextBox Text="{Binding MaskRound, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Mask corners" />
+                                            </DockPanel>
+                                            <DockPanel Margin="0,0,0,4">
+                                                <TextBlock Text="Soft edge" Style="{StaticResource CanvasLabel}" Width="72" />
+                                                <TextBox Text="{Binding MaskSoft, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Mask soft edge"
+                                                         ToolTip="Fades the border over this many pixels" />
+                                            </DockPanel>
+                                            <DockPanel Margin="0,2,0,0">
+                                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding MaskInvert}" AutomationProperties.Name="Mask inside out" />
+                                                <TextBlock Text="Inside out" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" ToolTip="Shows the layer everywhere but the shape" />
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding MaskNote}" Style="{StaticResource CanvasLabel}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                       Visibility="{Binding MaskNote, Converter={StaticResource NullToCollapsed}}" />
+                                        </StackPanel>
+                                    </StackPanel>
+
                                     <!-- Text -->
                                     <StackPanel Visibility="{Binding IsText, Converter={StaticResource BoolToVisible}}">
                                         <TextBlock Text="Text" Style="{StaticResource CanvasSection}" />

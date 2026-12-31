@@ -28,6 +28,20 @@ Double-click a picture, video, widget, folder or web page layer on the stage, or
 
 The picture stays where it is on the canvas: the layer becomes the part you kept. A crop is a share of the picture, so making the layer bigger or smaller later keeps the same part. **Reset crop** brings the whole picture back. A crop is one step to undo.
 
+### Masks
+
+Pick a layer and choose a **Mask** in the inspector: the layer shows only inside that shape.
+
+| Mask | What it does |
+|---|---|
+| Circle | A circle or oval that fills the layer, like a round webcam |
+| Rounded box | A box with round corners. **Corners** sets how round |
+| Star, Heart | That shape, stretched to the layer |
+| Layer below | Shows only inside the layer right under it in the list. Put a video above a text layer and pick Layer below for text filled with video. Text, shapes and picture files give their own shape; anything else gives its box |
+| Picture | Pick a PNG: the layer shows where the picture is not see-through |
+
+**Soft edge** fades the border over that many pixels. **Inside out** shows the layer everywhere except the shape. A mask works with a crop, and follows the layer when it moves in a move. Sounds take no mask.
+
 ### Moves: animating layers
 
 The timeline under the stage animates layers. Press New move (or click any diamond in the inspector, which makes a move for you), then:

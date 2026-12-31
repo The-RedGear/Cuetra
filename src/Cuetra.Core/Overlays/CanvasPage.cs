@@ -105,7 +105,171 @@ public static class CanvasPage
             s.left = p.x + 'px'; s.top = p.y + 'px'; s.width = p.w + 'px'; s.height = p.h + 'px';
             s.transform = 'rotate(' + p.rot + 'deg) scale(' + (l.fx ? -1 : 1) + ',' + (l.fy ? -1 : 1) + ')';
             s.opacity = p.op;
+            mask(el, l, p);
           }
+
+          // ---- masks: the layer shows only inside a shape. Shapes are a small SVG picture used as a CSS mask;
+          // Layer below and Picture are drawn on a canvas. Each is made again only when what it shows changes.
+          const maskKeys = new Map(), maskImgs = new Map(), maskLater = new Map();
+          let order = [];
+
+          function setMask(el, url) {
+            const s = el.style, v = url ? 'url("' + url + '")' : '';
+            if (s.webkitMaskImage === v) return;
+            s.webkitMaskImage = v; s.maskImage = v;
+            s.webkitMaskSize = s.maskSize = url ? '100% 100%' : '';
+            s.webkitMaskRepeat = s.maskRepeat = url ? 'no-repeat' : '';
+          }
+
+          function heartPath() { return 'M50 92C20 70 0 50 0 28C0 12 12 0 27 0C38 0 46 6 50 15C54 6 62 0 73 0C88 0 100 12 100 28C100 50 80 70 50 92Z'; }
+
+          function starPoints(x0, y0, w, h) {
+            const pts = [];
+            for (let i = 0; i < 10; i++) {
+              const a = (-90 + i * 36) * Math.PI / 180, r = i % 2 ? 0.382 : 1;
+              pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+            }
+            const ys = pts.map(q => q[1]), top = Math.min(...ys), bottom = Math.max(...ys);
+            return pts.map(q => [x0 + (q[0] + 1) / 2 * w, y0 + (q[1] - top) / (bottom - top) * h]);
+          }
+
+          function shapeSvg(m, w, h) {
+            w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
+            const soft = Math.min(m.soft, Math.min(w, h) / 2), inset = soft / 2;
+            const x0 = inset, y0 = inset, iw = Math.max(1, w - 2 * inset), ih = Math.max(1, h - 2 * inset);
+            let shape;
+            switch (m.k) {
+              case 'circle': shape = "<ellipse cx='" + (w / 2) + "' cy='" + (h / 2) + "' rx='" + (iw / 2) + "' ry='" + (ih / 2) + "'/>"; break;
+              case 'rounded': shape = "<rect x='" + x0 + "' y='" + y0 + "' width='" + iw + "' height='" + ih + "' rx='" + Math.min(m.round, iw / 2, ih / 2) + "'/>"; break;
+              case 'star': shape = "<polygon points='" + starPoints(x0, y0, iw, ih).map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ') + "'/>"; break;
+              case 'heart': shape = "<path transform='translate(" + x0 + "," + y0 + ") scale(" + (iw / 100) + "," + (ih / 92) + ")' d='" + heartPath() + "'/>"; break;
+              default: return null;
+            }
+            const blur = soft > 0 ? " filter='url(#f)'" : '';
+            const defs = "<filter id='f' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='" + (soft / 3).toFixed(2) + "'/></filter>";
+            const body = m.inv
+              ? "<mask id='m'><rect width='100%' height='100%' fill='white'/><g fill='black'" + blur + ">" + shape + "</g></mask></defs><rect width='100%' height='100%' fill='black' mask='url(#m)'/>"
+              : "</defs><g fill='black'" + blur + ">" + shape + "</g>";
+            return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='" + w + "' height='" + h + "' viewBox='0 0 " + w + " " + h + "'><defs>" + defs + body + "</svg>");
+          }
+
+          function roundRect(x, w, h, r) {
+            r = Math.max(0, Math.min(r, w / 2, h / 2));
+            x.beginPath();
+            x.moveTo(r, 0); x.arcTo(w, 0, w, h, r); x.arcTo(w, h, 0, h, r); x.arcTo(0, h, 0, 0, r); x.arcTo(0, 0, w, 0, r);
+            x.closePath();
+          }
+
+          // Text the way the page lays it out: its own lines, wrapped to the box, the block in the middle.
+          function drawText(x, b, bp) {
+            x.font = (b.italic ? 'italic ' : '') + (b.bold ? '700 ' : '400 ') + b.size + "px '" + b.font + "', Poppins, system-ui, sans-serif";
+            const lines = [];
+            for (const para of String(b.text || '').split('\n')) {
+              let line = '';
+              for (const word of para.split(/(\s+)/)) {
+                const next = line + word;
+                if (line && x.measureText(next).width > bp.w) { lines.push(line.trimEnd()); line = word.trimStart(); }
+                else line = next;
+              }
+              lines.push(line);
+            }
+            const lh = b.size * 1.15, top = (bp.h - lines.length * lh) / 2;
+            x.textAlign = b.align;
+            const at = b.align === 'left' ? 0 : b.align === 'right' ? bp.w : bp.w / 2;
+            // Where the browser puts the baseline in a line: half the spare room above the font's own height.
+            const fm = x.measureText('Hg'), asc = fm.fontBoundingBoxAscent, desc = fm.fontBoundingBoxDescent;
+            if (asc > 0) { x.textBaseline = 'alphabetic'; lines.forEach((t, i) => x.fillText(t, at, top + lh * i + (lh - asc - desc) / 2 + asc)); }
+            else { x.textBaseline = 'middle'; lines.forEach((t, i) => x.fillText(t, at, top + lh * (i + 0.5))); }
+          }
+
+          // A picture the way the page shows it: its crop, then fit inside, fill and crop, or stretch.
+          function drawPicture(x, img, b, bp) {
+            const k = b.crop || [0, 0, 0, 0], kw = 1 - k[0] - k[2], kh = 1 - k[1] - k[3];
+            const fw = bp.w / kw, fh = bp.h / kh, fx = -k[0] * fw, fy = -k[1] * fh;
+            const iw = img.naturalWidth, ih = img.naturalHeight;
+            let dw = fw, dh = fh;
+            if (b.fit === 'contain' || b.fit === 'cover') {
+              const sc = (b.fit === 'contain' ? Math.min : Math.max)(fw / iw, fh / ih);
+              dw = iw * sc; dh = ih * sc;
+            }
+            x.save(); x.beginPath(); x.rect(0, 0, bp.w, bp.h); x.clip();
+            x.drawImage(img, fx + (fw - dw) / 2, fy + (fh - dh) / 2, dw, dh);
+            x.restore();
+          }
+
+          function maskCanvas(m, p, draw) {
+            const sc = Math.min(1, 2048 / Math.max(p.w, p.h, 1));
+            const cv = document.createElement('canvas');
+            cv.width = Math.max(1, Math.round(p.w * sc)); cv.height = Math.max(1, Math.round(p.h * sc));
+            const x = cv.getContext('2d');
+            x.scale(sc, sc);
+            if (m.soft > 0) x.filter = 'blur(' + (m.soft / 3 * sc).toFixed(2) + 'px)';
+            x.fillStyle = '#000';
+            draw(x);
+            x.filter = 'none';
+            if (m.inv) { x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'xor'; x.fillRect(0, 0, cv.width, cv.height); }
+            try { return cv.toDataURL(); } catch (e) { return null; }
+          }
+
+          function rerunMask(id) { maskKeys.delete(id); const m = made.get(id), l = base.get(id); if (m && l) mask(m.el, l, shown.get(id) || poseOf(l, performance.now())); }
+
+          function mask(el, l, p) {
+            const m = l.mask;
+            if (!m) { if (maskKeys.has(l.id)) { maskKeys.delete(l.id); setMask(el, null); } return; }
+            if (m.k === 'picture' || m.k === 'below') {
+              let key, draw;
+              if (m.k === 'picture') {
+                let img = maskImgs.get(m.src);
+                if (!img) { img = new Image(); img.onload = () => { for (const [id, b] of base) if (b.mask && b.mask.src === m.src) rerunMask(id); }; img.src = m.src; maskImgs.set(m.src, img); }
+                if (!img.complete || !img.naturalWidth) return;
+                key = JSON.stringify([m, Math.round(p.w), Math.round(p.h)]);
+                draw = x => x.drawImage(img, 0, 0, p.w, p.h);
+              } else {
+                const under = order[order.indexOf(l.id) - 1], b = under && base.get(under);
+                if (!b) { if (maskKeys.has(l.id)) { maskKeys.delete(l.id); setMask(el, null); } return; }
+                const bp = shown.get(under) || poseOf(b, performance.now());
+                const img = b.kind === 'picture' && b.src && b.src[0] === '/' ? made.get(under)?.el.firstChild : null;
+                if (img && !img.complete) { img.addEventListener('load', () => rerunMask(l.id), {once: true}); }
+                const ready = img && img.complete && img.naturalWidth > 0;
+                const r = v => Math.round(v * 10) / 10;
+                key = JSON.stringify([m, r(p.x), r(p.y), r(p.w), r(p.h), r(p.rot), l.fx, l.fy, r(bp.x), r(bp.y), r(bp.w), r(bp.h), r(bp.rot), b.fx, b.fy,
+                  b.hidden, b.kind, b.text, b.font, b.size, b.bold, b.italic, b.align, b.shape, b.corner, b.src, b.fit, b.crop, ready]);
+                draw = x => {
+                  if (b.hidden) return;
+                  // From the layer below's own box to this layer's own box.
+                  x.translate(p.w / 2, p.h / 2);
+                  x.scale(l.fx ? -1 : 1, l.fy ? -1 : 1);
+                  x.rotate(-p.rot * Math.PI / 180);
+                  x.translate(bp.x + bp.w / 2 - (p.x + p.w / 2), bp.y + bp.h / 2 - (p.y + p.h / 2));
+                  x.rotate(bp.rot * Math.PI / 180);
+                  x.scale(b.fx ? -1 : 1, b.fy ? -1 : 1);
+                  x.translate(-bp.w / 2, -bp.h / 2);
+                  if (b.kind === 'text') drawText(x, b, bp);
+                  else if (b.kind === 'shape' && b.shape === 'ellipse') { x.beginPath(); x.ellipse(bp.w / 2, bp.h / 2, bp.w / 2, bp.h / 2, 0, 0, Math.PI * 2); x.fill(); }
+                  else if (b.kind === 'shape') { roundRect(x, bp.w, bp.h, b.corner); x.fill(); }
+                  else if (ready) drawPicture(x, img, b, bp);
+                  else x.fillRect(0, 0, bp.w, bp.h);
+                };
+              }
+              if (maskKeys.get(l.id) === key) return;
+              // Drawing a canvas mask costs a little: while things move, at most about ten times a second.
+              const now = performance.now(), last = maskLater.get(l.id) || 0;
+              if (now - last < 100) {
+                if (!maskLater.has(l.id + '!')) { maskLater.set(l.id + '!', 1); setTimeout(() => { maskLater.delete(l.id + '!'); rerunMask(l.id); }, 110); }
+                return;
+              }
+              maskLater.set(l.id, now);
+              maskKeys.set(l.id, key);
+              setMask(el, maskCanvas(m, p, draw));
+              return;
+            }
+            const key = JSON.stringify([m, Math.round(p.w), Math.round(p.h)]);
+            if (maskKeys.get(l.id) === key) return;
+            maskKeys.set(l.id, key);
+            setMask(el, shapeSvg(m, p.w, p.h));
+          }
+          if (document.fonts) document.fonts.addEventListener('loadingdone', () => { maskKeys.clear(); poseAll(performance.now()); });
+
 
           function poseAll(now) { for (const [id, m] of made) { const l = base.get(id); if (l) place(m.el, l, poseOf(l, now)); } }
 
@@ -243,6 +407,7 @@ public static class CanvasPage
             takeMoves(data.moves, data.plays, data.resets);
             base.clear();
             for (const l of data.layers) base.set(l.id, l);
+            order = data.layers.map(l => l.id);
             const css = [...new Set(data.layers.map(l => l.fontCss).filter(Boolean))].join('\n');
             const fonts = document.getElementById('fonts');
             if (fonts.textContent !== css) fonts.textContent = css;
@@ -263,7 +428,9 @@ public static class CanvasPage
               if (m.el.parentNode !== stage) stage.appendChild(m.el);
               style(m.el, l);
             });
-            for (const [k, m] of made) if (!keep.has(k)) { m.el.remove(); made.delete(k); }
+            for (const [k, m] of made) if (!keep.has(k)) { m.el.remove(); made.delete(k); maskKeys.delete(k); }
+            // A layer masked by the one below it follows that layer's changes too.
+            for (const l of data.layers) if (l.mask && l.mask.k === 'below') rerunMask(l.id);
             play();
           }
 
