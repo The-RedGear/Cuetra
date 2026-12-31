@@ -196,14 +196,14 @@ public sealed partial class CanvasesPage
 
     void RaisePose()
     {
-        foreach (var n in new[] { nameof(LayerX), nameof(LayerY), nameof(LayerW), nameof(LayerH), nameof(LayerRotation), nameof(LayerOpacity), nameof(SelectionTag) })
+        foreach (var n in new[] { nameof(LayerX), nameof(LayerY), nameof(LayerW), nameof(LayerH), nameof(LayerRotation), nameof(LayerOpacity), nameof(LayerDraw), nameof(SelectionTag) })
             Raise(n);
         RaiseKeyStates();
     }
 
     void RaiseKeyStates()
     {
-        foreach (var n in new[] { nameof(KeyX), nameof(KeyY), nameof(KeyW), nameof(KeyH), nameof(KeyRotation), nameof(KeyOpacity) }) Raise(n);
+        foreach (var n in new[] { nameof(KeyX), nameof(KeyY), nameof(KeyW), nameof(KeyH), nameof(KeyRotation), nameof(KeyOpacity), nameof(KeyDraw) }) Raise(n);
     }
 
     /// <summary>
@@ -257,6 +257,7 @@ public sealed partial class CanvasesPage
     public CanvasPropKey KeyH => new(this, CanvasProps.H);
     public CanvasPropKey KeyRotation => new(this, CanvasProps.Rotation);
     public CanvasPropKey KeyOpacity => new(this, CanvasProps.Opacity);
+    public CanvasPropKey KeyDraw => new(this, CanvasProps.Draw);
 
     internal bool HasLane(string layer, string prop) => OpenMove?.LaneOf(layer, prop) is { Keys.Count: > 0 };
     internal bool HasKeyAt(string layer, string prop, double t) => OpenMove?.LaneOf(layer, prop) is { } lane && lane.Keys.Any(k => Math.Abs(k.T - t) < 0.0005);
@@ -364,7 +365,7 @@ public sealed partial class CanvasesPage
             foreach (var l in _canvas.Layers.AsEnumerable().Reverse())
             {
                 var picked = l.Id == _selectedId;
-                var props = picked ? CanvasProps.All : CanvasProps.All.Where(p => move.LaneOf(l.Id, p) is { Keys.Count: > 0 }).ToList();
+                var props = picked ? CanvasProps.For(l.Kind) : CanvasProps.For(l.Kind).Where(p => move.LaneOf(l.Id, p) is { Keys.Count: > 0 }).ToList();
                 var first = true;
                 foreach (var prop in props)
                 {

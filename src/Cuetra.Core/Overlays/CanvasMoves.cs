@@ -57,18 +57,21 @@ public sealed class CanvasKey
 /// <summary>The layer properties a move can key: place, size, turn and opacity.</summary>
 public static class CanvasProps
 {
-    public const string X = "x", Y = "y", W = "w", H = "h", Rotation = "rot", Opacity = "op";
+    public const string X = "x", Y = "y", W = "w", H = "h", Rotation = "rot", Opacity = "op", Draw = "draw";
 
-    public static readonly IReadOnlyList<string> All = [X, Y, W, H, Rotation, Opacity];
+    public static readonly IReadOnlyList<string> All = [X, Y, W, H, Rotation, Opacity, Draw];
+
+    /// <summary>The properties a kind of layer has: Draw on only for a path.</summary>
+    public static IReadOnlyList<string> For(string kind) => kind == CanvasKinds.Path ? All : All.Where(p => p != Draw).ToList();
 
     public static string Title(string prop) => prop switch
     {
-        X => "X", Y => "Y", W => "Width", H => "Height", Rotation => "Turn", Opacity => "Opacity", _ => prop,
+        X => "X", Y => "Y", W => "Width", H => "Height", Rotation => "Turn", Opacity => "Opacity", Draw => "Draw on", _ => prop,
     };
 
     public static double Get(CanvasLayer l, string prop) => prop switch
     {
-        X => l.X, Y => l.Y, W => l.W, H => l.H, Rotation => l.Rotation, Opacity => l.Opacity, _ => 0,
+        X => l.X, Y => l.Y, W => l.W, H => l.H, Rotation => l.Rotation, Opacity => l.Opacity, Draw => l.Draw, _ => 0,
     };
 
     public static void Set(CanvasLayer l, string prop, double v)
@@ -81,6 +84,7 @@ public static class CanvasProps
             case H: l.H = Math.Max(1, v); break;
             case Rotation: l.Rotation = v; break;
             case Opacity: l.Opacity = Math.Clamp(v, 0, 1); break;
+            case Draw: l.Draw = Math.Clamp(v, 0, 1); break;
         }
     }
 
@@ -88,7 +92,7 @@ public static class CanvasProps
     public static double Clean(string prop, double v) => !double.IsFinite(v) ? 0 : prop switch
     {
         W or H => Math.Clamp(v, 1, CanvasStore.BiggestSide * 2),
-        Opacity => Math.Clamp(v, 0, 1),
+        Opacity or Draw => Math.Clamp(v, 0, 1),
         Rotation => Math.Clamp(v, -36000, 36000),
         _ => Math.Clamp(v, -100000, 100000),
     };

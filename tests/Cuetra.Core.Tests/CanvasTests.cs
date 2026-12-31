@@ -766,4 +766,159 @@ public class CanvasTests
             Assert.Equal((0.0, 0.0), (back.MaskSoft, back.MaskRound));
         }
     }
+
+    // ------------------------------------------------------------------ pen tool
+
+    [Fact]
+    public async Task The_pen_draws_an_open_line_and_a_closed_shape_as_path_layers()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            Assert.True(page.Key("P", false, false, false));
+            Assert.Equal("pen", page.Tool);
+            Assert.Equal("Cross", page.StageCursor);
+
+            // A corner, a curve pulled out by dragging, another corner. Enter finishes it open.
+            Assert.True(page.StagePress(100, 500)); page.StageRelease();
+            Assert.True(page.IsDrawingPath);
+            Assert.True(page.StagePress(300, 300)); page.StageDrag(350, 300); page.StageRelease();
+            Assert.True(page.StagePress(500, 500)); page.StageRelease();
+            Assert.NotEmpty(page.PenPath);
+            Assert.Equal(3, page.Handles.Count(h => h.Kind.StartsWith('p')));
+            Assert.True(page.Key("Return", false, false, false));
+
+            Assert.False(page.IsDrawingPath);
+            Assert.Equal("select", page.Tool);
+            Assert.Equal("", page.PenPath);
+            var l = Only(page);
+            Assert.Equal(CanvasKinds.Path, l.Kind);
+            Assert.True(page.IsPath);
+            Assert.False(l.Closed);
+            Assert.Equal((100.0, 300.0, 400.0, 200.0), (l.X, l.Y, l.W, l.H));
+            Assert.Equal((0.0, 1.0), (l.Points![0].X, l.Points[0].Y));
+            Assert.Equal((0.5, 0.0, 0.625, 0.375), (l.Points[1].X, l.Points[1].Y, l.Points[1].OX, l.Points[1].IX));
+            Assert.Equal(6, l.BorderWidth);
+            Assert.Contains("\"pts\":[[0,1,0,1,0,1],[0.5,0,0.375,0,0.625,0],[1,1,1,1,1,1]]", session.Host.Canvases.Json(page.Canvas!));
+            Assert.Single(session.Host.Canvases.Find(page.Canvas!.Id)!.Layers.Single().Points!.Where(p => p.X == 1));
+
+            page.Undo();
+            Assert.Empty(page.Canvas!.Layers);
+            page.Redo();
+
+            // Backspace takes a point back; clicking the first point closes the shape, filled.
+            page.Tool = "pen";
+            page.StagePress(1000, 100); page.StageRelease();
+            page.StagePress(1200, 100); page.StageRelease();
+            page.StagePress(9999, 9999); page.StageRelease();
+            Assert.True(page.Key("Back", false, false, false));
+            page.StagePress(1100, 300); page.StageRelease();
+            Assert.False(page.StagePress(1001, 101));
+            var shape = page.Canvas!.Layers[^1];
+            Assert.True(shape.Closed && shape.Filled);
+            Assert.Equal(3, shape.Points!.Count);
+            Assert.Equal((1000.0, 100.0, 200.0, 200.0), (shape.X, shape.Y, shape.W, shape.H));
+
+            // One click and Esc makes nothing.
+            page.Tool = "pen";
+            page.StagePress(50, 50); page.StageRelease();
+            Assert.True(page.Key("Escape", false, false, false));
+            Assert.Equal(2, page.Canvas!.Layers.Count);
+            Assert.Contains("drawPath(el, l, p)", CanvasPage.Html);
+        }
+    }
+
+    static CanvasLayer AddTriangle(CanvasesPage page)
+    {
+        var l = new CanvasLayer
+        {
+            Kind = CanvasKinds.Path, Name = "tri", X = 100, Y = 100, W = 200, H = 200, Closed = true, Filled = true,
+            Points = [CanvasPoint.Corner(0.5, 0), CanvasPoint.Corner(1, 1), CanvasPoint.Corner(0, 1)],
+        };
+        page.Edit(c => c.Layers.Add(l));
+        page.Select(l.Id);
+        return Only(page);
+    }
+
+    [Fact]
+    public async Task Editing_points_moves_them_refits_the_box_and_undoes_as_one_step()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            AddTriangle(page);
+            Assert.True(page.StageDoubleClick(200, 250));
+            Assert.True(page.IsEditingPoints);
+            Assert.Equal(3, page.Handles.Count(h => h.Kind.StartsWith('p')));
+
+            // The top point dragged 100 up: the box grows up, the other points stay where they are on the canvas.
+            var top = Handle(page, "p0");
+            Assert.True(page.StagePress(top.X, top.Y));
+            page.StageDrag(top.X, top.Y - 100);
+            page.StageRelease();
+            var l = Only(page);
+            Assert.Equal((100.0, 0.0, 200.0, 300.0), (l.X, l.Y, l.W, l.H));
+            Assert.Equal(1, l.Points![1].Y, 6);
+            Assert.Equal(0, l.Points[0].Y, 6);
+            page.Undo();
+            Assert.Equal((100.0, 200.0), (Only(page).Y, Only(page).H));
+            Assert.False(page.IsEditingPoints);
+
+            // Double-click a point makes it smooth with handles; again makes it sharp.
+            page.EditPoints.Execute(null);
+            var right = Handle(page, "p1");
+            Assert.True(page.StageDoubleClick(right.X, right.Y));
+            Assert.Contains(page.Handles, h => h.Kind == "o1");
+            Assert.True(page.StageDoubleClick(Handle(page, "p1").X, Handle(page, "p1").Y));
+            Assert.DoesNotContain(page.Handles, h => h.Kind == "o1");
+
+            // Delete takes the picked point away, but a path keeps two.
+            var p2 = Handle(page, "p2");
+            page.StagePress(p2.X, p2.Y); page.StageRelease();
+            Assert.True(page.Key("Delete", false, false, false));
+            Assert.Equal(2, Only(page).Points!.Count);
+            var p1 = Handle(page, "p1");
+            page.StagePress(p1.X, p1.Y); page.StageRelease();
+            page.Key("Delete", false, false, false);
+            Assert.Equal(2, Only(page).Points!.Count);
+            Assert.Contains("two points", page.Message);
+
+            Assert.True(page.Key("Escape", false, false, false));
+            Assert.False(page.IsEditingPoints);
+            Assert.True(page.HasSelection);   // Esc ends editing points; it does not drop the layer
+        }
+    }
+
+    [Fact]
+    public async Task Draw_on_is_a_key_only_paths_have_and_bad_points_in_a_file_are_dropped()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            AddTriangle(page);
+            page.LayerDraw = 40;
+            Assert.Equal(0.4, Only(page).Draw);
+            Assert.Contains("\"draw\":0.4", session.Host.Canvases.Json(page.Canvas!));
+            page.EndsIndex = 1;
+            Assert.Equal("square", Only(page).Ends);
+            page.PathFilled = false;
+            Assert.False(Only(page).Filled);
+
+            Assert.Contains(CanvasProps.Draw, CanvasProps.For(CanvasKinds.Path));
+            Assert.DoesNotContain(CanvasProps.Draw, CanvasProps.For(CanvasKinds.Picture));
+            Assert.Equal("Draw on", CanvasProps.Title(CanvasProps.Draw));
+
+            // A copy of a layer has its own points.
+            var copy = Only(page).Copy();
+            copy.Points![0].X = 0.9;
+            Assert.Equal(0.5, Only(page).Points![0].X);
+
+            var c = session.Host.Canvases.New("Odd");
+            c.Layers.Add(new CanvasLayer { Kind = CanvasKinds.Path, Ends = "wobbly", Draw = 7, Points = [CanvasPoint.Corner(0, 0), new CanvasPoint { X = double.NaN }] });
+            session.Host.Canvases.Save(c);
+            var back = session.Host.Canvases.Find(c.Id)!.Layers.Single();
+            Assert.Single(back.Points!);
+            Assert.Equal(("round", 1.0), (back.Ends, back.Draw));
+        }
+    }
 }

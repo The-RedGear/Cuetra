@@ -11,7 +11,7 @@ namespace Cuetra.Presentation;
 /// </summary>
 public sealed partial class CanvasesPage
 {
-    enum Grab { None, Move, Size, Turn, Draw, Crop }
+    enum Grab { None, Move, Size, Turn, Draw, Crop, Pen, Point }
 
     Grab _grab;
     string _handle = "";
@@ -39,7 +39,7 @@ public sealed partial class CanvasesPage
     public double StageLine => 1.5 * _stageZoom;
     double HandleSize => 10 * _stageZoom;
 
-    public string StageCursor => _tool switch { "text" => "IBeam", "shape" => "Cross", _ => "Arrow" };
+    public string StageCursor => _tool switch { "text" => "IBeam", "shape" or "pen" => "Cross", _ => "Arrow" };
 
     void RefreshStage()
     {
@@ -85,6 +85,7 @@ public sealed partial class CanvasesPage
         var path = "";
         var handles = new List<CanvasHandle>();
         if (DrawCrop(handles, ref path)) { }
+        else if (DrawPoints(handles, ref path)) { }
         else if (Selected is { Hidden: false } picked)
         {
             var l = ShownOf(picked);
@@ -130,6 +131,13 @@ public sealed partial class CanvasesPage
         _moved = false;
         if (IsCropping) return CropPress(x, y);
         _before = _canvas.Copy();
+        if (_tool == "pen") return PenPress(x, y);
+        if (IsEditingPoints)
+        {
+            if (PointsPress(x, y)) return true;
+            if (PointsLayer is { } editing && Hits(ShownOf(editing), x, y)) return false;
+            EndPoints();
+        }
         if (_tool == "text")
         {
             AddLayer(NewText(x, y));
@@ -170,6 +178,8 @@ public sealed partial class CanvasesPage
     public void StageDrag(double x, double y, bool shift = false, bool alt = false)
     {
         if (_grab == Grab.Crop) { CropDrag(x, y); return; }
+        if (_grab == Grab.Pen) { PenDrag(x, y); return; }
+        if (_grab == Grab.Point) { PointsDrag(x, y); return; }
         if (_canvas is null || _start is null || Selected is not { } l) return;
         if (!_moved && Math.Abs(x - _press.X) < 2 * _stageZoom && Math.Abs(y - _press.Y) < 2 * _stageZoom) return;
         _moved = true;
@@ -225,7 +235,8 @@ public sealed partial class CanvasesPage
         var grab = _grab;
         _grab = Grab.None;
         Guides.Clear();
-        if (_canvas is null || grab is Grab.None or Grab.Crop) return;
+        if (grab == Grab.Point) { PointsRelease(); return; }
+        if (_canvas is null || grab is Grab.None or Grab.Crop or Grab.Pen) return;
         if (grab == Grab.Draw)
         {
             // A click with no drag makes a shape of the usual size.
@@ -346,6 +357,7 @@ public sealed partial class CanvasesPage
         TextColor?.Refresh(); FillColor?.Refresh(); BorderColor?.Refresh();
         RaiseCrop();
         RaiseMask();
+        RaisePen();
     }
 
     double Num(Func<CanvasLayer, double> read) => Selected is { } l ? read(l) : 0;

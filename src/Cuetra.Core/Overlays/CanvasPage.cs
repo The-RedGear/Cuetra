@@ -21,6 +21,7 @@ public static class CanvasPage
         .layer>iframe{width:100%;height:100%;border:0;display:block;background:transparent}
         .text{width:100%;height:100%;display:flex;align-items:center;white-space:pre-wrap;word-break:break-word;line-height:1.15}
         .shape{width:100%;height:100%;box-sizing:border-box}
+        .layer>svg{width:100%;height:100%;display:block;overflow:visible}
         .sound{width:100%;height:100%;box-sizing:border-box;border:3px dashed rgba(255,255,255,.55);border-radius:12px;display:flex;align-items:center;justify-content:center;gap:10px;color:#fff;font:600 22px Poppins,system-ui,sans-serif;background:rgba(0,0,0,.35)}
         .editing iframe{pointer-events:none}
         </style>
@@ -83,7 +84,7 @@ public static class CanvasPage
 
           // Where every move puts one layer now: in the editor, the move it shows at its playhead; on stream, every move playing.
           function poseOf(l, now) {
-            const p = {x: l.x, y: l.y, w: l.w, h: l.h, rot: l.rot, op: l.op};
+            const p = {x: l.x, y: l.y, w: l.w, h: l.h, rot: l.rot, op: l.op, draw: l.draw == null ? 1 : l.draw};
             const tw = tweens.get(l.id);
             if (tw) {
               const f = Math.min(1, (now - tw.start) / 1000 / tw.dur), e = (EASE[tw.ease] || EASE.smooth)(f);
@@ -95,7 +96,7 @@ public static class CanvasPage
               const t = moveTime(m, now);
               if (t !== null) p[lane.p] = laneValue(lane.k, t);
             }
-            p.w = Math.max(1, p.w); p.h = Math.max(1, p.h); p.op = Math.min(1, Math.max(0, p.op));
+            p.w = Math.max(1, p.w); p.h = Math.max(1, p.h); p.op = Math.min(1, Math.max(0, p.op)); p.draw = Math.min(1, Math.max(0, p.draw));
             return p;
           }
 
@@ -105,7 +106,41 @@ public static class CanvasPage
             s.left = p.x + 'px'; s.top = p.y + 'px'; s.width = p.w + 'px'; s.height = p.h + 'px';
             s.transform = 'rotate(' + p.rot + 'deg) scale(' + (l.fx ? -1 : 1) + ',' + (l.fy ? -1 : 1) + ')';
             s.opacity = p.op;
+            if (l.kind === 'path') drawPath(el, l, p);
             mask(el, l, p);
+          }
+
+          // ---- paths: the points are shares of the box, so the line is worked out again at the layer's size.
+          function pathD(pts, closed, w, h) {
+            if (!pts || !pts.length) return '';
+            const X = v => (v * w).toFixed(2), Y = v => (v * h).toFixed(2);
+            let d = 'M' + X(pts[0][0]) + ' ' + Y(pts[0][1]);
+            const seg = (a, b) => ' C' + X(a[4]) + ' ' + Y(a[5]) + ' ' + X(b[2]) + ' ' + Y(b[3]) + ' ' + X(b[0]) + ' ' + Y(b[1]);
+            for (let i = 1; i < pts.length; i++) d += seg(pts[i - 1], pts[i]);
+            if (closed && pts.length > 2) d += seg(pts[pts.length - 1], pts[0]) + ' Z';
+            return d;
+          }
+
+          function drawPath(el, l, p) {
+            const svg = el.firstChild, path = svg && svg.firstChild;
+            if (!path) return;
+            const key = Math.round(p.w * 10) + 'x' + Math.round(p.h * 10) + '|' + (l.closed ? 1 : 0) + JSON.stringify(l.pts);
+            if (path.dataset.key !== key) {
+              path.dataset.key = key;
+              svg.setAttribute('viewBox', '0 0 ' + p.w + ' ' + p.h);
+              path.setAttribute('d', pathD(l.pts, l.closed, p.w, p.h));
+              path.dataset.len = '';
+            }
+            // Draw on: the line shows from its start up to this share of its length.
+            if (p.draw < 1) {
+              let len = +path.dataset.len;
+              if (!len) { len = path.getTotalLength() || 1; path.dataset.len = len; }
+              path.style.strokeDasharray = len + ' ' + len;
+              path.style.strokeDashoffset = String(len * (1 - p.draw));
+              path.style.fillOpacity = p.draw;
+            } else if (path.style.strokeDasharray) {
+              path.style.strokeDasharray = path.style.strokeDashoffset = path.style.fillOpacity = '';
+            }
           }
 
           // ---- masks: the layer shows only inside a shape. Shapes are a small SVG picture used as a CSS mask;
@@ -342,6 +377,12 @@ public static class CanvasPage
               }
               case 'text': { const t = document.createElement('div'); t.className = 'text'; return t; }
               case 'shape': { const s = document.createElement('div'); s.className = 'shape'; return s; }
+              case 'path': {
+                const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+                svg.setAttribute('preserveAspectRatio', 'none');
+                svg.appendChild(document.createElementNS(ns, 'path'));
+                return svg;
+              }
               case 'code': case 'folder': case 'page': case 'widget': {
                 const f = document.createElement('iframe');
                 f.setAttribute('allowtransparency', 'true');
@@ -392,6 +433,15 @@ public static class CanvasPage
                 c.style.justifyContent = l.align === 'left' ? 'flex-start' : l.align === 'right' ? 'flex-end' : 'center';
                 c.style.textShadow = l.shadow ? '0 3px 12px rgba(0,0,0,.65)' : 'none';
                 break;
+              case 'path': {
+                const path = c.firstChild;
+                path.setAttribute('fill', l.filled && l.closed ? l.fill : 'none');
+                path.setAttribute('stroke', l.borderWidth > 0 ? l.border : 'none');
+                path.setAttribute('stroke-width', l.borderWidth);
+                path.setAttribute('stroke-linecap', l.ends === 'square' ? 'square' : 'round');
+                path.setAttribute('stroke-linejoin', l.ends === 'square' ? 'miter' : 'round');
+                break;
+              }
               case 'shape':
                 c.style.background = l.fill;
                 c.style.borderRadius = l.shape === 'ellipse' ? '50%' : l.corner + 'px';

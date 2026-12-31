@@ -67,10 +67,12 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
             new CanvasTool(this, "select", "Select and move", "V", "M6,3 L6,19 L10,15 L13,21 L15.5,20 L12.5,14 L18,14 Z"),
             new CanvasTool(this, "text", "Text", "T", Glyphs.Letters),
             new CanvasTool(this, "shape", "Shape", "U", "M4,4 H20 V20 H4 Z"),
+            new CanvasTool(this, "pen", "Pen: draw your own shape", "P", "M4,20 L8,19 L19,8 L16,5 L5,16 Z M14,7 L17,10"),
         ];
         TextColor = new CanvasColor("Text color", () => Selected?.Color, c => EditLayer(x => x.Color = c, "color:Text color"));
         FillColor = new CanvasColor("Fill", () => Selected?.Fill, c => EditLayer(x => x.Fill = c, "color:Fill"));
         BorderColor = new CanvasColor("Border", () => Selected?.Border, c => EditLayer(x => x.Border = c, "color:Border"));
+        MakePenColors();
         MakeDataColors();
         Fonts = OverlayFonts.Names.Concat(ui.InstalledFonts().Except(OverlayFonts.Names, StringComparer.OrdinalIgnoreCase)
             .OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase)).ToList();
@@ -181,6 +183,8 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     internal void Open(string id, bool widget = false)
     {
         if (IsCropping) EndCrop();
+        ClearPen();
+        EndPoints();
         var store = widget ? _widgetStore : _canvasStore;
         if (!widget) _returnTo = null;
         if (store.Find(id) is not { } c) { Message = $"That {store.Noun} is not there any more."; RefreshList(); return; }
@@ -207,6 +211,8 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     void Close()
     {
         if (IsCropping) EndCrop();
+        ClearPen();
+        EndPoints();
         if (_tuberOpen) { CloseTuber(); return; }
         if (_dataOpen) { CloseData(); return; }
         // A widget opened from a canvas goes back to that canvas.
@@ -376,6 +382,8 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     public void Undo()
     {
         if (IsCropping) { CancelCrop(); return; }
+        if (IsDrawingPath) { TakeBackPenPoint(); return; }
+        EndPoints();
         if (_canvas is null || _undo.Count == 0) { Message = "Nothing to undo."; return; }
         _redo.Add(_canvas.Copy());
         _canvas = _undo[^1];
@@ -426,6 +434,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     {
         if (id == _selectedId) return;
         if (IsCropping) FinishCrop();
+        if (IsEditingPoints && id != _pointsId) EndPoints();
         _selectedId = id;
         _mergeKey = null;
         foreach (var r in Layers) r.IsSelected = r.Id == id;
@@ -695,7 +704,15 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     public string Tool
     {
         get => _tool;
-        set { if (value is null || !Set(ref _tool, value)) return; foreach (var t in Tools) t.Refresh(); Raise(nameof(StageCursor)); }
+        set
+        {
+            if (value is null) return;
+            if (value != "pen" && IsDrawingPath) FinishPen(closed: false);
+            if (value == "pen") EndPoints();
+            if (!Set(ref _tool, value)) return;
+            foreach (var t in Tools) t.Refresh();
+            Raise(nameof(StageCursor));
+        }
     }
 
     public bool Snap { get => _snap; set => Set(ref _snap, value); }
@@ -733,6 +750,24 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
             if (key is "Return" or "Enter") FinishCrop();
             else if (key == "Escape" || ctrl && key == "Z") CancelCrop();
             return true;
+        }
+        // Drawing a path: Enter or Esc finishes it, Backspace or Ctrl+Z takes the last point back.
+        if (IsDrawingPath)
+        {
+            switch (key)
+            {
+                case "Return" or "Enter" or "Escape": FinishPen(closed: false); return true;
+                case "Back" or "Delete": TakeBackPenPoint(); return true;
+                case "Z" when ctrl: TakeBackPenPoint(); return true;
+            }
+        }
+        if (IsEditingPoints && !ctrl)
+        {
+            switch (key)
+            {
+                case "Return" or "Enter" or "Escape": EndPoints(); return true;
+                case "Back" or "Delete": DeletePoint(); return true;
+            }
         }
         // Live is for looking: Esc goes back to editing, zoom still works, nothing else changes the canvas.
         if (_liveView && !(ctrl && key is "D0" or "NumPad0" or "D1" or "NumPad1" or "OemPlus" or "Add" or "OemMinus" or "Subtract"))
@@ -785,6 +820,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
             case "V": Tool = "select"; return true;
             case "T": Tool = "text"; return true;
             case "U": Tool = "shape"; return true;
+            case "P": Tool = "pen"; return true;
         }
         return false;
     }
@@ -928,14 +964,14 @@ public static class CanvasLooks
     public static string Glyph(string kind) => kind switch
     {
         CanvasKinds.Picture => "\uEB9F", CanvasKinds.Video => "\uE714", CanvasKinds.Sound => Glyphs.Sound, CanvasKinds.Text => Glyphs.Letters,
-        CanvasKinds.Shape => "M4,4 H20 V20 H4 Z", CanvasKinds.Code => Drawings.Code, CanvasKinds.Folder => Glyphs.Folder, CanvasKinds.Page => Glyphs.Globe, CanvasKinds.Widget => Glyphs.Layers, _ => Glyphs.Overlay,
+        CanvasKinds.Shape => "M4,4 H20 V20 H4 Z", CanvasKinds.Path => "M4,20 L8,19 L19,8 L16,5 L5,16 Z M14,7 L17,10", CanvasKinds.Code => Drawings.Code, CanvasKinds.Folder => Glyphs.Folder, CanvasKinds.Page => Glyphs.Globe, CanvasKinds.Widget => Glyphs.Layers, _ => Glyphs.Overlay,
     };
 
     public static string Tint(string kind) => kind switch
     {
         CanvasKinds.Picture or CanvasKinds.Video or CanvasKinds.Sound => "#F2B33D",
         CanvasKinds.Code or CanvasKinds.Folder or CanvasKinds.Page => "#B58CFF",
-        CanvasKinds.Shape => "#5FD39A",
+        CanvasKinds.Shape or CanvasKinds.Path => "#5FD39A",
         CanvasKinds.Widget => "#FF6B3D",
         _ => "#8FB4FF",
     };

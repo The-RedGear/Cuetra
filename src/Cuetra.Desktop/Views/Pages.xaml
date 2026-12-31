@@ -11230,6 +11230,8 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                             <Path Data="{Binding CropShadePath, Converter={StaticResource CanvasPath}}" Fill="#A6000000" IsHitTestVisible="False" />
+                                            <Path Data="{Binding PenGuides, Converter={StaticResource CanvasPath}}" Stroke="#CCFFFFFF" StrokeThickness="{Binding StageLine}" IsHitTestVisible="False" />
+                                            <Path Data="{Binding PenPath, Converter={StaticResource CanvasPath}}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="{Binding StageLine}" IsHitTestVisible="False" />
                                             <Path Data="{Binding SelectionPath, Converter={StaticResource CanvasPath}}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="{Binding StageLine}" IsHitTestVisible="False" />
                                             <ItemsControl ItemsSource="{Binding Handles}" Focusable="False" IsHitTestVisible="False">
                                                 <ItemsControl.ItemsPanel>
@@ -11433,6 +11435,42 @@
                                             <Slider Minimum="0" Maximum="40" Value="{Binding BorderWidth}" VerticalAlignment="Center" AutomationProperties.Name="Border width slider" />
                                         </DockPanel>
                                         <ContentPresenter Content="{Binding BorderColor}" ContentTemplate="{StaticResource CanvasColorRow}" />
+                                    </StackPanel>
+
+                                    <!-- Path -->
+                                    <StackPanel Visibility="{Binding IsPath, Converter={StaticResource BoolToVisible}}">
+                                        <TextBlock Text="Path" Style="{StaticResource CanvasSection}" />
+                                        <WrapPanel Margin="0,0,0,8">
+                                            <Button Content="Edit points" Command="{Binding EditPoints}" Margin="0,0,6,0" ToolTip="Drag points and curve handles. Double-clicking the path does the same."
+                                                    Visibility="{Binding IsEditingPoints, Converter={StaticResource InverseBoolToVisible}}" />
+                                            <Button Content="Done" Command="{Binding DonePoints}" Style="{StaticResource PrimaryButton}" ToolTip="Enter"
+                                                    Visibility="{Binding IsEditingPoints, Converter={StaticResource BoolToVisible}}" />
+                                        </WrapPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding PathClosed}" AutomationProperties.Name="Closed" />
+                                            <TextBlock Text="Closed" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" ToolTip="Joins the last point to the first" />
+                                        </DockPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding PathFilled}" AutomationProperties.Name="Filled" />
+                                            <TextBlock Text="Filled" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" ToolTip="Fills the inside. A filled path is closed." />
+                                        </DockPanel>
+                                        <ContentPresenter Content="{Binding FillColor}" ContentTemplate="{StaticResource CanvasColorRow}" Visibility="{Binding PathFilled, Converter={StaticResource BoolToVisible}}" />
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock Text="Line" Style="{StaticResource CanvasLabel}" Width="66" />
+                                            <TextBox DockPanel.Dock="Right" Width="56" Text="{Binding BorderWidth, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" Margin="8,0,0,0" AutomationProperties.Name="Line width" />
+                                            <Slider Minimum="0" Maximum="60" Value="{Binding BorderWidth}" VerticalAlignment="Center" AutomationProperties.Name="Line width slider" />
+                                        </DockPanel>
+                                        <ContentPresenter Content="{Binding LineColor}" ContentTemplate="{StaticResource CanvasColorRow}" />
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock Text="Ends" Style="{StaticResource CanvasLabel}" Width="66" />
+                                            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding EndsTitles}" SelectedIndex="{Binding EndsIndex}" HorizontalAlignment="Left" AutomationProperties.Name="Line ends" />
+                                        </DockPanel>
+                                        <DockPanel Margin="0,0,0,6" ToolTip="How much of the line shows. Key it in a move to draw the line on.">
+                                            <TextBlock Text="Draw on" Style="{StaticResource CanvasLabel}" Width="66" />
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource CanvasKeyToggle}" DataContext="{Binding KeyDraw}" Margin="2,0,0,0" />
+                                            <TextBlock DockPanel.Dock="Right" Text="%" Style="{StaticResource CanvasLabel}" Margin="4,0,0,0" />
+                                            <TextBox Text="{Binding LayerDraw, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Draw on, percent" />
+                                        </DockPanel>
                                     </StackPanel>
 
                                     <!-- Picture, video, sound -->

@@ -16,6 +16,7 @@ What a canvas can hold:
 | Sound | MP3, WAV, OGG, M4A, FLAC. Plays in OBS, never while you edit |
 | Text | Any font, size, color, shadow. `%variables%` follow the variable live: a new value shows on stream at once |
 | Shape | A box or a circle with fill, corners and a border |
+| Path | Your own shape or line, drawn with the pen tool |
 | Code | Your own HTML, CSS and JavaScript. cuetra.js is loaded, so `Cuetra.on('follow', e => ...)` works |
 | Folder | A folder on this PC with an index.html (and its scripts, pictures and sounds), served as it is |
 | Web page | Any web address |
@@ -41,6 +42,14 @@ Pick a layer and choose a **Mask** in the inspector: the layer shows only inside
 | Picture | Pick a PNG: the layer shows where the picture is not see-through |
 
 **Soft edge** fades the border over that many pixels. **Inside out** shows the layer everywhere except the shape. A mask works with a crop, and follows the layer when it moves in a move. Sounds take no mask.
+
+### Pen tool
+
+Press the pen in the tool strip (or P). Click to put down corners, or press and drag to pull out a curve. Click the first point again to close the shape, or press Enter to finish an open line. Backspace takes the last point back, Esc finishes.
+
+A path is a layer like any other: it moves, turns, fades and takes a mask. In the inspector: **Closed**, **Filled** with its color, **Line** width and color, round or square **Ends**, and **Draw on**, how much of the line shows. Key Draw on in a move, from 0 to 100, and the line draws itself in.
+
+**Edit points** (or double-click the path) shows its points. Drag a point or a curve handle, double-click a point to make it sharp or smooth, press Delete to take the picked point away, and Enter when done.
 
 ### Moves: animating layers
 

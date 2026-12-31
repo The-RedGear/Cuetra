@@ -20,6 +20,7 @@ public sealed partial class CanvasesPage
         {
             if (!Set(ref _liveView, value)) return;
             if (value && IsCropping) CancelCrop();
+            if (value) { ClearPen(); EndPoints(); }
             StopPlaying();
             Raise(nameof(StageUrl));
             Raise(nameof(Editable));

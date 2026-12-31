@@ -248,8 +248,10 @@ public sealed partial class CanvasesPage
     /// <summary>A double-click on the stage: crops the croppable layer under the mouse.</summary>
     public bool StageDoubleClick(double x, double y)
     {
-        if (_canvas is null || _liveView || IsCropping) return false;
+        if (_canvas is null || _liveView || IsCropping || IsDrawingPath) return false;
+        if (IsEditingPoints) return TogglePoint(x, y);
         var hit = _canvas.Layers.AsEnumerable().Reverse().FirstOrDefault(l => !l.Hidden && !l.Locked && Hits(ShownOf(l), x, y));
+        if (hit?.Kind == CanvasKinds.Path) { _grab = Grab.None; StartPoints(hit.Id); return true; }
         if (hit is null || !CanvasKinds.Croppable(hit.Kind)) return false;
         _grab = Grab.None;
         Select(hit.Id);

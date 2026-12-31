@@ -110,12 +110,45 @@ public sealed class CanvasLayer
         if (CropT + CropB > 1 - CropKeeps) CropB = 1 - CropKeeps - CropT;
     }
 
+    /// <summary>
+    /// Path, drawn with the pen tool: its points as shares of the layer's box, so it stretches with the layer.
+    /// Closed joins the last point to the first. Filled fills it with Fill; the line is Border, BorderWidth wide.
+    /// Ends is round or square. Draw is how much of the line shows, 0 to 1, which a move can key to draw it on.
+    /// </summary>
+    public List<CanvasPoint>? Points { get; set; }
+    public bool Closed { get; set; }
+    public bool Filled { get; set; }
+    public string Ends { get; set; } = "round";
+    public double Draw { get; set; } = 1;
+
     public static string NewId() => Guid.NewGuid().ToString("n")[..8];
 
-    public CanvasLayer Copy() => (CanvasLayer)MemberwiseClone();
+    public CanvasLayer Copy()
+    {
+        var c = (CanvasLayer)MemberwiseClone();
+        c.Points = Points?.Select(p => p with { }).ToList();
+        return c;
+    }
 }
 
-/// <summary>The kinds of layer, the files each takes, and how big a new one starts.</summary>
+/// <summary>
+/// A point of a path, as shares of the layer's box (0,0 is the top left, 1,1 the bottom right). In and Out are
+/// its curve handles, where the line comes in and goes out; on the point itself, the corner is sharp.
+/// </summary>
+public sealed record CanvasPoint
+{
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double IX { get; set; }
+    public double IY { get; set; }
+    public double OX { get; set; }
+    public double OY { get; set; }
+
+    public static CanvasPoint Corner(double x, double y) => new() { X = x, Y = y, IX = x, IY = y, OX = x, OY = y };
+
+    public bool IsFinite => double.IsFinite(X) && double.IsFinite(Y) && double.IsFinite(IX) && double.IsFinite(IY) && double.IsFinite(OX) && double.IsFinite(OY);
+}
+
 /// <summary>The masks a layer can take.</summary>
 public static class CanvasMasks
 {
@@ -129,12 +162,13 @@ public static class CanvasMasks
     };
 }
 
+/// <summary>The kinds of layer, the files each takes, and how big a new one starts.</summary>
 public static class CanvasKinds
 {
     public const string Picture = "picture", Video = "video", Sound = "sound", Text = "text", Shape = "shape",
-        Code = "code", Folder = "folder", Page = "page", Widget = "widget";
+        Code = "code", Folder = "folder", Page = "page", Widget = "widget", Path = "path";
 
-    public static readonly IReadOnlyList<string> All = [Picture, Video, Sound, Text, Shape, Code, Folder, Page, Widget];
+    public static readonly IReadOnlyList<string> All = [Picture, Video, Sound, Text, Shape, Code, Folder, Page, Widget, Path];
 
     /// <summary>Kinds that show something, which can take a mask. A sound shows nothing.</summary>
     public static bool Maskable(string kind) => kind != Sound;
@@ -149,14 +183,14 @@ public static class CanvasKinds
     /// <summary>What a file becomes when you drop or add it: picture, video or sound. Null for anything else.</summary>
     public static string? ForFile(string path)
     {
-        var ext = Path.GetExtension(path).ToLowerInvariant();
+        var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
         return PictureFiles.Contains(ext) ? Picture : VideoFiles.Contains(ext) ? Video : SoundFiles.Contains(ext) ? Sound : null;
     }
 
     public static string Title(string kind) => kind switch
     {
         Picture => "Picture", Video => "Video", Sound => "Sound", Text => "Text", Shape => "Shape",
-        Code => "HTML, CSS, JS", Folder => "Project folder", Page => "Web page", Widget => "Widget", _ => kind,
+        Code => "HTML, CSS, JS", Folder => "Project folder", Page => "Web page", Widget => "Widget", Path => "Path", _ => kind,
     };
 
     public static readonly IReadOnlyList<string> Blends = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "difference", "plus-lighter"];
@@ -332,6 +366,12 @@ public sealed class CanvasStore
             l.Rotation = double.IsFinite(l.Rotation) ? ((l.Rotation + 180) % 360 + 360) % 360 - 180 : 0;
             l.Opacity = Math.Clamp(double.IsFinite(l.Opacity) ? l.Opacity : 1, 0, 1);
             l.ClampCrop();
+            if (l.Kind == CanvasKinds.Path)
+            {
+                l.Points = (l.Points ?? new()).Where(p => p is not null && p.IsFinite).ToList();
+                l.Ends = l.Ends == "square" ? "square" : "round";
+            }
+            l.Draw = Math.Clamp(double.IsFinite(l.Draw) ? l.Draw : 1, 0, 1);
             if (l.Mask is { Length: > 0 } mask && !CanvasMasks.All.Contains(mask)) l.Mask = null;
             l.MaskSoft = Math.Clamp(double.IsFinite(l.MaskSoft) ? l.MaskSoft : 0, 0, 500);
             l.MaskRound = Math.Clamp(double.IsFinite(l.MaskRound) ? l.MaskRound : 40, 0, 5000);
@@ -588,6 +628,9 @@ public sealed class CanvasStore
             shape = l.Shape, fill = l.Fill, corner = Math.Round(l.Corner, 2), border = l.Border, borderWidth = Math.Round(l.BorderWidth, 2),
             name = editing ? l.Name : null,
             mask = MaskPayload(canvas, l),
+            draw = Math.Round(l.Draw, 4),
+            pts = l.Kind == CanvasKinds.Path ? l.Points?.Select(p => new[] { R(p.X), R(p.Y), R(p.IX), R(p.IY), R(p.OX), R(p.OY) }) : null,
+            closed = l.Closed, filled = l.Filled, ends = l.Ends,
             // Crop: left, top, right, bottom, as shares of the picture.
             crop = l.IsCropped ? new[] { Math.Round(l.CropL, 4), Math.Round(l.CropT, 4), Math.Round(l.CropR, 4), Math.Round(l.CropB, 4) } : null,
             // A step's animated change: the page eases from where the layer is to here, once per number.
@@ -596,6 +639,8 @@ public sealed class CanvasStore
     }
 
     /// <summary>The page's mask for a layer, or null for none. A Picture mask with no picture yet is none.</summary>
+    static double R(double v) => Math.Round(v, 5);
+
     object? MaskPayload(string canvas, CanvasLayer l)
     {
         if (l.Mask is not { Length: > 0 } kind || !CanvasKinds.Maskable(l.Kind)) return null;
