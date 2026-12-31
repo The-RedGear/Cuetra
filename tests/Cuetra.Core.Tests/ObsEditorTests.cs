@@ -79,6 +79,7 @@ public class ObsEditorTests
                     var req = frame.GetProperty("d");
                     var type = req.GetProperty("requestType").GetString();
                     var source = req.TryGetProperty("requestData", out var rd) && rd.TryGetProperty("sourceName", out var n) ? n.GetString() : null;
+                    var sceneName = req.TryGetProperty("requestData", out var sd) && sd.TryGetProperty("sceneName", out var sn) ? sn.GetString() : null;
                     object data = type switch
                     {
                         "GetCurrentProgramScene" => new { currentProgramSceneName = "Game" },
@@ -86,7 +87,7 @@ public class ObsEditorTests
                         "GetSceneList" => new { scenes = new[] { new { sceneName = "Intro", sceneIndex = 0 }, new { sceneName = "Game", sceneIndex = 1 }, new { sceneName = "BRB", sceneIndex = 2 } } },
                         "GetInputList" => new { inputs = new[] { new { inputName = "Mic" }, new { inputName = "Cam" }, new { inputName = "Logo" } } },
                         "GetInputMute" => new { inputMuted = false },
-                        "GetSceneItemList" => new { sceneItems = new[] { new { sourceName = "Cam" }, new { sourceName = "Mic" } } },
+                        "GetSceneItemList" => new { sceneItems = sceneName == "Intro" ? new[] { new { sourceName = "Logo" } } : new[] { new { sourceName = "Cam" }, new { sourceName = "Mic" } } },
                         "GetSourceFilterList" => new { filters = source == "Cam" ? new[] { new { filterName = "Blur" }, new { filterName = "Color" } }
                             : source == "Game" ? new[] { new { filterName = "Shake" } } : Array.Empty<object>() },
                         "GetSceneTransitionList" => new { currentSceneTransitionName = "Fade", transitions = new[] { new { transitionName = "Fade" }, new { transitionName = "Stinger" } } },
@@ -135,6 +136,35 @@ public class ObsEditorTests
             });
             page.PickStep.Execute(page.StepMatches.First(h => h.Kind == "obs.transition"));
             Assert.Equal("Stinger", session.Host.Runtime.Find("hello")!.Steps.Last().Arg("transition"));
+
+            // Source visibility: once a scene is picked, Source lists only what is in that scene.
+            page.StepSearch = "obs.source";
+            ui.Answers.Enqueue(dlg =>
+            {
+                var e = (StepEditorDialog)dlg;
+                var scene = e.Fields.Single(f => f.Spec.Name == "scene");
+                var source = e.Fields.Single(f => f.Spec.Name == "source");
+                // No scene yet: every source.
+                Assert.Contains("Cam", source.Choices);
+                Assert.Contains("Logo", source.Choices);
+                scene.Value = "Intro";
+                WaitHere(() => source.Choices.SequenceEqual(["Logo"]));
+                scene.Value = "Game";
+                WaitHere(() => source.Choices.Contains("Cam") && !source.Choices.Contains("Logo"));
+                Assert.Contains("Mic", source.Choices);
+                // A %variable% scene could be any scene, so every source comes back.
+                scene.Value = "%obsScene%";
+                WaitHere(() => source.Choices.Contains("Logo") && source.Choices.Contains("Cam"));
+                scene.Value = "Game";
+                WaitHere(() => !source.Choices.Contains("Logo"));
+                source.Value = "Cam";
+                e.Fields.Single(f => f.Spec.Name == "action").Value = "toggle";
+                e.Ok.Execute(null);
+                Assert.True(e.Accepted, e.Error);
+            });
+            page.PickStep.Execute(page.StepMatches.First(h => h.Kind == "obs.source"));
+            await Until(() => session.Host.Runtime.Find("hello")!.Steps.Last().Kind == "obs.source");
+            Assert.Equal("Cam", session.Host.Runtime.Find("hello")!.Steps.Last().Arg("source"));
 
             page.StepSearch = "obs.filter";
             ui.Answers.Enqueue(dlg =>

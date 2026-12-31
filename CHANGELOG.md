@@ -7,6 +7,7 @@ Every update, newest first. The next update's section is filled in as work lands
 Not released yet.
 
 - Step settings: typing in a dropdown that already has a pick, like a Scene, now replaces the pick and shows only the names that match.
+- OBS steps: once a scene is picked, like in Source visibility, the Source list shows only what is in that scene.
 
 ## 0.1.0-alpha.41
 

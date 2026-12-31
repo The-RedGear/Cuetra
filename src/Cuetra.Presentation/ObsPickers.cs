@@ -5,6 +5,7 @@ namespace Cuetra.Presentation;
 /// <summary>
 /// Scene, source, filter and connection lists for OBS, Streamlabs Desktop and Meld Studio step editors.
 /// Connected: a dropdown. Not connected: type a name or a %variable%, with a note to connect.
+/// A Source list follows the picked scene, and a Filter list follows the picked source or scene.
 /// </summary>
 public sealed class ObsPickers(AppSession session, IShellServices ui)
 {
@@ -24,6 +25,64 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
         // and only once you stop typing for a moment: not every list in the window on every letter.
         foreach (var source in dialog.Fields.Where(f => f.Spec.Name is "source" or "scene" or "on"))
             source.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) FiltersLater(dialog, kind, connection?.Value); };
+        // Picking a scene narrows Source to what is in that scene, the same way: once you stop typing.
+        if (dialog.Fields.FirstOrDefault(f => f.Spec.Name == "scene") is { } sceneField)
+            sceneField.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) SourcesLater(dialog, kind, connection?.Value); };
+    }
+
+    int _sourceAsk;
+    int _sourceLoad;
+    string? _sourcesFor;
+
+    /// <summary>The Source box of a step that also names a scene, like Source visibility. Filter steps pick a source or a scene, not both, so they have none.</summary>
+    static ArgField? SceneSourceField(StepEditorDialog dialog, string kind) =>
+        dialog.Fields.Any(f => f.Spec.Name == "scene")
+            ? dialog.Fields.FirstOrDefault(f => f.Spec.Name != "scene" && Role(kind, f.Spec.Name) == "source")
+            : null;
+
+    static string SceneOf(StepEditorDialog dialog) => dialog.Fields.FirstOrDefault(f => f.Spec.Name == "scene")?.Value.Trim() ?? "";
+
+    void SourcesLater(StepEditorDialog dialog, string kind, string? connectionName)
+    {
+        if (SceneSourceField(dialog, kind) is not { } field) return;
+        if (Pick(Page(kind), connectionName) is not { Execute: not null } link) return;
+        var ask = ++_sourceAsk;
+        _ = Later();
+        async Task Later()
+        {
+            await Task.Delay(TypingPause).ConfigureAwait(false);
+            ui.Post(() =>
+            {
+                if (ask != _sourceAsk) return;   // still typing
+                var scene = SceneOf(dialog);
+                if (scene == _sourcesFor) return;
+                _ = LoadSceneSources(field, link, scene);
+            });
+        }
+    }
+
+    /// <summary>
+    /// Lists the sources in the picked scene. No scene, a %variable% scene, or an app that cannot say lists
+    /// every source, so a name is never missing from the list.
+    /// </summary>
+    async Task LoadSceneSources(ArgField field, AppLink link, string scene)
+    {
+        _sourcesFor = scene;
+        var load = ++_sourceLoad;
+        IReadOnlyList<string>? inScene = null;
+        // Asked off the calling thread: the answer comes back through ui.Post, so nothing waits on that thread.
+        if (scene.Length > 0 && !scene.Contains('%'))
+        {
+            try { inScene = await Task.Run(() => link.ListSceneSourcesAsync(scene)).ConfigureAwait(false); }
+            catch (Exception) { inScene = null; }
+        }
+        ui.Post(() =>
+        {
+            if (load != _sourceLoad) return;   // a newer scene was picked meanwhile
+            var list = inScene is null ? Names(link, "source") : Distinct(inScene);
+            field.SetOffer(true, WithCurrent(list, field.Value),
+                inScene is { Count: 0 } ? () => "Nothing in that scene yet. You can still type a name or a %variable%." : null);
+        });
     }
 
     /// <summary>How long typing pauses before the filter list is asked for again.</summary>
@@ -89,6 +148,7 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
                 continue;
             }
             field.SetOffer(true, WithCurrent(Names(link, role), field.Value), null);
+            if (field == SceneSourceField(dialog, kind) && SceneOf(dialog) is { Length: > 0 } scene) _ = LoadSceneSources(field, link, scene);
         }
     }
 

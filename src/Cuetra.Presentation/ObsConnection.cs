@@ -94,6 +94,30 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
         return list.EnumerateArray().Select(t => t.TryGetProperty("transitionName", out var n) ? n.GetString() ?? "" : "").Where(n => n.Length > 0).ToList();
     }
 
+    public override async Task<IReadOnlyList<string>?> ListSceneSourcesAsync(string scene)
+    {
+        if (Execute is null || string.IsNullOrWhiteSpace(scene) || scene.Contains('%')) return null;
+        // OBS asks for a group's sources with its own request.
+        return await Ask("GetSceneItemList") ?? await Ask("GetGroupSceneItemList");
+
+        async Task<IReadOnlyList<string>?> Ask(string request)
+        {
+            try
+            {
+                var args = new Dictionary<string, string> { ["request"] = request, ["data"] = JsonSerializer.Serialize(new { sceneName = scene.Trim() }) };
+                await Execute("obs.raw", args, CancellationToken.None);
+                if (!args.TryGetValue("var:obsResponse", out var json) || string.IsNullOrWhiteSpace(json)) return null;
+                using var doc = JsonDocument.Parse(json);
+                if (!doc.RootElement.TryGetProperty("sceneItems", out var items) || items.ValueKind != JsonValueKind.Array) return null;
+                return items.EnumerateArray()
+                    .Select(i => i.TryGetProperty("sourceName", out var n) ? n.GetString() ?? "" : "")
+                    .Where(n => n.Length > 0)
+                    .ToList();
+            }
+            catch (Exception) { return null; }
+        }
+    }
+
     public override async Task<IReadOnlyList<string>> ListFiltersAsync(string source)
     {
         if (Execute is null || string.IsNullOrWhiteSpace(source) || source.Contains('%')) return [];
