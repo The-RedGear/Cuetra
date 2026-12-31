@@ -330,6 +330,7 @@ public static class Glyphs
     public const string Megaphone = "\uE789";
     public const string Lines = "\uEA37";
     public const string Microphone = "\uE720";
+    public const string Captions = "\uE7F0";    // CC: live captions
     public const string Music = "\uE8D6";
     public const string Globe = "\uE774";
     public const string Speaker = "\uE7F5";
@@ -559,7 +560,8 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         // What the streamer presses, turns or says to run a recipe.
         var voiceControlPage = new VoiceControlPage(session.Host, ui);
         var voiceControlNode = new NavNode("Voice control", Glyphs.Megaphone, voiceControlPage);
-        var controlsPlace = new NavNode("Controls", Glyphs.Keypad, streamDeckPage, streamDeckNode, midiNode, voiceControlNode) { Group = AutomateGroup };
+        var captionsNode = new NavNode("Captions", Glyphs.Captions, new CaptionsPage(session.Host, ui, session.Obs));
+        var controlsPlace = new NavNode("Controls", Glyphs.Keypad, streamDeckPage, streamDeckNode, midiNode, voiceControlNode, captionsNode) { Group = AutomateGroup };
         // What chat takes part in together, and the stream's goals and ads.
         RequestLists = new RequestListsPage(session.Host, ui);
         var requestListsNode = new NavNode(RequestLists.Title, Glyphs.List, RequestLists);

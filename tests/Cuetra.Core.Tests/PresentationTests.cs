@@ -186,7 +186,7 @@ public class PresentationTests
             string[] Pages(string place) => shell.Nav.Concat(shell.BottomNav).Single(n => n.Title == place).Children.Select(c => c.Title).ToArray();
             Assert.Equal(new[] { "Commands", "Quotes" }, Pages("Commands"));
             Assert.Empty(Pages("Timers"));
-            Assert.Equal(new[] { "Stream Deck", "MIDI", "Voice control" }, Pages("Controls"));
+            Assert.Equal(new[] { "Stream Deck", "MIDI", "Voice control", "Captions" }, Pages("Controls"));
             Assert.Equal(new[] { "Leaderboard", "Viewer Groups", "Watch time", "First Words" }, Pages("Viewers"));
             Assert.Equal(new[] { "Goals", "Polls", "Predictions", "Request lists", "Ads" }, Pages("Activities"));
             Assert.Equal(new[] { "Rewards", "Modes", "Tags", "Power Up Rewards", "Redemptions", "Redeem in chat", "Currencies" }, Pages("Rewards"));

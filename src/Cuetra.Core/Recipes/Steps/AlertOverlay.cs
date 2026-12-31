@@ -718,8 +718,10 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           if (q.get("color")) c.style.setProperty("--color", /^[0-9a-f]{3,8}$/i.test(q.get("color")) ? "#" + q.get("color") : q.get("color"));
           if (q.get("font")) c.style.setProperty("--font", q.get("font"));
           let shown = [], gen = 0;
+          // The line being said shows live as it grows, and stays until it is finished.
           function take(s) {
-            const lines = (s.lines || []).slice(-most);
+            const all = (s.lines || []).concat(s.partial ? [s.partial] : []);
+            const lines = all.slice(-most);
             if (!s.on || lines.length === 0) { c.replaceChildren(); shown = []; return; }
             if (lines.join("\n") === shown.join("\n")) return;
             shown = lines;

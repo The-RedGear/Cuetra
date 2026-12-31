@@ -8985,6 +8985,130 @@
     </DataTemplate>
 
     <!-- ===================== Dev tools > WebSocket server ===================== -->
+    <!-- Controls > Captions: live captions of what you say, Windows or AssemblyAI, and where they go. -->
+    <DataTemplate DataType="{x:Type vm:CaptionsPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" AutomationProperties.Name="Captions on" />
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Captions" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Cuetra listens to your mic while this is on." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}" Visibility="{Binding HasShown, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="{Binding Shown}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.Name="Captions now" />
+                </Border>
+                <TextBlock Text="{Binding Note.Text}" Foreground="{DynamicResource AccentTextBrush}" Margin="0,6,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding Note.Text, Converter={StaticResource NullToCollapsed}}" />
+
+                <TextBlock Text="Listening with" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <RadioButton Style="{StaticResource Segment}" Content="Windows" GroupName="CaptionEngine" IsChecked="{Binding UseWindows}" />
+                            <RadioButton Style="{StaticResource Segment}" Content="AssemblyAI" GroupName="CaptionEngine" IsChecked="{Binding UseAssemblyAi}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Speech to text" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Windows is free and built in. AssemblyAI is far more accurate, with your own key." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <StackPanel Visibility="{Binding UseAssemblyAi, Converter={StaticResource BoolToVisible}}">
+                    <Border Style="{StaticResource SettingRow}">
+                        <StackPanel>
+                            <TextBlock Text="AssemblyAI key" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{Binding KeyText}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            <DockPanel Margin="0,8,0,0">
+                                <Button DockPanel.Dock="Right" Content="Remove" Command="{Binding ForgetKey}" Margin="8,0,0,0" MinWidth="70" />
+                                <Button DockPanel.Dock="Right" Content="Get a key" Command="{Binding GetKey}" Margin="8,0,0,0" ToolTip="Opens your AssemblyAI dashboard" />
+                                <Button DockPanel.Dock="Right" Content="Save" Command="{Binding SaveKey}" Margin="8,0,0,0" MinWidth="70" />
+                                <PasswordBox views:SecretInput.Enabled="True" AutomationProperties.Name="Paste an AssemblyAI key" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingRow}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <RadioButton Style="{StaticResource Segment}" Content="Most accurate" GroupName="CaptionModel" IsChecked="{Binding MostAccurate}" ToolTip="About $0.45 an hour of captions" />
+                                <RadioButton Style="{StaticResource Segment}" Content="Cheaper" GroupName="CaptionModel" IsChecked="{Binding Cheaper}" ToolTip="About $0.30 an hour of captions" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Text="Model" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="Paid by the hour while captions are on." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingRow}">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding KeyTermsCount}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Bottom" />
+                                <TextBlock Text="Words to get right" Style="{StaticResource RowTitle}" />
+                            </DockPanel>
+                            <TextBlock Text="Your name, friends, games and emotes. One per line." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding KeyTerms, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="160"
+                                     VerticalScrollBarVisibility="Auto" Margin="0,8,0,0" AutomationProperties.Name="Words to get right" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Mics}" SelectedItem="{Binding Mic}" Width="260" MinHeight="32" VerticalAlignment="Center" AutomationProperties.Name="Microphone" />
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Microphone" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="AssemblyAI only. Windows uses its own default mic." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Text="{Binding Language, UpdateSourceTrigger=LostFocus}" Width="140" VerticalAlignment="Center" AutomationProperties.Name="Language" />
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Language" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Like en or es. Empty: Windows' language, or any language with AssemblyAI." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <TextBlock Text="On stream" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Copy link" Command="{Binding CopyLink}" Margin="0,0,8,0" />
+                            <Button Content="Add to OBS" Command="{Binding AddToObs}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Browser source" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Words show as you say them." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Text="{Binding ObsText, UpdateSourceTrigger=LostFocus}" Width="200" VerticalAlignment="Center" AutomationProperties.Name="OBS Text source" />
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="OBS Text source" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="The name of a Text (GDI+) source in the connected OBS. Empty for none." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Open folder" Command="{Binding OpenTextFolder}" VerticalAlignment="Center" />
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Text file" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="captions.txt in Overlays\Text, for a Text source that reads a file." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:VoiceControlPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">

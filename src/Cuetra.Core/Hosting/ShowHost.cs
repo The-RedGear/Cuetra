@@ -183,7 +183,11 @@ public sealed class ShowHost : IAsyncDisposable
         foreach (var info in Recipes.Steps.LightsAndAppsStep.Definitions) Steps.Register(new Recipes.Steps.LightsAndAppsStep(LightsAndApps, info.Kind));
         VTubeStudio = new Tools.VTubeStudio(Paths.Connections, Secrets);
         foreach (var info in Recipes.Steps.VTubeStudioStep.Definitions) Steps.Register(new Recipes.Steps.VTubeStudioStep(VTubeStudio, info.Kind));
-        SpeechToText = new Voice.SpeechToText(Bus, Activity, Overlay, Path.Combine(Paths.Overlays, "Text"));
+        SpeechToText = new Voice.SpeechToText(Bus, Activity, Overlay, Path.Combine(Paths.Overlays, "Text"))
+        {
+            Setup = new Voice.CaptionsSetup(Paths.Connections, Secrets, () => PngTubers.Mic),
+            ObsText = (source, text) => Obs.Execute is { } run ? run("obs.text", new() { ["source"] = source, ["text"] = text }, CancellationToken.None) : Task.CompletedTask,
+        };
         Steps.Register(new Recipes.Steps.SpeechToTextStep(SpeechToText, Voice.SpeechToText.ListenStep));
         Steps.Register(new Recipes.Steps.SpeechToTextStep(SpeechToText, Voice.SpeechToText.StopStep));
         Steps.Register(new Recipes.Steps.SpeechToTextStep(SpeechToText, Voice.SpeechToText.CaptionsStep));

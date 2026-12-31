@@ -64,19 +64,48 @@ public sealed class SpeechToText
     public bool CaptionsOn { get { lock (_gate) return _captionsLoop is { IsCompleted: false }; } }
     public event Action? CaptionsChanged;
 
+    string _partial = "";
+
+    /// <summary>Live captions' settings, key and engine. Null: Windows dictation only, as in tests and before it was set.</summary>
+    public CaptionsSetup? Setup { get; set; }
+
+    /// <summary>Writes captions into an OBS Text source: (source, text). Set by the host; null without OBS.</summary>
+    public Func<string, string, Task>? ObsText { get; set; }
+
+    /// <summary>The finished lines on screen now, oldest first.</summary>
+    public IReadOnlyList<string> CaptionLinesNow { get { lock (_gate) return _captions.ToList(); } }
+
+    /// <summary>Caption words changed: a word arrived, a line finished or everything cleared.</summary>
+    public event Action? CaptionsUpdated;
+
+    /// <summary>The words of the line being said right now, before it is finished. Empty between lines.</summary>
+    public string Partial { get { lock (_gate) return _partial; } }
+
     /// <summary>What /captions.json and the captions event give. Names are part of the overlay format.</summary>
-    public object CaptionsPayload() { lock (_gate) return new { on = _captionsLoop is { IsCompleted: false }, lines = _captions.ToList(), text = _captions.LastOrDefault() ?? "" }; }
+    public object CaptionsPayload() { lock (_gate) return new { on = _captionsLoop is { IsCompleted: false }, lines = _captions.ToList(), text = _captions.LastOrDefault() ?? "", partial = _partial }; }
 
     /// <summary>Keeps listening, sentence after sentence, until StopCaptions. Each sentence is a caption and fires Speech heard.</summary>
     public bool StartCaptions(string locale)
     {
+        var settings = Setup?.Load(p => _activity.Warn("speech-to-text", p)) ?? new CaptionSettings();
+        if (locale.Trim().Length > 0) settings.Language = locale.Trim();
+        ICaptionEngine? engine;
+        try { engine = Setup?.Engine(settings); }
+        catch (CaptionException e)
+        {
+            _activity.Error("speech-to-text", "Live captions did not start: " + e.Message);
+            return false;
+        }
         lock (_gate)
         {
             if (_captionsLoop is { IsCompleted: false }) return false;
             _captionsStop = new CancellationTokenSource();
-            _captionsLoop = CaptionsAsync(locale, _captionsStop.Token);
+            _obsSource = settings.ObsText.Trim();
+            _captionsLoop = engine is null ? CaptionsAsync(settings.Language, _captionsStop.Token) : EngineAsync(engine, _captionsStop.Token);
         }
-        _activity.Info("speech-to-text", "Live captions are on: Cuetra is listening to your microphone.");
+        _activity.Info("speech-to-text", engine is null
+            ? "Live captions are on: Cuetra is listening to your microphone with Windows speech recognition."
+            : "Live captions are on: Cuetra is listening to your microphone with AssemblyAI.");
         _overlay?.Send("captions", CaptionsPayload());
         CaptionsChanged?.Invoke();
         return true;
@@ -92,8 +121,10 @@ public sealed class SpeechToText
             loop = _captionsLoop;
             if (_listening is { IsCompleted: false }) _stop?.Cancel();
         }
-        try { loop.Wait(TimeSpan.FromSeconds(3)); } catch (AggregateException) { }
-        lock (_gate) _captions.Clear();
+        try { loop.Wait(TimeSpan.FromSeconds(5)); } catch (AggregateException) { }
+        lock (_gate) { _captions.Clear(); _partial = ""; }
+        Write(CaptionsText, "");
+        ToObs("", force: true);
         _activity.Info("speech-to-text", "Live captions are off.");
         _overlay?.Send("captions", CaptionsPayload());
         CaptionsChanged?.Invoke();
@@ -115,19 +146,103 @@ public sealed class SpeechToText
             }
             if (ct.IsCancellationRequested) break;
             if (text.Length == 0) { try { await Task.Delay(200, ct).ConfigureAwait(false); } catch (OperationCanceledException) { break; } continue; }
-            string lines;
-            lock (_gate)
-            {
-                _captions.Add(text);
-                while (_captions.Count > CaptionLines) _captions.RemoveAt(0);
-                lines = string.Join(Environment.NewLine, _captions);
-            }
-            _overlay?.Send("captions", CaptionsPayload());
-            Write(CaptionsText, lines);
+            Caption(text, final: true);
         }
         if (!ct.IsCancellationRequested)
         {
             lock (_gate) _captions.Clear();
+            _overlay?.Send("captions", CaptionsPayload());
+            CaptionsChanged?.Invoke();
+        }
+    }
+
+    string _obsSource = "";
+    long _lastPartialAt;
+
+    /// <summary>
+    /// A caption line from any engine: the words so far, or a finished line. Finished lines join the last few;
+    /// words in progress show live, at most five times a second in the text file and OBS.
+    /// </summary>
+    internal void Caption(string text, bool final)
+    {
+        string lines;
+        lock (_gate)
+        {
+            if (final)
+            {
+                if (text.Length > 0) _captions.Add(text);
+                while (_captions.Count > CaptionLines) _captions.RemoveAt(0);
+                _partial = "";
+            }
+            else _partial = text;
+            lines = string.Join(Environment.NewLine, _partial.Length > 0 ? _captions.Append(_partial) : _captions);
+        }
+        _overlay?.Send("captions", CaptionsPayload());
+        CaptionsUpdated?.Invoke();
+        var now = Environment.TickCount64;
+        if (!final && now - _lastPartialAt < 200) return;
+        _lastPartialAt = final ? 0 : now;
+        Write(CaptionsText, lines);
+        ToObs(lines, force: final);
+    }
+
+    void ToObs(string lines, bool force)
+    {
+        string source;
+        lock (_gate) source = _obsSource;
+        if (source.Length == 0 || ObsText is not { } send) return;
+        _ = Send();
+        async Task Send()
+        {
+            try { await send(source, lines).ConfigureAwait(false); }
+            catch (Exception e) when (force)
+            {
+                _activity.Warn("speech-to-text", $"Captions could not write to the OBS Text source \"{source}\": {e.Message}");
+            }
+            catch (Exception) { }   // a live word that missed is followed by the next one
+        }
+    }
+
+    /// <summary>A line from a caption engine. A finished one is also what was heard, like Windows dictation's: Speech heard, %speechText% and speech-to-text.txt.</summary>
+    void Line(string text, bool final)
+    {
+        Caption(text, final);
+        if (!final || text.Length == 0) return;
+        lock (_gate) _last = text;
+        _overlay?.Send("speech-to-text", new { text });
+        Write(TextName, text);
+        _ = _bus.PublishAsync(new ShowEvent { Source = Source, Type = HeardType, Data = new Dictionary<string, object?> { ["speechText"] = text, ["speechFrom"] = "captions" } });
+    }
+
+    /// <summary>Runs a caption engine until captions are turned off, starting it again when the problem may pass.</summary>
+    async Task EngineAsync(ICaptionEngine engine, CancellationToken ct)
+    {
+        await Task.Yield();
+        var wait = TimeSpan.FromSeconds(2);
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await engine.RunAsync(Line, ct).ConfigureAwait(false);
+                if (ct.IsCancellationRequested) break;
+                wait = TimeSpan.FromSeconds(1);   // it ended by itself after working: start again in a moment
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+            catch (CaptionException e) when (e.TryAgain)
+            {
+                _activity.Warn("speech-to-text", $"{e.Message} Captions try again in {wait.TotalSeconds:0} seconds.");
+            }
+            catch (Exception e)
+            {
+                _activity.Error("speech-to-text", "Live captions stopped: " + e.Message);
+                break;
+            }
+            try { await Task.Delay(wait, ct).ConfigureAwait(false); } catch (OperationCanceledException) { break; }
+            wait = TimeSpan.FromSeconds(Math.Min(60, wait.TotalSeconds * 2));
+        }
+        if (!ct.IsCancellationRequested)
+        {
+            lock (_gate) { _captions.Clear(); _partial = ""; }
             _overlay?.Send("captions", CaptionsPayload());
             CaptionsChanged?.Invoke();
         }
