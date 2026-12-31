@@ -11,6 +11,10 @@ Not released yet.
 - Add trigger no longer lists triggers that do not work live yet (the ones marked simulate only). They come back by themselves as each one starts working. A recipe that already has one still opens and says so.
 - Mod triggers, like Spotify's Song changed, now show their own name and the mod's name instead of "Not in Cuetra's list", and no longer list viewer variables like %user% when no viewer sets them off.
 - The Spotify logo, and any mod's own icon, now shows next to its steps and triggers in the Add menus.
+- Trigger windows are tidier: the title bar shows where the trigger comes from (Twitch's logo, a mod's own icon) and its On switch. The Event list is gone for triggers you picked from the Add menu, since it already says what they are.
+- Trigger windows only ask what applies: which platform only when more than one can send it, and Who can set it off and Ignore bots only when a viewer sets it off. Platforms are listed by name with their logos.
+- What a trigger gives your steps is folded at the bottom, each variable with what it holds. Click one to copy it.
+- Dialogs no longer show a scroll bar when everything already fits.
 
 ## 0.1.0-alpha.44
 

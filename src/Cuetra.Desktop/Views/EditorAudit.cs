@@ -22,7 +22,7 @@ static class EditorAudit
 {
     sealed record Seen(string Kind, string Title, string Category, List<string> Findings, string Layout);
 
-    public static async Task RunAsync(ShellViewModel shell, string folder, bool light)
+    public static async Task RunAsync(ShellViewModel shell, string folder, bool light, string? only = null)
     {
         Directory.CreateDirectory(folder);
         shell.IsDark = !light;
@@ -58,9 +58,12 @@ static class EditorAudit
             finally { w.Close(); }
         }
 
-        foreach (var info in Catalog.Triggers)
+        var words = (only ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        bool Wanted(string title, string category) => words.Length == 0 || words.Any(w => title.Contains(w, StringComparison.OrdinalIgnoreCase) || category.Contains(w, StringComparison.OrdinalIgnoreCase));
+        // Only the triggers people can pick: the ones that do not work live yet are hidden.
+        foreach (var info in Catalog.AllTriggers.Where(t => t.Live && Wanted(t.Title, t.Path)))
             await Look(shell.Recipes.TriggerEditorFor(info), "trigger", info.Title, info.Group is null ? info.Category : $"{info.Category} > {info.Group}");
-        foreach (var info in Catalog.Steps)
+        foreach (var info in Catalog.Steps.Where(s => Wanted(s.Title, s.Path)))
             await Look(shell.Recipes.EditorFor(new Step { Kind = info.Kind }), "step", info.Title, info.Group is null ? info.Category : $"{info.Category} > {info.Group}");
 
         var r = new StringBuilder();
@@ -226,7 +229,7 @@ static class EditorAudit
     /// <summary>The window as drawn.</summary>
     static void Shot(string path, Window w)
     {
-        if (w.Content is FrameworkElement root) Save(path, root, root.ActualWidth, root.ActualHeight, null);
+        if (w.Content is FrameworkElement root) Save(path, root, root.ActualWidth, root.ActualHeight, w.Background);
     }
 
     /// <summary>Everything inside the scroll box, also the part scrolled out of sight.</summary>
@@ -244,7 +247,8 @@ static class EditorAudit
         using (var dc = dv.RenderOpen())
         {
             if (background is not null) dc.DrawRectangle(background, null, new Rect(0, 0, width, height));
-            dc.DrawRectangle(new VisualBrush(e) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, width, height));
+            // The element's own box, not the part that has pixels: otherwise empty space at the top is cut off and spacing looks wrong.
+            dc.DrawRectangle(new VisualBrush(e) { Stretch = Stretch.None, Viewbox = new Rect(0, 0, width, height), ViewboxUnits = BrushMappingMode.Absolute }, null, new Rect(0, 0, width, height));
         }
         var bmp = new RenderTargetBitmap((int)(width * dpi.DpiScaleX), (int)(height * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
         bmp.Render(dv);

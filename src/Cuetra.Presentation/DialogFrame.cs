@@ -26,7 +26,8 @@ public static class DialogFrame
     public static double Height(double contentHeight, double minHeight, double screenHeight)
     {
         var most = Math.Max(200, screenHeight - ScreenMargin);
-        return Math.Round(Math.Min(most, Math.Max(contentHeight, minHeight)));
+        // Rounded up: rounding down leaves the content a fraction taller than the window, and a scroll bar shows for nothing.
+        return Math.Ceiling(Math.Min(most, Math.Max(contentHeight, minHeight)));
     }
 
     /// <summary>

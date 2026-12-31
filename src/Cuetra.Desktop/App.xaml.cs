@@ -189,10 +189,11 @@ public partial class App : Application
             await Views.DialogFrameAudit.RunAsync(shell, _session, _services, framesAudit);
             return;
         }
-        // --ui-audit-editors folder: every trigger and step editor, checked and grouped by layout, with pictures. --ui-audit-light for the light theme.
+        // --ui-audit-editors folder: every trigger and step editor, checked and grouped by layout, with pictures. --ui-audit-light for the light theme,
+        // --ui-audit-only "Command,Song changed" for only the editors whose name or area has one of those words.
         if (ArgValue(e.Args, "--ui-audit-editors") is { } editorsAudit)
         {
-            await Views.EditorAudit.RunAsync(shell, editorsAudit, e.Args.Contains("--ui-audit-light"));
+            await Views.EditorAudit.RunAsync(shell, editorsAudit, e.Args.Contains("--ui-audit-light"), ArgValue(e.Args, "--ui-audit-only"));
             return;
         }
         // --ui-audit-triggers folder: the Trigger viewer window with sample recipes, both themes. Connects to nothing.
@@ -325,7 +326,7 @@ sealed class DialogWindow : Window
         // one padding, and a footer bar with Cancel and the main button on the right.
         System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
         {
-            CaptionHeight = 56,
+            CaptionHeight = dialog.Subtitle is { Length: > 0 } ? 68 : 56,
             GlassFrameThickness = new Thickness(0, 0, 0, 1),   // keeps Windows' own shadow and rounded corners
             ResizeBorderThickness = new Thickness(0),
             UseAeroCaptionButtons = false,
@@ -333,14 +334,35 @@ sealed class DialogWindow : Window
 
         var root = new DockPanel { LastChildFill = true };
 
-        var header = new DockPanel { Height = 56, Margin = new Thickness(24, 0, 12, 0) };
+        // A title with a line under it (a trigger's "Twitch") gets a taller bar, so neither touches the edges.
+        var header = new DockPanel { Height = dialog.Subtitle is { Length: > 0 } ? 68 : 56, Margin = new Thickness(24, 0, 12, 0) };
         var close = new Button { Content = "\uE711", ToolTip = "Close", Command = dialog.Cancel, Width = 32, Height = 32, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
         close.SetResourceReference(StyleProperty, "IconButton");
         System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(close, true);
         DockPanel.SetDock(close, Dock.Right);
         header.Children.Add(close);
-        var title = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        title.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.Title)));
+        if (dialog.Badge is { } badge)
+        {
+            // What this is about, at a glance: Twitch's logo, a mod's own icon, the area's icon.
+            var tile = Views.BadgeTile.Make(badge);
+            tile.Margin = new Thickness(0, 0, 12, 0);
+            tile.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(tile, Dock.Left);
+            header.Children.Add(tile);
+        }
+        var titleText = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        titleText.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.Title)));
+        FrameworkElement title = titleText;
+        if (dialog.Subtitle is { Length: > 0 } subtitle)
+        {
+            var sub = new TextBlock { Text = subtitle, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
+            sub.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            var both = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            both.Children.Add(titleText);
+            both.Children.Add(sub);
+            title = both;
+        }
+        else titleText.VerticalAlignment = VerticalAlignment.Center;
         if (dialog.HelpTip is { Length: > 0 } tip)
         {
             // The ? beside the title holds what this is for, so the dialog starts with its settings.

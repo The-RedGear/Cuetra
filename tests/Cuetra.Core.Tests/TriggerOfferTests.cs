@@ -37,4 +37,49 @@ public class TriggerOfferTests
             Assert.DoesNotContain(editor.EventChoices.Skip(1), c => Catalog.Triggers.Any(x => !x.Live && x.Type == c.Type && !Catalog.Triggers.Any(y => y.Live && y.Type == c.Type)));
         }
     }
+
+    static TriggerInfo Find(string title, string? category = null) =>
+        Catalog.Triggers.First(t => t.Live && t.Title == title && (category is null || t.Category.StartsWith(category)));
+
+    [Fact]
+    public async Task The_trigger_window_shows_only_what_customizes_the_trigger()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            // Ad Run: Twitch's logo and name in the title bar, no Event list, no platform or roles, its variables folded with what they hold.
+            var ad = shell.Recipes.TriggerEditorFor(Find("Ad Run"));
+            Assert.Equal("twitch", ad.Badge!.Logo);
+            Assert.Equal("Twitch", ad.Subtitle);
+            Assert.False(ad.ShowsEventPicker);
+            Assert.False(ad.ShowsPlatform);
+            Assert.False(ad.HasViewer);
+            Assert.False(ad.HasOnlyWhen);
+            Assert.IsType<TriggerHeader>(ad.HeaderExtra);
+            Assert.NotEmpty(ad.Gives);
+            Assert.All(ad.Gives, g => Assert.Matches("^%[^%]+%$", g.Token));
+
+            // Chat message: from several platforms, so it asks which one, by name, and who can set it off.
+            var chat = shell.Recipes.TriggerEditorFor(Catalog.Triggers.First(t => t.Live && t.Type == "chat.message"));
+            Assert.True(chat.ShowsPlatform && chat.HasViewer && chat.HasMessageFilter && chat.HasGif);
+            Assert.Equal("Any platform", chat.PlatformChoices[0]);
+            Assert.Contains("Twitch", chat.PlatformChoices);
+            Assert.DoesNotContain(chat.PlatformChoices, c => c == c.ToLowerInvariant());
+            chat.PlatformChoice = "Twitch";
+            Assert.Equal("twitch", chat.Source);
+            Assert.True(chat.Ok.CanExecute(null));
+            chat.Ok.Execute(null);
+            Assert.Equal("twitch", chat.Result!.Source);
+
+            // A command keeps Who can set it off and the platform.
+            var command = shell.Recipes.TriggerEditorFor(Catalog.Triggers.First(t => t.Kind == TriggerKind.Command));
+            Assert.True(command.ShowsPlatform && command.HasViewer);
+            Assert.Equal("Chat command", command.Subtitle);
+
+            // Clicking a variable copies it.
+            var copied = ad.Gives[0];
+            copied.Copy.Execute(null);
+            Assert.Equal($"Copied {copied.Token}.", shell.Recipes.LastResult);
+        }
+    }
 }

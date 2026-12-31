@@ -12,6 +12,7 @@ public class DialogFrameTests
     public void A_dialog_opens_as_tall_as_its_contents_when_they_fit()
     {
         Assert.Equal(500, DialogFrame.Height(500, 0, 1040));
+        Assert.Equal(501, DialogFrame.Height(500.4, 0, 1040));   // never a fraction too short, which shows a scroll bar for nothing
     }
 
     [Fact]

@@ -186,6 +186,18 @@ public static class MenuExtensions
     }
 }
 
+/// <summary>
+/// The tile before a dialog's title. Logo names a service with a brand logo (Twitch, OBS Studio); Image is
+/// an icon of its own, like a mod's, drawn in Color on Tile; otherwise Glyph on a plain tile.
+/// </summary>
+public sealed record DialogBadge(string? Glyph, string? Logo = null, IconImage? Image = null, string? Color = null, string? Tile = null);
+
+/// <summary>A variable a trigger or step gives the next steps: the %name% and what it holds. Clicking it copies the %name%.</summary>
+public sealed record GivenVariable(string Token, string Meaning, RelayCommand Copy)
+{
+    public bool HasMeaning => Meaning.Length > 0;
+}
+
 /// <summary>A small modal window: Edit Recipe, rename, confirm. The app shows it with IShellServices.ShowDialog.</summary>
 public abstract class DialogViewModel : ObservableObject
 {
@@ -200,6 +212,12 @@ public abstract class DialogViewModel : ObservableObject
 
     /// <summary>Small controls in the title bar, on the right before the close button. Null shows none.</summary>
     public virtual object? HeaderExtra => null;
+
+    /// <summary>The tile before the title: what this is about (a trigger's area, a step's area, a mod's logo). Null shows none.</summary>
+    public virtual DialogBadge? Badge => null;
+
+    /// <summary>A short line under the title, like "Twitch" or "Spotify". Null shows none.</summary>
+    public virtual string? Subtitle => null;
 
     /// <summary>The slide-out list of variables, for windows that take %variables%. Null: no Variables button.</summary>
     public VariablesPanel? Variables { get; set; }

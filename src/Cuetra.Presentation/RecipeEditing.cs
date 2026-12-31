@@ -924,7 +924,23 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     public StepEditorDialog EditorFor(Step step) => NewStepEditor(Catalog.Step(step.Kind), step, isNew: false, showWeight: false);
 
     /// <summary>The trigger editor as Add opens it for a new trigger of this kind, with every list filled in. For audits.</summary>
-    public TriggerEditorDialog TriggerEditorFor(TriggerInfo info) => new(info.Create(), info, Choices(), isNew: true) { Variables = Panel(), Names = NamesFor };
+    public TriggerEditorDialog TriggerEditorFor(TriggerInfo info) => TriggerDialog(info.Create(), info, isNew: true);
+
+    /// <summary>The trigger window with every list filled in, the mod's logo for a mod's trigger, and copying for its variables.</summary>
+    TriggerEditorDialog TriggerDialog(Trigger trigger, TriggerInfo? info, bool isNew, Action<bool>? reset = null) => new(trigger, info, Choices(), isNew)
+    {
+        Variables = Panel(),
+        Names = NamesFor,
+        Reset = reset,
+        CopyText = text => { _ui.CopyText(text); LastResult = $"Copied {text}."; },
+        ModBadge = info is { Via: "mod" } ? ModBadgeFor(info.Group) : null,
+    };
+
+    DialogBadge? ModBadgeFor(string? modName)
+    {
+        var mod = _s.Host.Mods.Mods.FirstOrDefault(m => m.Manifest is { } man && string.Equals(man.Name, modName, StringComparison.OrdinalIgnoreCase));
+        return mod?.Manifest?.Icon is { } icon ? new DialogBadge(Glyphs.Puzzle, null, new IconImage("mod:" + mod.Id, null, icon.Shapes), icon.Color, icon.Tile) : null;
+    }
 
     StepEditorDialog NewStepEditor(StepInfo? info, Step step, bool isNew, bool showWeight)
     {
@@ -1126,7 +1142,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         // Triggers that need nothing typed in (raid, sub, any event) go straight in.
         if (info.Kind is TriggerKind.Command or TriggerKind.Timer || info.Type is EventTypes.ChatMessage or Hotkey.Type)
         {
-            var dialog = new TriggerEditorDialog(trigger, info, Choices(), isNew: true) { Variables = Panel(), Names = NamesFor };
+            var dialog = TriggerDialog(trigger, info, isNew: true);
             _ui.ShowDialog(dialog);
             if (!dialog.Accepted) return;
             trigger = dialog.Result!;
@@ -1142,12 +1158,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     {
         if (Selected is null) return;
         var key = RecipeRuntime.CounterKey(Selected.Id, item.Trigger);
-        var dialog = new TriggerEditorDialog(item.Trigger, Catalog.TriggerFor(item.Trigger), Choices(), isNew: false)
-        {
-            Variables = Panel(),
-            Names = NamesFor,
-            Reset = users => _s.Host.Runtime.Counters.Update(key + (users ? ":users" : ":total"), null, false)
-        };
+        var dialog = TriggerDialog(item.Trigger, Catalog.TriggerFor(item.Trigger), isNew: false,
+            users => _s.Host.Runtime.Counters.Update(key + (users ? ":users" : ":total"), null, false));
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
         ChangeSelected(r =>
@@ -1887,6 +1899,12 @@ public sealed record EventChoice(string Type, string Label, string Where)
     public override string ToString() => Label;
 }
 
+/// <summary>The trigger window's title bar: its Enabled switch.</summary>
+public sealed class TriggerHeader(TriggerEditorDialog dialog)
+{
+    public TriggerEditorDialog Dialog { get; } = dialog;
+}
+
 public sealed class TriggerEditorDialog : DialogViewModel
 {
     static readonly string[] EventTypeChoices = Catalog.Triggers.Where(t => t.Kind == TriggerKind.Event && t.Type is not null)
@@ -2082,9 +2100,30 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Description => _info?.Description ?? "";
     public override string? HelpTip => Description.Length > 0 ? Description : null;
 
+    /// <summary>The trigger's area as a tile: a brand logo where Cuetra has one, a mod's own icon (set by the Recipes page), or the area's icon.</summary>
+    public override DialogBadge? Badge => ModBadge ?? (_info is { } i
+        ? new DialogBadge(RecipesViewModel.TriggerAreaGlyph(Area(i.Category)) ?? Glyphs.Command,
+            i.Source is { Length: > 0 } src && src is not "*" and not "cuetra" ? src : Area(i.Category) is "Integrations" ? i.Group : Area(i.Category))
+        : new DialogBadge(IsCommand ? Glyphs.Command : Glyphs.Recipes));
+
+    /// <summary>A mod's logo for its own triggers. Set by the Recipes page, which knows the mods.</summary>
+    public DialogBadge? ModBadge { get; init; }
+
+    /// <summary>Where it comes from, in a word: "Twitch", "OBS Studio", "Spotify".</summary>
+    public override string? Subtitle => IsCommand ? "Chat command" : _info is { } i ? (i.Via == "mod" ? i.Group : Area(i.Category) is "Integrations" or "Core" ? i.Group : Area(i.Category)) : null;
+
     /// <summary>The run variables this trigger gives, ready to paste into a step.</summary>
     public string VariablesText => _info is { AllVariables.Count: > 0 } i ? string.Join("  ", i.AllVariables.Select(v => $"%{v}%")) : "";
     public bool HasVariables => VariablesText.Length > 0;
+
+    /// <summary>Copies text for the variable chips. Set by the Recipes page.</summary>
+    public Action<string>? CopyText { get; init; }
+
+    /// <summary>What it gives your steps, each with what it holds, folded at the bottom of the window.</summary>
+    public IReadOnlyList<GivenVariable> Gives => _gives ??= (_info?.AllVariables ?? []).Select(v => new GivenVariable($"%{v}%", VariableHelp.Describe(v) ?? "",
+        new RelayCommand(() => { CopyText?.Invoke($"%{v}%"); Error = null; }))).ToList();
+    IReadOnlyList<GivenVariable>? _gives;
+    public string GivesSummary => Gives.Count == 1 ? "1 variable" : $"{Gives.Count} variables";
 
     /// <summary>Shown for triggers Cuetra does not receive live yet.</summary>
     public string? LiveNote => _info switch
@@ -2096,7 +2135,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
         { Via: "streamlabs-socket" } => "Arrives while Cuetra is connected on Connections > Streamlabs tips.",
         { Via: "kick-chat" } => "Arrives while Cuetra reads your Kick chat on Connections > Kick. No sign-in needed to read.",
         { Via: "youtube-api" } => "Arrives while Cuetra is signed in to YouTube on Connections > YouTube and you are live. Cuetra reads YouTube chat every few seconds, so it can arrive a little after it shows on YouTube.",
-        { Via: "twitch-eventsub" } => "Arrives through Twitch EventSub while you are signed in as the streamer. If you signed in before this was added, sign out and in again on Connections > Twitch so Cuetra can ask Twitch for it.",
+        { Via: "twitch-eventsub" } => "Arrives while you are signed in to Twitch as the streamer. Not arriving? Sign in again on Connections > Twitch.",
         _ => null,
     };
 
@@ -2117,7 +2156,59 @@ public sealed class TriggerEditorDialog : DialogViewModel
     string _gif = "Any message";
     public string TextContainsLabel => IsSpeechMessage ? "Only when what is read contains" : "Only when the message contains";
     // Subathon and Voice triggers have no viewer in chat, so bots and roles do not apply to them.
-    public bool HasViewer => !IsTimer && !IsHotkey && !IsSubathon && !IsVoice && !IsWatcher && !IsGoal && !IsAudioLevel && !Cuetra.Core.Hosting.ShowWatch.IsType(Type.Trim()) && !IsWindow && _info is not { Via: "streamelements-astro" or "streamlabs-socket" };
+    bool FromChat => !IsTimer && !IsHotkey && !IsSubathon && !IsVoice && !IsWatcher && !IsGoal && !IsAudioLevel && !Cuetra.Core.Hosting.ShowWatch.IsType(Type.Trim()) && !IsWindow && _info is not { Via: "streamelements-astro" or "streamlabs-socket" };
+
+    /// <summary>Who can set it off, and Ignore bots: only for triggers a viewer sets off (a command, a chat message, a sub, a redeem).</summary>
+    public bool HasViewer => FromChat
+        && (IsCommand || _info is null || _info.Type == "*" || _info.Shared.Any(s => s.EndsWith("User", StringComparison.Ordinal)) || _type is "chat.message" or "chat.first");
+
+    /// <summary>The Event list, only for a type typed by hand or imported. One picked from the Add menu already says what it is.</summary>
+    public bool ShowsEventPicker => IsEvent && (_info is null || _info.Type == "*" && _type.Trim() != "*");
+
+    /// <summary>The message filter, for chat messages and commands. Speech has its own beside the voice.</summary>
+    public bool HasMessageFilter => HasText && !IsSpeechMessage;
+
+    /// <summary>The Only when section shows when it has anything in it.</summary>
+    public bool HasOnlyWhen => ShowsPlatform || HasMessageFilter || HasGif;
+
+    /// <summary>Enabled sits in the title bar.</summary>
+    public override object? HeaderExtra => _header ??= new TriggerHeader(this);
+    TriggerHeader? _header;
+
+    /// <summary>
+    /// Platform shows only when more than one platform can send this trigger (Command, Chat message, Any event).
+    /// A Twitch-only trigger keeps its platform without asking.
+    /// </summary>
+    public bool ShowsPlatform => FromChat && (IsCommand || _info is null || string.IsNullOrEmpty(_info.Source) || _info.Source == "*");
+
+    /// <summary>The platforms by name, Any first. Picking one sets Source to its code.</summary>
+    public IReadOnlyList<string> PlatformChoices => PlatformCodes.Select(PlatformName).Distinct().ToList();
+    public string PlatformChoice
+    {
+        get => PlatformName(_source);
+        set { if (PlatformCodes.FirstOrDefault(c => PlatformName(c) == value) is { } code) Source = code; Raise(); }
+    }
+
+    /// <summary>
+    /// Only the platforms that can send this trigger: Twitch, YouTube and Kick for chat and commands, the
+    /// sources that list this event otherwise. The one already saved stays, even if it is unusual.
+    /// </summary>
+    IReadOnlyList<string> PlatformCodes
+    {
+        get
+        {
+            var chat = IsCommand || _type.Trim() is "chat.message" or "chat.first" ? new[] { "twitch", "youtube", "kick" } : [];
+            var sending = _type.Trim() is { Length: > 0 } type && type != "*"
+                ? Catalog.AllTriggers.Where(t => t.Live && string.Equals(t.Type, type, StringComparison.OrdinalIgnoreCase)).Select(t => t.Source).OfType<string>()
+                : SourceChoices.Skip(1);
+            var codes = chat.Concat(sending).Where(c => c is not "*" and not "").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (_source is { Length: > 0 } now && now != "Any" && !codes.Contains(now, StringComparer.OrdinalIgnoreCase)) codes.Add(now);
+            return codes.Prepend("Any").ToList();
+        }
+    }
+
+    static string PlatformName(string code) => code is "" or "Any" or "*" ? "Any platform"
+        : SourceName(code) is var name && name != code ? name : char.ToUpperInvariant(code[0]) + code[1..];
     public bool IsSubathon => IsEvent && Type.Trim().StartsWith("subathon.", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Triggers that fire at a time, like Subathon time left reached, ask for it.</summary>
@@ -2227,9 +2318,9 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
     public string Gesture { get; set; } = "";
-    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsGoal)); Raise(nameof(AtHint)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(EventNameChoices)); Raise(nameof(IsAudioLevel)); Raise(nameof(HasCount)); Raise(nameof(CountLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel)); Raise(nameof(HasGif));
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsGoal)); Raise(nameof(AtHint)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(EventNameChoices)); Raise(nameof(IsAudioLevel)); Raise(nameof(HasCount)); Raise(nameof(CountLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel)); Raise(nameof(HasGif)); Raise(nameof(ShowsPlatform)); Raise(nameof(HasMessageFilter)); Raise(nameof(HasOnlyWhen));
                     RefreshVoiceList(); } } }
-    public string Source { get => _source; set => Set(ref _source, value); }
+    public string Source { get => _source; set { if (Set(ref _source, value)) Raise(nameof(PlatformChoice)); } }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
     public bool IgnoreBots { get => _ignoreBots; set => Set(ref _ignoreBots, value); }
