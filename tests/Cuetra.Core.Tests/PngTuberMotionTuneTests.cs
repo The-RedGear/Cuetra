@@ -115,6 +115,42 @@ public class PngTuberMotionTuneTests
     }
 
     [Fact]
+    public async Task Picking_a_motion_to_adjust_does_not_loop_when_the_list_clears_its_pick()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = new PngTuberPage(session, ui);
+            page.OnShown();
+            page.SetMotion(idle: true, "float", on: true);
+            page.SetMotion(idle: false, "squash", on: true);
+            page.SetMotion(idle: false, "tilt", on: true);
+
+            // Like the list on screen: a new list clears its pick, which sets the pick to nothing.
+            var depth = 0;
+            page.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(PngTuberPage.TuneKinds)) return;
+                if (++depth > 20) throw new InvalidOperationException("The motion list keeps changing: this crashed Cuetra.");
+                page.TuneKind = null;
+                depth--;
+            };
+            page.TuneKind = "Tilt";
+            Assert.Equal("Tilt", page.TuneKind);
+            page.TuneKind = "Squash";
+            Assert.Equal("Squash", page.TuneKind);
+            page.TuneStrength = 150;
+            Assert.Equal(150, session.Host.PngTuber.Avatar.Main().Motion.Tune("squash").Strength);
+
+            // Turning a motion off changes the list once and keeps the pick on one that is still on.
+            page.SetMotion(idle: false, "squash", on: false);
+            Assert.Equal(["Float", "Tilt"], page.TuneKinds);
+            Assert.Contains(page.TuneKind, page.TuneKinds);
+            page.OnHidden();
+        }
+    }
+
+    [Fact]
     public async Task A_step_adjusts_one_motion_and_saves()
     {
         using var d = new TempUserData();

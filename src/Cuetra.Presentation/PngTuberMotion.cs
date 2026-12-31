@@ -107,16 +107,20 @@ public sealed partial class PngTuberPage
         IdleChoices = PngAnimate.IdleKinds.Select(k => new PngMotionChoice(this, k, idle: true)).ToList();
         TalkChoices = PngAnimate.TalkKinds.Select(k => new PngMotionChoice(this, k, idle: false)).ToList();
         Raise(nameof(IdleChoices)); Raise(nameof(TalkChoices));
+        // A new list only when the motions that are on change: a new list on every pick made the list clear its
+        // selection, which picked nothing, which made a new list, round and round until Cuetra crashed.
+        var kinds = PngPartMotion.Kinds(Part.Motion.Idle).Concat(PngPartMotion.Kinds(Part.Motion.Talk)).Select(Capital).ToList();
+        if (!kinds.SequenceEqual(_tuneKinds)) { _tuneKinds = kinds; Raise(nameof(TuneKinds)); Raise(nameof(HasTuneKinds)); }
         RaiseTune();
     }
 
     // ------------------------------------------------------------------ each motion's own settings
 
     string _tuneKind = "";
+    IReadOnlyList<string> _tuneKinds = [];
 
-    /// <summary>The motions that are on, idle ones first, to pick one to adjust.</summary>
-    public IReadOnlyList<string> TuneKinds =>
-        PngPartMotion.Kinds(Part.Motion.Idle).Concat(PngPartMotion.Kinds(Part.Motion.Talk)).Select(Capital).ToList();
+    /// <summary>The motions that are on, idle ones first, to pick one to adjust. The same list until they change.</summary>
+    public IReadOnlyList<string> TuneKinds => _tuneKinds;
 
     public bool HasTuneKinds => TuneKinds.Count > 0;
 
@@ -124,7 +128,13 @@ public sealed partial class PngTuberPage
     public string? TuneKind
     {
         get => TuneKinds.FirstOrDefault(k => string.Equals(k, _tuneKind, StringComparison.OrdinalIgnoreCase)) ?? TuneKinds.FirstOrDefault();
-        set { _tuneKind = value ?? ""; RaiseTune(); }
+        set
+        {
+            // The list clears its pick while it changes: that is not a pick, so keep the one there was.
+            if (value is null || string.Equals(value, _tuneKind, StringComparison.OrdinalIgnoreCase)) return;
+            _tuneKind = value;
+            RaiseTune();
+        }
     }
 
     string TuneKey => (TuneKind ?? "").ToLowerInvariant();
@@ -164,7 +174,7 @@ public sealed partial class PngTuberPage
 
     void RaiseTune()
     {
-        Raise(nameof(TuneKinds)); Raise(nameof(HasTuneKinds)); Raise(nameof(TuneKind)); Raise(nameof(TuneIsTalk));
+        Raise(nameof(TuneKind)); Raise(nameof(TuneIsTalk));
         Raise(nameof(TuneStrength)); Raise(nameof(TuneStrengthText)); Raise(nameof(TuneSpeed)); Raise(nameof(TuneSpeedText));
         Raise(nameof(TuneIn)); Raise(nameof(TuneInText)); Raise(nameof(TunePlay)); Raise(nameof(TunePlayText)); Raise(nameof(TuneOut)); Raise(nameof(TuneOutText));
     }
