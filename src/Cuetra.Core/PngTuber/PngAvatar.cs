@@ -305,8 +305,11 @@ public sealed class PngKey
 
 public sealed class PngMotion
 {
-    /// <summary>A small hop each time you start talking.</summary>
-    public bool TalkHop { get; set; } = true;
+    /// <summary>
+    /// A small hop each time you start talking. Off for a new avatar: files from before motions always
+    /// wrote it, so only those carry it into the first part's talk motion.
+    /// </summary>
+    public bool TalkHop { get; set; }
     /// <summary>How high the hop goes, in canvas pixels.</summary>
     public int HopPixels { get; set; } = 12;
 }

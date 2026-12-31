@@ -46,7 +46,12 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         RemoveTalking = new RelayCommand(() => Remove(PngTuberService.Talking), () => TalkingFile is not null);
         TestTalk = new RelayCommand(() => Tuber.TestTalk());
         // Each avatar gets its own link, so two avatars never swap spots in OBS.
-        CopyUrl = new RelayCommand(() => { ui.CopyText(PinnedUrl); Message = $"Copied {Tuber.Avatar.Name}'s browser source. In OBS add a Browser source, paste it as the URL and set the size to {SizeText}. Each avatar has its own: pick another avatar above and copy again."; });
+        CopyUrl = new RelayCommand(() =>
+        {
+            ui.CopyText(PinnedUrl);
+            Message = $"Copied {Tuber.Avatar.Name}'s browser source. In OBS add a Browser source, paste it as the URL and set the size to {SizeText}. Each avatar has its own: pick another avatar and copy again."
+                + (OtherPcs ? "" : " OBS on another PC? Turn on OBS on another PC under Use it anywhere, then copy again.");
+        });
         CopyJsonUrl = new RelayCommand(() => { ui.CopyText(JsonUrl); Message = "Data address copied, for your own browser source."; });
         OpenPreview = new RelayCommand(() => ui.OpenUrl(PinnedUrl));
         OpenFolder = new RelayCommand(() => { Directory.CreateDirectory(Tuber.AvatarFolder); ui.OpenFolder(Tuber.AvatarFolder); });
@@ -427,6 +432,18 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
     // ------------------------------------------------------------------ on stream
 
     public string Url => _s.Host.Overlay.Url.TrimEnd('/') + "/pngtuber";
+
+    /// <summary>Other PCs on your network can load browser sources, the same switch as on Overlays > Workspace.</summary>
+    public bool OtherPcs
+    {
+        get => _s.Host.Overlay.OtherPcs;
+        set
+        {
+            if (value == _s.Host.Overlay.OtherPcs) return;
+            Message = Cuetra.Core.Hosting.OverlayServerSettings.Set(_s.Host.Paths.Connections, _s.Host.Overlay, _s.Host.Activity, value);
+            Raise(nameof(OtherPcs)); Raise(nameof(Url)); Raise(nameof(PinnedUrl)); Raise(nameof(JsonUrl));
+        }
+    }
     public string JsonUrl => Url + ".json";
 
     /// <summary>"In OBS: 1 open", or nothing while no browser source shows the avatar.</summary>
@@ -464,6 +481,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
     public override void OnShown()
     {
         Avatars.PageOpen = true;
+        Raise(nameof(OtherPcs)); Raise(nameof(Url)); Raise(nameof(PinnedUrl)); Raise(nameof(JsonUrl));   // switched on Overlays > Workspace
         RefreshMics();
         _ticker ??= _ui.Every(TimeSpan.FromMilliseconds(250), Tick);
         StartFrames();

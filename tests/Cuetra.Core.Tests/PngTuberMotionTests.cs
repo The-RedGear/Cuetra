@@ -98,6 +98,17 @@ public class PngTuberMotionTests
     }
 
     [Fact]
+    public void A_new_avatar_starts_without_motion_so_layers_in_a_group_move_together()
+    {
+        using var d = new TempUserData();
+        using var all = new PngTuberAvatars(d.Paths.PngTuber, new ActivityLog(), watch: false);
+        Assert.Equal(("none", "none"), (all.Shown.Avatar.Main().Motion.Idle, all.Shown.Avatar.Main().Motion.Talk));
+        var next = all.Add("Second").Avatar!;
+        Assert.Equal(("none", "none"), (next.Avatar.Main().Motion.Idle, next.Avatar.Main().Motion.Talk));
+        Assert.Equal(false, next.Variable("pngHop"));
+    }
+
+    [Fact]
     public async Task Blink_moves_and_motion_live_in_the_avatar_the_browser_source_and_the_triggers()
     {
         using var d = new TempUserData();

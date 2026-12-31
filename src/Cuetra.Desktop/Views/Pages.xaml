@@ -7718,7 +7718,7 @@
                     <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=150}" Tag="Filter overlays"
                              MinHeight="30" Margin="0,0,0,8" AutomationProperties.Name="Filter overlays" />
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                        <CheckBox Style="{StaticResource Chip}" IsChecked="{Binding OtherPcs}" Content="Other PCs" HorizontalAlignment="Left"
+                        <CheckBox Style="{StaticResource Chip}" IsChecked="{Binding OtherPcs}" Content="OBS on another PC" HorizontalAlignment="Left"
                                   ToolTip="Lets OBS on another PC on your network load Cuetra's browser sources. Copy links again after turning it on."
                                   AutomationProperties.Name="Let other PCs load browser sources" />
                         <TextBlock Text="{Binding OtherPcsText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="2,4,0,0" />
@@ -11093,7 +11093,7 @@
                                 <DockPanel Margin="0,0,0,10">
                                     <Button DockPanel.Dock="Right" Command="{Binding DeleteExpression}" Style="{StaticResource FlatButton}" Content="Delete" FontSize="13"
                                             ToolTip="Delete this expression and its pictures" Visibility="{Binding IsFirstExpression, Converter={StaticResource InverseBoolToVisible}}" />
-                                    <TextBlock Text="Expression" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                    <TextBlock Text="Expression" Style="{StaticResource PanelTitle}" views:PanelFold.Key="expression" VerticalAlignment="Center" />
                                 </DockPanel>
                                 <TextBlock Text="Name" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
                                 <TextBox Text="{Binding ExpressionName, UpdateSourceTrigger=LostFocus}" FontSize="14" Margin="0,0,0,10" AutomationProperties.Name="Expression name" />
@@ -11113,7 +11113,7 @@
 
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                             <StackPanel>
-                                <TextBlock Text="Looks for voices" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="Looks for voices" Style="{StaticResource PanelTitle}" views:PanelFold.Key="voicelooks" />
                                 <TextBlock Text="While a voice talks, show its own expression." Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,10" />
                                 <ItemsControl ItemsSource="{Binding VoiceLooks}" Focusable="False">
                                     <ItemsControl.ItemTemplate>
@@ -11200,6 +11200,9 @@
                             <StackPanel>
                                 <TextBlock Text="Use it anywhere" Style="{StaticResource PanelTitle}" views:PanelFold.Key="use" Margin="0,0,0,10" />
                                 <TextBox FontSize="14" IsReadOnly="True" Text="{Binding PinnedUrl, Mode=OneWay}" AutomationProperties.Name="This avatar's browser source address" Margin="0,0,0,8" />
+                                <CheckBox Style="{StaticResource Chip}" IsChecked="{Binding OtherPcs}" Content="OBS on another PC" HorizontalAlignment="Left" Margin="0,0,0,8"
+                                          ToolTip="Lets OBS on another PC on your network load this. The address changes to this PC's network address: copy it again."
+                                          AutomationProperties.Name="Let other PCs load browser sources" />
                                 <WrapPanel>
                                     <Button Command="{Binding OpenPreview}" Content="Preview" FontSize="14" Margin="0,0,8,8" ToolTip="Opens the avatar in your browser" />
                                     <Button Command="{Binding CopyJsonUrl}" Content="Data for your page" FontSize="14" Margin="0,0,8,8" ToolTip="Copies the data address, for your own browser source" />

@@ -306,7 +306,7 @@ public class PngTuberTests
         Assert.True(r.Success, r.Error);
         var log = string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
         Assert.Contains("E=Happy B=Normal L=Normal, Happy N=2", log);
-        Assert.Contains("NOW=Sleepy TALK=-35 SIZE=150 HOP=false", log);   // Next went from Happy to the new Sleepy
+        Assert.Contains("NOW=Sleepy TALK=-35 SIZE=150 HOP=true", log);   // Next went from Happy to the new Sleepy
         var a = tuber.Avatar;
         Assert.Equal(x + 10, a.Main().X);
         Assert.True(a.Voice.Sounds);
