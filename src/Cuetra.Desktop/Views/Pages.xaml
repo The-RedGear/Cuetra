@@ -10715,7 +10715,128 @@
                     </ListBox>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                        <StackPanel Visibility="{Binding IsLayerTab, Converter={StaticResource BoolToVisible}}">
+                        <StackPanel Visibility="{Binding IsAvatarTab, Converter={StaticResource BoolToVisible}}">
+                            <!-- The avatar on show -->
+                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding AvatarTitle}" Style="{StaticResource PanelTitle}" views:PanelFold.Key="avatar" Margin="0,0,0,10" TextTrimming="CharacterEllipsis" />
+                                    <DockPanel Margin="0,0,0,10">
+                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding OnStream}" VerticalAlignment="Center" AutomationProperties.Name="On stream" />
+                                        <StackPanel Margin="0,0,12,0">
+                                            <TextBlock Text="On stream" Style="{StaticResource RowTitle}" />
+                                            <TextBlock Text="Off hides it in OBS until you turn it back on." Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBlock Text="Name" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding AvatarName, UpdateSourceTrigger=LostFocus}" FontSize="14" Margin="0,0,0,10" AutomationProperties.Name="Avatar name" />
+                                    <TextBlock Text="Hotkey" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding AvatarHotkey, UpdateSourceTrigger=LostFocus}" FontSize="14" AutomationProperties.Name="Avatar hotkey" ToolTip="{Binding HotkeyHint}" />
+                                    <TextBlock Text="Like Ctrl+Alt+1. Switches to it from anywhere. Empty for none." Style="{StaticResource RowText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,10" />
+                                    <TextBlock Text="Show and hide hotkey" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding ShowHotkey, UpdateSourceTrigger=LostFocus}" FontSize="14" AutomationProperties.Name="Show and hide hotkey" ToolTip="{Binding HotkeyHint}" />
+                                    <TextBlock Text="Like Ctrl+Alt+H. Empty for none." Style="{StaticResource RowText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <WrapPanel Margin="0,10,0,0">
+                                        <Button Command="{Binding CopyAvatar}" Content="Copy" FontSize="13" Margin="0,0,8,8" ToolTip="A copy with the same pictures, expressions and moves" />
+                                        <Button Command="{Binding ExportPack}" Content="Export pack" FontSize="13" Margin="0,0,8,8" ToolTip="Save this avatar as one file you can share" />
+                                        <Button Command="{Binding DeleteAvatar}" Content="Delete" FontSize="13" Margin="0,0,8,8" ToolTip="Delete this avatar. Cuetra asks first" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <Button DockPanel.Dock="Right" Command="{Binding DeleteExpression}" Style="{StaticResource FlatButton}" Content="Delete" FontSize="13"
+                                                ToolTip="Delete this expression and its pictures" Visibility="{Binding IsFirstExpression, Converter={StaticResource InverseBoolToVisible}}" />
+                                        <TextBlock Text="Expression" Style="{StaticResource PanelTitle}" views:PanelFold.Key="expression" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <TextBlock Text="Name" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding ExpressionName, UpdateSourceTrigger=LostFocus}" FontSize="14" Margin="0,0,0,10" AutomationProperties.Name="Expression name" />
+                                    <TextBlock Text="Hotkey" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding ExpressionHotkey, UpdateSourceTrigger=LostFocus}" FontSize="14" AutomationProperties.Name="Expression hotkey" ToolTip="{Binding HotkeyHint}" />
+                                    <TextBlock Text="Like Ctrl+Shift+1. Empty for none." Style="{StaticResource RowText}" FontSize="12" Margin="0,4,0,10" />
+                                    <StackPanel IsEnabled="{Binding CanEditBackAfter}" Visibility="{Binding IsFirstExpression, Converter={StaticResource InverseBoolToVisible}}">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding BackAfterText}" Style="{StaticResource RowText}" FontSize="13" />
+                                            <TextBlock Text="Go back after" Style="{StaticResource RowText}" FontSize="13" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="120" SmallChange="1" LargeChange="5" Value="{Binding BackAfterSeconds}"
+                                                AutomationProperties.Name="Go back after" ToolTip="Seconds before going back to the first expression. 0 stays." />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Canvas" Style="{StaticResource PanelTitle}" views:PanelFold.Key="canvas" Margin="0,0,0,10" />
+                                    <ComboBox FontSize="14" ItemsSource="{Binding CanvasChoices}" SelectedItem="{Binding CanvasChoice}" AutomationProperties.Name="Canvas size" />
+                                    <Grid Margin="0,8,0,0" Visibility="{Binding IsCustomCanvas, Converter={StaticResource BoolToVisible}}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Text="{Binding CustomWidth, UpdateSourceTrigger=PropertyChanged}" FontSize="14" AutomationProperties.Name="Canvas width" />
+                                        <TextBlock Grid.Column="1" Text="x" Style="{StaticResource RowText}" FontSize="13" VerticalAlignment="Center" Margin="8,0" />
+                                        <TextBox Grid.Column="2" Text="{Binding CustomHeight, UpdateSourceTrigger=PropertyChanged}" FontSize="14" AutomationProperties.Name="Canvas height" />
+                                        <Button Grid.Column="3" Command="{Binding ApplyCanvas}" Content="Set" FontSize="14" Margin="8,0,0,0" />
+                                    </Grid>
+                                    <TextBlock Text="Set the browser source in OBS to the same size." Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Use it anywhere" Style="{StaticResource PanelTitle}" views:PanelFold.Key="use" Margin="0,0,0,10" />
+                                    <TextBox FontSize="14" IsReadOnly="True" Text="{Binding PinnedUrl, Mode=OneWay}" AutomationProperties.Name="This avatar's browser source address" Margin="0,0,0,8" />
+                                    <CheckBox Style="{StaticResource Chip}" IsChecked="{Binding OtherPcs}" Content="OBS on another PC" HorizontalAlignment="Left" Margin="0,0,0,8"
+                                              ToolTip="Lets OBS on another PC on your network load this. The address changes to this PC's network address: copy it again."
+                                              AutomationProperties.Name="Let other PCs load browser sources" />
+                                    <Border DataContext="{Binding OtherPcsGate}" Visibility="{Binding IsBlocked, Converter={StaticResource BoolToVisible}}" Background="{DynamicResource WarnSoftBrush}"
+                                            BorderBrush="{DynamicResource WarnBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Problem}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
+                                            <Button Command="{Binding LetIn}" Content="Let other PCs in" FontSize="13" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                                    ToolTip="Adds a Windows Firewall rule for Cuetra's browser sources, for PCs on your own network only. Windows asks you first." />
+                                        </StackPanel>
+                                    </Border>
+                                    <WrapPanel>
+                                        <Button Command="{Binding OpenPreview}" Content="Preview" FontSize="14" Margin="0,0,8,8" ToolTip="Opens the avatar in your browser" />
+                                        <Button Command="{Binding CopyJsonUrl}" Content="Data for your page" FontSize="14" Margin="0,0,8,8" ToolTip="Copies the data address, for your own browser source" />
+                                        <Button Command="{Binding CopyShownUrl}" Content="Follows the one on show" FontSize="14" Margin="0,0,8,8"
+                                                ToolTip="Copies an address that shows whichever avatar is on show, and switches when another comes on" />
+                                        <Button Command="{Binding OpenFolder}" Content="Open folder" FontSize="14" Margin="0,0,8,8" ToolTip="Where the avatar's pictures are kept" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Packs: one avatar in one file -->
+                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Packs" Style="{StaticResource PanelTitle}" views:PanelFold.Key="packs" />
+                                    <TextBlock Text="A pack is one file with an avatar, its pictures, expressions and moves. Share yours, or open one someone made." Style="{StaticResource RowText}"
+                                               FontSize="12" TextWrapping="Wrap" Margin="0,4,0,10" />
+                                    <Button Command="{Binding OpenPack}" Content="Open a pack" FontSize="13" HorizontalAlignment="Left" ToolTip="Pick a .cuetrapng file" />
+                                    <Border Margin="0,8,0,0" Padding="10" CornerRadius="8" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                            Visibility="{Binding HasPack, Converter={StaticResource BoolToVisible}}">
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource AccentSoftBrush}" Margin="0,0,10,0">
+                                                <TextBlock Text="P" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <Button DockPanel.Dock="Right" Command="{Binding AddPack}" Content="Add" FontSize="13" VerticalAlignment="Center" Margin="8,0,0,0"
+                                                    ToolTip="Add it as a new avatar. Yours stay as they are" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding PackFile}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding PackText}" Style="{StaticResource RowText}" FontSize="12" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border Margin="0,8,0,0" Padding="10,6" CornerRadius="4" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="3,0,0,0">
+                                        <TextBlock Text="Packs only hold pictures and settings, never code. Cuetra checks every picture before adding it." Style="{StaticResource RowText}"
+                                                   FontSize="12" TextWrapping="Wrap" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding IsLookTab, Converter={StaticResource BoolToVisible}}">
                             <!-- The picked part -->
                             <StackPanel Visibility="{Binding IsParts, Converter={StaticResource BoolToVisible}}">
                             <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
@@ -10876,6 +10997,103 @@
                                     </DockPanel>
                                 </StackPanel>
                             </Border>
+                            <!-- Filters: on the whole avatar or the picked part, in every expression or the one picked above -->
+                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Filters" Style="{StaticResource PanelTitle}" views:PanelFold.Key="filters" Margin="0,0,0,10" />
+                                    <StackPanel Margin="0,0,0,10" Visibility="{Binding ShowFilterOn, Converter={StaticResource BoolToVisible}}">
+                                        <TextBlock Text="On" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,6" />
+                                        <WrapPanel>
+                                            <RadioButton Style="{StaticResource Segment}" GroupName="PngFilterOn" Content="Whole avatar" IsChecked="{Binding FilterOnWhole}" Margin="0,0,0,4" />
+                                            <RadioButton Style="{StaticResource Segment}" GroupName="PngFilterOn" IsChecked="{Binding FilterOnPart}" Margin="0,0,0,4" MaxWidth="200"
+                                                         AutomationProperties.Name="{Binding FilterPartName}">
+                                                <TextBlock Text="{Binding FilterPartName}" TextTrimming="CharacterEllipsis" />
+                                            </RadioButton>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,0,10" Visibility="{Binding ShowFilterIn, Converter={StaticResource BoolToVisible}}">
+                                        <TextBlock Text="In" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,6" />
+                                        <WrapPanel>
+                                            <RadioButton Style="{StaticResource Segment}" GroupName="PngFilterIn" Content="Every expression" IsChecked="{Binding FilterInEvery}" Margin="0,0,0,4" />
+                                            <RadioButton Style="{StaticResource Segment}" GroupName="PngFilterIn" IsChecked="{Binding FilterInOne}" Margin="0,0,0,4" MaxWidth="200"
+                                                         AutomationProperties.Name="{Binding FilterExpressionName}">
+                                                <TextBlock Text="{Binding FilterExpressionName}" TextTrimming="CharacterEllipsis" />
+                                            </RadioButton>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding NoFiltersText}" Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8"
+                                               Visibility="{Binding HasNoFilters, Converter={StaticResource BoolToVisible}}" />
+                                    <ItemsControl ItemsSource="{Binding FilterRows}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10,6,4,6" Margin="0,0,0,8" Background="Transparent">
+                                                    <Border.ContextMenu>
+                                                        <ContextMenu>
+                                                            <MenuItem Header="Move up" Command="{Binding MoveUp}" />
+                                                            <MenuItem Header="Move down" Command="{Binding MoveDown}" />
+                                                            <MenuItem Header="Remove" Command="{Binding Remove}" />
+                                                        </ContextMenu>
+                                                    </Border.ContextMenu>
+                                                    <StackPanel>
+                                                        <DockPanel>
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding Remove}" Width="24" Height="24" Padding="0"
+                                                                    ToolTip="{Binding RemoveName}" AutomationProperties.Name="{Binding RemoveName}">
+                                                                <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="12" />
+                                                            </Button>
+                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding AmountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Width="46"
+                                                                       TextAlignment="Right" VerticalAlignment="Center" Margin="6,0,4,0" />
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding PickColor}" Width="24" Height="24" Padding="0" Margin="6,0,0,0"
+                                                                    ToolTip="{Binding ColorName}" AutomationProperties.Name="{Binding ColorName}"
+                                                                    Visibility="{Binding HasColor, Converter={StaticResource BoolToVisible}}">
+                                                                <Border Width="16" Height="16" CornerRadius="4" Background="{Binding Color}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" />
+                                                            </Button>
+                                                            <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource TextBrush}" Width="92" VerticalAlignment="Center"
+                                                                       TextTrimming="CharacterEllipsis" DockPanel.Dock="Left" />
+                                                            <Slider Style="{StaticResource ValueSlider}" Minimum="{Binding Min}" Maximum="{Binding Max}" SmallChange="{Binding SmallChange}"
+                                                                    LargeChange="10" Value="{Binding Amount}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}" />
+                                                        </DockPanel>
+                                                        <DockPanel Margin="0,6,30,0" Visibility="{Binding HasSoftness, Converter={StaticResource BoolToVisible}}">
+                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding SoftnessText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Width="46"
+                                                                       TextAlignment="Right" VerticalAlignment="Center" Margin="6,0,4,0" />
+                                                            <TextBlock Text="Softness" FontSize="13" Foreground="{DynamicResource MutedBrush}" Width="92" VerticalAlignment="Center" DockPanel.Dock="Left" />
+                                                            <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="50" SmallChange="1" LargeChange="5" Value="{Binding Softness}"
+                                                                    VerticalAlignment="Center" AutomationProperties.Name="Shadow softness" />
+                                                        </DockPanel>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Button Style="{StaticResource FlatButton}" views:RowMenu.DropDown="pngtuber.filters" HorizontalAlignment="Left" Padding="10,3" MinHeight="28" FontSize="13"
+                                            AutomationProperties.Name="Add filter" ToolTip="Pick a filter to add at the bottom">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock Text="Add filter" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock Text="{x:Static vm:PngTuberPage.FilterKindsText}" Style="{StaticResource RowText}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0" />
+                                    <DockPanel Margin="0,12,0,0">
+                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding FiltersPreview}" VerticalAlignment="Center"
+                                                  AutomationProperties.Name="Show filters on the stage" />
+                                        <StackPanel Margin="0,0,12,0">
+                                            <TextBlock Text="Show on the stage" Style="{StaticResource RowTitle}" />
+                                            <TextBlock Text="Off shows the pictures as they are. OBS always shows filters." Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Stage" Style="{StaticResource PanelTitle}" views:PanelFold.Key="stage" Margin="0,0,0,10" />
+                                    <DockPanel>
+                                        <ComboBox DockPanel.Dock="Right" Width="80" FontSize="14" ItemsSource="{Binding GridSizes}" SelectedItem="{Binding GridSize}"
+                                                  AutomationProperties.Name="Grid size in pixels" IsEnabled="{Binding Snap}" />
+                                        <CheckBox Style="{StaticResource Chip}" Content="Snap to grid" IsChecked="{Binding Snap}" FontSize="13" HorizontalAlignment="Left"
+                                                  ToolTip="Moves land on the grid and turns go in 15 degree steps. G turns it on and off." />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                         <StackPanel Visibility="{Binding IsMotionTab, Converter={StaticResource BoolToVisible}}">
                             <!-- The move being edited -->
@@ -11026,187 +11244,14 @@
                                     <TextBlock Text="{Binding BlinkHint}" Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
                                 </StackPanel>
                             </Border>
-                        </StackPanel>
-                        <StackPanel Visibility="{Binding IsLookTab, Converter={StaticResource BoolToVisible}}">
-                            <!-- Filters: on the whole avatar or the picked part, in every expression or the one picked above -->
-                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
-                                <StackPanel>
-                                    <TextBlock Text="Filters" Style="{StaticResource PanelTitle}" views:PanelFold.Key="filters" Margin="0,0,0,10" />
-                                    <StackPanel Margin="0,0,0,10" Visibility="{Binding ShowFilterOn, Converter={StaticResource BoolToVisible}}">
-                                        <TextBlock Text="On" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,6" />
-                                        <WrapPanel>
-                                            <RadioButton Style="{StaticResource Segment}" GroupName="PngFilterOn" Content="Whole avatar" IsChecked="{Binding FilterOnWhole}" Margin="0,0,0,4" />
-                                            <RadioButton Style="{StaticResource Segment}" GroupName="PngFilterOn" IsChecked="{Binding FilterOnPart}" Margin="0,0,0,4" MaxWidth="200"
-                                                         AutomationProperties.Name="{Binding FilterPartName}">
-                                                <TextBlock Text="{Binding FilterPartName}" TextTrimming="CharacterEllipsis" />
-                                            </RadioButton>
-                                        </WrapPanel>
-                                    </StackPanel>
-                                    <StackPanel Margin="0,0,0,10" Visibility="{Binding ShowFilterIn, Converter={StaticResource BoolToVisible}}">
-                                        <TextBlock Text="In" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,6" />
-                                        <WrapPanel>
-                                            <RadioButton Style="{StaticResource Segment}" GroupName="PngFilterIn" Content="Every expression" IsChecked="{Binding FilterInEvery}" Margin="0,0,0,4" />
-                                            <RadioButton Style="{StaticResource Segment}" GroupName="PngFilterIn" IsChecked="{Binding FilterInOne}" Margin="0,0,0,4" MaxWidth="200"
-                                                         AutomationProperties.Name="{Binding FilterExpressionName}">
-                                                <TextBlock Text="{Binding FilterExpressionName}" TextTrimming="CharacterEllipsis" />
-                                            </RadioButton>
-                                        </WrapPanel>
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding NoFiltersText}" Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8"
-                                               Visibility="{Binding HasNoFilters, Converter={StaticResource BoolToVisible}}" />
-                                    <ItemsControl ItemsSource="{Binding FilterRows}" Focusable="False">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10,6,4,6" Margin="0,0,0,8" Background="Transparent">
-                                                    <Border.ContextMenu>
-                                                        <ContextMenu>
-                                                            <MenuItem Header="Move up" Command="{Binding MoveUp}" />
-                                                            <MenuItem Header="Move down" Command="{Binding MoveDown}" />
-                                                            <MenuItem Header="Remove" Command="{Binding Remove}" />
-                                                        </ContextMenu>
-                                                    </Border.ContextMenu>
-                                                    <StackPanel>
-                                                        <DockPanel>
-                                                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding Remove}" Width="24" Height="24" Padding="0"
-                                                                    ToolTip="{Binding RemoveName}" AutomationProperties.Name="{Binding RemoveName}">
-                                                                <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="12" />
-                                                            </Button>
-                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding AmountText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Width="46"
-                                                                       TextAlignment="Right" VerticalAlignment="Center" Margin="6,0,4,0" />
-                                                            <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding PickColor}" Width="24" Height="24" Padding="0" Margin="6,0,0,0"
-                                                                    ToolTip="{Binding ColorName}" AutomationProperties.Name="{Binding ColorName}"
-                                                                    Visibility="{Binding HasColor, Converter={StaticResource BoolToVisible}}">
-                                                                <Border Width="16" Height="16" CornerRadius="4" Background="{Binding Color}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" />
-                                                            </Button>
-                                                            <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource TextBrush}" Width="92" VerticalAlignment="Center"
-                                                                       TextTrimming="CharacterEllipsis" DockPanel.Dock="Left" />
-                                                            <Slider Style="{StaticResource ValueSlider}" Minimum="{Binding Min}" Maximum="{Binding Max}" SmallChange="{Binding SmallChange}"
-                                                                    LargeChange="10" Value="{Binding Amount}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}" />
-                                                        </DockPanel>
-                                                        <DockPanel Margin="0,6,30,0" Visibility="{Binding HasSoftness, Converter={StaticResource BoolToVisible}}">
-                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding SoftnessText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Width="46"
-                                                                       TextAlignment="Right" VerticalAlignment="Center" Margin="6,0,4,0" />
-                                                            <TextBlock Text="Softness" FontSize="13" Foreground="{DynamicResource MutedBrush}" Width="92" VerticalAlignment="Center" DockPanel.Dock="Left" />
-                                                            <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="50" SmallChange="1" LargeChange="5" Value="{Binding Softness}"
-                                                                    VerticalAlignment="Center" AutomationProperties.Name="Shadow softness" />
-                                                        </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <Button Style="{StaticResource FlatButton}" views:RowMenu.DropDown="pngtuber.filters" HorizontalAlignment="Left" Padding="10,3" MinHeight="28" FontSize="13"
-                                            AutomationProperties.Name="Add filter" ToolTip="Pick a filter to add at the bottom">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                            <TextBlock Text="Add filter" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Button>
-                                    <TextBlock Text="{x:Static vm:PngTuberPage.FilterKindsText}" Style="{StaticResource RowText}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0" />
-                                    <DockPanel Margin="0,12,0,0">
-                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding FiltersPreview}" VerticalAlignment="Center"
-                                                  AutomationProperties.Name="Show filters on the stage" />
-                                        <StackPanel Margin="0,0,12,0">
-                                            <TextBlock Text="Show on the stage" Style="{StaticResource RowTitle}" />
-                                            <TextBlock Text="Off shows the pictures as they are. OBS always shows filters." Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
-                                <StackPanel>
-                                    <TextBlock Text="Fade between" Style="{StaticResource PanelTitle}" views:PanelFold.Key="fade" Margin="0,0,0,10" />
-                                    <DockPanel Margin="0,0,0,4">
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding FadeText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
-                                        <TextBlock Text="When the expression changes" Style="{StaticResource RowText}" FontSize="13" />
-                                    </DockPanel>
-                                    <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="50" LargeChange="200" Value="{Binding FadeMs}"
-                                            AutomationProperties.Name="Fade between expressions" ToolTip="How long filters take to ease into the next expression's" />
-                                    <TextBlock Text="0 switches at once." Style="{StaticResource RowText}" FontSize="12" Margin="0,6,0,0" />
-                                </StackPanel>
-                            </Border>
 
                             <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,10">
-                                        <Button DockPanel.Dock="Right" Command="{Binding DeleteExpression}" Style="{StaticResource FlatButton}" Content="Delete" FontSize="13"
-                                                ToolTip="Delete this expression and its pictures" Visibility="{Binding IsFirstExpression, Converter={StaticResource InverseBoolToVisible}}" />
-                                        <TextBlock Text="Expression" Style="{StaticResource PanelTitle}" views:PanelFold.Key="expression" VerticalAlignment="Center" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding ShowCountText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
+                                        <TextBlock Text="Show and hide" Style="{StaticResource PanelTitle}" views:PanelFold.Key="showhide" />
                                     </DockPanel>
-                                    <TextBlock Text="Name" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
-                                    <TextBox Text="{Binding ExpressionName, UpdateSourceTrigger=LostFocus}" FontSize="14" Margin="0,0,0,10" AutomationProperties.Name="Expression name" />
-                                    <TextBlock Text="Hotkey" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
-                                    <TextBox Text="{Binding ExpressionHotkey, UpdateSourceTrigger=LostFocus}" FontSize="14" AutomationProperties.Name="Expression hotkey" ToolTip="{Binding HotkeyHint}" />
-                                    <TextBlock Text="Like Ctrl+Shift+1. Empty for none." Style="{StaticResource RowText}" FontSize="12" Margin="0,4,0,10" />
-                                    <StackPanel IsEnabled="{Binding CanEditBackAfter}" Visibility="{Binding IsFirstExpression, Converter={StaticResource InverseBoolToVisible}}">
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding BackAfterText}" Style="{StaticResource RowText}" FontSize="13" />
-                                            <TextBlock Text="Go back after" Style="{StaticResource RowText}" FontSize="13" />
-                                        </DockPanel>
-                                        <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="120" SmallChange="1" LargeChange="5" Value="{Binding BackAfterSeconds}"
-                                                AutomationProperties.Name="Go back after" ToolTip="Seconds before going back to the first expression. 0 stays." />
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
-                                <StackPanel>
-                                    <TextBlock Text="Looks for voices" Style="{StaticResource PanelTitle}" views:PanelFold.Key="voicelooks" />
-                                    <TextBlock Text="While a voice talks, show its own expression." Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,10" />
-                                    <ItemsControl ItemsSource="{Binding VoiceLooks}" Focusable="False">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <DockPanel Margin="0,0,0,6">
-                                                    <ComboBox DockPanel.Dock="Right" Width="150" FontSize="14" ItemsSource="{Binding Choices}" SelectedItem="{Binding Look}"
-                                                              AutomationProperties.Name="{Binding Name}" />
-                                                    <TextBlock Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
-                                                </DockPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <TextBlock Text="Add voices on Voice > Voices." Style="{StaticResource RowText}" FontSize="13"
-                                               Visibility="{Binding HasVoices, Converter={StaticResource InverseBoolToVisible}}" />
-                                    <DockPanel Margin="0,6,0,0">
-                                        <ComboBox DockPanel.Dock="Right" Width="150" FontSize="14" ItemsSource="{Binding LookChoices}" SelectedItem="{Binding SoundLook}"
-                                                  AutomationProperties.Name="Look for sound effects" />
-                                        <TextBlock Text="Sound effects" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                    </DockPanel>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                        <StackPanel Visibility="{Binding IsAvatarTab, Converter={StaticResource BoolToVisible}}">
-                            <!-- The avatar on show -->
-                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding AvatarTitle}" Style="{StaticResource PanelTitle}" views:PanelFold.Key="avatar" Margin="0,0,0,10" TextTrimming="CharacterEllipsis" />
-                                    <DockPanel Margin="0,0,0,10">
-                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding OnStream}" VerticalAlignment="Center" AutomationProperties.Name="On stream" />
-                                        <StackPanel Margin="0,0,12,0">
-                                            <TextBlock Text="On stream" Style="{StaticResource RowTitle}" />
-                                            <TextBlock Text="Off hides it in OBS until you turn it back on." Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                    <TextBlock Text="Name" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
-                                    <TextBox Text="{Binding AvatarName, UpdateSourceTrigger=LostFocus}" FontSize="14" Margin="0,0,0,10" AutomationProperties.Name="Avatar name" />
-                                    <TextBlock Text="Hotkey" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
-                                    <TextBox Text="{Binding AvatarHotkey, UpdateSourceTrigger=LostFocus}" FontSize="14" AutomationProperties.Name="Avatar hotkey" ToolTip="{Binding HotkeyHint}" />
-                                    <TextBlock Text="Like Ctrl+Alt+1. Switches to it from anywhere. Empty for none." Style="{StaticResource RowText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,10" />
-                                    <DockPanel Margin="0,0,0,6">
-                                        <ComboBox DockPanel.Dock="Right" Width="120" FontSize="14" ItemsSource="{x:Static vm:PngTuberPage.SwitchChoices}" SelectedItem="{Binding SwitchHow}"
-                                                  AutomationProperties.Name="Switch with" />
-                                        <TextBlock Text="Switch with" Style="{StaticResource RowText}" FontSize="13" VerticalAlignment="Center" />
-                                    </DockPanel>
-                                    <StackPanel Visibility="{Binding IsFade, Converter={StaticResource BoolToVisible}}">
-                                        <TextBlock Text="{Binding SwitchMsText, StringFormat='Fade: {0}'}" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
-                                        <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="50" LargeChange="100" Value="{Binding SwitchMs}"
-                                                AutomationProperties.Name="Fade length" ToolTip="How long the browser source takes to fade to this avatar" />
-                                    </StackPanel>
                                     <!-- Show and hide: pieces that play together, like the Motion list -->
-                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,6">
-                                        <TextBlock Text="Show and hide" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding ShowCountText}" Style="{StaticResource Muted}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
-                                    </StackPanel>
                                     <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,6"
                                             Visibility="{Binding HasNoShowPieces, Converter={StaticResource BoolToVisible}}">
                                         <TextBlock Text="No pieces. It cuts in and out." Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" />
@@ -11273,32 +11318,54 @@
                                             <TextBlock Text="Try it" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
-                                    <TextBlock Text="Show and hide hotkey" Style="{StaticResource RowText}" FontSize="13" Margin="0,10,0,4" />
-                                    <TextBox Text="{Binding ShowHotkey, UpdateSourceTrigger=LostFocus}" FontSize="14" AutomationProperties.Name="Show and hide hotkey" ToolTip="{Binding HotkeyHint}" />
-                                    <TextBlock Text="Like Ctrl+Alt+H. Empty for none." Style="{StaticResource RowText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
-                                    <WrapPanel Margin="0,10,0,0">
-                                        <Button Command="{Binding CopyAvatar}" Content="Copy" FontSize="13" Margin="0,0,8,8" ToolTip="A copy with the same pictures, expressions and moves" />
-                                        <Button Command="{Binding ExportPack}" Content="Export pack" FontSize="13" Margin="0,0,8,8" ToolTip="Save this avatar as one file you can share" />
-                                        <Button Command="{Binding DeleteAvatar}" Content="Delete" FontSize="13" Margin="0,0,8,8" ToolTip="Delete this avatar. Cuetra asks first" />
-                                    </WrapPanel>
                                 </StackPanel>
                             </Border>
+
+                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Switching" Style="{StaticResource PanelTitle}" views:PanelFold.Key="switching" Margin="0,0,0,10" />
+                                    <DockPanel Margin="0,0,0,6">
+                                        <ComboBox DockPanel.Dock="Right" Width="120" FontSize="14" ItemsSource="{x:Static vm:PngTuberPage.SwitchChoices}" SelectedItem="{Binding SwitchHow}"
+                                                  AutomationProperties.Name="Switch with" />
+                                        <TextBlock Text="Switch avatars with" Style="{StaticResource RowText}" FontSize="13" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <StackPanel Visibility="{Binding IsFade, Converter={StaticResource BoolToVisible}}">
+                                        <TextBlock Text="{Binding SwitchMsText, StringFormat='Avatars fade: {0}'}" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
+                                        <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="50" LargeChange="100" Value="{Binding SwitchMs}"
+                                                AutomationProperties.Name="Fade length" ToolTip="How long the browser source takes to fade to this avatar" />
+                                    </StackPanel>
+                                    <DockPanel Margin="0,12,0,4">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding FadeText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Text="Expressions fade" Style="{StaticResource RowText}" FontSize="13" />
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="50" LargeChange="200" Value="{Binding FadeMs}"
+                                            AutomationProperties.Name="Fade between expressions" ToolTip="How long filters take to ease into the next expression's" />
+                                    <TextBlock Text="0 switches at once." Style="{StaticResource RowText}" FontSize="12" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Frame rate" Style="{StaticResource PanelTitle}" views:PanelFold.Key="framerate" Margin="0,0,0,10" />
+                                    <DockPanel Margin="0">
+                                        <ComboBox DockPanel.Dock="Right" Width="130" FontSize="14" ItemsSource="{Binding FrameRateChoices}" SelectedItem="{Binding FrameRate}"
+                                                  AutomationProperties.Name="Frame rate" ToolTip="How often the avatar is drawn, in OBS and here. Lower is lighter on OBS and looks more hand drawn." />
+                                        <TextBlock Text="Frame rate" Style="{StaticResource RowText}" FontSize="13" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding IsVoiceTab, Converter={StaticResource BoolToVisible}}">
 
                             <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                                 <StackPanel>
                                     <TextBlock Text="Voice" Style="{StaticResource PanelTitle}" views:PanelFold.Key="voice" Margin="0,0,0,10" />
                                     <TextBlock Text="Mic" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
                                     <ComboBox FontSize="14" ItemsSource="{Binding Mics}" SelectedItem="{Binding SelectedMic}" IsEnabled="{Binding HasMic}" AutomationProperties.Name="Mic" Margin="0,0,0,12" />
-                                    <DockPanel Margin="0,0,0,4">
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding TalkAtText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
-                                        <TextBlock Text="Talk at" Style="{StaticResource RowText}" FontSize="13" />
-                                    </DockPanel>
+                                    <TextBlock Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4"><Run Text="Talk at: " /><Run Text="{Binding TalkAtText, Mode=OneWay}" /></TextBlock>
                                     <Slider Style="{StaticResource ValueSlider}" Minimum="-60" Maximum="0" SmallChange="1" LargeChange="5" Value="{Binding TalkAtDb}"
                                             AutomationProperties.Name="Talk at" ToolTip="Louder than this counts as talking" Margin="0,0,0,12" />
-                                    <DockPanel Margin="0,0,0,4">
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding StayOpenText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
-                                        <TextBlock Text="Stay open" Style="{StaticResource RowText}" FontSize="13" />
-                                    </DockPanel>
+                                    <TextBlock Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4"><Run Text="Stay open: " /><Run Text="{Binding StayOpenText, Mode=OneWay}" /></TextBlock>
                                     <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="1000" SmallChange="10" LargeChange="50" Value="{Binding StayOpenMs}"
                                             AutomationProperties.Name="Stay open" ToolTip="How long the mouth stays open between words" />
                                     <TextBlock Text="Also talks with" Style="{StaticResource RowText}" FontSize="13" Margin="0,12,0,6" />
@@ -11317,88 +11384,26 @@
 
                             <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                                 <StackPanel>
-                                    <TextBlock Text="Stage" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" views:PanelFold.Key="stage" />
-                                    <DockPanel Margin="0,0,0,10">
-                                        <ComboBox DockPanel.Dock="Right" Width="130" FontSize="14" ItemsSource="{Binding FrameRateChoices}" SelectedItem="{Binding FrameRate}"
-                                                  AutomationProperties.Name="Frame rate" ToolTip="How often the avatar is drawn, in OBS and here. Lower is lighter on OBS and looks more hand drawn." />
-                                        <TextBlock Text="Frame rate" Style="{StaticResource RowText}" FontSize="13" VerticalAlignment="Center" />
+                                    <TextBlock Text="Looks for voices" Style="{StaticResource PanelTitle}" views:PanelFold.Key="voicelooks" />
+                                    <TextBlock Text="While a voice talks, show its own expression." Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,10" />
+                                    <ItemsControl ItemsSource="{Binding VoiceLooks}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,0,0,6">
+                                                    <ComboBox DockPanel.Dock="Right" Width="150" FontSize="14" ItemsSource="{Binding Choices}" SelectedItem="{Binding Look}"
+                                                              AutomationProperties.Name="{Binding Name}" />
+                                                    <TextBlock Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="Add voices on Voice > Voices." Style="{StaticResource RowText}" FontSize="13"
+                                               Visibility="{Binding HasVoices, Converter={StaticResource InverseBoolToVisible}}" />
+                                    <DockPanel Margin="0,6,0,0">
+                                        <ComboBox DockPanel.Dock="Right" Width="150" FontSize="14" ItemsSource="{Binding LookChoices}" SelectedItem="{Binding SoundLook}"
+                                                  AutomationProperties.Name="Look for sound effects" />
+                                        <TextBlock Text="Sound effects" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     </DockPanel>
-                                    <DockPanel>
-                                        <ComboBox DockPanel.Dock="Right" Width="80" FontSize="14" ItemsSource="{Binding GridSizes}" SelectedItem="{Binding GridSize}"
-                                                  AutomationProperties.Name="Grid size in pixels" IsEnabled="{Binding Snap}" />
-                                        <CheckBox Style="{StaticResource Chip}" Content="Snap to grid" IsChecked="{Binding Snap}" FontSize="13" HorizontalAlignment="Left"
-                                                  ToolTip="Moves land on the grid and turns go in 15 degree steps. G turns it on and off." />
-                                    </DockPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
-                                <StackPanel>
-                                    <TextBlock Text="Canvas" Style="{StaticResource PanelTitle}" views:PanelFold.Key="canvas" Margin="0,0,0,10" />
-                                    <ComboBox FontSize="14" ItemsSource="{Binding CanvasChoices}" SelectedItem="{Binding CanvasChoice}" AutomationProperties.Name="Canvas size" />
-                                    <Grid Margin="0,8,0,0" Visibility="{Binding IsCustomCanvas, Converter={StaticResource BoolToVisible}}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Text="{Binding CustomWidth, UpdateSourceTrigger=PropertyChanged}" FontSize="14" AutomationProperties.Name="Canvas width" />
-                                        <TextBlock Grid.Column="1" Text="x" Style="{StaticResource RowText}" FontSize="13" VerticalAlignment="Center" Margin="8,0" />
-                                        <TextBox Grid.Column="2" Text="{Binding CustomHeight, UpdateSourceTrigger=PropertyChanged}" FontSize="14" AutomationProperties.Name="Canvas height" />
-                                        <Button Grid.Column="3" Command="{Binding ApplyCanvas}" Content="Set" FontSize="14" Margin="8,0,0,0" />
-                                    </Grid>
-                                    <TextBlock Text="Set the browser source in OBS to the same size." Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
-                                <StackPanel>
-                                    <TextBlock Text="Use it anywhere" Style="{StaticResource PanelTitle}" views:PanelFold.Key="use" Margin="0,0,0,10" />
-                                    <TextBox FontSize="14" IsReadOnly="True" Text="{Binding PinnedUrl, Mode=OneWay}" AutomationProperties.Name="This avatar's browser source address" Margin="0,0,0,8" />
-                                    <CheckBox Style="{StaticResource Chip}" IsChecked="{Binding OtherPcs}" Content="OBS on another PC" HorizontalAlignment="Left" Margin="0,0,0,8"
-                                              ToolTip="Lets OBS on another PC on your network load this. The address changes to this PC's network address: copy it again."
-                                              AutomationProperties.Name="Let other PCs load browser sources" />
-                                    <Border DataContext="{Binding OtherPcsGate}" Visibility="{Binding IsBlocked, Converter={StaticResource BoolToVisible}}" Background="{DynamicResource WarnSoftBrush}"
-                                            BorderBrush="{DynamicResource WarnBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Problem}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
-                                            <Button Command="{Binding LetIn}" Content="Let other PCs in" FontSize="13" HorizontalAlignment="Left" Margin="0,8,0,0"
-                                                    ToolTip="Adds a Windows Firewall rule for Cuetra's browser sources, for PCs on your own network only. Windows asks you first." />
-                                        </StackPanel>
-                                    </Border>
-                                    <WrapPanel>
-                                        <Button Command="{Binding OpenPreview}" Content="Preview" FontSize="14" Margin="0,0,8,8" ToolTip="Opens the avatar in your browser" />
-                                        <Button Command="{Binding CopyJsonUrl}" Content="Data for your page" FontSize="14" Margin="0,0,8,8" ToolTip="Copies the data address, for your own browser source" />
-                                        <Button Command="{Binding CopyShownUrl}" Content="Follows the one on show" FontSize="14" Margin="0,0,8,8"
-                                                ToolTip="Copies an address that shows whichever avatar is on show, and switches when another comes on" />
-                                        <Button Command="{Binding OpenFolder}" Content="Open folder" FontSize="14" Margin="0,0,8,8" ToolTip="Where the avatar's pictures are kept" />
-                                    </WrapPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Packs: one avatar in one file -->
-                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
-                                <StackPanel>
-                                    <TextBlock Text="Packs" Style="{StaticResource PanelTitle}" views:PanelFold.Key="packs" />
-                                    <TextBlock Text="A pack is one file with an avatar, its pictures, expressions and moves. Share yours, or open one someone made." Style="{StaticResource RowText}"
-                                               FontSize="12" TextWrapping="Wrap" Margin="0,4,0,10" />
-                                    <Button Command="{Binding OpenPack}" Content="Open a pack" FontSize="13" HorizontalAlignment="Left" ToolTip="Pick a .cuetrapng file" />
-                                    <Border Margin="0,8,0,0" Padding="10" CornerRadius="8" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                                            Visibility="{Binding HasPack, Converter={StaticResource BoolToVisible}}">
-                                        <DockPanel>
-                                            <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource AccentSoftBrush}" Margin="0,0,10,0">
-                                                <TextBlock Text="P" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <Button DockPanel.Dock="Right" Command="{Binding AddPack}" Content="Add" FontSize="13" VerticalAlignment="Center" Margin="8,0,0,0"
-                                                    ToolTip="Add it as a new avatar. Yours stay as they are" />
-                                            <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding PackFile}" FontSize="13" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding PackText}" Style="{StaticResource RowText}" FontSize="12" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                        </DockPanel>
-                                    </Border>
-                                    <Border Margin="0,8,0,0" Padding="10,6" CornerRadius="4" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="3,0,0,0">
-                                        <TextBlock Text="Packs only hold pictures and settings, never code. Cuetra checks every picture before adding it." Style="{StaticResource RowText}"
-                                                   FontSize="12" TextWrapping="Wrap" />
-                                    </Border>
                                 </StackPanel>
                             </Border>
                         </StackPanel>

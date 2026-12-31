@@ -323,22 +323,36 @@ public static class PngTuberSource
             onStream = on;
             playShow(on, first ? null : anim);
           }
+          // Each show or hide gets a number. Only the latest may finish: a late end from an older one changes nothing.
+          // The resting look is set on the element first and the animation only plays over it, never holding
+          // its last frame (fill), so nothing stale can sit under a later animation and hide the avatar.
+          let showTurn = 0;
           function playShow(on, anim) {
+            const turn = ++showTurn;
             showEl.getAnimations().forEach(x => x.cancel());
             help.style.visibility = on ? '' : 'hidden';
             const pieces = anim ? (on || !anim.hide ? anim.pieces : anim.hide) : [];
             const ms = anim ? Math.max(0, anim.ms || 0) : 0;
-            const done = () => { showEl.style.visibility = on ? '' : 'hidden'; };
+            const shown = onShow();
+            const rest = () => {
+              if (turn !== showTurn) return;
+              showEl.getAnimations().forEach(x => x.cancel());   // one held back past its end must not cover the resting look
+              Object.assign(showEl.style, shown);
+              showEl.style.visibility = on ? '' : 'hidden';
+            };
             showEl.style.visibility = '';
-            if (!pieces || !pieces.length || !(ms > 0)) { Object.assign(showEl.style, onShow()); done(); return; }
-            const hidden = hiddenLook(pieces), shown = onShow();
-            Object.assign(showEl.style, shown);
+            if (!pieces || !pieces.length || !(ms > 0)) { rest(); return; }
+            const hidden = hiddenLook(pieces);
+            // While hiding it rests in its hidden look, so it stays out of sight even if the end never comes.
+            Object.assign(showEl.style, on ? shown : hidden);
             const ease = FEELS[anim.feel] || FEELS.smooth;
             // Backwards on hide: the same curve run in reverse, so a bounce in is a bounce out.
             const x = on ? showEl.animate([hidden, shown], { duration: ms, easing: ease })
-              : anim.hide ? showEl.animate([shown, hidden], { duration: ms, easing: ease, fill: 'forwards' })
-              : showEl.animate([hidden, shown], { duration: ms, easing: ease, direction: 'reverse', fill: 'forwards' });
-            x.onfinish = done;
+              : anim.hide ? showEl.animate([shown, hidden], { duration: ms, easing: ease })
+              : showEl.animate([hidden, shown], { duration: ms, easing: ease, direction: 'reverse' });
+            x.onfinish = rest;
+            // A hidden browser source may hold back the end: settle anyway, a little after it should have ended.
+            setTimeout(rest, ms + 100);
           }
           // ?try=1, from Try it on the PNG Tuber page: shows and hides over and over with the avatar's animation, as it changes.
           const trying = new URLSearchParams(location.search).get('try') === '1';

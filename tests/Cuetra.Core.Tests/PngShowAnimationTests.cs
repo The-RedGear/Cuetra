@@ -42,6 +42,17 @@ public class PngShowAnimationTests
     }
 
     [Fact]
+    public void A_hide_never_holds_its_last_frame_so_a_later_show_cannot_be_covered_by_it()
+    {
+        // A hide that held its hidden pose (fill: forwards) could stay under the next show: the avatar showed only
+        // while an animation played, then vanished, as when a recipe hides and shows it around every spoken message.
+        Assert.DoesNotContain("fill:", PngTuberSource.Html);
+        Assert.Contains("const turn = ++showTurn;", PngTuberSource.Html);       // only the latest show or hide settles
+        Assert.Contains("if (turn !== showTurn) return;", PngTuberSource.Html);
+        Assert.Contains("setTimeout(rest, ms + 100);", PngTuberSource.Html);    // settles even when the end is held back
+    }
+
+    [Fact]
     public void The_old_pop_fade_and_cut_become_pieces_and_an_old_file_keeps_how_it_showed()
     {
         Assert.Equal("grow 0%, 350 ms, bouncy", PngShowAnimation.FromOld("pop", 350).Text());
