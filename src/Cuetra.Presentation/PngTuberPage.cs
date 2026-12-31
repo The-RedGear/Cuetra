@@ -45,9 +45,10 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         RemoveQuiet = new RelayCommand(() => Remove(PngTuberService.Quiet), () => QuietFile is not null);
         RemoveTalking = new RelayCommand(() => Remove(PngTuberService.Talking), () => TalkingFile is not null);
         TestTalk = new RelayCommand(() => Tuber.TestTalk());
-        CopyUrl = new RelayCommand(() => { ui.CopyText(Url); Message = "Copied. In OBS add a Browser source, paste it as the URL and set the size to " + SizeText + "."; });
+        // Each avatar gets its own link, so two avatars never swap spots in OBS.
+        CopyUrl = new RelayCommand(() => { ui.CopyText(PinnedUrl); Message = $"Copied {Tuber.Avatar.Name}'s browser source. In OBS add a Browser source, paste it as the URL and set the size to {SizeText}. Each avatar has its own: pick another avatar above and copy again."; });
         CopyJsonUrl = new RelayCommand(() => { ui.CopyText(JsonUrl); Message = "Data address copied, for your own browser source."; });
-        OpenPreview = new RelayCommand(() => ui.OpenUrl(Url));
+        OpenPreview = new RelayCommand(() => ui.OpenUrl(PinnedUrl));
         OpenFolder = new RelayCommand(() => { Directory.CreateDirectory(Tuber.AvatarFolder); ui.OpenFolder(Tuber.AvatarFolder); });
         CenterPart = new RelayCommand(() => { Part.X = CanvasWidth / 2.0; Part.Y = CanvasHeight / 2.0; RaiseStage(); Tuber.Save(); });
         AddExpression = new RelayCommand(() =>
@@ -454,7 +455,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         MenuEntry.Do(Tuber.Avatar.IsParts ? "Switch to Simple" : "Switch to Parts", () => (Tuber.Avatar.IsParts ? UseSimple : UseParts).Execute(null), Glyphs.Puzzle),
         MenuEntry.Separator,
         MenuEntry.Do("Copy the data address for your own page", () => CopyJsonUrl.Execute(null), Glyphs.Copy),
-        MenuEntry.Do("Copy an address pinned to this avatar", () => CopyPinnedUrl.Execute(null), Glyphs.Copy),
+        MenuEntry.Do("Copy an address that follows the avatar on show", () => CopyShownUrl.Execute(null), Glyphs.Copy),
         MenuEntry.Do("Open the avatar's folder", () => OpenFolder.Execute(null), Glyphs.Folder),
     };
 

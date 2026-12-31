@@ -72,7 +72,12 @@ public sealed partial class PngTuberPage
         CopyPinnedUrl = new RelayCommand(() =>
         {
             _ui.CopyText(PinnedUrl);
-            Message = $"Copied. This browser source always shows {Tuber.Avatar.Name}, whichever avatar is on show. Set it to {SizeText} in OBS.";
+            Message = $"Copied {Tuber.Avatar.Name}'s own browser source. It always shows {Tuber.Avatar.Name}, so each avatar keeps its own spot in OBS. Set it to {SizeText}.";
+        });
+        CopyShownUrl = new RelayCommand(() =>
+        {
+            _ui.CopyText(Url);
+            Message = $"Copied. This browser source shows whichever avatar is on show and switches when another comes on. Set it to {SizeText} in OBS.";
         });
         RebuildAvatars();
     }
@@ -215,7 +220,13 @@ public sealed partial class PngTuberPage
     public RelayCommand CopyPinnedUrl { get; private set; } = null!;
 
     /// <summary>A browser source that always shows this avatar, whichever is on show.</summary>
-    public string PinnedUrl => Url + "?avatar=" + Uri.EscapeDataString(Tuber.Avatar.Name);
+    public RelayCommand CopyShownUrl { get; private set; } = null!;
+
+    /// <summary>
+    /// This avatar's own browser source, by its folder, so renaming the avatar keeps the link working
+    /// and other avatars never show in its spot.
+    /// </summary>
+    public string PinnedUrl => Url + "?avatar=" + Uri.EscapeDataString(Path.GetFileName(Tuber.AvatarFolder));
 
     void RaiseAvatar()
     {

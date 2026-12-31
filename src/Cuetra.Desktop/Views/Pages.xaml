@@ -10086,7 +10086,7 @@
 
             <DockPanel>
                 <Button DockPanel.Dock="Right" Command="{Binding CopyUrl}" Style="{StaticResource PrimaryButton}" VerticalAlignment="Top"
-                        Content="Copy browser source" FontSize="14" ToolTip="Paste it into an OBS Browser source" />
+                        Content="Copy browser source" FontSize="14" ToolTip="This avatar's own address. Paste it into an OBS Browser source. Each avatar has its own." />
                 <Border DockPanel.Dock="Right" VerticalAlignment="Top" Margin="0,8,14,0" ToolTip="Browser sources showing an avatar now, pinned ones too">
                     <StackPanel Orientation="Horizontal">
                         <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center">
@@ -11193,12 +11193,12 @@
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                             <StackPanel>
                                 <TextBlock Text="Use it anywhere" Style="{StaticResource PanelTitle}" views:PanelFold.Key="use" Margin="0,0,0,10" />
-                                <TextBox FontSize="14" IsReadOnly="True" Text="{Binding Url, Mode=OneWay}" AutomationProperties.Name="PNG Tuber browser source address" Margin="0,0,0,8" />
+                                <TextBox FontSize="14" IsReadOnly="True" Text="{Binding PinnedUrl, Mode=OneWay}" AutomationProperties.Name="This avatar's browser source address" Margin="0,0,0,8" />
                                 <WrapPanel>
                                     <Button Command="{Binding OpenPreview}" Content="Preview" FontSize="14" Margin="0,0,8,8" ToolTip="Opens the avatar in your browser" />
                                     <Button Command="{Binding CopyJsonUrl}" Content="Data for your page" FontSize="14" Margin="0,0,8,8" ToolTip="Copies the data address, for your own browser source" />
-                                    <Button Command="{Binding CopyPinnedUrl}" Content="Pinned to this avatar" FontSize="14" Margin="0,0,8,8"
-                                            ToolTip="Copies an address that always shows this avatar, for two avatars on screen at once" />
+                                    <Button Command="{Binding CopyShownUrl}" Content="Follows the one on show" FontSize="14" Margin="0,0,8,8"
+                                            ToolTip="Copies an address that shows whichever avatar is on show, and switches when another comes on" />
                                     <Button Command="{Binding OpenFolder}" Content="Open folder" FontSize="14" Margin="0,0,8,8" ToolTip="Where the avatar's pictures are kept" />
                                 </WrapPanel>
                             </StackPanel>

@@ -611,7 +611,7 @@ public class PngTuberTests
             Assert.Equal(tuber.Avatar.FindExpression("Happy")!.Id, tuber.Avatar.Voice.SoundExpression);
 
             page.CopyUrl.Execute(null);
-            Assert.EndsWith("/pngtuber", ui.Clipboard);
+            Assert.EndsWith("/pngtuber?avatar=default", ui.Clipboard);   // each avatar's own link
             page.OnHidden();
             Assert.False(tuber.PageOpen);
         }

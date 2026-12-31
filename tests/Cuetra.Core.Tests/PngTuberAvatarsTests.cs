@@ -389,7 +389,14 @@ public class PngTuberAvatarsTests
             Assert.Equal("Ctrl+Alt+2", page.AvatarTiles[1].Hotkey);
             page.SwitchHow = "Cut";
             Assert.False(page.IsFade);
-            Assert.EndsWith("/pngtuber?avatar=Me%2C%20cozy", page.PinnedUrl);
+            // Its own link names its folder, so renaming it keeps OBS showing the same avatar.
+            var folder = Path.GetFileName(session.Host.PngTuber.AvatarFolder);
+            Assert.EndsWith("/pngtuber?avatar=" + Uri.EscapeDataString(folder), page.PinnedUrl);
+            Assert.Same(session.Host.PngTuber, session.Host.PngTubers.Find(folder));
+            page.CopyUrl.Execute(null);
+            Assert.Equal(page.PinnedUrl, ui.Clipboard);
+            page.CopyShownUrl.Execute(null);
+            Assert.EndsWith("/pngtuber", ui.Clipboard);
 
             page.AvatarTiles[0].Pick.Execute(null);
             Assert.Same(first, session.Host.PngTuber);

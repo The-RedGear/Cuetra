@@ -183,8 +183,9 @@ public sealed class PngTuberAvatars : IPlaybackWatcher, IDisposable
         lock (_gate)
         {
             if (key.Length == 0) return _shown.Service;
-            return (_slots.FirstOrDefault(s => string.Equals(s.Service.Avatar.Name, key, StringComparison.OrdinalIgnoreCase))
-                ?? _slots.FirstOrDefault(s => string.Equals(s.Entry.Folder, key, StringComparison.OrdinalIgnoreCase)))?.Service;
+            // The folder first: copied links name it, and it never changes when the avatar is renamed.
+            return (_slots.FirstOrDefault(s => string.Equals(s.Entry.Folder, key, StringComparison.OrdinalIgnoreCase))
+                ?? _slots.FirstOrDefault(s => string.Equals(s.Service.Avatar.Name, key, StringComparison.OrdinalIgnoreCase)))?.Service;
         }
     }
 
