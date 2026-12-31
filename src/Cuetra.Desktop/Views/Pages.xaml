@@ -10142,6 +10142,9 @@
                                                 </Grid>
                                             </Border>
                                             <TextBlock Text="{Binding Name}" FontSize="13" VerticalAlignment="Center" MaxWidth="140" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="&#xED1A;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0"
+                                                       VerticalAlignment="Center" ToolTip="Hidden on stream" AutomationProperties.Name="Hidden on stream"
+                                                       Visibility="{Binding IsHidden, Converter={StaticResource BoolToVisible}}" />
                                             <Border Margin="8,0,0,0" Padding="4,0" CornerRadius="4" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" VerticalAlignment="Center"
                                                     Visibility="{Binding HasHotkey, Converter={StaticResource BoolToVisible}}">
                                                 <TextBlock Text="{Binding Hotkey}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
@@ -10647,6 +10650,13 @@
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                             <StackPanel>
                                 <TextBlock Text="{Binding AvatarTitle}" Style="{StaticResource PanelTitle}" views:PanelFold.Key="avatar" Margin="0,0,0,10" TextTrimming="CharacterEllipsis" />
+                                <DockPanel Margin="0,0,0,10">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding OnStream}" VerticalAlignment="Center" AutomationProperties.Name="On stream" />
+                                    <StackPanel Margin="0,0,12,0">
+                                        <TextBlock Text="On stream" Style="{StaticResource RowTitle}" />
+                                        <TextBlock Text="Off hides it in OBS until you turn it back on." Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
                                 <TextBlock Text="Name" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
                                 <TextBox Text="{Binding AvatarName, UpdateSourceTrigger=LostFocus}" FontSize="14" Margin="0,0,0,10" AutomationProperties.Name="Avatar name" />
                                 <TextBlock Text="Hotkey" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
@@ -10662,6 +10672,19 @@
                                     <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="50" LargeChange="100" Value="{Binding SwitchMs}"
                                             AutomationProperties.Name="Fade length" ToolTip="How long the browser source takes to fade to this avatar" />
                                 </StackPanel>
+                                <DockPanel Margin="0,10,0,6">
+                                    <ComboBox DockPanel.Dock="Right" Width="120" FontSize="14" ItemsSource="{x:Static vm:PngTuberPage.ShowChoices}" SelectedItem="{Binding ShowHow}"
+                                              AutomationProperties.Name="Show and hide with" />
+                                    <TextBlock Text="Show and hide with" Style="{StaticResource RowText}" FontSize="13" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <StackPanel Visibility="{Binding IsShowAnimated, Converter={StaticResource BoolToVisible}}">
+                                    <TextBlock Text="{Binding ShowMsText, StringFormat='Takes: {0}'}" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
+                                    <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="50" LargeChange="100" Value="{Binding ShowMs}"
+                                            AutomationProperties.Name="Show and hide length" ToolTip="How long it takes to pop or fade in and out" />
+                                </StackPanel>
+                                <TextBlock Text="Show and hide hotkey" Style="{StaticResource RowText}" FontSize="13" Margin="0,10,0,4" />
+                                <TextBox Text="{Binding ShowHotkey, UpdateSourceTrigger=LostFocus}" FontSize="14" AutomationProperties.Name="Show and hide hotkey" ToolTip="{Binding HotkeyHint}" />
+                                <TextBlock Text="Like Ctrl+Alt+H. Empty for none." Style="{StaticResource RowText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 <WrapPanel Margin="0,10,0,0">
                                     <Button Command="{Binding CopyAvatar}" Content="Copy" FontSize="13" Margin="0,0,8,8" ToolTip="A copy with the same pictures, expressions and moves" />
                                     <Button Command="{Binding ExportPack}" Content="Export pack" FontSize="13" Margin="0,0,8,8" ToolTip="Save this avatar as one file you can share" />

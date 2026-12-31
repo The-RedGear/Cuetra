@@ -8,6 +8,7 @@ namespace Cuetra.Presentation;
 public sealed partial class PngTuberPage
 {
     public static readonly IReadOnlyList<string> SwitchChoices = ["Cut", "Fade"];
+    public static readonly IReadOnlyList<string> ShowChoices = ["Pop", "Fade", "Cut"];
 
     PngTuberService? _seen;
     string _avatarRow = "";
@@ -123,8 +124,8 @@ public sealed partial class PngTuberPage
     void RebuildAvatars()
     {
         var shown = Tuber;
-        var tiles = Avatars.All.Select(a => new PngAvatarTile(this, a, a.Avatar.Name, Avatars.HotkeyOf(a), AvatarPicture(a), a == shown)).ToList();
-        var key = string.Join("|", tiles.Select(t => $"{t.Name}/{t.Hotkey}/{t.Picture}/{t.IsShown}"));
+        var tiles = Avatars.All.Select(a => new PngAvatarTile(this, a, a.Avatar.Name, Avatars.HotkeyOf(a), AvatarPicture(a), a == shown) { IsHidden = !Avatars.IsVisible(a) }).ToList();
+        var key = string.Join("|", tiles.Select(t => $"{t.Name}/{t.Hotkey}/{t.Picture}/{t.IsShown}/{t.IsHidden}"));
         if (key == _avatarRow) return;
         _avatarRow = key;
         AvatarTiles.Clear();
@@ -156,6 +157,7 @@ public sealed partial class PngTuberPage
             _avatarRow = "";
             RaiseAvatar();
         }
+        else Raise(nameof(OnStream));   // a hotkey or a recipe may have shown or hidden it
         RebuildAvatars();
     }
 
@@ -214,6 +216,64 @@ public sealed partial class PngTuberPage
 
     public string SwitchMsText => Avatars.SwitchOf(Tuber).Ms.ToString(CultureInfo.InvariantCulture) + " ms";
 
+    // ------------------------------------------------------------------ shown or hidden on stream
+
+    /// <summary>On: this avatar shows in its browser sources. Off: they show nothing until it is turned back on.</summary>
+    public bool OnStream
+    {
+        get => Avatars.IsVisible(Tuber);
+        set
+        {
+            if (!Avatars.SetVisible(Tuber, value, "page")) return;
+            Message = value ? $"{Tuber.Avatar.Name} is on stream again." : $"{Tuber.Avatar.Name} is hidden on stream. Turn On stream back on to show it.";
+            RaiseShow();
+            RebuildAvatars();
+        }
+    }
+
+    public string ShowHow
+    {
+        get => Avatars.ShowOf(Tuber).How switch { PngTuberAvatars.Fade => "Fade", PngTuberAvatars.Cut => "Cut", _ => "Pop" };
+        set
+        {
+            if (value is null || value == ShowHow) return;
+            Message = Avatars.SetShowWith(Tuber, value.ToLowerInvariant());
+            RaiseShow();
+        }
+    }
+
+    public bool IsShowAnimated => Avatars.ShowOf(Tuber).How != PngTuberAvatars.Cut;
+
+    public double ShowMs
+    {
+        get => Avatars.ShowOf(Tuber).Ms;
+        set
+        {
+            var ms = (int)Math.Round(Math.Clamp(value, 0, 2000) / 50) * 50;
+            if (ms == Avatars.ShowOf(Tuber).Ms) return;
+            Avatars.SetShowWith(Tuber, null, ms);
+            Raise(); Raise(nameof(ShowMsText));
+        }
+    }
+
+    public string ShowMsText => Avatars.ShowOf(Tuber).Ms.ToString(CultureInfo.InvariantCulture) + " ms";
+
+    public string ShowHotkey
+    {
+        get => Avatars.ShowHotkeyOf(Tuber);
+        set
+        {
+            var problem = Avatars.SetShowHotkey(Tuber, value);
+            Message = problem ?? (string.IsNullOrWhiteSpace(value) ? $"{Tuber.Avatar.Name} has no show and hide hotkey now." : $"{Avatars.ShowHotkeyOf(Tuber)} shows and hides {Tuber.Avatar.Name}, even while Cuetra is in the background.");
+            RaiseShow();
+        }
+    }
+
+    void RaiseShow()
+    {
+        Raise(nameof(OnStream)); Raise(nameof(ShowHow)); Raise(nameof(IsShowAnimated)); Raise(nameof(ShowMs)); Raise(nameof(ShowMsText)); Raise(nameof(ShowHotkey));
+    }
+
     public RelayCommand CopyAvatar { get; private set; } = null!;
     public RelayCommand DeleteAvatar { get; private set; } = null!;
     public RelayCommand ExportPack { get; private set; } = null!;
@@ -232,6 +292,7 @@ public sealed partial class PngTuberPage
     {
         Raise(nameof(AvatarTitle)); Raise(nameof(AvatarName)); Raise(nameof(AvatarHotkey)); Raise(nameof(SwitchHow)); Raise(nameof(IsFade));
         Raise(nameof(SwitchMs)); Raise(nameof(SwitchMsText)); Raise(nameof(PinnedUrl)); Raise(nameof(CanAddAvatar));
+        RaiseShow();
         DeleteAvatar.NotifyCanExecuteChanged();
     }
 
@@ -273,6 +334,8 @@ public sealed class PngAvatarTile
     public string Name { get; }
     public string Hotkey { get; }
     public bool HasHotkey => Hotkey.Length > 0;
+    /// <summary>Hidden on stream: the tile is dimmed.</summary>
+    public bool IsHidden { get; init; }
     public string? Picture { get; }
     public bool HasNoPicture => Picture is null;
     public bool IsShown { get; }

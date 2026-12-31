@@ -17,7 +17,7 @@ public static class PngTuberSource
         <style>
           html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
           #canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: opacity 0s; }
-          #av { position: absolute; inset: 0; }
+          #av { position: absolute; inset: 0; transform-origin: 50% 100%; }
           .part { position: absolute; left: 0; top: 0; }
           .part > img { position: absolute; left: 0; top: 0; visibility: hidden; }
           .part > img.on { visibility: visible; }
@@ -282,10 +282,29 @@ public static class PngTuberSource
             hasBlink = !!av.querySelector('img[data-when="blink"]');
             if (move) move = (a.moves || []).find(m => m.id === move.id) || null;
             help.style.display = a.hasPictures ? 'none' : 'grid';
+            showOnStream(a.visible !== false, 'cut', 0);
             av.style.filter = '';
             for (const key in fx) paint(key, fx[key].cur);
             fit();
             show();
+          }
+          // Shown or hidden on stream: pop, fade or cut in and out. The first answer just sets it.
+          let onStream = null;
+          function showOnStream(on, how, ms) {
+            if (onStream === on) return;
+            const first = onStream === null;
+            onStream = on;
+            av.getAnimations().forEach(x => x.cancel());
+            help.style.visibility = on ? '' : 'hidden';
+            const pop = how === 'pop';
+            av.style.opacity = on ? '1' : '0';
+            av.style.transform = pop && !on ? 'scale(0)' : 'scale(1)';
+            if (first || how === 'cut' || !(ms > 0)) return;
+            const frames = pop
+              ? (on ? [{ opacity: 0, transform: 'scale(0)' }, { opacity: 1, transform: 'scale(1.08)', offset: .7 }, { opacity: 1, transform: 'scale(1)' }]
+                    : [{ opacity: 1, transform: 'scale(1)' }, { opacity: 1, transform: 'scale(1.08)', offset: .3 }, { opacity: 0, transform: 'scale(0)' }])
+              : [{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }];
+            av.animate(frames, { duration: ms, easing: on ? 'ease-out' : 'ease-in' });
           }
           const wait = ms => new Promise(done => setTimeout(done, ms));
           // Another avatar came on show: cut to it, or fade out, swap and fade in.
@@ -304,6 +323,7 @@ public static class PngTuberSource
               if (r.missing !== undefined) { avatar = null; await load(); setTimeout(live, 0); return; }
               if (r.avatar && r.avatar !== shownAvatar) await switchTo(r);
               else if (r.rev !== rev) await load();
+              showOnStream(r.visible !== false, r.showWith, r.showMs);
               const shown = (r.hidden || []).join('|');
               const changedLook = r.expression !== expression || shown !== hidden.join('|');
               expression = r.expression;

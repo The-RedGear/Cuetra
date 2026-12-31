@@ -477,6 +477,7 @@ public static class Catalog
         ("overlay.send", "Overlays", null),
         (global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.StepKind, "Overlays", null),
         ("pngtuber.avatar", "PNG Tuber", null),
+        ("pngtuber.visible", "PNG Tuber", null),
         ("pngtuber.expression", "PNG Tuber", null),
         ("pngtuber.reset", "PNG Tuber", null),
         ("pngtuber.talk", "PNG Tuber", null),
@@ -1349,6 +1350,8 @@ public static class Catalog
             new(type, "Core", title, description, TriggerKind.Event, type, "cuetra") { Group = "PNG Tuber", Variables = vars.Contains("pngAvatar") ? vars : [.. vars, "pngAvatar"] };
         yield return T(PngTuber.PngTuberAvatars.SwitchedType, "PNG Tuber avatar switched", "Another of your PNG Tuber avatars came on show: from the page, its hotkey, a recipe, or the one on show being deleted. %pngAvatarBy% says which.",
             "pngAvatar", "pngAvatarFolder", "pngAvatarBefore", "pngAvatarBy", "pngAvatarCount");
+        yield return T(PngTuber.PngTuberAvatars.VisibleType, "PNG Tuber avatar shown or hidden", "One of your PNG Tuber avatars was shown or hidden on stream: from the page, its hotkey or a recipe. %pngAvatarShown% is true or false.",
+            "pngAvatar", "pngAvatarFolder", "pngAvatarShown", "pngAvatarBy");
         yield return T(PngTuber.PngTuberService.ExpressionType, "PNG Tuber expression changed", "Your PNG Tuber switched expression: from the page, a hotkey, a recipe, a voice with its own look, or going back after a while. %pngExpressionBy% says which.",
             "pngExpression", "pngExpressionId", "pngExpressionBefore", "pngExpressionBy");
         yield return T(PngTuber.PngTuberService.StartedTalkingType, "PNG Tuber started talking", "Your PNG Tuber's mouth opened. %pngTalkingFrom% is mic, voice, sound or test. It fires often, once a sentence or so.", "pngExpression", "pngTalkingFrom");

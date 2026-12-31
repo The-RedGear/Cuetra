@@ -81,6 +81,9 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
             new("start", "Start", ArgKind.Text, false, "How long a talking motion eases in, in ms, 0 to 2000. 0 starts at once.", ""),
             new("play", "Play", ArgKind.Text, false, "0 is sharp, 50 is even, 100 is gentle.", ""),
             new("end", "End", ArgKind.Text, false, "How long a talking motion settles when you stop, in ms, 0 to 2000.", "")]),
+        new("pngtuber.visible", "PNG Tuber", "Show or hide PNG Tuber", "Shows or hides an avatar on stream: its browser sources pop, fade or cut it in or out, as it is set on the page, and it stays that way after a restart. Sets %pngAvatarShown%.", [
+            new("do", "Do", ArgKind.Choice, Default: "toggle", Choices: new[] { "show", "hide", "toggle" }),
+            new("with", "With", ArgKind.Choice, Default: "as set", Choices: new[] { "as set", "pop", "fade", "cut" }, Help: "Pop, fade or cut changes how this avatar shows and hides from now on. As set keeps it.")]),
         new("pngtuber.blink", "PNG Tuber", "Blink PNG Tuber", "Blinks now, or turns blinking on or off and saves. Only parts with a Blink picture blink. Sets %pngBlink%.", [
             new("do", "Do", ArgKind.Choice, Default: "blink now", Choices: new[] { "blink now", "on", "off", "toggle" })]),
         new("pngtuber.filter-add", "PNG Tuber", "Add PNG Tuber filter", "Puts a filter on your PNG Tuber on every browser source, like a red glow for a big donation. It comes off after For, or stays until a Remove PNG Tuber filters step takes it off. It is not saved, so it is gone after a restart. Sets %pngFilters%.", [
@@ -347,6 +350,29 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
                 else { (m.Idle, m.Talk, m.Strength, m.Speed) = (ni, nt, ns, np); t.Save(); }
                 ctx.Vars["pngIdleMotion"] = ni;
                 ctx.Vars["pngTalkMotion"] = nt;
+                break;
+            }
+            case "pngtuber.visible":
+            {
+                var how = (ctx.OptionalArg(step, "do") ?? "toggle").Trim().ToLowerInvariant();
+                var now = all.IsVisible(t);
+                bool want = how switch
+                {
+                    "show" => true,
+                    "hide" => false,
+                    "toggle" => !now,
+                    _ => throw new StepException($"{info.Title}: Do takes show, hide or toggle, not \"{how}\"."),
+                };
+                var with = (ctx.OptionalArg(step, "with") ?? "as set").Trim().ToLowerInvariant();
+                if (with is not ("" or "as set") && !PngTuberAvatars.ShowWiths.Contains(with))
+                    throw new StepException($"{info.Title}: With takes as set, pop, fade or cut, not \"{with}\".");
+                if (ctx.Simulated) ToolSteps.Say(ctx, $"Would {(want ? "show" : "hide")} {t.Avatar.Name} on stream (simulated).");
+                else
+                {
+                    if (with is not ("" or "as set")) all.SetShowWith(t, with);
+                    all.SetVisible(t, want, "recipe");
+                }
+                ctx.Vars["pngAvatarShown"] = want;
                 break;
             }
             case "pngtuber.motion-tune":

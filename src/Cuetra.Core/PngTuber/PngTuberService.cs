@@ -1067,6 +1067,9 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
 
     // ------------------------------------------------------------------ browser sources
 
+    /// <summary>Wakes the browser sources so they read something kept outside this avatar, like whether it is shown on stream.</summary>
+    internal void Refresh() => Bump();
+
     void Bump(string by = "")
     {
         TaskCompletionSource done;

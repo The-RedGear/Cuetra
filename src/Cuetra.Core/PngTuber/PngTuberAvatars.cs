@@ -17,6 +17,13 @@ public sealed class PngAvatarEntry
     /// <summary>cut or fade.</summary>
     public string Switch { get; set; } = PngTuberAvatars.Fade;
     public int SwitchMs { get; set; } = 300;
+    /// <summary>Hidden on stream: its browser sources show nothing until it is shown again. Saved, so it stays hidden after a restart.</summary>
+    public bool Hidden { get; set; }
+    /// <summary>How it appears and disappears: pop, fade or cut.</summary>
+    public string ShowWith { get; set; } = PngTuberAvatars.Pop;
+    public int ShowMs { get; set; } = 350;
+    /// <summary>Shows or hides this avatar from anywhere, like Ctrl+Alt+H. Empty for none.</summary>
+    public string ShowHotkey { get; set; } = "";
 }
 
 /// <summary>UserData/PngTuber/avatars.json: the avatars in page order and the one on show.</summary>
@@ -36,11 +43,14 @@ public sealed class PngAvatarsFile
 public sealed class PngTuberAvatars : IPlaybackWatcher, IDisposable
 {
     public const string FileName = "avatars.json";
-    public const string Cut = "cut", Fade = "fade";
+    public const string Cut = "cut", Fade = "fade", Pop = "pop";
+    public static readonly string[] ShowWiths = [Pop, Fade, Cut];
+    /// <summary>Trigger type, from source cuetra: an avatar was shown or hidden on stream.</summary>
+    public const string VisibleType = "pngtuber.visible";
     /// <summary>Trigger type, from source cuetra.</summary>
     public const string SwitchedType = "pngtuber.avatar";
     public const int MostAvatars = 20, LongestName = 40, LongestSwitchMs = 5000;
-    public static readonly string[] VariableNames = ["pngAvatar", "pngAvatars", "pngAvatarCount"];
+    public static readonly string[] VariableNames = ["pngAvatar", "pngAvatars", "pngAvatarCount", "pngAvatarShown"];
 
     sealed class Slot(PngAvatarEntry entry, PngTuberService service)
     {
@@ -442,11 +452,112 @@ public sealed class PngTuberAvatars : IPlaybackWatcher, IDisposable
         return null;
     }
 
+    // ------------------------------------------------------------------ shown or hidden on stream
+
+    /// <summary>True while an avatar shows on stream; false while it is hidden.</summary>
+    public bool IsVisible(PngTuberService avatar) => !SlotOf(avatar).Entry.Hidden;
+
+    public string ShowHotkeyOf(PngTuberService avatar) => SlotOf(avatar).Entry.ShowHotkey;
+
+    /// <summary>How an avatar appears and disappears: pop, fade or cut, and how long it takes.</summary>
+    public (string How, int Ms) ShowOf(PngTuberService avatar)
+    {
+        var e = SlotOf(avatar).Entry;
+        return (ShowWiths.Contains(e.ShowWith) ? e.ShowWith : Pop, Math.Clamp(e.ShowMs, 0, LongestSwitchMs));
+    }
+
+    /// <summary>
+    /// Shows or hides an avatar on stream: its browser sources pop, fade or cut it in or out. Saved.
+    /// Fires PNG Tuber shown or hidden. False when it already was.
+    /// </summary>
+    public bool SetVisible(PngTuberService avatar, bool visible, string by = "")
+    {
+        var slot = SlotOf(avatar);
+        if (slot.Entry.Hidden == !visible) return false;
+        slot.Entry.Hidden = !visible;
+        try { WriteList(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _activity.Warn(PngTuberService.Category, $"PNG Tuber: {avatar.Avatar.Name} is {(visible ? "shown" : "hidden")}, but could not save that in UserData/PngTuber/{FileName} ({e.Message}).");
+        }
+        avatar.Refresh();
+        _activity.Info(PngTuberService.Category, $"PNG Tuber: {avatar.Avatar.Name} is {(visible ? "shown" : "hidden")} on stream{(by.Length > 0 ? $" ({by})" : "")}.");
+        RaiseChanged();
+        if (_publish is { } publish)
+            Fire(publish, VisibleType, new()
+            {
+                ["pngAvatar"] = avatar.Avatar.Name, ["pngAvatarFolder"] = slot.Entry.Folder, ["pngAvatarShown"] = visible, ["pngAvatarBy"] = by,
+            });
+        return true;
+    }
+
+    /// <summary>Sets how an avatar appears and disappears: pop, fade or cut, and how many milliseconds it takes. Returns what is wrong, or null.</summary>
+    public string? SetShowWith(PngTuberService avatar, string? how, int? ms = null)
+    {
+        var e = SlotOf(avatar).Entry;
+        var h = (how ?? "").Trim().ToLowerInvariant();
+        if (h.Length > 0)
+        {
+            if (!ShowWiths.Contains(h)) return $"Show with takes pop, fade or cut, not \"{how}\".";
+            e.ShowWith = h;
+        }
+        if (ms is { } m)
+        {
+            if (m < 0 || m > LongestSwitchMs) return $"Showing takes 0 to {LongestSwitchMs} ms, not {m}.";
+            e.ShowMs = m;
+        }
+        WriteList();
+        avatar.Refresh();
+        RaiseChanged();
+        return null;
+    }
+
     // ------------------------------------------------------------------ hotkeys
 
     Slot? AvatarUsing(Hotkey chord, Slot? except)
     {
         lock (_gate) return _slots.FirstOrDefault(s => s != except && Hotkey.Parse(s.Entry.Hotkey) == chord);
+    }
+
+    Slot? ShowUsing(Hotkey chord, Slot? except)
+    {
+        lock (_gate) return _slots.FirstOrDefault(s => s != except && Hotkey.Parse(s.Entry.ShowHotkey) == chord);
+    }
+
+    /// <summary>What already uses a shortcut, other than <paramref name="slot"/>'s own (switch or show) hotkey, or null.</summary>
+    string? Taken(Hotkey chord, Slot slot, bool forShow)
+    {
+        if (AvatarUsing(chord, forShow ? null : slot) is { } other) return $"{chord} already switches to {other.Service.Avatar.Name}.";
+        if (ShowUsing(chord, forShow ? slot : null) is { } shower) return $"{chord} already shows and hides {shower.Service.Avatar.Name}.";
+        foreach (var a in All)
+        {
+            var of = a == slot.Service ? "" : $" on {a.Avatar.Name}";
+            if (a.Hotkeys().FirstOrDefault(h => h.Chord == chord).Expression is { } e) return $"{chord} already picks {e.Name}{of}.";
+            if (a.MoveHotkeys().FirstOrDefault(h => h.Chord == chord).Move is { } m) return $"{chord} already plays {m.Name}{of}.";
+        }
+        return null;
+    }
+
+    /// <summary>Gives an avatar a hotkey that shows or hides it on stream, or none for empty text. Returns what is wrong, or null.</summary>
+    public string? SetShowHotkey(PngTuberService avatar, string? text)
+    {
+        var slot = SlotOf(avatar);
+        var t = (text ?? "").Trim();
+        if (t.Length == 0)
+        {
+            if (slot.Entry.ShowHotkey.Length == 0) return null;
+            slot.Entry.ShowHotkey = "";
+        }
+        else
+        {
+            if (Hotkey.Parse(t) is not { } chord) return $"{t} is not a shortcut Cuetra can use. {Hotkey.Hint}";
+            if (Taken(chord, slot, forShow: true) is { } why) return why;
+            slot.Entry.ShowHotkey = chord.ToString();
+        }
+        WriteList();
+        RaiseHotkeys();
+        RaiseChanged();
+        return null;
     }
 
     /// <summary>
@@ -467,13 +578,7 @@ public sealed class PngTuberAvatars : IPlaybackWatcher, IDisposable
             return null;
         }
         if (Hotkey.Parse(t) is not { } chord) return $"{t} is not a shortcut Cuetra can use. {Hotkey.Hint}";
-        if (AvatarUsing(chord, slot) is { } other) return $"{chord} already switches to {other.Service.Avatar.Name}.";
-        foreach (var a in All)
-        {
-            var of = a == avatar ? "" : $" on {a.Avatar.Name}";
-            if (a.Hotkeys().FirstOrDefault(h => h.Chord == chord).Expression is { } e) return $"{chord} already picks {e.Name}{of}.";
-            if (a.MoveHotkeys().FirstOrDefault(h => h.Chord == chord).Move is { } m) return $"{chord} already plays {m.Name}{of}.";
-        }
+        if (Taken(chord, slot, forShow: false) is { } why) return why;
         slot.Entry.Hotkey = chord.ToString();
         WriteList();
         RaiseHotkeys();
@@ -488,7 +593,10 @@ public sealed class PngTuberAvatars : IPlaybackWatcher, IDisposable
         List<Slot> slots;
         lock (_gate) slots = _slots.ToList();
         foreach (var s in slots)
+        {
             if (Hotkey.Parse(s.Entry.Hotkey) is { } chord) list.Add((chord, $"PNG Tuber avatar {s.Service.Avatar.Name}"));
+            if (Hotkey.Parse(s.Entry.ShowHotkey) is { } show) list.Add((show, $"PNG Tuber show or hide {s.Service.Avatar.Name}"));
+        }
         var shown = Shown;
         list.AddRange(shown.Hotkeys().Select(h => (h.Chord, $"PNG Tuber expression {h.Expression.Name}")));
         list.AddRange(shown.MoveHotkeys().Select(h => (h.Chord, $"PNG Tuber move {h.Move.Name}")));
@@ -502,6 +610,11 @@ public sealed class PngTuberAvatars : IPlaybackWatcher, IDisposable
         if (AvatarUsing(chord, null) is { } slot)
         {
             Switch(slot.Service, "hotkey");
+            return true;
+        }
+        if (ShowUsing(chord, null) is { } shower)
+        {
+            SetVisible(shower.Service, shower.Entry.Hidden, "hotkey");
             return true;
         }
         return Shown.Pressed(hotkey);
@@ -541,6 +654,7 @@ public sealed class PngTuberAvatars : IPlaybackWatcher, IDisposable
         if (name.Equals("pngAvatar", StringComparison.OrdinalIgnoreCase)) return Shown.Avatar.Name;
         if (name.Equals("pngAvatars", StringComparison.OrdinalIgnoreCase)) return Names();
         if (name.Equals("pngAvatarCount", StringComparison.OrdinalIgnoreCase)) return Count;
+        if (name.Equals("pngAvatarShown", StringComparison.OrdinalIgnoreCase)) return IsVisible(Shown);
         return Shown.Variable(name);
     }
 
@@ -553,6 +667,9 @@ public sealed class PngTuberAvatars : IPlaybackWatcher, IDisposable
         o["avatarName"] = a.Avatar.Name;
         o["switch"] = how;
         o["switchMs"] = ms;
+        o["visible"] = !slot.Entry.Hidden;
+        o["showWith"] = ShowWiths.Contains(slot.Entry.ShowWith) ? slot.Entry.ShowWith : Pop;
+        o["showMs"] = Math.Clamp(slot.Entry.ShowMs, 0, LongestSwitchMs);
         return o;
     }
 
