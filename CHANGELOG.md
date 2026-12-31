@@ -8,6 +8,7 @@ Not released yet.
 
 - Step settings: typing in a dropdown that already has a pick, like a Scene, now replaces the pick and shows only the names that match.
 - OBS steps: once a scene is picked, like in Source visibility, the Source list shows only what is in that scene.
+- OBS filter steps: with a %variable% source, the Filter box now says to type the filter's name, instead of saying the source has no filters.
 
 ## 0.1.0-alpha.41
 

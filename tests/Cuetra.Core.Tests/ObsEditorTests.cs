@@ -205,6 +205,12 @@ public class ObsEditorTests
                 Assert.DoesNotContain("Ca", filterAsks);
                 // Typing in Source never rebuilds the Source list itself.
                 Assert.Same(sourceList, source.Choices);
+                // A %variable% source: no list, and the box says why instead of "no filters".
+                source.Value = "%obsSource%";
+                WaitHere(() => filter.HelpText?.Contains("only known when the step runs") == true);
+                Assert.DoesNotContain("%obsSource%", filterAsks);
+                source.Value = "Cam";
+                WaitHere(() => filter.Choices.Contains("Blur") && filter.HelpText?.Contains("%variable% source") != true);
                 Assert.True(filter.IsChoice);
                 filter.Value = "Blur";
                 e.Fields.Single(f => f.Spec.Name == "action").Value = "toggle";

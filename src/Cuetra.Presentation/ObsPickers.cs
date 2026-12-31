@@ -168,7 +168,9 @@ public sealed class ObsPickers(AppSession session, IShellServices ui)
         catch (Exception) { list = []; }
         _filtersFor = source;
         ui.Post(() => field.SetOffer(true, WithCurrent(list, field.Value),
-            list.Count == 0 ? () => source.Length == 0 ? "Pick a source first, then its filters show here. You can still type a name." : "No filters on that source yet. You can still type a name or a %variable%." : null));
+            list.Count == 0 ? () => source.Length == 0 ? "Pick a source first, then its filters show here. You can still type a name."
+                : source.Contains('%') ? "A %variable% source is only known when the step runs, so type the filter's name."
+                : "No filters on that source yet. You can still type a name or a %variable%." : null));
     }
 
     ConnectionsPage Page(string kind) =>
