@@ -38,7 +38,7 @@ public sealed partial class CanvasesPage
     {
         get
         {
-            var id = _tuberOpen ? _settings?.Id : IsWidget ? _canvas?.Id : null;
+            var id = _tuberOpen || _dataOpen ? _settings?.Id : IsWidget ? _canvas?.Id : null;
             if (id is null) return "";
             var on = _canvasStore.UsingWidget(id);
             return on.Count == 0 ? "Widget. Not on a canvas yet: add it from a canvas's Add > Widget."
@@ -61,7 +61,8 @@ public sealed partial class CanvasesPage
     public RelayCommand CancelPick => new(() => { PickingType = false; PickingWidget = false; });
 
     public IReadOnlyList<WidgetTypeChoice> OwnTypes => WidgetTypes.All.Where(t => t.Own).Select(t => new WidgetTypeChoice(this, t)).ToList();
-    public IReadOnlyList<WidgetTypeChoice> SourceTypes => WidgetTypes.All.Where(t => !t.Own).Select(t => new WidgetTypeChoice(this, t)).ToList();
+    public IReadOnlyList<WidgetTypeChoice> DataTypes => WidgetTypes.All.Where(t => t.Data).Select(t => new WidgetTypeChoice(this, t)).ToList();
+    public IReadOnlyList<WidgetTypeChoice> SourceTypes => WidgetTypes.All.Where(t => !t.Own && !t.Data).Select(t => new WidgetTypeChoice(this, t)).ToList();
 
     string NextWidgetName(string title)
     {
@@ -79,6 +80,8 @@ public sealed partial class CanvasesPage
         {
             var w = _widgetStore.New(NextWidgetName(type.Id == WidgetTypes.Layers ? "Widget" : type.Title), type.Width, type.Height);
             w.Type = type.Id;
+            if (type.Data) w.Data = new WidgetData { Source = type.Id == WidgetTypes.Counter ? NextCounterName() : null };
+            if (type.Id == WidgetTypes.Counter) MakeCounter(w.Data!.Source!);
             var problem = _widgetStore.Save(w);
             if (problem is not null) { Message = problem; return; }
             made = w;
@@ -92,7 +95,7 @@ public sealed partial class CanvasesPage
 
     // ------------------------------------------------------------------ settings of a widget that is not layers
 
-    public bool HasSettings => _settings is not null && !_tuberOpen;
+    public bool HasSettings => _settings is not null && !_tuberOpen && !_dataOpen;
     public string SettingsTitle => _settings?.Name ?? "";
     public string SettingsType => _settings is null ? "" : WidgetTypes.Title(_settings.Type);
     public bool SettingsIsPage => _settings?.Type == WidgetTypes.Page;
@@ -237,6 +240,7 @@ public sealed partial class CanvasesPage
     {
         if (WidgetTypes.Of(w.Type).Id == WidgetTypes.Layers) { _returnTo = from; Open(w.Id, widget: true); }
         else if (Editors.ContainsKey(w.Type ?? "")) OpenTuber(w, from);
+        else if (WidgetTypes.Of(w.Type).Data) OpenData(w, from);
         else
         {
             if (from is not null) { _returnTo = null; Close(); }
@@ -257,7 +261,7 @@ public sealed partial class CanvasesPage
         _ui.ShowDialog(ask);
         if (!ask.Accepted) return;
         _widgetStore.Delete(w.Id);
-        if (_settings?.Id == w.Id) EditSettings(null);
+        if (_settings?.Id == w.Id) { if (_dataOpen) CloseData(); else EditSettings(null); }
         RefreshWidgets();
         Message = $"Deleted {w.Name}.";
     }
@@ -314,6 +318,7 @@ public sealed class WidgetCard
         Used = canvases == 0 ? "Not placed yet" : canvases == 1 ? "On 1 canvas" : $"On {canvases} canvases";
         Edit = new RelayCommand(() => page.EditWidget(widget));
         Copy = new RelayCommand(() => page.CopyWidgetLink(widget));
+        AddToObs = new RelayCommand(() => page.AddToObsFor(page.WidgetStore, widget));
         Duplicate = new RelayCommand(() => page.DuplicateWidget(widget));
         Delete = new RelayCommand(() => page.DeleteWidget(widget));
         Place = new RelayCommand(() => page.PlaceWidget(widget));
@@ -329,13 +334,22 @@ public sealed class WidgetCard
         WidgetTypes.Layers => $"Layers · {Widget.Layers.Count} layer{(Widget.Layers.Count == 1 ? "" : "s")}{(Widget.Moves.Count > 0 ? $" · {Widget.Moves.Count} move{(Widget.Moves.Count == 1 ? "" : "s")}" : "")}",
         WidgetTypes.Page => string.IsNullOrWhiteSpace(Widget.Url) ? "Web page · no address yet" : "Web page · " + Widget.Url,
         WidgetTypes.PngTuber => "PNG Tuber · " + (string.IsNullOrWhiteSpace(Widget.Avatar) ? "the avatar on show" : Widget.Avatar),
+        WidgetTypes.Counter or WidgetTypes.Variable when !string.IsNullOrWhiteSpace(Widget.Data?.Source) => $"{WidgetTypes.Title(Widget.Type)} · %{Widget.Data!.Source}%",
+        _ when WidgetTypes.Of(Widget.Type).Data => $"{WidgetTypes.Title(Widget.Type)} · {Look(Widget)}",
         _ => WidgetTypes.Title(Widget.Type),
     };
     public RelayCommand Edit { get; }
     public RelayCommand Copy { get; }
+    public RelayCommand AddToObs { get; }
     public RelayCommand Duplicate { get; }
     public RelayCommand Delete { get; }
     public RelayCommand Place { get; }
+
+    static string Look(CanvasFile w)
+    {
+        var look = WidgetData.LookFor(w.Type, w.Data?.Look);
+        return char.ToUpperInvariant(look[0]) + look[1..];
+    }
 }
 
 /// <summary>A type in the New widget panel.</summary>
@@ -363,9 +377,12 @@ public static class WidgetLooks
         ["alerts"] = new("\uEA8F", "#FFC95C", "", "Workspace"),
         ["credits"] = new("\uE8FD", "#FF8FB1", "", null),
         ["captions"] = new("\uE7F0", "#6AD3D3", "", null),
-        ["timer"] = new("\uE916", "#9FB3FF", "", "Timers"),
-        ["goal"] = new("\uE7C1", "#FFA36A", "", "Goals"),
-        ["leaderboard"] = new("\uE8D4", "#D0D06A", "", "Leaderboard"),
+        [WidgetTypes.Goal] = new("\uE7C1", "#FFA36A", "One of your goals, as a bar, ring or number.", null),
+        [WidgetTypes.Timer] = new("\uE916", "#9FB3FF", "A timer or subathon, counting down or up.", null),
+        [WidgetTypes.Viewers] = new("\uE7B3", "#59D18C", "Viewers now, peak, chat speed, per platform.", null),
+        [WidgetTypes.Counter] = new("\uE8EF", "#FFC95C", "Deaths, wins, anything: a number variable.", null),
+        [WidgetTypes.Variable] = new("\uE943", "#C08CFF", "Any %variable%, like the last follower.", null),
+        [WidgetTypes.TopList] = new("\uE8D4", "#D0D06A", "Leaderboard, top chatters, top points.", null),
         ["hype"] = new("\uE945", "#FF6B6B", "", null),
         ["ads"] = new("\uE714", "#A9A9B2", "", "Ads"),
     };

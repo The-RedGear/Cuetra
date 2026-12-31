@@ -6,7 +6,7 @@ using Cuetra.Core.Templating;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Overlays > Canvases: browser sources made of layers. The list shows every canvas, each one link for
+/// Overlays > Canvas: browser sources made of layers. The list shows every canvas, each one link for
 /// OBS. Opening one shows the editor: tools, layers, the stage (the real page, as OBS draws it, with
 /// handles over it) and the inspector. Every change is saved as you make it, and browser sources showing
 /// the canvas follow within half a second.
@@ -68,16 +68,17 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
             new CanvasTool(this, "text", "Text", "T", Glyphs.Letters),
             new CanvasTool(this, "shape", "Shape", "U", "M4,4 H20 V20 H4 Z"),
         ];
-        TextColor = new CanvasColor(this, "Text color", l => l.Color, (l, c) => l.Color = c);
-        FillColor = new CanvasColor(this, "Fill", l => l.Fill, (l, c) => l.Fill = c);
-        BorderColor = new CanvasColor(this, "Border", l => l.Border, (l, c) => l.Border = c);
+        TextColor = new CanvasColor("Text color", () => Selected?.Color, c => EditLayer(x => x.Color = c, "color:Text color"));
+        FillColor = new CanvasColor("Fill", () => Selected?.Fill, c => EditLayer(x => x.Fill = c, "color:Fill"));
+        BorderColor = new CanvasColor("Border", () => Selected?.Border, c => EditLayer(x => x.Border = c, "color:Border"));
+        MakeDataColors();
         Fonts = OverlayFonts.Names.Concat(ui.InstalledFonts().Except(OverlayFonts.Names, StringComparer.OrdinalIgnoreCase)
             .OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase)).ToList();
         RefreshList();
     }
 
-    public override string Title => _tuberOpen ? _settings?.Name ?? WidgetTypes.Title(_settings?.Type) : _canvas?.Name ?? "Canvases";
-    public override string? Subtitle => _canvas is null && !_tuberOpen ? "Overlays made of layers. One link each, as many as you want." : null;
+    public override string Title => _tuberOpen || _dataOpen ? _settings?.Name ?? WidgetTypes.Title(_settings?.Type) : _canvas?.Name ?? "Canvas";
+    public override string? Subtitle => _canvas is null && !_tuberOpen && !_dataOpen ? "Overlays made of layers. One link each, as many as you want." : null;
 
     public string? Message { get => _message; set => Set(ref _message, value); }
 
@@ -91,6 +92,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     }
 
     string UrlOf(string id) => UrlOf(_store, id);
+    internal CanvasStore WidgetStore => _widgetStore;
     string UrlOf(CanvasStore store, string id) => _s.Host.Overlay.Url.TrimEnd('/') + "/" + store.Route + "/" + id;
 
     // ------------------------------------------------------------------ the list
@@ -161,9 +163,12 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         foreach (var type in Editors.Keys)
             if (_widgetStore.All.FirstOrDefault(w => w.Type == type) is { } source)
                 yield return ($"{WidgetTypes.Title(type).ToLowerInvariant()} widget", () => { Close(); EditWidget(source); });
+        foreach (var type in WidgetTypes.All.Where(t => t.Data))
+            if (_widgetStore.All.FirstOrDefault(w => w.Type == type.Id) is { } data)
+                yield return ($"{type.Title.ToLowerInvariant()} widget", () => { Close(); EditWidget(data); });
     }
 
-    public void EndAudit() { LiveView = false; PickingType = false; EditSettings(null); Close(); ShowWidgets = false; }
+    public void EndAudit() { LiveView = false; PickingType = false; Close(); EditSettings(null); Close(); ShowWidgets = false; }
 
     internal void Open(string id, bool widget = false)
     {
@@ -193,6 +198,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     void Close()
     {
         if (_tuberOpen) { CloseTuber(); return; }
+        if (_dataOpen) { CloseData(); return; }
         // A widget opened from a canvas goes back to that canvas.
         if (IsWidget && _returnTo is { } back && _canvasStore.Find(back) is not null)
         {
@@ -235,7 +241,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     // ------------------------------------------------------------------ the editor
 
     public bool IsEditing => _canvas is not null;
-    public bool IsList => _canvas is null && !_tuberOpen;
+    public bool IsList => _canvas is null && !_tuberOpen && !_dataOpen;
     public CanvasFile? Canvas => _canvas;
     /// <summary>UserData/Canvases, for the stage's browser profile.</summary>
     public string StoreFolder => _store.Folder;
@@ -928,7 +934,8 @@ public sealed class CanvasTool(CanvasesPage page, string id, string title, strin
 public sealed record CanvasShortcut(string Keys, string Does);
 
 /// <summary>A color of the picked layer: a swatch that opens hue, saturation and brightness, and the code.</summary>
-public sealed class CanvasColor(CanvasesPage page, string title, Func<CanvasLayer, string> read, Action<CanvasLayer, string> write) : ObservableObject
+/// <summary>A color row with a code box and a picker: for a layer's colors, or a data widget's. Read gives null when there is nothing to color.</summary>
+public sealed class CanvasColor(string title, Func<string?> read, Action<string> write) : ObservableObject
 {
     string _hex = "";
     double _hue, _saturation, _brightness;
@@ -945,12 +952,12 @@ public sealed class CanvasColor(CanvasesPage page, string title, Func<CanvasLaye
             if (typed.StartsWith("##", StringComparison.Ordinal)) typed = "#" + typed.TrimStart('#');
             if (!Set(ref _hex, typed)) return;
             Raise(nameof(Problem));
-            if (OverlayColors.Normalize(_hex) is { } color && page.Selected is { } l && read(l) != color)
-                page.EditLayer(x => write(x, color), "color:" + Title);
+            if (OverlayColors.Normalize(_hex) is { } color && read() is { } now && now != color)
+                write(color);
         }
     }
 
-    public string Color => page.Selected is { } l ? read(l) : "#FFFFFF";
+    public string Color => read() ?? "#FFFFFF";
     public string? Problem => _hex.Length == 0 || OverlayColors.Normalize(_hex) is not null ? null : "Use a color code like #FF6B3D.";
 
     public bool IsOpen { get => _open; set => Set(ref _open, value); }

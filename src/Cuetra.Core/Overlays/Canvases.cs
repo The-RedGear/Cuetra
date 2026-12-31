@@ -127,10 +127,13 @@ public sealed class CanvasFile
     public string? Avatar { get; set; }
     /// <summary>A web page widget's address.</summary>
     public string? Url { get; set; }
+    /// <summary>A data widget's settings: what it shows and its look.</summary>
+    public WidgetData? Data { get; set; }
 
     public CanvasFile Copy()
     {
         var c = (CanvasFile)MemberwiseClone();
+        c.Data = Data?.Copy();
         c.Layers = Layers.Select(l => l.Copy()).ToList();
         c.Moves = (Moves ?? new()).Select(m => m.Copy()).ToList();
         return c;
@@ -348,7 +351,7 @@ public sealed class CanvasStore
             foreach (var f in Directory.GetFiles(media)) System.IO.File.Copy(f, Path.Combine(MediaFolderOf(copy.Id), Path.GetFileName(f)), overwrite: false);
         copy.Layers = from.Layers.Select(l => l.Copy()).ToList();
         copy.Moves = from.Moves.Select(m => m.Copy()).ToList();
-        (copy.Type, copy.Avatar, copy.Url) = (from.Type, from.Avatar, from.Url);
+        (copy.Type, copy.Avatar, copy.Url, copy.Data) = (from.Type, from.Avatar, from.Url, from.Data?.Copy());
         Save(copy);
         return copy;
     }

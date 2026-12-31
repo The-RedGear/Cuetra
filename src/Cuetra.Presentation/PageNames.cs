@@ -37,7 +37,7 @@ public static class PageNames
         ["Currencies"] = ([], "viewers points coins loyalty"),
         ["Spam filter"] = ([], "viewers links caps ban timeout"),
         ["Word filter"] = ([], "viewers spam swear bad words bleep slurs"),
-        ["Canvases"] = (["Overlay editor"], "overlay editor layers scene browser source streamelements alerts pictures gif video"),
+        ["Canvas"] = (["Overlay editor", "Canvases"], "overlay editor layers scene browser source streamelements alerts pictures gif video"),
         ["Workspace"] = ([], "html browser source"),
         ["Themes"] = ([], "style skins"),
         ["Speak"] = ([], "tts text to speech"),
@@ -77,7 +77,7 @@ public static class PageNames
 
     public static (string[] Was, string Words) For(string title) => ByTitle.GetValueOrDefault(title, WidgetSources.GetValueOrDefault(title, Nothing));
 
-    /// <summary>Editors that used to be pages and now open in their widgets on Overlays > Canvases.</summary>
+    /// <summary>Editors that used to be pages and now open in their widgets on Overlays > Canvas.</summary>
     static readonly Dictionary<string, (string[] Was, string Words)> WidgetSources = new()
     {
         ["Chat overlay"] = (["Chat overlay for OBS"], "settings chat browser source"),

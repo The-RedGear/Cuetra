@@ -10,7 +10,7 @@ namespace Cuetra.Core.Recipes.Steps;
 /// </summary>
 internal sealed class CanvasSteps(StepInfo info, CanvasStore? canvases) : IStepHandler
 {
-    static readonly ArgSpec CanvasBox = new("canvas", "Canvas", ArgKind.Text, true, "Its name from Overlays > Canvases, like Gameplay. Variables work.", "");
+    static readonly ArgSpec CanvasBox = new("canvas", "Canvas", ArgKind.Text, true, "Its name from Overlays > Canvas, like Gameplay. Variables work.", "");
     static readonly ArgSpec LayerBox = new("layer", "Layer", ArgKind.Text, true, "Its name in the canvas's layer list, like Latest follower. Variables work.", "");
     const string Sets = "Sets %canvas% and %canvasLayer%.";
 

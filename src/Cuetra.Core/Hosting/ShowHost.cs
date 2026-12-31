@@ -220,6 +220,13 @@ public sealed class ShowHost : IAsyncDisposable
         Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels, AudioLevels.GetStep));
         Widgets.Lookup = name => Canvases.Lookup!(name);
         Canvases.Lookup = name => Variables.GetGlobal(name) is { } g ? (true, g.Value) : Runtime.HostValues?.Invoke(name) is { } v ? (true, v) : (false, null);
+        // Data widgets: a goal, timer, live stat, counter, variable or top list in a look of their own, at /widget/{id}.
+        DataWidgets = new DataWidgets
+        {
+            Goals = Goals, Timers = Timers, Lookup = Canvases.Lookup,
+            Live = () => Watch.Stats(""), Board = query => LeaderboardOutputs.Payload(query),
+        };
+        Overlay.DataWidgets = DataWidgets;
         Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets) ?? PngTubers.Variable(name) ?? AudioLevels.Variable(name) ?? Watch.Variable(name);
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
@@ -421,15 +428,18 @@ public sealed class ShowHost : IAsyncDisposable
     }
     /// <summary>Captions page, /voice.json, "speech" events and the OBS text files.</summary>
     public Voice.SpeechOutputs SpeechOutputs { get; }
-    /// <summary>The PNG Tuber avatar, the mic and its browser source (edited in its widget on Overlays > Canvases).</summary>
+    /// <summary>The PNG Tuber avatar, the mic and its browser source (edited in its widget on Overlays > Canvas).</summary>
     /// <summary>Every PNG Tuber avatar, each its own folder in UserData/PngTuber.</summary>
     public global::Cuetra.Core.PngTuber.PngTuberAvatars PngTubers { get; }
 
-    /// <summary>Overlays > Canvases: browser sources made of layers, one link each.</summary>
+    /// <summary>Overlays > Canvas: browser sources made of layers, one link each.</summary>
     public CanvasStore Canvases { get; }
 
-    /// <summary>Overlays > Canvases > Widgets: made once, placed on many canvases, at /widget/{id}.</summary>
+    /// <summary>Overlays > Canvas > Widgets: made once, placed on many canvases, at /widget/{id}.</summary>
     public CanvasStore Widgets { get; }
+
+    /// <summary>What data widgets show: goals, timers, live stats, counters, variables and top lists.</summary>
+    public DataWidgets DataWidgets { get; }
 
     /// <summary>The PNG Tuber avatar on show: the page edits it and /pngtuber shows it.</summary>
     public global::Cuetra.Core.PngTuber.PngTuberService PngTuber => PngTubers.Shown;

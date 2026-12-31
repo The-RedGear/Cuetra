@@ -517,7 +517,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         Overlays = new OverlaysWorkspace(session, ui);
         var overlayNode = new NavNode("Workspace", Glyphs.Overlay, Overlays);
         Canvases = new CanvasesPage(session, ui);
-        var canvasesNode = new NavNode("Canvases", Glyphs.Layers, Canvases);
+        var canvasesNode = new NavNode("Canvas", Glyphs.Layers, Canvases);
         // A widget of one of Cuetra's sources opens the page that sets it up.
         Canvases.GoToPage = title =>
         {
@@ -528,9 +528,9 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         var overlayThemesNode = new NavNode("Themes", Glyphs.Color, new OverlayThemesPage(session, ui));
         var firstWordsNode = new NavNode("First Words", Glyphs.Smile, FirstWords);
         var quotesNode = new NavNode("Quotes", Glyphs.Quote, new QuotesPage(session, ui));
-        // Credits, Chat overlay and Captions open in their widgets on Overlays > Canvases, like the PNG Tuber.
+        // Credits, Chat overlay and Captions open in their widgets on Overlays > Canvas, like the PNG Tuber.
         Canvases.Editors["credits"] = new CreditsPage(session, ui);
-        // The PNG Tuber editor opens in its widget on Overlays > Canvases; it has no page of its own.
+        // The PNG Tuber editor opens in its widget on Overlays > Canvas; it has no page of its own.
         Canvases.Tuber = new PngTuberPage(session, ui);
         // Spam filter and Word filter are two views of one list of rules.
         var spamRules = new SpamRuleList(session, ui);
@@ -945,7 +945,8 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         _prefs.HiddenNavMenu = NavigationMoves.Menu;
         if (_prefs.HiddenNav.Count == 0) return;
         if (from < 2) _prefs.HiddenNav = NavigationMoves.Apply(_prefs.HiddenNav);
-        _prefs.HiddenNav = NavigationMoves.ApplyMenu3(_prefs.HiddenNav);
+        if (from < 3) _prefs.HiddenNav = NavigationMoves.ApplyMenu3(_prefs.HiddenNav);
+        _prefs.HiddenNav = NavigationMoves.ApplyMenu4(_prefs.HiddenNav);
         _prefs.Save(PrefsPath);
     }
 
@@ -1110,7 +1111,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
     /// <summary>Overlays > Workspace: preview and test overlay pages.</summary>
     public OverlaysWorkspace Overlays { get; private set; } = null!;
 
-    /// <summary>Overlays > Canvases: the overlay editor.</summary>
+    /// <summary>Overlays > Canvas: the overlay editor.</summary>
     public CanvasesPage Canvases { get; private set; } = null!;
     public SettingsViewModel Settings { get; }
     public ImportViewModel Import { get; }
@@ -1558,7 +1559,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         foreach (var (title, type, glyph) in new[] { ("PNG Tuber", Core.Overlays.WidgetTypes.PngTuber, Glyphs.Smile), ("Chat overlay", "chat", Glyphs.Conversation), ("Credits", "credits", Glyphs.Lines), ("Captions", "captions", Glyphs.Captions) })
         {
             var (was, words) = PageNames.For(title);
-            yield return new PaletteItem(title, "Overlays", glyph, () => { Go(Find("Canvases")); Canvases.OpenSource(type); }, Was: was, Words: "widget overlays canvases " + words);
+            yield return new PaletteItem(title, "Overlays", glyph, () => { Go(Find("Canvas")); Canvases.OpenSource(type); }, Was: was, Words: "widget overlays canvases " + words);
         }
         yield return new PaletteItem("Updates", "Action", Glyphs.Reload, () => Updates.Open.Execute(null));
         yield return new PaletteItem("Save and back up", "Action", Glyphs.Save, SaveAll, "Ctrl+S");

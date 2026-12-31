@@ -4,7 +4,7 @@ Cuetra serves your own browser source pages, so you can build a wheel, a vote ba
 
 ## Canvases: the overlay editor
 
-Overlays > Canvases is the easy way: build an overlay by placing layers on a canvas, like in Photoshop, without writing a page. Make as many canvases as you like. Each one is its own browser source (`http://127.0.0.1:18764/canvas/{id}`) at its own size, so a gameplay canvas, a starting soon canvas and a vertical canvas each get their own link. Use Copy browser source or Add to OBS at the top of the editor.
+Overlays > Canvas is the easy way: build an overlay by placing layers on a canvas, like in Photoshop, without writing a page. Make as many canvases as you like. Each one is its own browser source (`http://127.0.0.1:18764/canvas/{id}`) at its own size, so a gameplay canvas, a starting soon canvas and a vertical canvas each get their own link. Use Copy browser source or Add to OBS at the top of the editor.
 
 What a canvas can hold:
 
@@ -34,11 +34,28 @@ Every move plays when the browser source opens: once, then it holds its last key
 
 ### Widgets: make once, place anywhere
 
-The Widgets tab on Overlays > Canvases holds widgets: things you make once and put on as many canvases as you like. Change a widget and it changes on every canvas that has it.
+The Widgets tab on Overlays > Canvas holds widgets: things you make once and put on as many canvases as you like. Change a widget and it changes on every canvas that has it.
 
 New widget asks what kind: Layers (built in the canvas editor, with its own layers and moves, good for alerts and animations), Web page, PNG Tuber, or one of Cuetra's sources like Chat overlay, Alerts or Credits. On a canvas, Add > Widget places one as a single layer you can move, size and turn. Edit widget opens it (a PNG Tuber widget opens the whole PNG Tuber editor); the bar at the top says which canvases the change reaches. Each widget also has its own link, so it works as a browser source on its own.
 
 Canvas steps work on widgets by name: Play canvas move with the canvas set to your Follower alert widget plays it on every canvas.
+
+### Data widgets: a visual for your numbers
+
+The Show data group in New widget makes a widget that shows something Cuetra knows:
+
+| Type | Shows |
+|---|---|
+| Goal | One of your goals |
+| Timer | A timer or subathon, counting down or up |
+| Viewers | Viewers now, the most this stream, chat messages a minute, or one platform |
+| Counter | A global number variable, like `%deaths%`. Making one makes the variable at 0 |
+| Variable | Any global variable, like the song playing |
+| Top list | The leaderboard by messages, watch time or a currency, top 3, 5 or 10 |
+
+Its editor has three parts. On the left, what it shows and its text: every box takes `%variables%`, and each type adds its own, like `%current%`, `%target%`, `%left%` and `%percent%` for a goal. A counter or variable can have a most (a number or a variable) for the bar and ring. In the middle, a live preview of its browser source. On the right, its look (Bar, Ring, Number, Pill, Blocks or Ticker, or List and Ticker for a top list), the text size, square corners, colors from your overlay theme or your own, and its motion: count up, pop or nothing when it changes, and shine, confetti or nothing when it is done.
+
+Try it buttons move the preview only, so the real goal or timer is left alone. A counter's buttons change the real number, like a Set variable step would. Every widget has Copy link and Add to OBS, so a data widget can go into OBS without a canvas.
 
 ### Driving a canvas from recipes
 
@@ -257,7 +274,7 @@ The hype train also sends `hype-train` with `active`, `level`, `percent`, `total
 
 ## Credits on stream
 
-The Credits widget (on Overlays > Canvases, Widgets tab) keeps everyone who showed up this stream. Show them any of these ways, or several at once.
+The Credits widget (on Overlays > Canvas, Widgets tab) keeps everyone who showed up this stream. Show them any of these ways, or several at once.
 
 **The ready rolling page.** Press Add to OBS or Copy browser source in the Credits widget. The preview there shows the credits as OBS will, and you set the title and name size under Look, and the speed, starting over and waiting for Roll now under Motion. The address can override any of them for one browser source:
 
@@ -368,7 +385,7 @@ Voice > Queue reads messages aloud one at a time. Show what is being said any of
 
 ## PNG Tuber on stream
 
-Your avatar is made in a PNG Tuber widget: on Overlays > Canvases, open the Widgets tab and press New widget, then PNG Tuber (or search for PNG Tuber). The widget's bar picks which avatar it shows. Press Copy browser source and paste it into an OBS Browser source (set the source to the canvas size from the Canvas panel, like 800 x 800 or 1920 x 1080; any size works, the avatar is fitted in). It talks when you do: Cuetra listens to your mic and tells the page the moment you start or stop.
+Your avatar is made in a PNG Tuber widget: on Overlays > Canvas, open the Widgets tab and press New widget, then PNG Tuber (or search for PNG Tuber). The widget's bar picks which avatar it shows. Press Copy browser source and paste it into an OBS Browser source (set the source to the canvas size from the Canvas panel, like 800 x 800 or 1920 x 1080; any size works, the avatar is fitted in). It talks when you do: Cuetra listens to your mic and tells the page the moment you start or stop.
 
 You can have more than one avatar (the row under the PNG Tuber title). Copy browser source copies the avatar you are editing its own address, `/pngtuber?avatar=folder` (its folder name, like `default`), so each avatar keeps its own spot in OBS and renaming it keeps the link working. Pick another avatar and copy again for its source. `/pngtuber?avatar=Name` by its name works too. The plain `/pngtuber` instead shows whichever avatar is on show and cuts or fades when another comes on show, as that avatar is set; Follows the one on show copies it. A pinned source with a name Cuetra does not have says so on the page.
 

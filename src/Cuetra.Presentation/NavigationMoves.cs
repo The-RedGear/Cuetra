@@ -8,7 +8,7 @@ namespace Cuetra.Presentation;
 public static class NavigationMoves
 {
     /// <summary>The menu the keys below lead to. Preferences without a number are for menu 1.</summary>
-    public const int Menu = 3;
+    public const int Menu = 4;
 
     /// <summary>
     /// Menu 2 to 3: Goals and Ads moved from During the show into Activities, and Polls and predictions
@@ -27,6 +27,12 @@ public static class NavigationMoves
         }
         return after.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
+
+    /// <summary>Menu 3 to 4: Overlays > Canvases is called Canvas now.</summary>
+    public static List<string> ApplyMenu4(IEnumerable<string> hidden) =>
+        hidden.Select(k => k.Trim()).Where(k => k.Length > 0)
+            .Select(k => k.Equals("Overlays/Canvases", StringComparison.OrdinalIgnoreCase) ? "Overlays/Canvas" : k)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     // Where each page was, and where it is. Pages that stayed where they were are not listed.
     static readonly (string[] Was, string Now)[] Moves =
@@ -71,7 +77,7 @@ public static class NavigationMoves
     public static List<string> Apply(IEnumerable<string> hidden)
     {
         var before = hidden.Select(k => k.Trim()).Where(k => k.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // Pages that became widgets on Overlays > Canvases: hiding them hides nothing now.
+        // Pages that became widgets on Overlays > Canvas: hiding them hides nothing now.
         before.ExceptWith(BecameWidgets);
         var after = new HashSet<string>(before, StringComparer.OrdinalIgnoreCase);
         foreach (var key in Moves.SelectMany(m => m.Was).Concat(Gone))

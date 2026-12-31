@@ -503,16 +503,33 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             return ("200 OK", TypeOf(file), System.IO.File.ReadAllBytes(file));
         if (path.StartsWith("/canvas/", StringComparison.Ordinal) && Canvases is { } canvases && CanvasRoute(canvases, path[8..]) is { } canvas)
             return canvas;
+        if (path.StartsWith("/widget/", StringComparison.Ordinal) && Widgets is { } dataStore && DataRoute(dataStore, path[8..], query) is { } dataWidget)
+            return dataWidget;
         if (path.StartsWith("/widget/", StringComparison.Ordinal) && Widgets is { } widgets && CanvasRoute(widgets, path[8..]) is { } widget)
             return widget;
         return Text("404 Not Found", "text/plain", "Not found");
     }
 
-    /// <summary>The canvases made on Overlays > Canvases, each one browser source at /canvas/{id}.</summary>
+    /// <summary>The canvases made on Overlays > Canvas, each one browser source at /canvas/{id}.</summary>
     public CanvasStore? Canvases { get; set; }
 
     /// <summary>The Widgets library: widgets made once and placed on many canvases, each also at /widget/{id}.</summary>
     public CanvasStore? Widgets { get; set; }
+
+    /// <summary>What data widgets show. Set by the host.</summary>
+    public DataWidgets? DataWidgets { get; set; }
+
+    /// <summary>/widget/{id} and /widget/{id}/data.json for a data widget: its page, and what it shows now. ?preview=1 adds the Try buttons and notes.</summary>
+    (string Status, string Type, byte[] Body)? DataRoute(CanvasStore widgets, string rest, string query)
+    {
+        if (DataWidgets is not { } data) return null;
+        var slash = rest.IndexOf('/');
+        var id = slash < 0 ? rest : rest[..slash];
+        if (widgets.Find(id) is not { } w || !WidgetTypes.Of(w.Type).Data) return null;
+        if (slash < 0) return Text("200 OK", "text/html", DataWidgetPage.Html);
+        if (rest[(slash + 1)..] == "data.json") return Text("200 OK", "application/json", data.Json(w, QueryValue(query, "preview") == "1"));
+        return null;
+    }
 
     /// <summary>/canvas/{id}/live?after=N or /widget/{id}/live?after=N: the canvas once it changes after version N.</summary>
     static (string Id, long After, bool Widget)? CanvasLiveTarget(string target)
@@ -537,7 +554,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             if (id.EndsWith(".json", StringComparison.Ordinal))
                 return canvases.Json(id[..^5]) is { } json ? Text("200 OK", "application/json", json) : Text("404 Not Found", "application/json", "{\"missing\":true}");
             return canvases.Find(id) is not { } found
-                ? Text("404 Not Found", "text/plain", $"This {canvases.Noun} is not in Cuetra any more. Make it again on Overlays > Canvases, or remove this browser source.")
+                ? Text("404 Not Found", "text/plain", $"This {canvases.Noun} is not in Cuetra any more. Make it again on Overlays > Canvas, or remove this browser source.")
                 // A widget that shows a Cuetra source or a web page fills the browser source with it.
                 : found.Type is { } t && t != WidgetTypes.Layers
                     ? Text("200 OK", "text/html", WidgetFrame(WidgetTypes.Src(found)))
@@ -933,7 +950,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         """;
 
     /// <summary>
-    /// Rolling credits for a browser source: /credits. Follows the Credits widget on Overlays > Canvases; the address can
+    /// Rolling credits for a browser source: /credits. Follows the Credits widget on Overlays > Canvas; the address can
     /// override title (the first line), speed (pixels a second), size (name size in pixels), color,
     /// font, loop (true starts over at the end) and wait (true: blank until a Roll credits step).
     /// Reads the credits and settings again each time it starts.
@@ -996,7 +1013,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         """;
 
     /// <summary>
-    /// Chat for a browser source: /chat. Follows the Chat overlay widget on Overlays > Canvases; the address can override
+    /// Chat for a browser source: /chat. Follows the Chat overlay widget on Overlays > Canvas; the address can override
     /// max (lines), fade (seconds, 0 never), size (pixels), bg (0 for no box) and align (left or right).
     /// </summary>
     const string ChatPage = """

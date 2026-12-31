@@ -11,7 +11,7 @@ using Microsoft.Web.WebView2.Wpf;
 namespace Cuetra.Desktop.Views;
 
 /// <summary>
-/// Glue for Overlays > Canvases. Keys (on the page: shortcuts go to the page, never while you type in a
+/// Glue for Overlays > Canvas. Keys (on the page: shortcuts go to the page, never while you type in a
 /// box), Stage (on the canvas-sized surface over the stage: the mouse in canvas pixels, Ctrl+wheel zooms,
 /// files dropped on it become layers) and Zoomer (on the stage's scroller: sizes the stage to fit, or to
 /// the zoom picked). Everything they do is decided in <see cref="CanvasesPage"/>.

@@ -29,7 +29,7 @@ public static class PngTuberSource
                   font: 600 20px system-ui, sans-serif; color: #fff; text-shadow: 0 2px 6px #000; }
         </style>
         <div id="canvas"><div id="show"><div id="av"></div></div></div>
-        <div id="help">Add your pictures in Cuetra: Overlays > Canvases > Widgets > PNG Tuber.</div>
+        <div id="help">Add your pictures in Cuetra: Overlays > Canvas > Widgets > PNG Tuber.</div>
         <script>
           const canvas = document.getElementById('canvas'), av = document.getElementById('av'), help = document.getElementById('help');
           const showEl = document.getElementById('show');
@@ -276,7 +276,7 @@ public static class PngTuberSource
               help.style.display = 'grid';
               return;
             }
-            help.textContent = 'Add your pictures in Cuetra: Overlays > Canvases > Widgets > PNG Tuber.';
+            help.textContent = 'Add your pictures in Cuetra: Overlays > Canvas > Widgets > PNG Tuber.';
             avatar = a;
             shownAvatar = a.avatar || '';
             rev = a.rev;

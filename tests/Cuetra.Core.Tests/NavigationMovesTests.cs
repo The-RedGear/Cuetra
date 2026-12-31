@@ -38,6 +38,10 @@ public class NavigationMovesTests
         Assert.Equal(now, NavigationMoves.ApplyMenu3([old]).Order(StringComparer.Ordinal).ToArray());
 
     [Fact]
+    public void Menu_4_calls_Canvases_Canvas_and_leaves_the_rest() =>
+        Assert.Equal(["Overlays/Canvas", "Activities", "Overlays/Themes"], NavigationMoves.ApplyMenu4(["Overlays/Canvases", "Activities", "Overlays/Themes"]));
+
+    [Fact]
     public void Voice_services_stays_unless_both_of_its_switches_were_off()
     {
         Assert.Empty(Moved("Voice/Services"));

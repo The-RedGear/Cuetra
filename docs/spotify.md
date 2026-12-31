@@ -37,7 +37,7 @@ The page follows Spotify by itself while it is open, so changes made on your pho
 
 ## On stream
 
-Put what is playing on a canvas (**Overlays > Canvases**):
+Put what is playing on a canvas (**Overlays > Canvas**):
 
 1. **Add > Picture link** and type `%spotifyCover%`: the album cover, changing with every song.
 2. **Add > Text** with `%spotifyTrack%`, and another with `%spotifyArtist%` (or `%spotifyTrack% by %spotifyArtist%`).

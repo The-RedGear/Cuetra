@@ -164,11 +164,11 @@ public class CanvasWidgetTests
             Assert.Equal("Widget", Assert.Single(page.Widgets).Name);
 
             // A source with a page of its own shows its settings, with a button to that page.
-            page.SourceTypes.Single(t => t.Type.Id == "timer").Pick.Execute(null);
+            page.SourceTypes.Single(t => t.Type.Id == "ads").Pick.Execute(null);
             Assert.True(page.HasSettings);
-            Assert.Equal("Timers", page.SettingsPage);
+            Assert.Equal("Ads", page.SettingsPage);
             page.OpenSettingsPage.Execute(null);
-            Assert.Equal("Timers", went);
+            Assert.Equal("Ads", went);
             page.CloseSettings.Execute(null);
             page.OwnTypes.Single(t => t.Type.Id == WidgetTypes.Page).Pick.Execute(null);
             page.SettingsUrl = "example.com/songs";
@@ -183,9 +183,9 @@ public class CanvasWidgetTests
             page.Canvases.Single(x => x.Canvas.Id == c.Id).Open.Execute(null);
             page.AddWidget.Execute(null);
             Assert.True(page.PickingWidget);
-            page.WidgetChoices.Single(w => w.Widget.Type == "timer").Place.Execute(null);
+            page.WidgetChoices.Single(w => w.Widget.Type == "ads").Place.Execute(null);
             var layer = host.Canvases.Find(c.Id)!.Layers.Single();
-            Assert.Equal((CanvasKinds.Widget, 600.0, 200.0), (layer.Kind, layer.W, layer.H));
+            Assert.Equal((CanvasKinds.Widget, 700.0, 160.0), (layer.Kind, layer.W, layer.H));
             page.AddWidget.Execute(null);
             page.WidgetChoices.Single(w => w.Widget.Id == alertId).Place.Execute(null);
             Assert.True(page.IsWidgetLayer);
@@ -346,5 +346,170 @@ public class CanvasWidgetTests
         widgets.Delete(made.Id);
         Assert.Null(WidgetTypes.MakePngTuberWidget(widgets, avatarMade: true));
         Assert.Empty(widgets.All);
+    }
+
+    // ------------------------------------------------------------------ 4d: data widgets
+
+    [Fact]
+    public void A_goal_widget_shows_the_goal_in_its_words_and_says_when_it_is_done()
+    {
+        using var d = new TempUserData();
+        var log = new ActivityLog(null);
+        var widgets = new CanvasStore(d.Paths.Widgets, log, route: "widget");
+        using var goals = new Cuetra.Core.Goals.GoalService(d.Paths.Goals, new Cuetra.Core.Events.EventBus(log), log, runLoop: false);
+        var id = goals.Save(new Cuetra.Core.Goals.GoalDefinition { Name = "Monthly subs", Type = Cuetra.Core.Goals.GoalType.Counter, Target = 100 }, startAt: 62);
+        var data = new DataWidgets { Goals = goals, Lookup = n => n == "game" ? (true, "Celeste") : (false, null) };
+        var w = Widget(widgets, "Sub goal", WidgetTypes.Goal, x => x.Data = new WidgetData { Source = id, Text = "%current% / %target% subs in %game%", DoneText = "Done!" });
+
+        var s = data.Read(w);
+        Assert.Equal((WidgetData.Bar, 62m, 100m, 62), (s.Look, s.Value, s.Max, s.Percent));
+        Assert.Equal("62 / 100 subs in Celeste", s.Text);
+        Assert.Equal("Monthly subs", s.Label);
+        Assert.False(s.Done);
+        Assert.Null(s.Note);
+
+        // Try moves the preview only: the real goal is left alone, and the browser source in OBS too.
+        data.TryAdd(w.Id, 38);
+        Assert.Equal("Done!", data.Read(w, preview: true).Text);
+        Assert.True(data.Read(w, preview: true).Done);
+        Assert.Equal(62m, data.Read(w).Value);
+        Assert.Equal(62m, goals.Get(id)!.Value);
+        data.TryReset(w.Id);
+        Assert.Equal(62m, data.Read(w, preview: true).Value);
+        data.TryFill(w);
+        Assert.Equal(100, data.Read(w, preview: true).Percent);
+
+        // A goal that was deleted says so in the preview, and only there.
+        goals.Delete(id);
+        Assert.Contains("goal is gone", data.Read(w).Note);
+        Assert.Contains("goal is gone", data.Json(w, preview: true));
+        Assert.DoesNotContain("goal is gone", data.Json(w, preview: false));
+    }
+
+    [Fact]
+    public void Counter_variable_viewers_and_top_list_widgets_read_what_Cuetra_already_has()
+    {
+        using var d = new TempUserData();
+        var widgets = new CanvasStore(d.Paths.Widgets, new ActivityLog(null), route: "widget");
+        var vars = new Dictionary<string, object?> { ["deaths"] = "17", ["most"] = "20", ["song"] = "Midnight City" };
+        var data = new DataWidgets
+        {
+            Lookup = n => vars.TryGetValue(n, out var v) ? (true, v) : (false, null),
+            Live = () => new Dictionary<string, object?> { ["viewers"] = 1284, ["viewers.twitch"] = 900 },
+            Board = q => new { statTitle = "Messages", entries = new[] { new { rank = 1, user = "Ava", display = "12,400" }, new { rank = 2, user = "Bo", display = "9,870" } } },
+        };
+
+        // A counter is a number variable; a most can be a %variable% too.
+        var counter = Widget(widgets, "Deaths", WidgetTypes.Counter, x => x.Data = new WidgetData { Source = "%deaths%", Max = "%most%", Look = WidgetData.Ring });
+        var s = data.Read(counter);
+        Assert.Equal((WidgetData.Ring, 17m, 20m, 85, "17"), (s.Look, s.Value, s.Max, s.Percent, s.Text));
+        vars["deaths"] = "20";
+        Assert.True(data.Read(counter).Done);
+
+        // A variable shows its text; one nobody set yet says so.
+        var song = Widget(widgets, "Song", WidgetTypes.Variable, x => x.Data = new WidgetData { Source = "song", Text = "Now playing: %current%" });
+        Assert.Equal("Now playing: Midnight City", data.Read(song).Text);
+        Assert.Equal(WidgetData.Number, data.Read(song).Look);
+        var missing = Widget(widgets, "Follower", WidgetTypes.Variable, x => x.Data = new WidgetData { Source = "lastFollower" });
+        Assert.Contains("%lastFollower% has no value yet", data.Read(missing).Note);
+
+        // Viewers: all platforms, or one.
+        var viewers = Widget(widgets, "Viewers", WidgetTypes.Viewers);
+        Assert.Equal("1,284", data.Read(viewers).Text);
+        viewers.Data = new WidgetData { Source = "viewers.twitch", Text = "%current% on %name%" };
+        Assert.Equal("900 on Viewers on Twitch", data.Read(viewers).Text);
+
+        // A top list makes one line a place, and only offers its own looks.
+        var top = Widget(widgets, "Top chat", WidgetTypes.TopList, x => x.Data = new WidgetData { Look = WidgetData.Ring });
+        var t = data.Read(top);
+        Assert.Equal(WidgetData.List, t.Look);
+        Assert.Equal(["1. Ava  12,400", "2. Bo  9,870"], t.Items.Select(i => i.Text));
+
+        // Colors that are not colors are left to the theme.
+        counter.Data!.Fill = "red; background:url(x)";
+        counter.Data.TextColor = "#59D18C";
+        Assert.Equal(("", "#59D18C"), (data.Read(counter).Fill, data.Read(counter).TextColor));
+    }
+
+    [Fact]
+    public async Task A_data_widget_is_its_own_browser_source()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.Variables.SetGlobal("deaths", "3");
+        var w = Widget(host.Widgets, "Deaths", WidgetTypes.Counter, x => x.Data = new WidgetData { Source = "deaths" });
+        using var http = new HttpClient { BaseAddress = new Uri(host.Overlay.Url) };
+
+        Assert.Contains("Cuetra data widget", await http.GetStringAsync($"widget/{w.Id}"));
+        var json = JsonDocument.Parse(await http.GetStringAsync($"widget/{w.Id}/data.json")).RootElement;
+        Assert.Equal(("3", WidgetData.Number), (json.GetProperty("text").GetString(), json.GetProperty("look").GetString()));
+        host.Variables.AddGlobal("deaths", 1);
+        Assert.Equal("4", JsonDocument.Parse(await http.GetStringAsync($"widget/{w.Id}/data.json")).RootElement.GetProperty("text").GetString());
+        Assert.Equal("/widget/" + w.Id, WidgetTypes.Src(w));
+    }
+
+    [Fact]
+    public async Task Data_widgets_are_made_and_edited_on_the_Widgets_tab()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var page = new CanvasesPage(session, ui);
+
+            // Show data has its own group; a Counter makes a number variable and opens its editor.
+            page.NewWidget.Execute(null);
+            Assert.Equal(["Goal", "Timer", "Viewers", "Counter", "Variable", "Top list"], page.DataTypes.Select(t => t.Title));
+            Assert.DoesNotContain(page.SourceTypes, t => t.Type.Data);
+            page.DataTypes.Single(t => t.Type.Id == WidgetTypes.Counter).Pick.Execute(null);
+            Assert.True(page.IsDataOpen);
+            Assert.False(page.IsList);
+            Assert.False(page.HasSettings);
+            Assert.True(page.DataIsCounter);
+            Assert.Equal("counter", page.DataSource);
+            Assert.Equal("0", host.Variables.GetGlobal("counter")!.Value);
+            Assert.Contains("?preview=1", page.DataPreviewUrl);
+
+            // Its buttons change the real counter.
+            page.DataPlus.Execute(null);
+            page.DataPlus.Execute(null);
+            Assert.Equal(2m, decimal.Parse(host.Variables.GetGlobal("counter")!.Value));
+            page.DataSource = "deaths";
+            Assert.Equal("0", host.Variables.GetGlobal("deaths")!.Value);
+            page.DataSource = "no spaces please";
+            Assert.Contains("letters, numbers", page.Message);
+            Assert.Equal("deaths", page.DataSource);
+
+            // Look and motion are saved on the widget.
+            page.DataLookIndex = page.DataLookTitles.ToList().IndexOf("Pill");
+            page.DataChangeIndex = 1;
+            page.DataOwnColors = true;
+            page.DataFill.Hex = "#59D18C";
+            var saved = host.Widgets.All.Single(w => w.Type == WidgetTypes.Counter).Data!;
+            Assert.Equal((WidgetData.Pill, WidgetData.Pop, "#59D18C"), (saved.Look, saved.Change, saved.Fill));
+            page.DataOwnColors = false;
+            Assert.Null(host.Widgets.All.Single(w => w.Type == WidgetTypes.Counter).Data!.Fill);
+
+            // Back to the list, where the card says what it shows and goes to OBS without a canvas.
+            page.Back.Execute(null);
+            Assert.False(page.IsDataOpen);
+            Assert.True(page.IsList);
+            var card = page.Widgets.Single(w => w.Widget.Type == WidgetTypes.Counter);
+            Assert.Equal("Counter · %deaths%", card.Detail);
+            Assert.NotNull(card.AddToObs);
+
+            // A goal widget's Try buttons move the preview only.
+            var goal = host.Goals.Save(new Cuetra.Core.Goals.GoalDefinition { Name = "Subs", Type = Cuetra.Core.Goals.GoalType.Counter, Target = 10 }, startAt: 4);
+            page.NewWidget.Execute(null);
+            page.DataTypes.Single(t => t.Type.Id == WidgetTypes.Goal).Pick.Execute(null);
+            Assert.Contains(page.DataSources, x => x.Id == goal);
+            page.DataSource = goal;
+            page.DataPlus.Execute(null);
+            Assert.Equal(4m, host.Goals.Get(goal)!.Value);
+            var w = host.Widgets.All.Single(x => x.Type == WidgetTypes.Goal);
+            Assert.Equal(5m, host.DataWidgets.Read(w, preview: true).Value);
+            page.Back.Execute(null);
+            Assert.Equal(4m, host.DataWidgets.Read(w, preview: true).Value);
+        }
     }
 }

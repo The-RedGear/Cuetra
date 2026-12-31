@@ -5263,8 +5263,8 @@
         </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- the Chat overlay widget on Overlays > Canvases. The gear in the Chat window shows the same card under Chat overlay. -->
-    <!-- the Chat overlay widget on Overlays > Canvases, laid out like PNG Tuber: what shows on the left, a live preview in the middle, Look, Motion and Data on the right. -->
+    <!-- the Chat overlay widget on Overlays > Canvas. The gear in the Chat window shows the same card under Chat overlay. -->
+    <!-- the Chat overlay widget on Overlays > Canvas, laid out like PNG Tuber: what shows on the left, a live preview in the middle, Look, Motion and Data on the right. -->
     <DataTemplate DataType="{x:Type vm:ChatOverlayPage}">
         <Grid Margin="24,18,24,16" TextElement.FontSize="13">
             <Grid.Resources>
@@ -9161,7 +9161,7 @@
     </DataTemplate>
 
     <!-- ===================== Dev tools > WebSocket server ===================== -->
-    <!-- the Captions widget on Overlays > Canvases: live captions of what you say, Windows or AssemblyAI, and where they go. -->
+    <!-- the Captions widget on Overlays > Canvas: live captions of what you say, Windows or AssemblyAI, and where they go. -->
     <DataTemplate DataType="{x:Type vm:CaptionsPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
@@ -10264,8 +10264,8 @@
             </Grid>
         </DockPanel>
     </DataTemplate>
-    <!-- ===================== the Credits widget on Overlays > Canvases ===================== -->
-    <!-- the Credits widget on Overlays > Canvases, laid out like PNG Tuber: this stream's names on the left, the credits as they look in OBS in the middle, Look, Motion and Data on the right. -->
+    <!-- ===================== the Credits widget on Overlays > Canvas ===================== -->
+    <!-- the Credits widget on Overlays > Canvas, laid out like PNG Tuber: this stream's names on the left, the credits as they look in OBS in the middle, Look, Motion and Data on the right. -->
     <!-- A place in a window of its own (right-click it in the left menu): its pages as tabs, the picked one under them -->
     <DataTemplate DataType="{x:Type vm:PlaceWindowPage}">
         <DockPanel>
@@ -10303,7 +10303,7 @@
         </DockPanel>
     </DataTemplate>
 
-    <!-- Overlays > Canvases: the list of canvases, and the editor for one -->
+    <!-- Overlays > Canvas: the list of canvases, and the editor for one -->
     <DataTemplate DataType="{x:Type vm:CanvasesPage}">
         <Grid Margin="24,18,24,16" TextElement.FontSize="13" views:CanvasViews.Keys="True">
             <Grid.Resources>
@@ -10530,6 +10530,7 @@
                                                 <WrapPanel>
                                                     <Button Content="Edit" Command="{Binding Edit}" Margin="0,0,6,6" />
                                                     <Button Content="Copy link" Command="{Binding Copy}" Margin="0,0,6,6" ToolTip="A widget works on its own as a browser source too" />
+                                                    <Button Content="Add to OBS" Command="{Binding AddToObs}" Margin="0,0,6,6" ToolTip="Puts it in an OBS scene you pick, at its size. No canvas needed." />
                                                     <Button Content="Copy" Command="{Binding Duplicate}" Style="{StaticResource FlatButton}" Margin="0,0,2,6" ToolTip="Makes a copy of this widget" />
                                                     <Button Content="Delete..." Command="{Binding Delete}" Style="{StaticResource FlatButton}" Margin="0,0,0,6" />
                                                 </WrapPanel>
@@ -10545,11 +10546,31 @@
 
             <!-- New widget: pick a type -->
             <Grid Visibility="{Binding PickingType, Converter={StaticResource BoolToVisible}}" Background="#99000000">
-                <Border Style="{StaticResource Panel}" Background="{DynamicResource RaisedBrush}" MaxWidth="760" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="20,16" CornerRadius="14">
+                <Border Style="{StaticResource Panel}" Background="{DynamicResource RaisedBrush}" MaxWidth="760" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="20,16" CornerRadius="14" Margin="0,12">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
                         <TextBlock Text="New widget" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,12" />
                         <TextBlock Text="Build your own" Style="{StaticResource CanvasLabel}" Margin="0,0,0,6" />
                         <ItemsControl ItemsSource="{Binding OwnTypes}" Focusable="False" Margin="0,0,0,12">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Command="{Binding Pick}" Style="{StaticResource FlatButton}" Margin="0,0,8,8" Padding="10" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" AutomationProperties.Name="{Binding Title}">
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="6" views:Tile.Color="{Binding Color}" Margin="0,0,10,0" VerticalAlignment="Top">
+                                                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="13" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                                <TextBlock Text="{Binding Hint}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="Show data" Style="{StaticResource CanvasLabel}" Margin="0,0,0,6" />
+                        <ItemsControl ItemsSource="{Binding DataTypes}" Focusable="False" Margin="0,0,0,12">
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -10585,6 +10606,7 @@
                         </ItemsControl>
                         <Button Content="Cancel" Command="{Binding CancelPick}" HorizontalAlignment="Right" Margin="0,8,0,0" />
                     </StackPanel>
+                    </ScrollViewer>
                 </Border>
             </Grid>
 
@@ -10628,6 +10650,123 @@
                     </DockPanel>
                 </Border>
                 <ContentPresenter Content="{Binding Editor}" Margin="-24,0,-24,-16" />
+            </DockPanel>
+
+            <!-- ============ A data widget (Goal, Timer, Viewers, Counter, Variable, Top list): what it shows, a preview, its look ============ -->
+            <DockPanel Visibility="{Binding IsDataOpen, Converter={StaticResource BoolToVisible}}">
+                <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Padding="8,6" Margin="0,0,0,12">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Add to OBS" Command="{Binding DataAddToObs}" Style="{StaticResource PrimaryButton}" ToolTip="Puts it in an OBS scene you pick, at its size. No canvas needed." />
+                        <Button DockPanel.Dock="Right" Content="Copy link" Command="{Binding DataCopyLink}" Margin="0,0,8,0" ToolTip="Paste it into an OBS Browser source, or add the widget to a canvas" />
+                        <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72B;" Command="{Binding Back}" ToolTip="Back" Margin="0,0,6,0" FontSize="14" />
+                        <Border DockPanel.Dock="Left" Width="26" Height="26" CornerRadius="6" views:Tile.Color="{Binding EditorColor}" Margin="0,0,8,0">
+                            <TextBlock Text="{Binding EditorGlyph}" Style="{StaticResource Glyph}" FontSize="12" HorizontalAlignment="Center" />
+                        </Border>
+                        <TextBox DockPanel.Dock="Left" Text="{Binding SettingsName, UpdateSourceTrigger=LostFocus}" FontWeight="SemiBold" MinWidth="140" MaxWidth="260" MinHeight="28"
+                                 AutomationProperties.Name="Widget name" ToolTip="The widget's name. Click to rename it." />
+                        <TextBlock Text="{Binding WidgetReach}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,0,12,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding WidgetReach}" />
+                    </DockPanel>
+                </Border>
+                <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" Style="{StaticResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="290" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="290" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- What it shows -->
+                    <Border Style="{StaticResource Panel}" Padding="14,12">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <TextBlock Text="Shows" Style="{StaticResource CanvasSection}" />
+                                <TextBlock Text="{Binding DataSourceTitle}" Style="{StaticResource CanvasLabel}" />
+                                <ComboBox ItemsSource="{Binding DataSources}" DisplayMemberPath="Title" SelectedValuePath="Id" SelectedValue="{Binding DataSource}" MinHeight="28" Margin="0,4,0,10"
+                                          Visibility="{Binding DataPicksSource, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{Binding DataSourceTitle}" />
+                                <ComboBox IsEditable="True" ItemsSource="{Binding DataVariables}" Text="{Binding DataSource, UpdateSourceTrigger=LostFocus}" MinHeight="28" Margin="0,4,0,10"
+                                          Visibility="{Binding DataNamesVariable, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="Variable name"
+                                          ToolTip="A global variable's name, like deaths. Set variable steps change it." />
+                                <StackPanel Visibility="{Binding DataIsList, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
+                                    <TextBlock Text="Places" Style="{StaticResource CanvasLabel}" />
+                                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding DataCounts}" SelectedItem="{Binding DataCount}" HorizontalAlignment="Left" Margin="0,4,0,0" AutomationProperties.Name="Places" />
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding DataHasMax, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
+                                    <TextBlock Text="Most" Style="{StaticResource CanvasLabel}" />
+                                    <TextBox Text="{Binding DataMax, UpdateSourceTrigger=LostFocus}" MinHeight="28" Margin="0,4,0,0" AutomationProperties.Name="Most"
+                                             ToolTip="For Bar, Ring and Blocks: a number or a %variable%. Leave it empty for none." />
+                                </StackPanel>
+                                <TextBlock Text="Text" Style="{StaticResource CanvasLabel}" />
+                                <TextBox Text="{Binding DataText, UpdateSourceTrigger=LostFocus}" MinHeight="28" Margin="0,4,0,2" AutomationProperties.Name="Text" />
+                                <TextBlock Text="{Binding DataTextHint, StringFormat=Empty shows {0}}" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                <StackPanel Visibility="{Binding DataHasDone, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
+                                    <TextBlock Text="When done" Style="{StaticResource CanvasLabel}" />
+                                    <TextBox Text="{Binding DataDoneText, UpdateSourceTrigger=LostFocus}" MinHeight="28" Margin="0,4,0,0" AutomationProperties.Name="Text when done"
+                                             ToolTip="Shown instead once it is done. Empty keeps the usual text." />
+                                </StackPanel>
+                                <TextBlock Text="{Binding DataWords}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,16" />
+                                <TextBlock Text="Try it" Style="{StaticResource CanvasSection}" />
+                                <WrapPanel>
+                                    <Button Content="-1" Command="{Binding DataMinus}" Margin="0,0,6,6" MinWidth="40" AutomationProperties.Name="Take one away" />
+                                    <Button Content="+1" Command="{Binding DataPlus}" Margin="0,0,6,6" MinWidth="40" AutomationProperties.Name="Add one" />
+                                    <Button Content="Fill" Command="{Binding DataFillUp}" Margin="0,0,6,6" ToolTip="Shows it done" />
+                                    <Button Content="Reset" Command="{Binding DataReset}" Style="{StaticResource FlatButton}" Margin="0,0,0,6" />
+                                </WrapPanel>
+                                <TextBlock Text="{Binding DataTryNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+
+                    <!-- The preview: its own browser source -->
+                    <Border Grid.Column="2" CornerRadius="8" Background="{StaticResource CanvasChecker}" ClipToBounds="True">
+                        <Grid>
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="16">
+                                <Border Width="{Binding DataWidth}" Height="{Binding DataHeight}" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}">
+                                    <views:WebPreview Url="{Binding DataPreviewUrl}" Folder="{Binding WidgetFolder}" />
+                                </Border>
+                            </Viewbox>
+                            <TextBlock Text="{Binding DataSize}" Style="{StaticResource Muted}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,12,0" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Look and motion -->
+                    <Border Grid.Column="4" Style="{StaticResource Panel}" Padding="14,12">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <TextBlock Text="Look" Style="{StaticResource CanvasSection}" />
+                                <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding DataLookTitles}" SelectedIndex="{Binding DataLookIndex}" HorizontalAlignment="Left" Margin="0,0,0,12" AutomationProperties.Name="Look" />
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBox DockPanel.Dock="Right" Width="70" MinHeight="28" Text="{Binding DataTextSize, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Text size" />
+                                    <TextBlock Text="Text size" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding DataSquare}" AutomationProperties.Name="Square corners" />
+                                    <TextBlock Text="Square corners" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding DataOwnColors}" AutomationProperties.Name="Own colors" />
+                                    <StackPanel>
+                                        <TextBlock Text="Own colors" Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Text="Off uses your overlay theme" Style="{StaticResource Muted}" FontSize="12" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <StackPanel Visibility="{Binding DataOwnColors, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,8">
+                                    <ContentPresenter Content="{Binding DataFill}" ContentTemplate="{StaticResource CanvasColorRow}" />
+                                    <ContentPresenter Content="{Binding DataTextColor}" ContentTemplate="{StaticResource CanvasColorRow}" />
+                                </StackPanel>
+                                <TextBlock Text="Motion" Style="{StaticResource CanvasSection}" Margin="0,8,0,6" />
+                                <TextBlock Text="When it changes" Style="{StaticResource CanvasLabel}" />
+                                <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding DataChangeTitles}" SelectedIndex="{Binding DataChangeIndex}" HorizontalAlignment="Left" Margin="0,4,0,10" AutomationProperties.Name="When it changes" />
+                                <StackPanel Visibility="{Binding DataHasDone, Converter={StaticResource BoolToVisible}}">
+                                    <TextBlock Text="When done" Style="{StaticResource CanvasLabel}" />
+                                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding DataDoneTitles}" SelectedIndex="{Binding DataDoneIndex}" HorizontalAlignment="Left" Margin="0,4,0,0" AutomationProperties.Name="When done" />
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
             </DockPanel>
 
             <!-- ============ The editor ============ -->
@@ -11561,7 +11700,7 @@
         </Grid>
     </DataTemplate>
 
-    <!-- The PNG Tuber editor, in its widget on Overlays > Canvases: what it hears on the left, pictures on top, the avatar in the middle, settings on the right -->
+    <!-- The PNG Tuber editor, in its widget on Overlays > Canvas: what it hears on the left, pictures on top, the avatar in the middle, settings on the right -->
     <DataTemplate DataType="{x:Type vm:PngTuberPage}">
         <Grid Margin="24,18,24,16" TextElement.FontSize="13" views:PngTuberViews.Keys="True">
             <Grid.Resources>

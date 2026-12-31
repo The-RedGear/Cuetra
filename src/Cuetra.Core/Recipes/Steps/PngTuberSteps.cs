@@ -316,7 +316,7 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
                 var name = (ctx.OptionalArg(step, "move") ?? "").Trim();
                 if (name.Length == 0) throw new StepException($"{info.Title}: say which move, like Wave. Check the variables it uses.");
                 var m = t.Avatar.FindMove(name) ?? throw new StepException(t.Avatar.Moves.Count == 0
-                    ? $"{info.Title}: there is no move called \"{name}\". Make moves in your PNG Tuber widget on Overlays > Canvases, under the stage."
+                    ? $"{info.Title}: there is no move called \"{name}\". Make moves in your PNG Tuber widget on Overlays > Canvas, under the stage."
                     : $"{info.Title}: there is no move called \"{name}\". The PNG Tuber has {string.Join(", ", t.Avatar.Moves.Select(x => x.Name))}.");
                 var how = (ctx.OptionalArg(step, "loop") ?? "as set").Trim().ToLowerInvariant();
                 bool? loop = how switch { "once" => false, "loop" => true, "as set" or "" => null, _ => throw new StepException($"{info.Title}: Play takes as set, once or loop, not \"{how}\".") };

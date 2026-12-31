@@ -209,7 +209,7 @@ public class CanvasTests
         await using (session) using (d)
         {
             var overlays = shell.Nav.Single(n => n.Title == "Overlays");
-            Assert.Equal("Canvases", overlays.Children[0].Title);
+            Assert.Equal("Canvas", overlays.Children[0].Title);
             Assert.IsType<CanvasesPage>(overlays.Page);
 
             Assert.True(page.IsEditing);

@@ -163,7 +163,7 @@ public static class HelpTopics
             "Pick a theme. Only the preview changes.",
             "Change its colors, font, corners and box if you like, and save it as your own.",
             "Press Use on all overlays. Under One overlay at a time, give any overlay a different theme."),
-        ["CanvasesPage"] = T("Canvases", "Overlays you build from layers: pictures, GIFs, videos, sounds, text, shapes, your own code and web pages. Each canvas is one browser source.",
+        ["CanvasesPage"] = T("Canvas", "Overlays you build from layers: pictures, GIFs, videos, sounds, text, shapes, your own code and web pages. Each canvas is one browser source.",
             "Text takes %variables% and follows them live, so anything Cuetra keeps can be on screen. Changes reach OBS as you make them.",
             "Press New canvas, or open one from the list.",
             "Add layers from the left. Drag them on the stage, size them from the handles, turn them from the dot above.",

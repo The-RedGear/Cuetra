@@ -5,7 +5,7 @@ using Cuetra.Core.PngTuber;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// The PNG Tuber editor, in its widget on Overlays > Canvases: your avatar's Neutral and Talking pictures, the stage to place it on, the mic
+/// The PNG Tuber editor, in its widget on Overlays > Canvas: your avatar's Neutral and Talking pictures, the stage to place it on, the mic
 /// level with the Talk at line, and the browser source address. Laid out like veadotube mini: what it
 /// hears on the left, pictures along the top, the avatar in the middle, settings on the right.
 /// </summary>
