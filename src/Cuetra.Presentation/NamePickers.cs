@@ -37,10 +37,10 @@ public sealed class NamePickers(Func<NameList, IReadOnlyList<string>> names)
         NameList.MidiOutput => "No MIDI outputs yet. Add one on Controls > MIDI.",
         NameList.VoiceCommand => "No voice commands yet. Add one on Controls > Voice control.",
         NameList.CSharpStep => "No Run C# steps with a Name yet. Give one a Name, then pick it here.",
-        NameList.PngExpression => "Add expressions on Overlays > PNG Tuber.",
-        NameList.PngPart => "Add parts on Overlays > PNG Tuber, in Parts.",
+        NameList.PngExpression => "Add expressions in your PNG Tuber widget on Overlays > Canvases.",
+        NameList.PngPart => "Add parts in your PNG Tuber widget on Overlays > Canvases, in Parts.",
         NameList.PngMove => "Make moves in your PNG Tuber widget on Overlays > Canvases, under the stage.",
-        NameList.PngAvatar => "Add avatars on Overlays > PNG Tuber, in the row under the title.",
+        NameList.PngAvatar => "Add avatars in your PNG Tuber widget on Overlays > Canvases, in the row under the title.",
         _ => "None yet. Type a new name, or a %variable%.",
     };
 }
