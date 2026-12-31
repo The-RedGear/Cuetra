@@ -53,6 +53,38 @@ public class PngShowAnimationTests
     }
 
     [Fact]
+    public void Pieces_of_the_same_kind_add_up_and_the_stage_pose_follows_the_feel()
+    {
+        var a = PngShowAnimation.Parse("slide left 100, slide top 100, fade, 400 ms, bouncy").Animation!;
+        Assert.Equal(3, a.Cleaned().Pieces.Count);   // two slides both stay
+        var corner = PngShowPose.Hidden(a.Pieces);
+        Assert.Equal(-1, corner.MoveX, 3);
+        Assert.Equal(-1, corner.MoveY, 3);           // in from the top left corner
+        Assert.Equal(0, corner.Opacity, 3);
+
+        Assert.Equal(corner, PngShowPose.At(a, true, 0));
+        Assert.Equal(PngShowPose.Shown, PngShowPose.At(a, true, 400));
+        Assert.Null(PngShowPose.At(a, false, 400));                       // gone once hidden
+        Assert.Equal(PngShowPose.At(a, true, 100), PngShowPose.At(a, false, 300));   // hide is the show backwards
+        Assert.True(Enumerable.Range(1, 99).Any(i => PngShowPose.Ease("bouncy", i / 100.0) > 1));   // Bouncy overshoots
+        Assert.Equal(0.5, PngShowPose.Ease("even", 0.5), 6);
+
+        a.HideBackwards = false;
+        a.HidePieces = [new PngShowPiece { Kind = "grow", Amount = 0 }];
+        Assert.Equal(0, PngShowPose.At(a, false, 399.9)!.Value.SizeX, 2);   // its own hide pieces
+        Assert.Equal(PngShowPose.Shown, PngShowPose.At(new PngShowAnimation(), true, 0));   // no pieces: shown at once
+    }
+
+    [Fact]
+    public void A_hidden_avatar_rests_see_through_because_its_pictures_set_their_own_visibility()
+    {
+        // Hiding the wrapper with visibility let each shown picture (visibility: visible) through: the avatar came back after every hide.
+        Assert.Contains(".part > img.on { visibility: visible; }", PngTuberSource.Html);
+        Assert.DoesNotContain("showEl.style.visibility", PngTuberSource.Html);
+        Assert.Contains("if (!on) showEl.style.opacity = 0;", PngTuberSource.Html);
+    }
+
+    [Fact]
     public void The_old_pop_fade_and_cut_become_pieces_and_an_old_file_keeps_how_it_showed()
     {
         Assert.Equal("grow 0%, 350 ms, bouncy", PngShowAnimation.FromOld("pop", 350).Text());
@@ -123,7 +155,7 @@ public class PngShowAnimationTests
             Assert.True(page.ShowPickerOpen);
             var picks = Assert.Single(page.ShowPickGroups).Items;
             Assert.Equal(["Fade", "Grow", "Slide", "Spin", "Squish", "Blur", "Flip"], picks.Select(p => p.Name));
-            Assert.False(picks.Single(p => p.Name == "Grow").CanPick);
+            Assert.True(picks.Single(p => p.Name == "Grow").CanPick);   // the same kind again is fine
             picks.Single(p => p.Name == "Slide").Pick.Execute(null);
             Assert.False(page.ShowPickerOpen);
             var slide = page.ShowPieces[1];
@@ -151,9 +183,28 @@ public class PngShowAnimationTests
             all.SetShowAnimation(me, PngShowAnimation.Parse("blur 10, flip").Animation!);
             await PresentationTests.Until(() => page.ShowPieces.Count == 2 && page.ShowPieces[0].Name == "Blur");
 
+            // Two of a kind: the picker never grays one out.
+            page.AddShowPiece.Execute(null);
+            Assert.All(page.ShowPickGroups[0].Items, p => Assert.True(p.CanPick));
+            page.ShowPickGroups[0].Items.Single(p => p.Name == "Blur").Pick.Execute(null);
+            Assert.Equal(["Blur", "Flip", "Blur"], page.ShowPieces.Select(r => r.Name));
+
+            // Try it plays on the stage: hide, a gap, then show, and back to rest. No browser.
+            var opened = ui.Opened.Count;
             page.TryShow.Execute(null);
-            Assert.EndsWith("&try=1", ui.Opened.Last());
-            Assert.Contains("const trying = new URLSearchParams(location.search).get('try') === '1'", PngTuberSource.Html);
+            Assert.True(page.IsTryingShow);
+            Assert.Equal(opened, ui.Opened.Count);
+            var ms = all.ShowAnimationOf(me).Ms;
+            page.ShowTryFrame(100);
+            Assert.Equal(1, page.ShowTryOpacity);   // starts shown
+            page.ShowTryFrame(100 + ms / 2000.0);
+            Assert.True(page.ShowTryBlur > 0);      // partway out, blurring
+            page.ShowTryFrame(100 + (ms + PngTuberPage.TryGapMs / 2) / 1000.0);
+            Assert.Equal(0, page.ShowTryOpacity);   // gone in the gap
+            page.ShowTryFrame(100 + (2 * ms + PngTuberPage.TryGapMs + 50) / 1000.0);
+            Assert.False(page.IsTryingShow);
+            Assert.Equal(1, page.ShowTryOpacity);
+            Assert.Equal(Affine.Identity, page.ShowTryPlace);
             page.OnHidden();
         }
     }

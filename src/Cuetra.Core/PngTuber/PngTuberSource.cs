@@ -338,9 +338,9 @@ public static class PngTuberSource
               if (turn !== showTurn) return;
               showEl.getAnimations().forEach(x => x.cancel());   // one held back past its end must not cover the resting look
               Object.assign(showEl.style, shown);
-              showEl.style.visibility = on ? '' : 'hidden';
+              // Hidden rests see-through. Not visibility: each picture that is on sets its own visibility, which would show through.
+              if (!on) showEl.style.opacity = 0;
             };
-            showEl.style.visibility = '';
             if (!pieces || !pieces.length || !(ms > 0)) { rest(); return; }
             const hidden = hiddenLook(pieces);
             // While hiding it rests in its hidden look, so it stays out of sight even if the end never comes.

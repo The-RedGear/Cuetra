@@ -504,6 +504,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
     {
         Avatars.PageOpen = false;
         _open = false;
+        StopTryShow();
         Flush();
         _ticker?.Dispose();
         _ticker = null;

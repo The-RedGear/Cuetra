@@ -155,3 +155,82 @@ public sealed class PngShowAnimation
         return (a, null);
     }
 }
+
+/// <summary>
+/// Where the avatar is at one moment of a show or hide, the way the browser source draws it: moved by a share of
+/// its size, turned, flipped (as a squash, on a flat stage), sized, blurred and faded. Shown is <see cref="Shown"/>.
+/// </summary>
+public readonly record struct PngShowPose(double MoveX, double MoveY, double Turn, double FlipX, double FlipY, double SizeX, double SizeY, double Blur, double Opacity)
+{
+    public static readonly PngShowPose Shown = new(0, 0, 0, 0, 0, 1, 1, 0, 1);
+
+    /// <summary>The look the pieces start from on show, and end on for hide. Pieces add up: Slide left and Slide top come in from the corner.</summary>
+    public static PngShowPose Hidden(IEnumerable<PngShowPiece> pieces)
+    {
+        double tx = 0, ty = 0, rot = 0, rx = 0, ry = 0, s = 1, sx = 1, sy = 1, blur = 0, op = 1;
+        foreach (var p in pieces)
+        {
+            var n = double.IsFinite(p.Amount) ? p.Amount : 0;
+            switch (p.Kind)
+            {
+                case "fade": op *= n / 100; break;
+                case "grow": s *= n / 100; break;
+                case "slide":
+                    if (p.From == "left") tx -= n; else if (p.From == "right") tx += n; else if (p.From == "top") ty -= n; else ty += n;
+                    break;
+                case "spin": rot += p.From == "counterclockwise" ? -n : n; break;
+                case "squish": if (p.From == "wide") sy *= 1 - n / 100; else sx *= 1 - n / 100; break;
+                case "blur": blur += n; break;
+                case "flip": if (p.From == "over") rx += n; else ry += n; break;
+            }
+        }
+        return new(tx / 100, ty / 100, rot, rx, ry, s * sx, s * sy, blur, op);
+    }
+
+    /// <summary>Partway from <paramref name="a"/> to <paramref name="b"/>; past 1 overshoots, as Bouncy does.</summary>
+    public static PngShowPose Between(PngShowPose a, PngShowPose b, double f)
+    {
+        double L(double x, double y) => x + (y - x) * f;
+        return new(L(a.MoveX, b.MoveX), L(a.MoveY, b.MoveY), L(a.Turn, b.Turn), L(a.FlipX, b.FlipX), L(a.FlipY, b.FlipY),
+            L(a.SizeX, b.SizeX), L(a.SizeY, b.SizeY), Math.Max(0, L(a.Blur, b.Blur)), Math.Clamp(L(a.Opacity, b.Opacity), 0, 1));
+    }
+
+    /// <summary>
+    /// The avatar <paramref name="ms"/> into showing (<paramref name="on"/>) or hiding with <paramref name="anim"/>.
+    /// Before it starts and after it ends it rests: shown, or gone (null). Hide plays the show backwards unless it has its own pieces.
+    /// </summary>
+    public static PngShowPose? At(PngShowAnimation anim, bool on, double ms)
+    {
+        var pieces = on || anim.HideBackwards ? anim.Pieces : anim.HidePieces;
+        if (pieces.Count == 0 || anim.Ms <= 0 || ms >= anim.Ms) return on ? Shown : null;
+        var t = Math.Clamp(ms / anim.Ms, 0, 1);
+        var hidden = Hidden(pieces);
+        if (on) return Between(hidden, Shown, Ease(anim.Feel, t));
+        if (!anim.HideBackwards) return Between(Shown, hidden, Ease(anim.Feel, t));
+        return Between(hidden, Shown, Ease(anim.Feel, 1 - t));   // the show, played backwards, easing and all
+    }
+
+    /// <summary>How far along at <paramref name="t"/> (0 to 1) with a feel: the same curves as the browser source.</summary>
+    public static double Ease(string? feel, double t) => feel switch
+    {
+        PngShowAnimation.Even => t,
+        PngShowAnimation.Snappy => Bezier(.15, .9, .25, 1, t),
+        PngShowAnimation.Bouncy => Bezier(.34, 1.56, .64, 1, t),
+        _ => Bezier(.45, 0, .25, 1, t),
+    };
+
+    /// <summary>A CSS cubic-bezier(x1, y1, x2, y2) at <paramref name="t"/>.</summary>
+    static double Bezier(double x1, double y1, double x2, double y2, double t)
+    {
+        if (t <= 0) return 0;
+        if (t >= 1) return 1;
+        static double Curve(double a, double b, double u) => 3 * a * u * (1 - u) * (1 - u) + 3 * b * u * u * (1 - u) + u * u * u;
+        double lo = 0, hi = 1, u = t;
+        for (var i = 0; i < 40; i++)
+        {
+            u = (lo + hi) / 2;
+            if (Curve(x1, x2, u) < t) lo = u; else hi = u;
+        }
+        return Curve(y1, y2, u);
+    }
+}

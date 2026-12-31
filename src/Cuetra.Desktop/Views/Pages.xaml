@@ -10018,6 +10018,7 @@
                 <views:FilePictureConverter x:Key="FilePicture" />
                 <views:StarsConverter x:Key="Stars" />
                 <views:AffineConverter x:Key="Affine" />
+                <views:BlurOfConverter x:Key="BlurOf" />
                 <views:PathDataConverter x:Key="PathData" />
                 <views:TimelineLeftConverter x:Key="TimelineLeft" />
                 <Style x:Key="PngAvatarChip" TargetType="Button">
@@ -10496,7 +10497,9 @@
                                     </Rectangle>
                                     <!-- The whole avatar's filters around everything on it; each part's own around its picture -->
                                     <views:PngFilterHost Filters="{Binding StageFilters}" IsHitTestVisible="False">
-                                    <Canvas Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}">
+                                    <!-- Try it: show and hide play here -->
+                                    <Canvas Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}" Opacity="{Binding ShowTryOpacity}"
+                                            RenderTransform="{Binding ShowTryPlace, Converter={StaticResource Affine}}" Effect="{Binding ShowTryBlur, Converter={StaticResource BlurOf}}">
                                     <Image Source="{Binding ShownFile, Converter={StaticResource FilePicture}}" Stretch="Fill" IsHitTestVisible="False"
                                            Canvas.Left="{Binding PartLeft}" Canvas.Top="{Binding PartTop}" Width="{Binding PartWidth}" Height="{Binding PartHeight}"
                                            RenderTransformOrigin="0.5,0.5" RenderTransform="{Binding SimpleMotion, Converter={StaticResource Affine}}"
@@ -11312,7 +11315,7 @@
                                         </Popup>
                                     </StackPanel>
                                     <Button Command="{Binding TryShow}" FontSize="13" HorizontalAlignment="Left" Margin="0,10,0,0" Padding="10,2" MinHeight="28"
-                                            ToolTip="Opens it in your browser, showing and hiding over and over as you change it here">
+                                            ToolTip="Plays hide, then show, on the stage">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
                                             <TextBlock Text="Try it" VerticalAlignment="Center" />

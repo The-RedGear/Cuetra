@@ -456,6 +456,15 @@ public sealed class StarsConverter : IValueConverter
 }
 
 /// <summary>A PNG Tuber place from the page as a WPF transform, for a part's picture on the stage.</summary>
+/// <summary>A blur of that many pixels, or none at 0, so the stage pays for a blur only while Try it blurs.</summary>
+public sealed class BlurOfConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is double r && r > 0.05 ? new System.Windows.Media.Effects.BlurEffect { Radius = r } : null;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 public sealed class AffineConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>

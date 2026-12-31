@@ -48,15 +48,14 @@ public sealed partial class PngTuberPage
     bool _hidePickerOpen;
     public bool HidePickerOpen { get => _hidePickerOpen; set { _hidePickerOpen = value; Raise(); } }
 
-    /// <summary>Add piece: every kind, grayed when that list has it.</summary>
+    /// <summary>Add piece: every kind, as often as you like. Two of a kind add up, like Slide left and Slide top for a corner.</summary>
     public IReadOnlyList<FilterPickGroup> ShowPickGroups
     {
         get
         {
-            var list = _pickForHide ? _show.HidePieces : _show.Pieces;
             var hide = _pickForHide;
             return [new FilterPickGroup("Pieces", PngShowKind.All.Select(k => new FilterPick(k.Name, k.Blurb, ShowPieceLooks.Glyph(k.Id), ShowPieceLooks.Color,
-                list.Any(p => p.Kind == k.Id), new RelayCommand(() => AddPiece(k, hide)))).ToList())];
+                false, new RelayCommand(() => AddPiece(k, hide)))).ToList())];
         }
     }
 
@@ -124,13 +123,63 @@ public sealed partial class PngTuberPage
 
     public bool HasOwnHide => !_show.HideBackwards;
 
-    /// <summary>Opens the avatar in the browser, showing and hiding over and over as it is set here.</summary>
+    /// <summary>Plays hide, then show, on the stage, as it is set here.</summary>
     public RelayCommand TryShow => _tryShow ??= new RelayCommand(() =>
     {
-        _ui.OpenUrl(PinnedUrl + "&try=1");
-        Message = "Your browser shows and hides it over and over. Change the pieces here and it follows.";
+        _tryStart = -1;
+        _tryFrames ??= _ui.Every(TimeSpan.FromMilliseconds(16), () => ShowTryFrame(Environment.TickCount64 / 1000.0));
+        IsTryingShow = true;
     });
     RelayCommand? _tryShow;
+    IDisposable? _tryFrames;
+    double _tryStart = -1;
+    PngShowPose? _tryPose = PngShowPose.Shown;
+
+    /// <summary>How long the stage stays empty between Try it's hide and show.</summary>
+    internal const double TryGapMs = 500;
+
+    public bool IsTryingShow { get => _tryingShow; private set { if (_tryingShow == value) return; _tryingShow = value; Raise(); } }
+    bool _tryingShow;
+
+    /// <summary>One frame of Try it at <paramref name="now"/> seconds: hiding, a short gap, then showing, read live from the settings here.</summary>
+    internal void ShowTryFrame(double now)
+    {
+        if (_tryStart < 0) _tryStart = now;
+        var ms = (now - _tryStart) * 1000;
+        var hideFor = _show.Ms;
+        if (ms < hideFor) _tryPose = PngShowPose.At(_show, false, ms);
+        else if (ms < hideFor + TryGapMs) _tryPose = null;
+        else if (ms < 2 * hideFor + TryGapMs) _tryPose = PngShowPose.At(_show, true, ms - hideFor - TryGapMs);
+        else { StopTryShow(); return; }
+        RaiseTry();
+    }
+
+    void StopTryShow()
+    {
+        _tryFrames?.Dispose();
+        _tryFrames = null;
+        _tryPose = PngShowPose.Shown;
+        IsTryingShow = false;
+        RaiseTry();
+    }
+
+    void RaiseTry() { Raise(nameof(ShowTryPlace)); Raise(nameof(ShowTryOpacity)); Raise(nameof(ShowTryBlur)); }
+
+    /// <summary>Try it's place for everything on the stage, around its middle. Flips squash flat, the way a card turns.</summary>
+    public Affine ShowTryPlace
+    {
+        get
+        {
+            if (_tryPose is not { } p || p == PngShowPose.Shown) return Affine.Identity;
+            double w = CanvasWidth, h = CanvasHeight;
+            var flipX = Math.Cos(p.FlipY * Math.PI / 180);
+            var flipY = Math.Cos(p.FlipX * Math.PI / 180);
+            return Affine.Move(-w / 2, -h / 2) * Affine.Size(p.SizeX * flipX, p.SizeY * flipY) * Affine.Turn(p.Turn) * Affine.Move(w / 2 + p.MoveX * w, h / 2 + p.MoveY * h);
+        }
+    }
+
+    public double ShowTryOpacity => _tryPose?.Opacity ?? 0;
+    public double ShowTryBlur => _tryPose?.Blur ?? 0;
 
     /// <summary>Loads the avatar's animation into the lists: a new avatar, or a step changed it.</summary>
     void LoadShow()
