@@ -19,7 +19,9 @@ public static class PngTuberSource
           #canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: opacity 0s; }
           #av { position: absolute; inset: 0; transform-origin: 50% 100%; }
           .part { position: absolute; left: 0; top: 0; }
-          .part > img { position: absolute; left: 0; top: 0; visibility: hidden; }
+          /* Turn and flip around the part's own point, not the picture's middle: flipped around the middle, a picture
+             already moved back by half its size jumped a whole picture width to the right, off the canvas. */
+          .part > img { position: absolute; left: 0; top: 0; visibility: hidden; transform-origin: 0 0; }
           .part > img.on { visibility: visible; }
           .part.off { display: none; }
           #help { position: absolute; inset: 0; display: none; place-items: center; padding: 20px; text-align: center;

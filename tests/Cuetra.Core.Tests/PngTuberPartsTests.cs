@@ -33,6 +33,31 @@ public class PngTuberPartsTests
     static void Near((double X, double Y) want, (double X, double Y) got) { Near(want.X, got.X); Near(want.Y, got.Y); }
 
     [Fact]
+    public void A_flipped_picture_stays_in_the_middle_of_its_part_in_the_browser_source()
+    {
+        // Each picture gets: translate(pictureX, pictureY) scale(flip) translate(-50%, -50%), turning around its
+        // transform origin. Around the picture's middle (the browser's default), a flipped picture lands a whole
+        // picture width to the right: in OBS a flipped avatar sat off the canvas. Around its top left it lands right.
+        const double w = 676, h = 676, px = 0, py = 0;
+        (double X, double Y) Middle(double originX, double originY, double flip)
+        {
+            // The picture's middle, run through origin, translate(-50%), scale, translate(picture), origin back.
+            var (x, y) = (w / 2 - originX, h / 2 - originY);
+            (x, y) = (x - w / 2, y - h / 2);
+            (x, y) = (x * flip, y);
+            (x, y) = (x + px, y + py);
+            return (x + originX, y + originY);
+        }
+        Assert.Equal((w, 0.0), Middle(w / 2, h / 2, -1));   // the bug: off by its own width
+        Assert.Equal((0.0, 0.0), Middle(0, 0, -1));
+        Assert.Equal((0.0, 0.0), Middle(0, 0, 1));
+
+        var rule = System.Text.RegularExpressions.Regex.Match(PngTuberSource.Html, @"\.part > img \{[^}]*\}").Value;
+        Assert.Contains("transform-origin: 0 0", rule);
+        Assert.Contains("translate(-50%, -50%)", PngTuberSource.Html);
+    }
+
+    [Fact]
     public void A_part_inside_a_turned_group_moves_turns_and_regroups_where_it_looks()
     {
         var a = new PngAvatar { Mode = PngAvatar.PartsMode };
