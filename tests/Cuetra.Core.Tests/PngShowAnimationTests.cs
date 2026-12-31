@@ -85,6 +85,16 @@ public class PngShowAnimationTests
     }
 
     [Fact]
+    public void Show_and_hide_only_pays_for_a_3D_turn_or_a_blur_when_a_piece_needs_one()
+    {
+        // A blur of 0 and a 3D camera on every frame made show and hide choppy in OBS.
+        Assert.Contains("(use.flip ? ' perspective(1200px)' : '')", PngTuberSource.Html);
+        Assert.Contains("if (use.blur) o.filter = `blur(${blur}px)`;", PngTuberSource.Html);
+        Assert.DoesNotContain("filter: `blur(${blur}px)`, opacity", PngTuberSource.Html);
+        Assert.Contains("Object.assign(showEl.style, RESTING);", PngTuberSource.Html);
+    }
+
+    [Fact]
     public void The_old_pop_fade_and_cut_become_pieces_and_an_old_file_keeps_how_it_showed()
     {
         Assert.Equal("grow 0%, 350 ms, bouncy", PngShowAnimation.FromOld("pop", 350).Text());

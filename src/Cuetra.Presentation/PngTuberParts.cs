@@ -541,7 +541,8 @@ public sealed partial class PngTuberPage
             var (p, v) = now[i];
             var (w, h) = SizeOf(v);
             StageParts[i].Update(Path.Combine(Tuber.AvatarFolder, v.File), w, h, PngPlace.Picture(a, p, w, h, _poses), OffOnStream(p) ? 0.35 : 1);
-            StageParts[i].Filters = StageFiltersFor(p);
+            var filters = StageFiltersFor(p);
+            if (!filters.SequenceEqual(StageParts[i].Filters)) StageParts[i].Filters = filters;   // a new list redraws its effects
         }
         DrawSelection();
         Raise(nameof(StageEmpty)); Raise(nameof(StageEmptyText));
@@ -566,20 +567,23 @@ public sealed partial class PngTuberPage
 
     void DrawSelection()
     {
-        Handles.Clear();
         var pivot = PngPlace.Pivot(Tuber.Avatar, Part, _poses);
         var box = Box();
-        string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+        string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+        var handles = new List<PngHandle>();
+        var path = "";
         if (box is not null)
         {
-            SelectionPath = $"M{F(box[0].X)},{F(box[0].Y)} L{F(box[1].X)},{F(box[1].Y)} L{F(box[2].X)},{F(box[2].Y)} L{F(box[3].X)},{F(box[3].Y)} Z";
-            foreach (var c in box) Handles.Add(new PngHandle("size", c.X, c.Y, HandleSize));
+            path = $"M{F(box[0].X)},{F(box[0].Y)} L{F(box[1].X)},{F(box[1].Y)} L{F(box[2].X)},{F(box[2].Y)} L{F(box[3].X)},{F(box[3].Y)} Z";
+            foreach (var c in box) handles.Add(new PngHandle("size", c.X, c.Y, HandleSize));
             var top = TurnHandle(box);
-            Handles.Add(new PngHandle("turn", top.X, top.Y, HandleSize));
+            handles.Add(new PngHandle("turn", top.X, top.Y, HandleSize));
         }
-        else SelectionPath = "";
-        Handles.Add(new PngHandle("pivot", pivot.X, pivot.Y, HandleSize * 1.2));
-        Raise(nameof(SelectionPath));
+        handles.Add(new PngHandle("pivot", pivot.X, pivot.Y, HandleSize * 1.2));
+        // Only what moved is redrawn: every frame of motion would otherwise rebuild the handles and the outline.
+        if (handles.Count != Handles.Count) { Handles.Clear(); foreach (var h in handles) Handles.Add(h); }
+        else for (var i = 0; i < handles.Count; i++) if (Handles[i] != handles[i]) Handles[i] = handles[i];
+        if (path != SelectionPath) { SelectionPath = path; Raise(nameof(SelectionPath)); }
     }
 
     /// <summary>The dot above the top edge's middle that turns the part.</summary>

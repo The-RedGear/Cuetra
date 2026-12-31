@@ -308,14 +308,23 @@ public static class PngTuberSource
               else if (p.kind === 'blur') blur += n;
               else if (p.kind === 'flip') { if (p.from === 'over') rx += n; else ry += n; }
             }
-            return look(tx, ty, rot, rx, ry, s * sx, s * sy, blur, op);
+            const use = { blur: blur > 0, flip: rx !== 0 || ry !== 0 };
+            return [look(use, tx, ty, rot, rx, ry, s * sx, s * sy, blur, op), use];
           }
-          // The same list of functions on show and hidden, so the browser can blend them.
-          const look = (tx, ty, rot, rx, ry, sx, sy, blur, op) => ({
-            transform: `translate(${tx}%, ${ty}%) perspective(1200px) rotate(${rot}deg) rotateX(${rx}deg) rotateY(${ry}deg) scale(${sx}, ${sy})`,
-            filter: `blur(${blur}px)`, opacity: op,
-          });
-          const onShow = () => look(0, 0, 0, 0, 0, 1, 1, 0, 1);
+          // The same list of functions on show and hidden, so the browser can blend them. A 3D turn and a blur cost
+          // a lot on every frame in OBS, so they are only there when a Flip or a Blur piece needs them.
+          const look = (use, tx, ty, rot, rx, ry, sx, sy, blur, op) => {
+            const o = {
+              transform: `translate(${tx}%, ${ty}%)` + (use.flip ? ' perspective(1200px)' : '') + ` rotate(${rot}deg)`
+                + (use.flip ? ` rotateX(${rx}deg) rotateY(${ry}deg)` : '') + ` scale(${sx}, ${sy})`,
+              opacity: op,
+            };
+            if (use.blur) o.filter = `blur(${blur}px)`;
+            return o;
+          };
+          const onShow = use => look(use, 0, 0, 0, 0, 0, 1, 1, 0, 1);
+          // At rest nothing is applied, so the avatar draws as plainly as it can.
+          const RESTING = { transform: '', filter: '', opacity: '', willChange: '' };
           let onStream = null;
           function showOnStream(on, anim) {
             if (onStream === on) return;
@@ -333,18 +342,19 @@ public static class PngTuberSource
             help.style.visibility = on ? '' : 'hidden';
             const pieces = anim ? (on || !anim.hide ? anim.pieces : anim.hide) : [];
             const ms = anim ? Math.max(0, anim.ms || 0) : 0;
-            const shown = onShow();
             const rest = () => {
               if (turn !== showTurn) return;
               showEl.getAnimations().forEach(x => x.cancel());   // one held back past its end must not cover the resting look
-              Object.assign(showEl.style, shown);
+              Object.assign(showEl.style, RESTING);
               // Hidden rests see-through. Not visibility: each picture that is on sets its own visibility, which would show through.
               if (!on) showEl.style.opacity = 0;
             };
             if (!pieces || !pieces.length || !(ms > 0)) { rest(); return; }
-            const hidden = hiddenLook(pieces);
+            const [hidden, use] = hiddenLook(pieces);
+            const shown = onShow(use);
             // While hiding it rests in its hidden look, so it stays out of sight even if the end never comes.
-            Object.assign(showEl.style, on ? shown : hidden);
+            Object.assign(showEl.style, on ? RESTING : hidden);
+            showEl.style.willChange = use.blur ? 'transform, opacity, filter' : 'transform, opacity';
             const ease = FEELS[anim.feel] || FEELS.smooth;
             // Backwards on hide: the same curve run in reverse, so a bounce in is a bounce out.
             const x = on ? showEl.animate([hidden, shown], { duration: ms, easing: ease })

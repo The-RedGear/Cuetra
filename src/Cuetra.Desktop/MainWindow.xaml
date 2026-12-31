@@ -439,8 +439,10 @@
                 </Button>
             </StackPanel>
 
-            <!-- Looks like a search field, opens Ctrl+K -->
-            <Button Command="{Binding OpenPalette}" HorizontalAlignment="Left" Width="440" Height="32" Margin="0" Cursor="IBeam"
+            <!-- Looks like a search field, opens Ctrl+K. Up to 440 wide, and narrower when the bar is busy, like when an update is ready. -->
+            <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="452" /><ColumnDefinition Width="0" /></Grid.ColumnDefinitions>
+            <Button Command="{Binding OpenPalette}" Height="32" Margin="0,0,12,0" Cursor="IBeam"
                     AutomationProperties.Name="Search or run anything, Control K" ToolTip="Search or run anything (Ctrl+K)">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
@@ -450,7 +452,7 @@
                                     <TextBlock Text="Ctrl K" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
                                 </Border>
                                 <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="Search or run anything" FontSize="13" Foreground="{DynamicResource FaintBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                <TextBlock Text="Search or run anything" FontSize="13" Foreground="{DynamicResource FaintBrush}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -461,6 +463,7 @@
                     </ControlTemplate>
                 </Button.Template>
             </Button>
+            </Grid>
         </DockPanel>
 
         <!-- ============ Body: rail, the place's pages, the page, the Activity drawer ============ -->

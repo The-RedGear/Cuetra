@@ -393,7 +393,10 @@ public sealed partial class PngTuberPage
         }
     }
 
-    void StartFrames() => _frames ??= _ui.Every(TimeSpan.FromMilliseconds(FrameMs), () => Animate(Environment.TickCount64 / 1000.0));
+    void StartFrames() => _frames ??= _ui.Every(TimeSpan.FromMilliseconds(FrameMs), () => Animate(StageSeconds()));
+
+    /// <summary>Seconds on a fine clock. The tick count only moves about every 16 ms, so motion read from it stutters.</summary>
+    internal static double StageSeconds() => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
 
     void StopFrames()
     {

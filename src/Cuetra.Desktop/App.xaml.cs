@@ -546,6 +546,8 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
 
     public IDisposable Every(TimeSpan interval, Action action)
     {
+        // Animation rates tick with the screen's own frames: a timer that fast lands unevenly and looks choppy.
+        if (interval <= TimeSpan.FromMilliseconds(50)) return new FrameTicker(interval, action, dispatcher);
         var timer = new DispatcherTimer(interval, DispatcherPriority.Background, (_, _) => action(), dispatcher);
         timer.Start();
         return new Stopper(timer);
@@ -642,6 +644,39 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
     {
         var d = new Microsoft.Win32.SaveFileDialog { Title = title, Filter = filter, FileName = suggestedName, OverwritePrompt = true };
         return d.ShowDialog() == true ? d.FileName : null;
+    }
+
+    /// <summary>Runs an action on screen frames, at most once per interval, so animation stays in step with what is drawn.</summary>
+    sealed class FrameTicker : IDisposable
+    {
+        readonly Stopwatch _clock = Stopwatch.StartNew();
+        readonly double _everyMs;
+        readonly Action _action;
+        readonly Dispatcher _dispatcher;
+        double _last = double.NegativeInfinity;
+        bool _stopped;
+
+        public FrameTicker(TimeSpan interval, Action action, Dispatcher dispatcher)
+        {
+            (_everyMs, _action, _dispatcher) = (interval.TotalMilliseconds, action, dispatcher);
+            if (dispatcher.CheckAccess()) CompositionTarget.Rendering += OnFrame;
+            else dispatcher.BeginInvoke(() => { if (!_stopped) CompositionTarget.Rendering += OnFrame; });
+        }
+
+        void OnFrame(object? sender, EventArgs e)
+        {
+            var now = _clock.Elapsed.TotalMilliseconds;
+            if (now - _last < _everyMs - 2) return;   // a little early still counts, so 60 a second does not drop to 30
+            _last = now;
+            _action();
+        }
+
+        public void Dispose()
+        {
+            _stopped = true;
+            if (_dispatcher.CheckAccess()) CompositionTarget.Rendering -= OnFrame;
+            else if (!_dispatcher.HasShutdownStarted) _dispatcher.BeginInvoke(() => CompositionTarget.Rendering -= OnFrame);
+        }
     }
 
     sealed class Stopper(DispatcherTimer timer) : IDisposable

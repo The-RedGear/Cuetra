@@ -127,7 +127,7 @@ public sealed partial class PngTuberPage
     public RelayCommand TryShow => _tryShow ??= new RelayCommand(() =>
     {
         _tryStart = -1;
-        _tryFrames ??= _ui.Every(TimeSpan.FromMilliseconds(16), () => ShowTryFrame(Environment.TickCount64 / 1000.0));
+        _tryFrames ??= _ui.Every(TimeSpan.FromMilliseconds(16), () => ShowTryFrame(StageSeconds()));
         IsTryingShow = true;
     });
     RelayCommand? _tryShow;

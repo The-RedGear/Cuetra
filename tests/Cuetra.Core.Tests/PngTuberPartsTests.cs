@@ -277,6 +277,12 @@ public class PngTuberPartsTests
             Assert.Equal(2, page.StageParts.Count);
             Assert.Contains("M", page.SelectionPath);
 
+            // A frame where nothing moved leaves the handles alone: rebuilding them every frame made the stage choppy.
+            var handlesBefore = page.Handles.ToList();
+            page.Animate(1, force: true);
+            page.Animate(1.02, force: true);
+            Assert.True(handlesBefore.Select((h, i) => ReferenceEquals(h, page.Handles[i])).All(x => x));
+
             // Click the hat in the middle of the canvas and drag it.
             Assert.True(page.StagePress(400, 400));
             page.StageDrag(430, 380);
