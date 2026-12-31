@@ -362,7 +362,7 @@ public static class Drawings
     public const string Code = "M8,7 L3,12 L8,17 M16,7 L21,12 L16,17 M13.5,4.5 L10.5,19.5";
 }
 
-public sealed class ShellViewModel : ObservableObject, IListMenus
+public sealed partial class ShellViewModel : ObservableObject, IListMenus
 {
     // Connections come in four groups, said the same way on its page and in the top bar menu.
     internal const string PlatformsTitle = "Platforms";
@@ -992,8 +992,9 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
             var before = _current;
             if (!Set(ref _current, value)) return;
             Raise(nameof(ShowsBackToConnections));
-            before?.OnHidden();
-            value.OnShown();
+            // A page also open in its own window keeps going there: it is told it is hidden only when that window closes.
+            if (before is not null && !_inWindows.Contains(before)) before.OnHidden();
+            if (!_inWindows.Contains(value)) value.OnShown();
             // The player always shows on the Voice pages and on Voice services.
             if (Player is not null) Player.OnVoicePage = value is VoicePageBase or VoiceServicesPage;
         }

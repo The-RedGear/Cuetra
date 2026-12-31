@@ -553,13 +553,15 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
         return new Stopper(timer);
     }
 
-    public void ShowWindow(PageViewModel page, string title, double width, double height)
+    public void ShowWindow(PageViewModel page, string title, double width, double height) => ShowWindow(page, title, width, height, () => { });
+
+    public bool ShowWindow(PageViewModel page, string title, double width, double height, Action closed)
     {
         if (_windows.TryGetValue(title, out var existing))
         {
             if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
             existing.Activate();
-            return;
+            return false;
         }
         var w = new PopoutWindow(page, title, width, height);
         w.SourceInitialized += (_, _) => ApplyCapture(w);
@@ -567,9 +569,11 @@ sealed class WpfShellServices(Dispatcher dispatcher) : IShellServices
         {
             _windows.Remove(title);
             if (w.Page is OverlayPreviewWindow overlay) overlay.Closed();
+            closed();
         };
         _windows[title] = w;
         w.Show();
+        return true;
     }
 
     /// <summary>VS Code when it is installed (per user, for everyone, or code on PATH), else whatever Windows opens the file with.</summary>

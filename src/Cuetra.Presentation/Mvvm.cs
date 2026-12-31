@@ -95,6 +95,13 @@ public interface IShellServices
     /// <summary>Shows a page in its own window (Chat, Activity). Showing it again brings the window to the front.</summary>
     void ShowWindow(PageViewModel page, string title, double width, double height);
 
+    /// <summary>The same, and <paramref name="closed"/> runs when that window closes. Already open: it comes to the front and false.</summary>
+    bool ShowWindow(PageViewModel page, string title, double width, double height, Action closed)
+    {
+        ShowWindow(page, title, width, height);
+        return true;
+    }
+
     /// <summary>File pickers. Return null when the user cancels.</summary>
     string? PickOpenFile(string title, string filter);
     /// <summary>Picks one file or more. Empty when the user cancels.</summary>

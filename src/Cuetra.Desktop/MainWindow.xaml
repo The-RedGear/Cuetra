@@ -58,7 +58,7 @@
                 <Grid Margin="0,1">
                     <!-- The chosen pill and bar glide from the last chosen line to this one. -->
                     <Border x:Name="Pill" CornerRadius="6" Background="{DynamicResource NavSelectedBrush}" Visibility="Collapsed" IsHitTestVisible="False" views:Glide.Key="pill" />
-                    <Button x:Name="Btn" Style="{StaticResource MenuLine}" Height="32" Padding="40,0,8,0">
+                    <Button x:Name="Btn" Style="{StaticResource MenuLine}" Height="32" Padding="40,0,8,0" views:RowMenu.Enabled="True">
                         <DockPanel>
                             <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource NavIcon}" VerticalAlignment="Center" />
                             <TextBlock x:Name="Text" Text="{Binding Title}" FontSize="13" Margin="10,0,0,0" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -81,7 +81,7 @@
                                HorizontalAlignment="Left" Visibility="{Binding HasCaption, Converter={StaticResource BoolToVisible}}" />
                     <Grid Margin="0,1">
                         <Border x:Name="Pill" CornerRadius="6" Background="{DynamicResource NavSelectedBrush}" Visibility="Collapsed" IsHitTestVisible="False" views:Glide.Key="pill" />
-                        <Button x:Name="Btn" Style="{StaticResource MenuLine}">
+                        <Button x:Name="Btn" Style="{StaticResource MenuLine}" views:RowMenu.Enabled="True">
                             <DockPanel>
                                 <Grid Width="20" VerticalAlignment="Center">
                                     <TextBlock x:Name="Icon" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="16" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
@@ -123,7 +123,7 @@
                 <!-- Tag carries the window's model into the folded menu's popup, which draws in a window of its own. -->
                 <Grid x:Name="Hover" Background="Transparent" Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
                 <Border x:Name="Pill" CornerRadius="6" Background="{DynamicResource NavSelectedBrush}" Visibility="Collapsed" IsHitTestVisible="False" views:Glide.Key="pill" />
-                <Button Style="{StaticResource RailButton}">
+                <Button Style="{StaticResource RailButton}" views:RowMenu.Enabled="True">
                     <StackPanel>
                         <Grid HorizontalAlignment="Center">
                             <TextBlock x:Name="Icon" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="17" HorizontalAlignment="Center"
