@@ -151,7 +151,7 @@ public static class HelpTopics
         ["OverlaysWorkspace"] = T("Overlay workspace", "Your overlay HTML pages, previewed at the OBS canvas size, with test events that only the preview gets.",
             "The console shows what the page logs, its script errors with file and line, and every message between it and Cuetra. Pop out opens the HTML in its own window.",
             "Pick a page from the list, or Open a folder of HTML pages.",
-            "Copy the address under the page name into an OBS Browser Source.",
+            "Copy the address under the page name into an OBS Browser Source. OBS on another PC? Turn on Other PCs under the list, then copy again.",
             "Press Pop out to watch that HTML page in its own window.",
             "Press a test button, or send your own data."),
         ["OverlayThemesPage"] = T("Overlay themes", "One look for the overlays Cuetra makes: chat, alerts, timers, leaderboard, goals, captions and credits.",

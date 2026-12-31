@@ -163,6 +163,26 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
 
     public string Filter { get => _filter; set { if (Set(ref _filter, value ?? "")) Rebuild(); } }
     public string? Message { get => _message; set => Set(ref _message, value); }
+
+    /// <summary>
+    /// Other PCs on your network can load browser sources, for OBS on a second PC. Copied links then use
+    /// this PC's network address. Saved in Connections/overlay-server.json.
+    /// </summary>
+    public bool OtherPcs
+    {
+        get => _s.Host.Overlay.OtherPcs;
+        set
+        {
+            if (value == _s.Host.Overlay.OtherPcs) return;
+            Message = Cuetra.Core.Hosting.OverlayServerSettings.Set(_s.Host.Paths.Connections, _s.Host.Overlay, _s.Host.Activity, value);
+            Raise(nameof(OtherPcs)); Raise(nameof(OtherPcsText));
+        }
+    }
+
+    /// <summary>Where other PCs find browser sources, or what to turn on.</summary>
+    public string OtherPcsText => OtherPcs
+        ? $"Other PCs use {_s.Host.Overlay.Url}"
+        : "Only this PC can load browser sources";
     public bool IsEmpty => Items.Count == 0 && _filter.Trim().Length == 0;
     public string Summary => Items.Count == 1 ? "1 overlay" : $"{Items.Count} overlays";
 
@@ -505,6 +525,7 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
     }.Concat(List.ListEntries()).Concat(new[]
     {
         MenuEntry.Separator,
+        MenuEntry.Check("Let other PCs load browser sources", OtherPcs, () => OtherPcs = !OtherPcs),
         MenuEntry.Do("Open the Overlays folder", () => _ui.OpenFolder(Library.Folder), Glyphs.Folder),
         MenuEntry.Do("Show the built-in test alert", () => { _s.Host.Overlay.Show("Cuetra test alert"); _s.Host.Activity.Info("overlay", "Test alert shown for five seconds."); }, Glyphs.Play),
         MenuEntry.Do("Copy the built-in alert address", () => _ui.CopyText(_s.Host.Overlay.Url), Glyphs.Copy),

@@ -405,7 +405,7 @@ public sealed class ChatDock : IDisposable
         {
             if (req.Method == "GET" && req.Path == "/dock") return Html(ChatDockPage.Html);
             // Calls only from the dock page itself: a page from anywhere else is refused even with the key.
-            if (req.Header("Origin") is { } origin && !string.Equals(origin.TrimEnd('/'), _overlay.Url.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            if (req.Header("Origin") is { } origin && !_overlay.AllowedOrigin(origin))
                 return Problem("403 Forbidden", "This page is not the Cuetra dock.");
             if (!KeyMatches(req.Header("X-Dock-Key")))
                 return Problem("401 Unauthorized", "This dock link is old or wrong. Copy the OBS dock link from Cuetra (Chat settings, OBS dock) and paste it into OBS again.");

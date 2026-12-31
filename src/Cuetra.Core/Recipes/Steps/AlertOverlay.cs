@@ -8,21 +8,23 @@ using Cuetra.Core.PngTuber;
 namespace Cuetra.Core.Recipes.Steps;
 
 /// <summary>
-/// Cuetra's local browser source server, on this PC only. / is the built-in five second alert.
+/// Cuetra's browser source server: this PC only, or other PCs on your network too when
+/// <see cref="OtherPcs"/> is on, for OBS on a second PC. / is the built-in five second alert.
 /// /o/... serves the streamer's own pages from UserData/Overlays. /events hands out what recipes sent
 /// with Send to overlay (and votes and scores), numbered, and /cuetra.js is the small script a page
 /// uses to receive them: Cuetra.on("wheel", data => ...).
 /// </summary>
 public sealed class AlertOverlay : IDisposable, IStepHandler
 {
-    readonly TcpListener listener;
+    TcpListener listener;
     readonly CancellationTokenSource stop = new();
+    readonly object _listenGate = new();
+    volatile bool _otherPcs;
     volatile string current = "null";
     readonly object _gate = new();
     readonly LinkedList<(long Seq, string Json)> _events = new();
     long _seq;
     long _lastPoll;
-    public string Url { get; }
 
     /// <summary>UserData/Overlays: pages and files served under /o/. Null serves nothing.</summary>
     public string? Folder { get; set; }
@@ -144,8 +146,113 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             listener = new(IPAddress.Loopback, 0);
             listener.Start();
         }
-        Url = $"http://{listener.LocalEndpoint}/";
-        _ = Accept(stop.Token);
+        Port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        _ = Accept(listener, stop.Token);
+    }
+
+    /// <summary>The port browser sources use, like 18764.</summary>
+    public int Port { get; }
+
+    /// <summary>This PC's own address for its browser sources, always 127.0.0.1.</summary>
+    public string LocalUrl => $"http://127.0.0.1:{Port}/";
+
+    /// <summary>
+    /// Where browser sources are: this PC's network address while other PCs are let in, so a link
+    /// pasted into OBS on another PC works, otherwise 127.0.0.1.
+    /// </summary>
+    public string Url => _otherPcs && NetworkAddress() is { } ip ? $"http://{ip}:{Port}/" : LocalUrl;
+
+    /// <summary>What Other PCs listens on: every network card. Tests use 127.0.0.1 so Windows Firewall never asks about the test run.</summary>
+    internal IPAddress OtherPcsBind { get; set; } = IPAddress.Any;
+
+    /// <summary>True while other PCs on your network can load browser sources.</summary>
+    public bool OtherPcs => _otherPcs;
+
+    /// <summary>
+    /// Lets other PCs on your network load browser sources, or stops them. Null when it worked,
+    /// otherwise what went wrong; this PC keeps working either way.
+    /// </summary>
+    public string? SetOtherPcs(bool on)
+    {
+        lock (_listenGate)
+        {
+            if (on == _otherPcs) return null;
+            var old = listener;
+            old.Stop();
+            var next = new TcpListener(on ? OtherPcsBind : IPAddress.Loopback, Port);
+            try { next.Start(); }
+            catch (SocketException e)
+            {
+                next = new TcpListener(IPAddress.Loopback, Port);
+                try { next.Start(); } catch (SocketException) { }
+                listener = next;
+                _ = Accept(next, stop.Token);
+                return $"Cuetra could not open port {Port} to other PCs ({e.Message}).";
+            }
+            listener = next;
+            _otherPcs = on;
+            _ = Accept(next, stop.Token);
+            return null;
+        }
+    }
+
+    (string? Ip, long At) _address;
+
+    /// <summary>
+    /// This PC's address on your home network, like 192.168.1.20: the network card that reaches your
+    /// router. Looked up again every 30 seconds in case it changed. Null when there is none.
+    /// </summary>
+    public string? NetworkAddress()
+    {
+        var now = Environment.TickCount64;
+        if (_address.At != 0 && now - _address.At < 30_000) return _address.Ip;
+        string? found = null;
+        try
+        {
+            var cards = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .Where(c => c.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
+                    && c.NetworkInterfaceType is not (System.Net.NetworkInformation.NetworkInterfaceType.Loopback or System.Net.NetworkInformation.NetworkInterfaceType.Tunnel))
+                .Select(c => (Props: c.GetIPProperties(), Card: c))
+                .ToList();
+            static IEnumerable<string> V4(System.Net.NetworkInformation.IPInterfaceProperties p) => p.UnicastAddresses
+                .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !a.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal))
+                .Select(a => a.Address.ToString());
+            // A card with a router first: virtual cards (Hyper-V, VPNs) usually have none.
+            found = cards.Where(c => c.Props.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)))
+                .SelectMany(c => V4(c.Props)).FirstOrDefault()
+                ?? cards.SelectMany(c => V4(c.Props)).FirstOrDefault();
+        }
+        catch (System.Net.NetworkInformation.NetworkInformationException) { }
+        _address = (found, now);
+        return found;
+    }
+
+    /// <summary>
+    /// The addresses a request may name: this PC as 127.0.0.1 or localhost, and while other PCs are let in,
+    /// its own network addresses and name. Anything else is turned away, so a web page can not reach Cuetra
+    /// through a made-up name that points here.
+    /// </summary>
+    /// <summary>True when a page's Origin header is one of Cuetra's own addresses, like http://127.0.0.1:18764.</summary>
+    public bool AllowedOrigin(string origin) =>
+        Uri.TryCreate(origin.Trim(), UriKind.Absolute, out var u) && u.Scheme == "http" && u.AbsolutePath == "/" && AllowedHost(u.Authority);
+
+    public bool AllowedHost(string host)
+    {
+        host = host.Trim();
+        var colon = host.LastIndexOf(':');
+        if (colon <= 0 || !int.TryParse(host[(colon + 1)..], out var port) || port != Port) return false;
+        var name = host[..colon].ToLowerInvariant();
+        if (name is "127.0.0.1" or "localhost") return true;
+        if (!_otherPcs) return false;
+        var machine = Environment.MachineName.ToLowerInvariant();
+        if (name == machine || name == machine + ".local") return true;
+        if (!IPAddress.TryParse(name, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork) return false;
+        try
+        {
+            return System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .SelectMany(c => c.GetIPProperties().UnicastAddresses).Any(a => a.Address.Equals(ip));
+        }
+        catch (System.Net.NetworkInformation.NetworkInformationException) { return false; }
     }
 
     volatile string? practiceAlert;
@@ -165,7 +272,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         Interlocked.CompareExchange(ref current, "null", alert);
     }
 
-    async Task Accept(CancellationToken token)
+    async Task Accept(TcpListener from, CancellationToken token)
     {
         using var slots = new SemaphoreSlim(32);
         try
@@ -173,11 +280,12 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             while (true)
             {
                 await slots.WaitAsync(token).ConfigureAwait(false);
-                var client = await listener.AcceptTcpClientAsync(token).ConfigureAwait(false);
+                var client = await from.AcceptTcpClientAsync(token).ConfigureAwait(false);
                 _ = Serve(client, slots, token);
             }
         }
-        catch (Exception) when (token.IsCancellationRequested) { }
+        // Closing, or Other PCs switched and this listener was replaced.
+        catch (Exception) when (token.IsCancellationRequested || !ReferenceEquals(from, listener)) { }
     }
 
     async Task Serve(TcpClient client, SemaphoreSlim slots, CancellationToken token)
@@ -198,7 +306,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             } while (!headers.Contains("\r\n\r\n") && n < buffer.Length);
             var lines = headers.Split("\r\n");
             var host = lines.Where(l => l.StartsWith("Host:", StringComparison.OrdinalIgnoreCase)).ToArray();
-            var request = host.Length == 1 && host[0][5..].Trim() == new Uri(Url).Authority ? lines[0] : "";
+            var request = host.Length == 1 && AllowedHost(host[0][5..]) ? lines[0] : "";
             var target = request.Split(' ') is { Length: 3 } rl ? rl[1] : "";
             string status, type; byte[] body; string extra;
             if (PngTubers is { } tubers && (target == "/pngtuber/live" || target.StartsWith("/pngtuber/live?", StringComparison.Ordinal)))
@@ -924,7 +1032,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         } poll();</script>
         """;
 
-    public void Dispose() { stop.Cancel(); listener.Stop(); }
+    public void Dispose() { stop.Cancel(); lock (_listenGate) listener.Stop(); }
     public string Kind => "overlay.alert";
     public string Summary => "Show a browser source alert for five seconds";
     public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "message");

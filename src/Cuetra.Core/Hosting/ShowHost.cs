@@ -60,6 +60,7 @@ public sealed class ShowHost : IAsyncDisposable
         Chat.KeepEvent = ev => ChatEvents.InChat(Look.Settings, ev.Source, ev.Type) || ChatEvents.InFeed(Look.Settings, ev.Source, ev.Type);
         _historySubscription = Bus.Subscribe("chat-history", (ev, _) => { Chat.Note(ev); return Task.CompletedTask; });
         Overlay.Folder = Paths.Overlays;
+        OverlayServerSettings.Apply(Paths.Connections, Overlay, Activity);
         Overlay.Themes = OverlayThemes = new Overlays.OverlayThemes(Paths.Overlays, Activity);
         Kit = new Tools.ShowKit(Paths.Services, Activity, Overlay, Bus);
         Rewards = new Rewards.RewardService(Paths.Rewards, Points, Chat, Bus, Activity, time);

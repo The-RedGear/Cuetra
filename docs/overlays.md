@@ -12,7 +12,13 @@ Put files in `UserData/Overlays`. Every file there is served on this PC at the b
 | `UserData/Overlays/wheel/index.html` | `http://127.0.0.1:18764/o/wheel/` |
 | `UserData/Overlays/wheel/tick.mp3` | `http://127.0.0.1:18764/o/wheel/tick.mp3` |
 
-Use the port that address shows: it is 18764 unless that port was busy when Cuetra started. Add the address to OBS as a Browser Source. Only this PC can open it, and nothing outside the Overlays folder is served.
+Use the port that address shows: it is 18764 unless that port was busy when Cuetra started. Add the address to OBS as a Browser Source. Nothing outside the Overlays folder is served.
+
+## OBS on another PC
+
+Only this PC can open browser sources until you turn on Other PCs (Overlays > Workspace, under the list, or the page menu). Then every browser source, built in or your own, works from any PC on your home network, and every Copy button gives this PC's network address, like `http://192.168.1.20:18764/pngtuber`, in place of `127.0.0.1`. Copy the links again after turning it on and paste them into OBS on the other PC. If Windows asks, allow Cuetra on private networks. It stays on next time (`Connections/overlay-server.json`).
+
+It works whichever PC runs what: Cuetra on the gaming PC with OBS on the stream PC, the other way round, or both on one PC (leave it off). Requests must name this PC by its network address, its PC name, `127.0.0.1` or `localhost`, so a web page can not reach Cuetra through a made-up name. If your router hands this PC a new address, Cuetra's links follow it, but sources already in OBS keep the old one: reserve the address in your router, or use the PC name in the link (`http://GAMING-PC:18764/...`).
 
 Cuetra writes `example.html` the first time it makes the folder. It shows every event it gets, which is handy for checking a recipe.
 

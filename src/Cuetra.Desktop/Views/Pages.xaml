@@ -7717,7 +7717,13 @@
                     </WrapPanel>
                     <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=150}" Tag="Filter overlays"
                              MinHeight="30" Margin="0,0,0,8" AutomationProperties.Name="Filter overlays" />
-                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Summary}" Style="{StaticResource Muted}" Margin="2,6,0,0" />
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <CheckBox Style="{StaticResource Chip}" IsChecked="{Binding OtherPcs}" Content="Other PCs" HorizontalAlignment="Left"
+                                  ToolTip="Lets OBS on another PC on your network load Cuetra's browser sources. Copy links again after turning it on."
+                                  AutomationProperties.Name="Let other PCs load browser sources" />
+                        <TextBlock Text="{Binding OtherPcsText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="2,4,0,0" />
+                        <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}" Margin="2,6,0,0" />
+                    </StackPanel>
                     <Border Style="{StaticResource Panel}" Padding="0">
                         <Grid>
                             <ListBox ItemsSource="{Binding List.Rows}" SelectedItem="{Binding SelectedRow}" Style="{StaticResource GroupedList}" views:RowMenu.List="overlays" views:DragRows.List="True" />

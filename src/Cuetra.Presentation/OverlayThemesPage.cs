@@ -12,7 +12,8 @@ public sealed class OverlayThemesPage : PageViewModel, IPageMenu, IRowMenus, ISa
 {
     readonly OverlayThemes _themes;
     readonly IShellServices _ui;
-    readonly string _url;
+    readonly AppSession _host;
+    string _url => _host.Host.Overlay.Url.TrimEnd('/') + "/";
     /// <summary>Changes that are not saved, by the id of the theme they started from. Kept while you look at other themes.</summary>
     readonly Dictionary<string, OverlayTheme> _edits = new();
     ThemeCard _selected = null!;
@@ -24,7 +25,7 @@ public sealed class OverlayThemesPage : PageViewModel, IPageMenu, IRowMenus, ISa
     {
         _themes = s.Host.OverlayThemes;
         _ui = ui;
-        _url = s.Host.Overlay.Url.TrimEnd('/') + "/";
+        _host = s;
         Folder = s.Host.Paths.Overlays;
         _show = Shows[0];
         Colors =
