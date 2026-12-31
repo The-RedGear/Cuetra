@@ -1535,14 +1535,15 @@ static class UiAudit
                 var width = Measure(t);
                 // Inside a Viewbox the box on screen is scaled; compare in the text's own size.
                 var scale = Ancestors(t).OfType<Viewbox>().Any() && t.ActualWidth > 0 ? Math.Max(1, t.ActualWidth / Math.Max(1, box.Width)) : 1;
-                box = new Rect(box.X, box.Y, box.Width * scale, box.Height * scale);
-                var room = Math.Min(t.ActualWidth, box.Width);   // a cell or panel may clip it narrower than itself
+                var own = box.Width * scale;
+                var room = Math.Min(t.ActualWidth, own);   // a cell or panel may clip it narrower than itself
                 // With an ellipsis the text shortens itself to its own width; it is still cut when something
                 // narrower (a cell, a panel) clips it, because then the ... never shows.
-                var chopped = t.TextTrimming == TextTrimming.None ? width > room + 1.5 : t.ActualWidth > box.Width + 1.5 && width > box.Width + 1.5;
+                var chopped = t.TextTrimming == TextTrimming.None ? width > room + 1.5 : t.ActualWidth > own + 1.5 && width > own + 1.5;
                 if (chopped)
                     findings.Add(new("CUT OFF", where, $"needs {width:0} px, shows {room:0} px, with no ... to say there is more"));
-                box = new Rect(box.X + Align(t, width), box.Y, Math.Min(width, box.Width), box.Height);
+                // Back to its size on screen, where it can overlap other things.
+                box = new Rect(box.X + Align(t, width) / scale, box.Y, Math.Min(width, own) / scale, box.Height);
             }
             texts.Add(new Text(el, value, box, icon));
         }

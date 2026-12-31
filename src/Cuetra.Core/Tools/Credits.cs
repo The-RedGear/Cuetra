@@ -25,6 +25,35 @@ public sealed class CreditsFile
     public Dictionary<string, List<CreditEntry>> Sections { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Redemption ids already counted, so a Twitch reward that Cuetra also reports counts once.</summary>
     public HashSet<string> Seen { get; set; } = new();
+    /// <summary>How the rolling credits browser source looks and moves. The address can still override each one.</summary>
+    public CreditsLook Look { get; set; } = new();
+}
+
+/// <summary>The rolling credits' title, name size, speed, and whether they loop or wait for Roll now.</summary>
+public sealed class CreditsLook
+{
+    public const string DefaultTitle = "Thanks for watching";
+    public string Title { get; set; } = DefaultTitle;
+    /// <summary>Name size in pixels, 16 to 96.</summary>
+    public int Size { get; set; } = 34;
+    /// <summary>Pixels a second, 10 to 300.</summary>
+    public int Speed { get; set; } = 50;
+    /// <summary>Start over at the end.</summary>
+    public bool Loop { get; set; } = true;
+    /// <summary>Stay blank until Roll now or a Roll credits step.</summary>
+    public bool Wait { get; set; }
+
+    public CreditsLook Copy() => (CreditsLook)MemberwiseClone();
+
+    /// <summary>The same settings inside their limits, with a blank title back to the default.</summary>
+    public CreditsLook Normalized()
+    {
+        var c = Copy();
+        c.Title = string.IsNullOrWhiteSpace(c.Title) ? DefaultTitle : c.Title.Trim();
+        c.Size = Math.Clamp(c.Size, 16, 96);
+        c.Speed = Math.Clamp(c.Speed, 10, 300);
+        return c;
+    }
 }
 
 /// <summary>
@@ -104,6 +133,24 @@ public sealed class CreditsService : IDisposable
     {
         get { lock (_gate) return _file.WriteTextFiles; }
         set { lock (_gate) { if (_file.WriteTextFiles == value) return; _file.WriteTextFiles = value; Save(); } }
+    }
+
+    /// <summary>How the rolling credits look and move, inside their limits.</summary>
+    public CreditsLook Look { get { lock (_gate) return (_file.Look ?? new()).Normalized(); } }
+
+    /// <summary>Changes how the rolling credits look and move, and tells every browser source.</summary>
+    public void ChangeLook(Action<CreditsLook> change)
+    {
+        lock (_gate)
+        {
+            var next = (_file.Look ?? new()).Copy();
+            change(next);
+            next = next.Normalized();
+            var now = (_file.Look ?? new()).Normalized();
+            if (next.Title == now.Title && next.Size == now.Size && next.Speed == now.Speed && next.Loop == now.Loop && next.Wait == now.Wait) return;
+            _file.Look = next;
+            Save();
+        }
     }
 
     /// <summary>Every section with names, built-in ones first in their order, then recipe-made ones. Biggest amounts first where there are amounts.</summary>

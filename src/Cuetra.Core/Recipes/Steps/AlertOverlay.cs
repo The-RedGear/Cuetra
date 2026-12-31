@@ -831,9 +831,10 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         """;
 
     /// <summary>
-    /// Rolling credits for a browser source: /credits. Optional: title (the first line), speed (pixels a
-    /// second, 50), size (name size in pixels, 34), color, font, loop (true starts over at the end),
-    /// wait (true: blank until a Roll credits step). Reads the credits again each time it starts.
+    /// Rolling credits for a browser source: /credits. Follows Overlays > Credits; the address can
+    /// override title (the first line), speed (pixels a second), size (name size in pixels), color,
+    /// font, loop (true starts over at the end) and wait (true: blank until a Roll credits step).
+    /// Reads the credits and settings again each time it starts.
     /// </summary>
     const string CreditsPage = """
         <!doctype html>
@@ -852,16 +853,21 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         <script src="/cuetra.js"></script>
         <script>
           const q = new URLSearchParams(location.search), roll = document.getElementById('roll');
-          const speed = Math.max(5, Number(q.get('speed')) || 50), loop = q.get('loop') !== 'false';
-          if (q.get('size')) document.body.style.setProperty('--size', q.get('size') + 'px');
+          let speed = 50, loop = true;
           if (q.get('color')) CuetraTheme.color(document.body, q.get('color').match(/^[0-9a-f]{3,8}$/i) ? '#' + q.get('color') : q.get('color'));
           if (q.get('font')) document.body.style.setProperty('--font', q.get('font'));
           const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
           let y = 0, last = 0, running = false;
-          async function start() {
-            let sections = [];
-            try { sections = (await (await fetch('/credits.json', { cache: 'no-store' })).json()).sections || []; } catch (x) { }
-            let html = `<h1>${esc(q.get('title') || 'Thanks for watching')}</h1>`;
+          async function load() {
+            try { return await (await fetch('/credits.json', { cache: 'no-store' })).json(); } catch (x) { return {}; }
+          }
+          async function start(data) {
+            data = data || await load();
+            const sections = data.sections || [], look = data.look || {};
+            speed = Math.max(5, Number(q.get('speed')) || look.speed || 50);
+            loop = q.has('loop') ? q.get('loop') !== 'false' : look.loop !== false;
+            document.body.style.setProperty('--size', (Number(q.get('size')) || look.size || 34) + 'px');
+            let html = `<h1>${esc(q.get('title') || look.title || 'Thanks for watching')}</h1>`;
             for (const s of sections) {
               html += `<h2>${esc(s.title)}</h2>`;
               for (const e of s.entries) html += `<p>${esc(e.name)}${s.amountWord && e.amount > 0 ? `<small>${Number(e.amount).toLocaleString()} ${esc(s.amountWord)}</small>` : ''}</p>`;
@@ -880,7 +886,10 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             requestAnimationFrame(step);
           }
           Cuetra.on('credits.roll', () => { running = false; setTimeout(start, 50); });
-          if (q.get('wait') !== 'true') start();
+          load().then(data => {
+            const wait = q.has('wait') ? q.get('wait') === 'true' : (data.look || {}).wait === true;
+            if (!wait) start(data);
+          });
         </script>
         """;
 

@@ -10265,106 +10265,209 @@
         </DockPanel>
     </DataTemplate>
     <!-- ===================== Overlays > Credits ===================== -->
+    <!-- Overlays > Credits, laid out like PNG Tuber: this stream's names on the left, the credits as they look in OBS in the middle, Look, Motion and Data on the right. -->
     <DataTemplate DataType="{x:Type vm:CreditsPage}">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="24,18,24,24" MaxWidth="980" HorizontalAlignment="Left">
+        <Grid Margin="24,18,24,16" TextElement.FontSize="13">
+            <Grid.Resources>
+                <DrawingBrush x:Key="CreditsChecker" TileMode="Tile" Viewport="0,0,24,24" ViewportUnits="Absolute">
+                    <DrawingBrush.Drawing>
+                        <DrawingGroup>
+                            <GeometryDrawing Brush="#1D1D21" Geometry="M0,0 H24 V24 H0 Z" />
+                            <GeometryDrawing Brush="#26262B" Geometry="M0,0 H12 V12 H0 Z M12,12 H24 V24 H12 Z" />
+                        </DrawingGroup>
+                    </DrawingBrush.Drawing>
+                </DrawingBrush>
+            </Grid.Resources>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,12">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                    <Button Content="Add to OBS" Command="{Binding AddToObs}" Margin="0,0,8,0" ToolTip="Puts it in an OBS scene you pick. Cuetra keeps its link working, on one PC or two." />
+                    <Button Content="Copy browser source" Command="{Binding CopyUrl}" Style="{StaticResource PrimaryButton}" />
+                </StackPanel>
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            </DockPanel>
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="230" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" MinWidth="240" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="280" />
+                </Grid.ColumnDefinitions>
 
-                <TextBlock Text="Show them on stream" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
-                <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,8">
-                    <StackPanel>
-                        <TextBlock Text="Rolling credits browser source" Style="{StaticResource PanelTitle}" Margin="0,0,0,4" />
-                        <TextBlock Text="Add a Browser source and paste this address. Add ?loop=false to roll once, or ?wait=true to stay blank until you press Roll now or a recipe runs Roll credits." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,10" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox IsReadOnly="True" Text="{Binding Url, Mode=OneWay}" AutomationProperties.Name="Credits browser source address" Margin="0,0,10,0" />
-                            <WrapPanel Grid.Column="1">
-                                <Button Command="{Binding AddToObs}" Content="Add to OBS" Margin="0,0,8,0" ToolTip="Puts it in an OBS scene you pick. Cuetra keeps its link working, on one PC or two." />
-                                <Button Command="{Binding CopyUrl}" Content="Copy" Margin="0,0,8,0" />
-                                <Button Command="{Binding OpenPreview}" Content="Preview" Margin="0,0,8,0" ToolTip="Opens the credits in your browser, rolling once" />
-                                <Button Command="{Binding Roll}" Style="{StaticResource PrimaryButton}" Content="Roll now" />
+                <!-- This stream -->
+                <Border Style="{StaticResource Panel}" Padding="14,10">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top">
+                            <Button DockPanel.Dock="Right" Command="{Binding Reset}" Content="Clear..." Style="{StaticResource FlatButton}" VerticalAlignment="Top" ToolTip="Clear every name and start counting again" />
+                            <TextBlock Text="This stream" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding Since}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,8" />
+                        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                            <DockPanel Margin="0,4">
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding ResetWhenLive}" AutomationProperties.Name="Clear when you go live" />
+                                <TextBlock Text="Clear when you go live" VerticalAlignment="Center" TextWrapping="Wrap"
+                                           ToolTip="Starts fresh each stream. Twitch tells Cuetra when you go live; elsewhere, press Clear or use the Reset credits step." />
+                            </DockPanel>
+                            <DockPanel Margin="0,4">
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IncludeChat}" AutomationProperties.Name="Thank everyone who chatted" />
+                                <TextBlock Text="Thank everyone who chatted" VerticalAlignment="Center" TextWrapping="Wrap"
+                                           ToolTip="Adds a Chat section, with moderators and VIPs who spoke in their own sections." />
+                            </DockPanel>
+                        </StackPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <TextBlock Text="Nobody yet. Follows, subs, gifts, cheers, raids, tips, members, rewards and chat show up here as they happen."
+                                           Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}" />
+                                <ItemsControl ItemsSource="{Binding Sections}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,0,10">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding NamesText}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+
+                <!-- Preview: the 1920 x 1080 browser source, scaled down -->
+                <Border Grid.Column="2" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}" ClipToBounds="True" MinHeight="320">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{StaticResource CreditsChecker}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Back}" Value="green"><Setter Property="Background" Value="#00B140" /></DataTrigger>
+                                <DataTrigger Binding="{Binding Back}" Value="dark"><Setter Property="Background" Value="#0E0E10" /></DataTrigger>
+                                <DataTrigger Binding="{Binding Back}" Value="game">
+                                    <Setter Property="Background">
+                                        <Setter.Value>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#2B3A55" Offset="0" />
+                                                <GradientStop Color="#3E2B4F" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Setter.Value>
+                                    </Setter>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="12,12,12,0">
+                            <TextBlock DockPanel.Dock="Right" Text="1920 x 1080" Foreground="#CCFFFFFF" FontSize="12" VerticalAlignment="Center" ToolTip="The size Add to OBS uses" />
+                            <WrapPanel>
+                                <Button Content="Roll now" Command="{Binding Roll}" Margin="0,0,8,0" ToolTip="Starts the credits from the top on every browser source showing them" />
+                                <Button Content="Watch" Command="{Binding OpenPreview}" ToolTip="Opens the credits in your browser, rolling once" />
                             </WrapPanel>
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding WriteTextFiles}" VerticalAlignment="Center"
-                                  AutomationProperties.Name="Text files for OBS Text sources" />
-                        <Button DockPanel.Dock="Right" Command="{Binding OpenTextFolder}" Content="Open folder" VerticalAlignment="Center" Margin="0,0,16,0" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Text files for OBS Text sources" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="{Binding TextFolderText}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                            <TextBlock Text="In OBS add a Text source, tick Read from file and pick one. Add a Scroll filter to make it roll." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-
-                <Border Style="{StaticResource SettingRow}" Margin="0,0,0,8">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Command="{Binding CopyJsonUrl}" Content="Copy data address" VerticalAlignment="Center" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Your own browser source" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Pages in UserData/Overlays get the credits live: Cuetra.on('credits', ...) after every change, 'credits.added' for each new name, and 'credits.roll' when they should roll. A page that just opened reads the data address. See docs/overlays.md." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
-                           Style="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,8" TextWrapping="Wrap" />
-
-                <TextBlock Text="Options" Style="{StaticResource SectionTitle}" Margin="0,10,0,8" />
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding ResetWhenLive}" VerticalAlignment="Center"
-                                  AutomationProperties.Name="Clear when you go live" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Clear when you go live" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Starts fresh each stream. Twitch tells Cuetra when you go live; elsewhere, press Clear or use the Reset credits step." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IncludeChat}" VerticalAlignment="Center"
-                                  AutomationProperties.Name="Thank everyone who chatted" />
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Thank everyone who chatted" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Adds a Chat section, with moderators and VIPs who spoke in their own sections." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-
-                <DockPanel Margin="0,18,0,8">
-                    <Button DockPanel.Dock="Right" Command="{Binding Reset}" Content="Clear..." VerticalAlignment="Center" />
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="This stream" Style="{StaticResource SectionTitle}" />
-                        <TextBlock Text="{Binding Since}" Style="{StaticResource Muted}" FontSize="12.5" Margin="0,2,0,0" />
-                    </StackPanel>
-                </DockPanel>
-                <Border Style="{StaticResource Panel}" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
-                    <TextBlock Text="Nobody yet. Follows, subs, gifts, cheers, raids, Super Chats, new members, rewards and chat show up here as they happen." Style="{StaticResource Muted}" TextWrapping="Wrap" />
-                </Border>
-                <ItemsControl ItemsSource="{Binding Sections}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Style="{StaticResource Panel}" Margin="0,0,0,8" Padding="16,12">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,6">
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
-                                    </DockPanel>
-                                    <TextBlock Text="{Binding NamesText}" Style="{StaticResource RowText}" TextWrapping="Wrap" LineHeight="20" />
+                        </DockPanel>
+                        <DockPanel DockPanel.Dock="Bottom" Margin="12,0,12,12">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding RollTimeText}" Foreground="#CCFFFFFF" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" />
+                            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Backs}" SelectedIndex="{Binding BackIndex}" HorizontalAlignment="Left"
+                                     AutomationProperties.Name="Preview background" />
+                        </DockPanel>
+                        <Viewbox Stretch="Uniform" Margin="12" TextOptions.TextFormattingMode="Ideal" AutomationProperties.Name="Credits preview">
+                            <Grid Width="1920" Height="1080" ClipToBounds="True">
+                                <StackPanel Margin="0,140,0,0" HorizontalAlignment="Center" TextElement.Foreground="White">
+                                    <StackPanel.Effect>
+                                        <DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.7" Color="Black" />
+                                    </StackPanel.Effect>
+                                    <TextBlock HorizontalAlignment="Center" FontWeight="Bold" FontSize="{Binding PreviewTitleSize}" Margin="0,0,0,40" Text="{Binding RollTitle, Mode=OneWay}" />
+                                    <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="{Binding PreviewNameSize}"
+                                               Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}"><Run Text="{Binding EmptyLine, Mode=OneWay}" /></TextBlock>
+                                    <ItemsControl ItemsSource="{Binding Sections}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Margin="0,0,0,50">
+                                                    <TextBlock HorizontalAlignment="Center" Opacity="0.8" Margin="0,0,0,14"
+                                                               FontSize="{Binding DataContext.PreviewHeadSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"><Run Text="{Binding Heading, Mode=OneWay}" /></TextBlock>
+                                                    <ItemsControl ItemsSource="{Binding Names}" Focusable="False">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" Margin="0,4"
+                                                                           FontSize="{Binding DataContext.PreviewNameSize, RelativeSource={RelativeSource AncestorType=ItemsControl, AncestorLevel=2}}"><Run Text="{Binding Mode=OneWay}" /></TextBlock>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
-        </ScrollViewer>
+                            </Grid>
+                        </Viewbox>
+                    </DockPanel>
+                </Border>
+
+                <!-- Look, Motion, Data -->
+                <StackPanel Grid.Column="4">
+                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Tabs}" SelectedIndex="{Binding TabIndex}" HorizontalAlignment="Left" AutomationProperties.Name="Settings" />
+                    <Border Style="{StaticResource Panel}" Padding="14,10" Margin="0,8,0,0">
+                        <StackPanel>
+                            <StackPanel Visibility="{Binding IsLook, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="Look" Style="{StaticResource PanelTitle}" />
+                                <TextBlock Text="Title" Margin="0,10,0,4" />
+                                <TextBox Text="{Binding RollTitle, UpdateSourceTrigger=PropertyChanged, Delay=400}" AutomationProperties.Name="Credits title" />
+                                <DockPanel Margin="0,12,0,0">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding RollSize}" Style="{StaticResource Muted}" FontSize="13" Width="28" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <TextBlock Text="Name size" Width="84" VerticalAlignment="Center" />
+                                    <Slider Style="{StaticResource ValueSlider}" Minimum="16" Maximum="96" SmallChange="1" LargeChange="4" IsSnapToTickEnabled="True" TickFrequency="1"
+                                            Value="{Binding RollSize, Delay=150}" VerticalAlignment="Center" AutomationProperties.Name="Name size" />
+                                </DockPanel>
+                                <TextBlock Text="Colors and fonts come from a theme on Overlays &gt; Themes." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding IsMotion, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="Motion" Style="{StaticResource PanelTitle}" />
+                                <DockPanel Margin="0,10,0,0">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding RollSpeed}" Style="{StaticResource Muted}" FontSize="13" Width="28" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <TextBlock Text="Speed" Width="84" VerticalAlignment="Center" />
+                                    <Slider Style="{StaticResource ValueSlider}" Minimum="10" Maximum="300" SmallChange="5" LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="5"
+                                            Value="{Binding RollSpeed, Delay=150}" VerticalAlignment="Center" AutomationProperties.Name="Speed" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding RollTimeText}" Style="{StaticResource Muted}" FontSize="12" Margin="84,2,0,0" TextWrapping="Wrap" />
+                                <DockPanel Margin="0,12,0,0">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding RollLoop}" AutomationProperties.Name="Start over at the end" />
+                                    <TextBlock Text="Start over at the end" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <DockPanel Margin="0,8,0,0">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding RollWait}" AutomationProperties.Name="Wait for Roll now" />
+                                    <TextBlock Text="Wait for Roll now" VerticalAlignment="Center" ToolTip="Stays blank until you press Roll now or a recipe runs Roll credits" />
+                                </DockPanel>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding IsData, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="Data" Style="{StaticResource PanelTitle}" />
+                                <TextBlock Text="Browser source" Margin="0,10,0,4" />
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Open" Command="{Binding OpenPreview}" Margin="6,0,0,0" ToolTip="Open it in your browser" />
+                                    <TextBox IsReadOnly="True" Text="{Binding Url, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Credits browser source address" />
+                                </DockPanel>
+                                <TextBlock Text="Names as data" Margin="0,12,0,4" />
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Copy" Command="{Binding CopyJsonUrl}" Margin="6,0,0,0" />
+                                    <TextBox IsReadOnly="True" Text="{Binding JsonUrl, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Credits data address" />
+                                </DockPanel>
+                                <DockPanel Margin="0,12,0,0">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding WriteTextFiles}" AutomationProperties.Name="Text files for OBS Text sources" />
+                                    <TextBlock Text="Text files" VerticalAlignment="Center" ToolTip="{Binding TextFolderText}" />
+                                </DockPanel>
+                                <Button Content="Open folder" Command="{Binding OpenTextFolder}" HorizontalAlignment="Left" Margin="0,6,0,0" ToolTip="{Binding TextFolderText}" />
+                                <TextBlock Text="Your own pages can also listen for credits with cuetra.js." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Message}" Foreground="{DynamicResource OkTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
+                                       Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Grid>
     </DataTemplate>
 
     <!-- Overlays > PNG Tuber: what it hears on the left, pictures on top, the avatar in the middle, settings on the right -->

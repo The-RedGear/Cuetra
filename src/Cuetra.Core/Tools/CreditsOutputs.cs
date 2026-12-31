@@ -49,8 +49,10 @@ public sealed class CreditsOutputs : IDisposable
     public object Payload()
     {
         var sections = _credits.Sections();
+        var look = _credits.Look;
         return new
         {
+            look = new { title = look.Title, size = look.Size, speed = look.Speed, loop = look.Loop, wait = look.Wait },
             startedAt = _credits.StartedAt.ToUnixTimeMilliseconds(),
             count = sections.Sum(s => s.Entries.Count),
             sections = sections.Select(c => new

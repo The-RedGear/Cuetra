@@ -209,12 +209,12 @@ The hype train also sends `hype-train` with `active`, `level`, `percent`, `total
 
 Overlays > Credits keeps everyone who showed up this stream. Show them any of these ways, or several at once.
 
-**The ready rolling page.** Add a Browser Source with `http://127.0.0.1:18764/credits`. You can add to the address:
+**The ready rolling page.** Press Add to OBS or Copy browser source on the Credits page. The preview there shows the credits as OBS will, and you set the title and name size under Look, and the speed, starting over and waiting for Roll now under Motion. The address can override any of them for one browser source:
 
 | Add | Does |
 |---|---|
 | `?title=Thanks for hanging out` | The first line |
-| `&speed=80` | Pixels a second, 50 if left out |
+| `&speed=80` | Pixels a second |
 | `&size=40` | Name size in pixels |
 | `&color=ff5e00` and `&font=Bebas Neue` | Text color and font |
 | `&loop=false` | Roll once instead of starting over |
@@ -232,7 +232,7 @@ After Clear every file empties, so OBS never shows last stream's names.
 
 | Event | When | Data |
 |---|---|---|
-| `credits` | After every change | `count`, `startedAt` (milliseconds) and `sections`: each with `key`, `title`, `amountWord` (like `bits`, or null), `count` and `entries` (`name`, `amount`, `platform`) |
+| `credits` | After every change | `look` (`title`, `size`, `speed`, `loop`, `wait`), `count`, `startedAt` (milliseconds) and `sections`: each with `key`, `title`, `amountWord` (like `bits`, or null), `count` and `entries` (`name`, `amount`, `platform`) |
 | `credits.added` | A new name joins a section | `section` (key), `title`, `name`, `amount`, `platform` |
 | `credits.roll` | Roll now, or a Roll credits step | The same as `credits` |
 

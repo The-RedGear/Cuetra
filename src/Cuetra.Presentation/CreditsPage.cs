@@ -8,6 +8,8 @@ namespace Cuetra.Presentation;
 public sealed record CreditSectionRow(string Title, string CountText, IReadOnlyList<string> Names)
 {
     public string NamesText => string.Join(",  ", Names);
+    /// <summary>The heading as the browser source shows it, in capitals.</summary>
+    public string Heading => Title.ToUpper(System.Globalization.CultureInfo.CurrentCulture);
 }
 
 /// <summary>
@@ -19,6 +21,7 @@ public sealed class CreditsPage : PageViewModel, IPageMenu
     readonly AppSession _s;
     readonly IShellServices _ui;
     string? _message;
+    int _back, _tab;
 
     public CreditsPage(AppSession s, IShellServices ui)
     {
@@ -43,10 +46,49 @@ public sealed class CreditsPage : PageViewModel, IPageMenu
     CreditsService Book => _s.Host.Credits;
 
     public override string Title => "Credits";
-    public override string? Subtitle => "Everyone who showed up this stream, on every platform, for rolling credits at the end.";
+    public override string? Subtitle => "Everyone who showed up this stream, rolling at the end.";
 
     public ObservableCollection<CreditSectionRow> Sections { get; } = new();
     public bool HasNone => Sections.Count == 0;
+
+    /// <summary>The first line of the credits.</summary>
+    public string RollTitle { get => Book.Look.Title; set => Book.ChangeLook(l => l.Title = value); }
+    /// <summary>Name size in pixels on the 1920 x 1080 browser source.</summary>
+    public int RollSize { get => Book.Look.Size; set => Book.ChangeLook(l => l.Size = value); }
+    /// <summary>Pixels a second.</summary>
+    public int RollSpeed { get => Book.Look.Speed; set => Book.ChangeLook(l => l.Speed = value); }
+    public bool RollLoop { get => Book.Look.Loop; set => Book.ChangeLook(l => l.Loop = value); }
+    public bool RollWait { get => Book.Look.Wait; set => Book.ChangeLook(l => l.Wait = value); }
+    /// <summary>"About 40 seconds for everyone now", from the names and the speed.</summary>
+    public string RollTimeText
+    {
+        get
+        {
+            // Matches the page's CSS: title 1.6x + gap, headings with space around them, names with a little gap.
+            double size = RollSize, height = 1080 + size * 1.6 * 2.4;
+            foreach (var s in Sections) height += size * 0.8 * 3.9 + s.Names.Count * size * 1.65;
+            if (Sections.Count == 0) height += size * 1.65;
+            var seconds = (int)Math.Round(height / RollSpeed);
+            return seconds < 90 ? $"About {seconds} seconds to roll everyone now" : $"About {Math.Round(seconds / 60.0)} minutes to roll everyone now";
+        }
+    }
+    /// <summary>The preview's lines when nobody has shown up yet, like the browser source.</summary>
+    public string EmptyLine => "Thanks to everyone who stopped by";
+    public double PreviewTitleSize => RollSize * 1.6;
+    public double PreviewHeadSize => RollSize * 0.8;
+    public double PreviewNameSize => RollSize;
+
+    /// <summary>What the preview sits on. Only the page; OBS shows your scene.</summary>
+    public IReadOnlyList<string> Backs { get; } = ["Clear", "Green", "Dark", "Game"];
+    public int BackIndex { get => _back; set { if (Set(ref _back, Math.Clamp(value, 0, 3))) Raise(nameof(Back)); } }
+    public string Back => Backs[_back].ToLowerInvariant();
+
+    /// <summary>The settings on the right: Look, Motion or Data.</summary>
+    public IReadOnlyList<string> Tabs { get; } = ["Look", "Motion", "Data"];
+    public int TabIndex { get => _tab; set { if (Set(ref _tab, Math.Clamp(value, 0, 2))) { Raise(nameof(IsLook)); Raise(nameof(IsMotion)); Raise(nameof(IsData)); } } }
+    public bool IsLook => _tab == 0;
+    public bool IsMotion => _tab == 1;
+    public bool IsData => _tab == 2;
 
     /// <summary>"Counting since 18:02 today, 24 names."</summary>
     public string Since
@@ -112,5 +154,8 @@ public sealed class CreditsPage : PageViewModel, IPageMenu
                 s.Entries.Select(e => s.AmountWord is { } w && e.Amount > 0 ? $"{e.Name} ({e.Amount.ToString("N0", CultureInfo.CurrentCulture)} {w})" : e.Name).ToList()));
         Raise(nameof(HasNone));
         Raise(nameof(Since));
+        foreach (var n in new[] { nameof(RollTitle), nameof(RollSize), nameof(RollSpeed), nameof(RollLoop), nameof(RollWait), nameof(RollTimeText),
+                                  nameof(PreviewTitleSize), nameof(PreviewHeadSize), nameof(PreviewNameSize) })
+            Raise(n);
     }
 }

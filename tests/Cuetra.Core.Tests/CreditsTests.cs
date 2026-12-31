@@ -232,4 +232,58 @@ public class CreditsTests
             await PresentationTests.Until(() => page.HasNone);
         }
     }
+
+    [Fact]
+    public async Task The_credits_look_and_motion_are_saved_and_reach_the_browser_source()
+    {
+        using var d = new TempUserData();
+        {
+            await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+            var json = System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /credits.json HTTP/1.1").Body);
+            Assert.Contains("\"look\":{\"title\":\"Thanks for watching\",\"size\":34,\"speed\":50,\"loop\":true,\"wait\":false}", json);
+
+            var seq = host.Overlay.Send("before", null);
+            host.Credits.ChangeLook(l => { l.Title = "  GG everyone  "; l.Size = 500; l.Speed = 2; l.Loop = false; l.Wait = true; });
+            Assert.Contains("credits", host.Overlay.EventsAfter(seq));
+            var look = host.Credits.Look;
+            Assert.Equal(("GG everyone", 96, 10, false, true), (look.Title, look.Size, look.Speed, look.Loop, look.Wait));
+            host.Credits.ChangeLook(l => l.Title = " ");
+            Assert.Equal(CreditsLook.DefaultTitle, host.Credits.Look.Title);   // blank goes back to the default
+
+            var page = System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /credits HTTP/1.1").Body);
+            Assert.Contains("look.title", page);     // the page follows the settings
+            Assert.Contains("q.has('wait')", page);  // and the address still wins
+        }
+        await using (var again = new ShowHost(d.Paths, writeLogFiles: false))
+            Assert.Equal((96, 10, true), (again.Credits.Look.Size, again.Credits.Look.Speed, again.Credits.Look.Wait));   // kept over a restart
+    }
+
+    [Fact]
+    public async Task The_credits_page_sets_the_look_picks_a_background_and_says_how_long_they_roll()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = Assert.IsType<CreditsPage>(shell.Find("Credits").Page);
+            Assert.Equal("clear", page.Back);
+            page.BackIndex = 2;
+            Assert.Equal("dark", page.Back);
+            page.TabIndex = 1;
+            Assert.True(page.IsMotion);
+
+            var slow = page.RollTimeText;
+            page.RollTitle = "Thank you!";
+            page.RollSize = 48;
+            page.RollSpeed = 200;
+            page.RollWait = true;
+            Assert.Equal(("Thank you!", 48, 200, true), (session.Host.Credits.Look.Title, session.Host.Credits.Look.Size, session.Host.Credits.Look.Speed, session.Host.Credits.Look.Wait));
+            Assert.Equal(48 * 1.6, page.PreviewTitleSize, 3);
+            Assert.NotEqual(slow, page.RollTimeText);
+
+            await Feed(session.Host);
+            await PresentationTests.Until(() => page.Sections.Count == 11);
+            Assert.Equal("CHEERS", page.Sections.Single(s => s.Title == "Cheers").Heading);
+            Assert.StartsWith("About ", page.RollTimeText);
+        }
+    }
 }
