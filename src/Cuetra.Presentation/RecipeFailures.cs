@@ -86,6 +86,7 @@ public sealed partial class RecipesViewModel
         {
             _foldedSteps.Remove((owner, ""));
             _foldedSteps.Remove((owner, slot));
+            owner.Collapsed = false;   // opens a folded group for this look; saved with the next change
         }
         RebuildStepRows();
         FocusedStep = Steps.FirstOrDefault(s => ReferenceEquals(s.Step, step));

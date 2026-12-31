@@ -244,7 +244,7 @@ In the step editor, switches, lists and sliders have a {x} button beside their n
 | `wait` | `amount` (a number or `%variable%`; empty or 0: no pause) and `unit` (`milliseconds`, `seconds`, `minutes` or `hours`; default `seconds`). Up to 24 hours. Recipes saved with only `ms` still wait that many milliseconds. Cancelling the run stops the wait | |
 | `set` | `name` (percent signs are fine), `value`, `autoType` (default true: a value like 5, 2.5 or true is stored as a number or yes/no, but only when it prints back exactly as typed, so 007 stays text). Search "argument" to find it, like Streamer.bot's Set Argument | `%name%` |
 | `if` | `left`, `op`, `right`, plus `then` and/or `else` step lists | |
-| `group` | `steps` list | |
+| `group` | `steps` list, optional `name` (shown on the group's line; display only), `random` (runs one step inside, by weight). The step itself can have `"collapsed": true`, saved when the group is folded in the editor. A group runs exactly like its steps without it | |
 | `switch` | `value`, and a `steps` list of `case` steps only. Runs the first case whose `values` (commas) equal the value, ignoring capitals (numbers compare as numbers), else the case with `otherwise: true` | `%switchMatched%` |
 | `case` | `values` or `otherwise`, plus a `steps` list. Only inside a `switch`; anywhere else it is an error | |
 | `repeat` | `times` (0 to 10000), `steps` list | `%loopIndex%` (from 0), `%loopCount%` (from 1) |

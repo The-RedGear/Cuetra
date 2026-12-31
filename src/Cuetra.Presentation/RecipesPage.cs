@@ -911,6 +911,7 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
         "switch" => s.Arg("value") ?? "",
         "case" => s.Arg("otherwise") == "true" ? "otherwise" : s.Arg("values") ?? "",
         "repeat" => $"{s.Arg("times")} times",
+        "group" => GroupSummary(s),
         "foreach" => s.Arg("items") ?? "",
         "run" => s.Arg("to") is { Length: > 0 } to ? $"{RecipeOf(s, recipeName)}: {to}" : RecipeOf(s, recipeName) ?? "",
         "web.fetch" => $"{(s.Arg("method") is { Length: > 0 } m ? m : "GET")} {s.Arg("url")}",
@@ -959,6 +960,15 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
     /// settings show (like Source: Your sound), settings that choice hides, the connection, and icons
     /// and colors. A file shows only its name, and a few common variables read as words.
     /// </summary>
+    /// <summary>"3 steps", "3 steps, one at random", or "Empty" for a group.</summary>
+    internal static string GroupSummary(Step s)
+    {
+        var n = s.Steps?.Count ?? 0;
+        if (n == 0) return "Empty";
+        var count = n == 1 ? "1 step" : $"{n} steps";
+        return Core.Recipes.Steps.GroupStep.IsRandom(s) ? count + ", one at random" : count;
+    }
+
     internal static string Plain(Step s)
     {
         if (Catalog.Step(s.Kind) is not { } info)

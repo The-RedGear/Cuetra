@@ -92,7 +92,7 @@ public sealed class StepItem : IHasMenu
 
     public double Indent => Depth * 20;
     public string Kind => Step?.Kind ?? "";
-    public string Title => IsBranch ? (Branch == "then" ? "True result" : "False result") : Step is null ? "" : Catalog.Step(Step.Kind)?.Title ?? Step.Kind;
+    public string Title => IsBranch ? (Branch == "then" ? "True result" : "False result") : Step is null ? "" : RecipesViewModel.StepTitle(Step);
     public string CountText => IsBranch ? $"({Parent.Count})" : "";
     public string Category => Step is null ? "" : Catalog.Step(Step.Kind)?.Category ?? "Other";
     public string Summary => Step is null ? (IsBranch ? "" : "Empty. Right-click to add a step inside, or drop one here.") : RecipesViewModel.Summarize(Step, _page.RecipeName);
@@ -487,11 +487,18 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
 
     static (Step, string) FoldKey(StepItem item) => item.Step is { } s ? (s, "") : (item.Owner!, item.Slot ?? "");
 
-    internal bool IsStepCollapsed(StepItem item) => (item.Step ?? item.Owner) is not null && _foldedSteps.Contains(FoldKey(item));
+    internal bool IsStepCollapsed(StepItem item) => item.Step is { Kind: "group" } g ? g.Collapsed
+        : (item.Step ?? item.Owner) is not null && _foldedSteps.Contains(FoldKey(item));
 
     internal void ToggleStep(StepItem item)
     {
         if (!item.CanFold) return;
+        // A group's fold is saved with the recipe, so it stays folded after a save or a restart.
+        if (item.Step is { Kind: "group" } group)
+        {
+            FoldGroup(group, !group.Collapsed);
+            return;
+        }
         var key = FoldKey(item);
         if (!_foldedSteps.Remove(key)) _foldedSteps.Add(key);
         RefreshSteps();
@@ -689,10 +696,13 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         if (PlaySound.CanBecomeSound(step)) list.Add(MenuEntry.Do(SoundFromStep.MenuText, () => MakeSound(step), Glyphs.Sound));
         // A group can pick one of its steps at random; a step in a random group or recipe gets a weight.
         if (step.Kind == "group")
+        {
+            list.Add(MenuEntry.Do("Rename...", () => RenameGroup(step), Glyphs.Edit));
             list.Add(MenuEntry.Check("Random", GroupStep.IsRandom(step), () => ChangeSelected(_ =>
             {
                 if (GroupStep.IsRandom(step)) step.Args.Remove(GroupStep.RandomArg); else step.Args[GroupStep.RandomArg] = "true";
             })));
+        }
         if (Selected is { } open && InRandomList(open.Recipe, item.Parent))
             list.Add(MenuEntry.Do($"Weight ({step.Weight})...", () => AskWeight(step)));
         list.AddRange(new[]
@@ -709,6 +719,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         else if (kids == StepChildren.Inside)
             list.Add(MenuEntry.Sub("Add inside", null, StepAddMenu(info => AddStep(info, step.Steps ??= new(), (step.Steps ??= new()).Count))));
         if (item.CanFold) list.Add(MenuEntry.Do(item.IsCollapsed ? "Expand" : "Collapse", () => ToggleStep(item)));
+        list.Add(MenuEntry.Sub("Group", Glyphs.Group, GroupMenu(item).ToArray()));
         var at = item.Parent.IndexOf(step);
         list.AddRange(new[]
         {
@@ -719,6 +730,49 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         });
         list.AddRange(Edits.Lines(EditsFor("steps")!, item, _ui));
         return list;
+    }
+
+    /// <summary>Right-click > Group on a step: put it in a group, move it into the group next to it, take it out, or undo a group.</summary>
+    IEnumerable<MenuEntry> GroupMenu(StepItem item)
+    {
+        var step = item.Step!;
+        var parent = item.Parent;
+        var at = parent.IndexOf(step);
+        yield return MenuEntry.Do("Put in a new group", () => ChangeSelected(_ => StepGroups.Wrap(parent, step)), Glyphs.Add);
+        if (at > 0 && parent[at - 1] is { Kind: "group" } above)
+            yield return MenuEntry.Do($"Move into {GroupWord(above)} above", () => ChangeSelected(_ => StepGroups.MoveInto(parent, step, above, atEnd: true)));
+        if (at < parent.Count - 1 && parent[at + 1] is { Kind: "group" } below)
+            yield return MenuEntry.Do($"Move into {GroupWord(below)} below", () => ChangeSelected(_ => StepGroups.MoveInto(parent, step, below, atEnd: false)));
+        if (Selected is { } open && StepGroups.Holder(Root(open.Recipe), parent) is { } holder)
+            yield return MenuEntry.Do($"Take out of {GroupWord(holder.Group)}", () => ChangeSelected(r => StepGroups.TakeOut(Root(r), step)));
+        if (step.Kind == "group")
+            yield return MenuEntry.Do("Ungroup", () => ChangeSelected(_ => StepGroups.Ungroup(parent, step)), "", true);
+    }
+
+    static string GroupWord(Step group) => GroupStep.NameOf(group) is { } n ? n : "the group";
+
+    /// <summary>The name a step shows on its line: a group's own name, or the step's title.</summary>
+    internal static string StepTitle(Step step) => GroupStep.NameOf(step) ?? Catalog.Step(step.Kind)?.Title ?? step.Kind;
+
+    void RenameGroup(Step group)
+    {
+        var ask = new PromptDialog("Rename group", "A short name for these steps, like Sounds. Empty shows Group.", GroupStep.NameOf(group) ?? "", "Save");
+        _ui.ShowDialog(ask);
+        if (!ask.Accepted) return;
+        ChangeSelected(_ =>
+        {
+            if (ask.Text.Trim() is { Length: > 0 } name) group.Args[GroupStep.NameArg] = name; else group.Args.Remove(GroupStep.NameArg);
+        });
+    }
+
+    /// <summary>Folds or opens a group and saves that, without an Undo line: a fold changes nothing about the run.</summary>
+    void FoldGroup(Step group, bool fold)
+    {
+        group.Collapsed = fold;
+        if (Selected is not { } row) { RefreshSteps(); return; }
+        try { _s.Host.Store.Save(row.Recipe); }
+        catch (Exception ex) { LastResult = $"Could not save the fold for {row.Name}: {ex.Message}"; }
+        RefreshSteps();
     }
 
     /// <summary>True when this list runs one step at random: the recipe's own steps with Random on, or a group with Random on.</summary>

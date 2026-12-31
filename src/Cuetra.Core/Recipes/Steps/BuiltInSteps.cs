@@ -318,7 +318,8 @@ sealed class IfStep : IStepHandler
 }
 
 /// <summary>
-/// group: runs its Steps. Useful to turn several steps off at once. With random on, it runs one of
+/// group: runs its Steps, exactly as if they sat in the list without it. Its name and fold are for the
+/// editor only. Useful to fold, move or turn several steps off at once. With random on, it runs one of
 /// them instead, picked by weight.
 /// </summary>
 public sealed class GroupStep : IStepHandler
@@ -334,7 +335,12 @@ public sealed class GroupStep : IStepHandler
             yield return $"Random should be true or false, not \"{r}\".";
     }
 
+    public const string NameArg = "name";
+
     public static bool IsRandom(Step step) => string.Equals(step.Arg(RandomArg)?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The name the streamer gave the group, or null. Display only: it never changes how the group runs.</summary>
+    public static string? NameOf(Step step) => step.Kind == "group" && step.Arg(NameArg)?.Trim() is { Length: > 0 } n ? n : null;
 
     public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
@@ -344,7 +350,8 @@ public sealed class GroupStep : IStepHandler
         var on = step.Steps.Where(s => s.Enabled).ToList();
         if (on.Count == 0) return Task.FromResult(StepOutcome.Continue);
         var pick = ctx.Runtime.PickWeighted(on);
-        ctx.Runtime.Activity.Info("recipe", $"{ctx.Recipe.Name}: group picked step {pick + 1} of {on.Count} at random ({on[pick].Kind}).", ctx.RunId, simulated: ctx.Simulated);
+        var which = NameOf(step) is { } name ? $"group {name}" : "group";
+        ctx.Runtime.Activity.Info("recipe", $"{ctx.Recipe.Name}: {which} picked step {pick + 1} of {on.Count} at random ({on[pick].Kind}).", ctx.RunId, simulated: ctx.Simulated);
         return ctx.Runtime.ExecuteStepsAsync(new[] { on[pick] }, ctx);
     }
 }

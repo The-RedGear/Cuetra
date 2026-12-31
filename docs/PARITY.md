@@ -323,8 +323,8 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 
 | Area | Streamer.bot | Cuetra |
 |---|---|---|
-| Actions | Name, group, queue, enabled, random with weights, concurrent, always run, exclude from history; duplicate, copy ID; sub-action groups; move and drag | Yes (recipes, categories, folders, all four options, drag, duplicate, copy recipe id) |
-| Sub-action editing | Favorites, copy, paste, duplicate, enable per step, random group | Part (copy, cut, paste and duplicate with Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D, into another recipe or another Cuetra window with every setting kept, turn a step off, undo and redo). No: favorites, random group |
+| Actions | Name, group, queue, enabled, random with weights, concurrent, always run, exclude from history; duplicate, copy ID; sub-action groups; move and drag | Yes (recipes, categories, folders, all four options, drag, duplicate, copy recipe id, step groups) |
+| Sub-action editing | Favorites, copy, paste, duplicate, enable per step, random group | Part (copy, cut, paste and duplicate with Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D, into another recipe or another Cuetra window with every setting kept, turn a step off, undo and redo, random group with weights, step groups that are named, fold and stay folded, move and turn off as one, with steps moved in and out from the right-click menu). No: favorites |
 | Queues | Pending and completed counts, pause, pause all, resume all, blocking, clear pending, pending view | Part (blocking, pause, counts, Run History). No: pause all, clear pending, pending view |
 | Action History | Columns, inspect variables, requeue, clear | Yes |
 | Triggers | Input types, test trigger (F5), copy and paste, enable all, trigger viewer, custom triggers from code | Part (test with Simulate, turn a trigger off, copy, cut, paste and duplicate, also between recipes and Cuetra windows, a trigger viewer window by source and type with a filter). No: enable or disable all, custom triggers |

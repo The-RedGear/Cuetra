@@ -835,6 +835,7 @@ public static class Catalog
         new("loop.continue", "Logic", "Continue loop", "Skips the rest of this time round and goes to the next one.", Array.Empty<ArgSpec>()),
         new("group", "Logic", "Group", "Keeps a few steps together so you can fold or turn them off as one. With Random on, it runs one of its steps instead, picked by weight.", new ArgSpec[]
         {
+            new("name", "Name", ArgKind.Text, Help: "Shown on the group's line, like Sounds. It never changes how the steps run."),
             new("random", "Random", ArgKind.Bool, Default: "false", Help: "Runs one step inside, picked at random. Right-click a step inside to set its weight."),
         }, StepChildren.Inside),
         new("set", "Variables", "Set run variable", "Sets %name% for the rest of this run.", new ArgSpec[]

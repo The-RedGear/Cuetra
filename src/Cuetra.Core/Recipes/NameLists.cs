@@ -68,7 +68,7 @@ public static class NameLists
         "user" or "viewer" or "who" or "to" or "from" or "by" or "username" or "channel" => true,
         "into" or "saveAs" or "result" or "fallback" or "default" => true,
         "session" or "id" or "message" or "redemption" or "reservation" or "powerUp" or "buttonId" => true,
-        "name" when stepKind is "set" or "foreach" or "timer.create" or "credits.add" or "pngtuber.add-expression" or "viewer.stats" or "viewer.top" or "code.python" or "code.csharp" or "code.javascript" => true,
+        "name" when stepKind is "set" or "foreach" or "group" or "timer.create" or "credits.add" or "pngtuber.add-expression" or "viewer.stats" or "viewer.top" or "code.python" or "code.csharp" or "code.javascript" => true,
         "trigger" or "step" or "state" => true,   // numbers in the picked recipe; Switch to and State have their own lists
         _ => false,
     };

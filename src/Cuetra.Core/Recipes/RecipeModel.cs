@@ -453,6 +453,10 @@ public sealed class Step
 
     /// <summary>Where the node view shows this step, once someone moved it there. Display only: never changes how it runs.</summary>
     public NodeSpot? Node { get; set; }
+
+    /// <summary>A group folded shut in the steps list. Display only: saved so it stays folded, never changes how it runs.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Collapsed { get; set; }
 }
 
 /// <summary>
