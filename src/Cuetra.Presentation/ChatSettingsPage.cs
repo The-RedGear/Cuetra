@@ -396,6 +396,19 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
     public bool OverlayPlatform { get => O.PlatformIcon; set => Change(x => x.Overlay.PlatformIcon = value); }
     public bool OverlayBackground { get => O.Background; set => Change(x => x.Overlay.Background = value); }
     public bool OverlayEvents { get => O.Events; set => Change(x => x.Overlay.Events = value); }
+    /// <summary>How a new line comes in, by its name on the page.</summary>
+    public IReadOnlyList<string> OverlayEnters { get; } = ["Slide in", "Fade in", "Pop in", "No move"];
+    public int OverlayEnterIndex
+    {
+        get => Math.Max(0, Array.IndexOf(ChatOverlaySettings.Enters, O.Normalized().Enter));
+        set { if (value >= 0 && value < ChatOverlaySettings.Enters.Length && value != OverlayEnterIndex) Change(x => x.Overlay.Enter = ChatOverlaySettings.Enters[value]); }
+    }
+    /// <summary>The overlay's lines and settings as data, for your own pages and tools.</summary>
+    public string OverlayDataUrl => OverlayUrl + ".json";
+    public RelayCommand CopyOverlayDataUrl => new(() => { _ui.CopyText(OverlayDataUrl); OverlayMessage = "Data link copied. It gives the lines on screen and the settings as JSON."; });
+    /// <summary>A made-up line on the browser source and the preview.</summary>
+    public RelayCommand TestOverlayMessage => new(() => _s.Host.ChatOverlay.Test(asEvent: false));
+    public RelayCommand TestOverlayEvent => new(() => _s.Host.ChatOverlay.Test(asEvent: true));
     public string OverlayFadeText => O.FadeSeconds == 0 ? "Lines stay until newer ones push them off" : $"Lines fade out after {O.FadeSeconds} seconds";
     /// <summary>The preview's text size: the overlay's size, scaled to fit the card.</summary>
     public double OverlayPreviewSize => Math.Round(O.Size * 0.62, 1);
@@ -887,7 +900,7 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
     {
         foreach (var name in new[]
         {
-            nameof(EventCount), nameof(OverlayMax), nameof(OverlayFade), nameof(OverlaySize), nameof(OverlayBadges), nameof(OverlayPlatform), nameof(OverlayBackground), nameof(OverlayEvents),
+            nameof(EventCount), nameof(OverlayMax), nameof(OverlayFade), nameof(OverlaySize), nameof(OverlayBadges), nameof(OverlayPlatform), nameof(OverlayBackground), nameof(OverlayEvents), nameof(OverlayEnterIndex),
             nameof(OverlayFadeText), nameof(OverlayPreviewSize), nameof(DimBots), nameof(SubEvents), nameof(RaidEvents), nameof(MoneyEvents), nameof(FollowEvents), nameof(MembershipEvents), nameof(RewardEvents),
             nameof(Font), nameof(AlternateRows), nameof(AnimateEmotes), nameof(NewestFirst), nameof(TextSize), nameof(SpacingCompact), nameof(SpacingComfortable), nameof(SpacingRoomy), nameof(TimeOff), nameof(Time24), nameof(Time12),
             nameof(PlatformIcon), nameof(Badges), nameof(OwnNameColors), nameof(OneNameColor), nameof(StrikeDeleted), nameof(RemoveDeleted),
@@ -907,9 +920,22 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
 /// <summary>Overlays > Chat overlay: chat on stream, as an OBS browser source. The gear in the Chat window opens the same settings.</summary>
 public sealed class ChatOverlayPage(ChatSettingsViewModel settings) : PageViewModel, IPageMenu
 {
+    int _back, _tab;
     public ChatSettingsViewModel Settings => settings;
     public override string Title => "Chat overlay";
     public override string? Subtitle => "Show your chat on stream.";
+
+    /// <summary>What the preview sits on, to see the look over different scenes. Only the page; OBS shows your scene.</summary>
+    public IReadOnlyList<string> Backs { get; } = ["Clear", "Green", "Dark", "Game"];
+    public int BackIndex { get => _back; set { if (Set(ref _back, Math.Clamp(value, 0, 3))) Raise(nameof(Back)); } }
+    public string Back => Backs[_back].ToLowerInvariant();
+
+    /// <summary>The settings on the right: Look, Motion or Data.</summary>
+    public IReadOnlyList<string> Tabs { get; } = ["Look", "Motion", "Data"];
+    public int TabIndex { get => _tab; set { if (Set(ref _tab, Math.Clamp(value, 0, 2))) { Raise(nameof(IsLook)); Raise(nameof(IsMotion)); Raise(nameof(IsData)); } } }
+    public bool IsLook => _tab == 0;
+    public bool IsMotion => _tab == 1;
+    public bool IsData => _tab == 2;
 
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {

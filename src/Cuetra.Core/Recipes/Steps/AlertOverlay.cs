@@ -909,6 +909,11 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           .g { display: block; height: 5em; margin: .2em 0 .1em; }
           .g img, .g canvas { height: 5em; width: auto; max-width: 100%; object-fit: contain; border-radius: .3em; }
           @keyframes in { from { opacity: 0; transform: translateY(.4em); } }
+          @keyframes fadein { from { opacity: 0; } }
+          @keyframes popin { from { opacity: 0; transform: scale(.6); } 70% { transform: scale(1.06); } }
+          .enter-fade .l { animation-name: fadein; animation-duration: .45s; }
+          .enter-pop .l { animation-name: popin; animation-duration: .35s; transform-origin: left center; }
+          .enter-none .l { animation: none; }
         </style>
         <div id="list"></div>
         <script src="/cuetra.js"></script>
@@ -930,6 +935,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             if (q.get('font')) document.body.style.setProperty('--font', q.get('font'));
             if (q.get('align') === 'right') document.body.style.setProperty('--align', 'flex-end');
             list.classList.toggle('bg', !!s.background);
+            for (const e of ['slide', 'fade', 'pop', 'none']) list.classList.toggle('enter-' + e, (q.get('enter') || s.enter || 'slide') === e);
             trim();
           }
           function trim() { while (list.children.length > s.max) list.firstElementChild.remove(); }

@@ -5264,14 +5264,190 @@
     </DataTemplate>
 
     <!-- Overlays > Chat overlay. The gear in the Chat window shows the same card under Chat overlay. -->
+    <!-- Overlays > Chat overlay, laid out like PNG Tuber: what shows on the left, a live preview in the middle, Look, Motion and Data on the right. -->
     <DataTemplate DataType="{x:Type vm:ChatOverlayPage}">
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="24,18,24,24">
+        <Grid Margin="24,18,24,16" TextElement.FontSize="13">
+            <Grid.Resources>
+                <DrawingBrush x:Key="ChatChecker" TileMode="Tile" Viewport="0,0,24,24" ViewportUnits="Absolute">
+                    <DrawingBrush.Drawing>
+                        <DrawingGroup>
+                            <GeometryDrawing Brush="#1D1D21" Geometry="M0,0 H24 V24 H0 Z" />
+                            <GeometryDrawing Brush="#26262B" Geometry="M0,0 H12 V12 H0 Z M12,12 H24 V24 H12 Z" />
+                        </DrawingGroup>
+                    </DrawingBrush.Drawing>
+                </DrawingBrush>
+            </Grid.Resources>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,12">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                    <Button Content="Add to OBS" Command="{Binding Settings.AddToObs}" Margin="0,0,8,0" ToolTip="Puts it in an OBS scene you pick. Cuetra keeps its link working, on one PC or two." />
+                    <Button Content="Copy browser source" Command="{Binding Settings.CopyOverlayUrl}" Style="{StaticResource PrimaryButton}" />
+                </StackPanel>
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-                <ContentPresenter Content="{Binding Settings}" ContentTemplate="{StaticResource CsOverlay}" MaxWidth="760" HorizontalAlignment="Left"
-                                  Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=StackPanel}}" />
-            </StackPanel>
-        </ScrollViewer>
+            </DockPanel>
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="210" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" MinWidth="240" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="280" />
+                </Grid.ColumnDefinitions>
+
+                <!-- What shows -->
+                <Border Style="{StaticResource Panel}" Padding="14,10" VerticalAlignment="Top">
+                    <StackPanel>
+                        <TextBlock Text="Pieces" Style="{StaticResource PanelTitle}" />
+                        <TextBlock Text="What each line shows." Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,8" />
+                        <DockPanel Margin="0,4">
+                            <TextBlock DockPanel.Dock="Right" Text="Always" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
+                            <TextBlock Text="&#xE8BD;" Style="{StaticResource Glyph}" FontSize="14" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Messages" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <DockPanel Margin="0,4">
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Settings.OverlayBadges}" AutomationProperties.Name="Badges" />
+                            <TextBlock Text="&#xE734;" Style="{StaticResource Glyph}" FontSize="14" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Badges" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <DockPanel Margin="0,4">
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Settings.OverlayPlatform}" AutomationProperties.Name="Platform dot" />
+                            <TextBlock Text="&#xE91F;" Style="{StaticResource Glyph}" FontSize="14" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Platform dot" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <DockPanel Margin="0,4">
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Settings.OverlayEvents}" AutomationProperties.Name="Event lines" />
+                            <TextBlock Text="&#xEA8F;" Style="{StaticResource Glyph}" FontSize="14" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Event lines" VerticalAlignment="Center" ToolTip="Raids, subs and other events that show in Chat" />
+                        </DockPanel>
+                        <DockPanel Margin="0,4">
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Settings.OverlayBackground}" AutomationProperties.Name="Box behind each line" />
+                            <TextBlock Text="&#xE7F8;" Style="{StaticResource Glyph}" FontSize="14" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Box behind lines" VerticalAlignment="Center" ToolTip="A dark box behind each line, so chat reads over a busy game" />
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Preview -->
+                <DockPanel Grid.Column="2">
+                    <Border DockPanel.Dock="Bottom" Style="{StaticResource Panel}" Padding="14,8" Margin="0,10,0,0">
+                        <DockPanel>
+                            <TextBlock Text="Moves" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Settings.OverlayEnters}" SelectedIndex="{Binding Settings.OverlayEnterIndex}" HorizontalAlignment="Left"
+                                     VerticalAlignment="Center" AutomationProperties.Name="How a new line comes in" />
+                        </DockPanel>
+                    </Border>
+                    <Border CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}" ClipToBounds="True" MinHeight="320">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{StaticResource ChatChecker}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Back}" Value="green"><Setter Property="Background" Value="#00B140" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding Back}" Value="dark"><Setter Property="Background" Value="#0E0E10" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding Back}" Value="game">
+                                        <Setter Property="Background">
+                                            <Setter.Value>
+                                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                    <GradientStop Color="#2B3A55" Offset="0" />
+                                                    <GradientStop Color="#3E2B4F" Offset="1" />
+                                                </LinearGradientBrush>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="12,12,12,0">
+                                <TextBlock DockPanel.Dock="Right" Text="400 x 600" Foreground="#CCFFFFFF" FontSize="12" VerticalAlignment="Center" ToolTip="The size Add to OBS uses" />
+                                <WrapPanel>
+                                    <Button Content="Test message" Command="{Binding Settings.TestOverlayMessage}" Margin="0,0,8,0" ToolTip="Sends a made-up message to OBS and here" />
+                                    <Button Content="Test event" Command="{Binding Settings.TestOverlayEvent}" ToolTip="Sends a made-up raid to OBS and here" />
+                                </WrapPanel>
+                            </DockPanel>
+                            <ListBox DockPanel.Dock="Bottom" Style="{StaticResource SegmentList}" ItemsSource="{Binding Backs}" SelectedIndex="{Binding BackIndex}" HorizontalAlignment="Left"
+                                     Margin="12,0,12,12" AutomationProperties.Name="Preview background" />
+                            <ItemsControl ItemsSource="{Binding Settings.OverlayPreview}" VerticalAlignment="Bottom" Margin="16,12" Focusable="False" AutomationProperties.Name="Chat overlay preview">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="Line" CornerRadius="6" Padding="8,4" Margin="0,0,0,5" HorizontalAlignment="Left" BorderThickness="0" BorderBrush="{Binding Accent}">
+                                            <TextBlock TextWrapping="Wrap" Foreground="White"
+                                                       FontSize="{Binding DataContext.Settings.OverlayPreviewSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                                                <Run Text="{Binding Dot, Mode=OneWay}" Foreground="{Binding PlatformColor}" /><Run Text="{Binding Name, Mode=OneWay}" Foreground="{Binding NameColor}" FontWeight="Bold" /><Run Text="{Binding Space, Mode=OneWay}" /><Run Text="{Binding Text, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding DataContext.Settings.OverlayBackground, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                                                <Setter TargetName="Line" Property="Background" Value="#B80E1016" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsEvent}" Value="True">
+                                                <Setter TargetName="Line" Property="BorderThickness" Value="3,0,0,0" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DockPanel>
+                    </Border>
+                </DockPanel>
+
+                <!-- Look, Motion, Data -->
+                <StackPanel Grid.Column="4">
+                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Tabs}" SelectedIndex="{Binding TabIndex}" HorizontalAlignment="Left" AutomationProperties.Name="Settings" />
+                    <Border Style="{StaticResource Panel}" Padding="14,10" Margin="0,8,0,0">
+                        <StackPanel>
+                            <StackPanel Visibility="{Binding IsLook, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="Look" Style="{StaticResource PanelTitle}" />
+                                <DockPanel Margin="0,10,0,0">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Settings.OverlaySize}" Style="{StaticResource Muted}" FontSize="13" Width="28" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <TextBlock Text="Text size" Width="84" VerticalAlignment="Center" />
+                                    <Slider Style="{StaticResource ValueSlider}" Minimum="12" Maximum="48" SmallChange="1" LargeChange="2" IsSnapToTickEnabled="True" TickFrequency="1"
+                                            Value="{Binding Settings.OverlaySize, Delay=150}" VerticalAlignment="Center" AutomationProperties.Name="Text size" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding Settings.OverlayThemeNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
+                                           Visibility="{Binding Settings.OverlayThemeNote, Converter={StaticResource NullToCollapsed}}" />
+                                <TextBlock Text="Colors and fonts come from a theme on Overlays &gt; Themes." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding IsMotion, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="Motion" Style="{StaticResource PanelTitle}" />
+                                <TextBlock Text="How lines come in: Moves, under the preview." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                <DockPanel Margin="0,12,0,0">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Settings.OverlayFade}" Style="{StaticResource Muted}" FontSize="13" Width="28" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <TextBlock Text="Fade out" Width="84" VerticalAlignment="Center" />
+                                    <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="300" SmallChange="5" LargeChange="15" IsSnapToTickEnabled="True" TickFrequency="5"
+                                            Value="{Binding Settings.OverlayFade, Delay=150}" VerticalAlignment="Center" AutomationProperties.Name="Fade out" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding Settings.OverlayFadeText}" Style="{StaticResource Muted}" FontSize="12" Margin="84,2,0,0" TextWrapping="Wrap" />
+                                <DockPanel Margin="0,12,0,0">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Settings.OverlayMax}" Style="{StaticResource Muted}" FontSize="13" Width="28" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <TextBlock Text="Lines" Width="84" VerticalAlignment="Center" />
+                                    <Slider Style="{StaticResource ValueSlider}" Minimum="1" Maximum="30" SmallChange="1" LargeChange="2" IsSnapToTickEnabled="True" TickFrequency="1"
+                                            Value="{Binding Settings.OverlayMax, Delay=150}" VerticalAlignment="Center" AutomationProperties.Name="Lines on screen" />
+                                </DockPanel>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding IsData, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="Data" Style="{StaticResource PanelTitle}" />
+                                <TextBlock Text="Browser source" Margin="0,10,0,4" />
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Open" Command="{Binding Settings.OpenOverlay}" Margin="6,0,0,0" ToolTip="Open it in your browser" />
+                                    <TextBox IsReadOnly="True" Text="{Binding Settings.OverlayUrl, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Chat overlay address" />
+                                </DockPanel>
+                                <TextBlock Text="Lines as data" Margin="0,12,0,4" />
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Copy" Command="{Binding Settings.CopyOverlayDataUrl}" Margin="6,0,0,0" />
+                                    <TextBox IsReadOnly="True" Text="{Binding Settings.OverlayDataUrl, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Chat overlay data address" />
+                                </DockPanel>
+                                <TextBlock Text="Your own pages can also listen for chat.line with cuetra.js." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Settings.OverlayMessage}" Foreground="{DynamicResource OkTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
+                                       Visibility="{Binding Settings.OverlayMessage, Converter={StaticResource NullToCollapsed}}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Grid>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:ChatSettingsViewModel}">

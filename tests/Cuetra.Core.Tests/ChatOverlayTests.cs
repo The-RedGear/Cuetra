@@ -88,4 +88,61 @@ public class ChatOverlayTests
             Assert.Contains("Browser source", page.OverlayMessage);
         }
     }
+
+    [Fact]
+    public async Task Test_lines_and_the_way_lines_come_in_reach_the_browser_source()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var seq = host.Overlay.Send("before", null);
+        host.ChatOverlay.Test(asEvent: false);
+        host.ChatOverlay.Test(asEvent: true);
+        var lines = host.ChatOverlay.Lines;
+        Assert.Equal(2, lines.Count);
+        Assert.Equal(("chat", "Cuetra"), (lines[0].Kind, lines[0].Name));
+        Assert.Equal(("event", "raid"), (lines[1].Kind, lines[1].EventKind));
+        Assert.Contains("chat.line", host.Overlay.EventsAfter(seq));
+
+        Assert.Contains("\"enter\":\"slide\"", Encoding.UTF8.GetString(host.Overlay.Route("GET /chat.json HTTP/1.1").Body));
+        var s = host.Look.Settings.Copy();
+        s.Overlay.Enter = "POP";
+        host.Look.Save(s);
+        Assert.Contains("\"enter\":\"pop\"", Encoding.UTF8.GetString(host.Overlay.Route("GET /chat.json HTTP/1.1").Body));
+        s.Overlay.Enter = "wobble";   // unknown: slides, as before
+        Assert.Equal("slide", s.Overlay.Normalized().Enter);
+        var page = Encoding.UTF8.GetString(host.Overlay.Route("GET /chat HTTP/1.1").Body);
+        Assert.Contains(".enter-pop .l", page);
+        Assert.Contains("'enter-' + e", page);
+
+        // Test lines are practice: clearing practice lines takes them away.
+        await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "moderation.chat-cleared", Simulated = true });
+        Assert.Empty(host.ChatOverlay.Lines);
+    }
+
+    [Fact]
+    public async Task The_chat_overlay_page_tests_lines_picks_a_move_and_a_preview_background()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = Assert.IsType<ChatOverlayPage>(shell.Find("Chat overlay").Page);
+            Assert.Equal("clear", page.Back);
+            page.BackIndex = 1;
+            Assert.Equal("green", page.Back);
+            Assert.True(page.IsLook);
+            page.TabIndex = 1;
+            Assert.True(page.IsMotion);
+            page.TabIndex = 2;
+            Assert.True(page.IsData);
+            Assert.EndsWith("/chat.json", page.Settings.OverlayDataUrl);
+
+            page.Settings.OverlayEnterIndex = 2;
+            Assert.Equal("pop", session.Host.Look.Settings.Overlay.Enter);
+            Assert.Equal(2, page.Settings.OverlayEnterIndex);
+
+            page.Settings.TestOverlayMessage.Execute(null);
+            await PresentationTests.Until(() => !page.Settings.OverlayPreviewIsSample);
+            Assert.Contains("test message", page.Settings.OverlayPreview.Last().Text);
+        }
+    }
 }

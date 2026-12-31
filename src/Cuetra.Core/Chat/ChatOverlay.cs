@@ -18,6 +18,9 @@ public sealed class ChatOverlaySettings
     public bool Background { get; set; } = true;
     /// <summary>Raids, subs and other events that show in Chat show on the overlay too.</summary>
     public bool Events { get; set; } = true;
+    /// <summary>How a new line comes in: slide (up from below), fade, pop or none.</summary>
+    public string Enter { get; set; } = "slide";
+    public static readonly string[] Enters = ["slide", "fade", "pop", "none"];
 
     public ChatOverlaySettings Copy() => (ChatOverlaySettings)MemberwiseClone();
 
@@ -27,6 +30,7 @@ public sealed class ChatOverlaySettings
         c.Max = Math.Clamp(c.Max, 1, 50);
         c.FadeSeconds = Math.Clamp(c.FadeSeconds, 0, 3600);
         c.Size = Math.Clamp(c.Size, 10, 72);
+        c.Enter = Enters.FirstOrDefault(e => string.Equals(e, c.Enter?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? "slide";
         return c;
     }
 }
@@ -85,7 +89,7 @@ public sealed class ChatOverlay : IDisposable
     static object Settings(ChatLookSettings s)
     {
         var o = (s.Overlay ?? new()).Normalized();
-        return new { max = o.Max, fade = o.FadeSeconds, size = o.Size, badges = o.Badges, platform = o.PlatformIcon, background = o.Background, removeDeleted = true };
+        return new { max = o.Max, fade = o.FadeSeconds, size = o.Size, badges = o.Badges, platform = o.PlatformIcon, background = o.Background, enter = o.Enter, removeDeleted = true };
     }
 
     void OnMessage(ChatMessage m)
@@ -127,6 +131,20 @@ public sealed class ChatOverlay : IDisposable
         var parts = new List<ChatOverlayPart> { new(ChatEvents.Headline(ev)) };
         if (said.Length > 0) parts.Add(new(said, Said: true));
         Add(new ChatOverlayLine(SimulatedGone.EventLine + ev.Id, "event", source, ev.Actor?.DisplayName ?? "", null, parts, Array.Empty<string>(), ev.At.ToUnixTimeMilliseconds(), kind), null, null, ev.Simulated);
+    }
+
+    /// <summary>
+    /// Sends a made-up line to the browser source and the preview, to see the look: a chat message, or an event
+    /// card like a raid. It counts as practice, so it goes when practice lines are cleared.
+    /// </summary>
+    public void Test(bool asEvent)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var id = "test-" + Guid.NewGuid().ToString("N")[..8];
+        var line = asEvent
+            ? new ChatOverlayLine(SimulatedGone.EventLine + id, "event", "twitch", "Cuetra", null, [new("Cuetra raided with 25 viewers"), new("This is a test event", Said: true)], Array.Empty<string>(), now, "raid")
+            : new ChatOverlayLine(id, "chat", "twitch", "Cuetra", "#FF6B3D", [new("This is a test message. Hi chat!")], Array.Empty<string>(), now);
+        Add(line, null, null, simulated: true);
     }
 
     void Add(ChatOverlayLine line, string? userId, string? login, bool simulated)
