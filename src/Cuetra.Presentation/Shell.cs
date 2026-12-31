@@ -515,6 +515,8 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         FirstWords = new FirstWordsViewModel(session, ui);
         Overlays = new OverlaysWorkspace(session, ui);
         var overlayNode = new NavNode("Workspace", Glyphs.Overlay, Overlays);
+        Canvases = new CanvasesPage(session, ui);
+        var canvasesNode = new NavNode("Canvases", Glyphs.Overlay, Canvases);
         var overlayThemesNode = new NavNode("Themes", Glyphs.Color, new OverlayThemesPage(session, ui));
         var firstWordsNode = new NavNode("First Words", Glyphs.Smile, FirstWords);
         var quotesNode = new NavNode("Quotes", Glyphs.Quote, new QuotesPage(session, ui));
@@ -597,7 +599,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode, currenciesNode) { Group = CommunityGroup };
         var moderationPlace = new NavNode("Moderation", Glyphs.Shield, spamPage, spamNode, wordFilterNode) { Group = CommunityGroup };
         // What viewers see on stream: browser sources and the credits roll.
-        var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, overlayNode.Page, overlayNode, overlayThemesNode, chatOverlayNode, creditsNode, pngTuberNode) { Group = LookGroup };
+        var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, canvasesNode.Page, canvasesNode, overlayNode, overlayThemesNode, chatOverlayNode, creditsNode, pngTuberNode) { Group = LookGroup };
         var speakPage = new VoiceSpeakPage(session.Host, ui);
         speakPage.Starters.Attach(session.Starters);
         var voiceSpeakNode = new NavNode("Speak", Glyphs.Chat, speakPage);
@@ -1097,6 +1099,9 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
     public RewardsPage Rewards { get; private set; } = null!;
     /// <summary>Overlays > Workspace: preview and test overlay pages.</summary>
     public OverlaysWorkspace Overlays { get; private set; } = null!;
+
+    /// <summary>Overlays > Canvases: the overlay editor.</summary>
+    public CanvasesPage Canvases { get; private set; } = null!;
     public SettingsViewModel Settings { get; }
     public ImportViewModel Import { get; }
     public ExportViewModel Export { get; }

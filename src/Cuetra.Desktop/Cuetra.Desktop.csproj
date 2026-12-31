@@ -1,7 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- A Windows version, so the Windows SDK projection ships: the Canvases stage uses WebView2's
+         composition control (handles drawn over the page), which captures the page through it.
+         Windows 10 1809, the oldest the WebView2 runtime itself supports. -->
+    <TargetFramework>net8.0-windows10.0.17763.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <!-- Windows Forms only for NotifyIcon, which shows Show notification as a Windows notification
          without a package. Its global usings are removed so WPF names stay unambiguous. -->

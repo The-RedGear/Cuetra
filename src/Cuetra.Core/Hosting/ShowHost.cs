@@ -1,3 +1,4 @@
+using Cuetra.Core.Overlays;
 using Cuetra.Core.Viewers;
 using Cuetra.Core.Goals;
 using Cuetra.Core.Icons;
@@ -111,6 +112,8 @@ public sealed class ShowHost : IAsyncDisposable
             return Task.CompletedTask;
         });
         Overlay.PngTubers = PngTubers;
+        Canvases = new CanvasStore(Paths.Canvases, Activity, deleted: Path.Combine(Paths.Backups, "Deleted"));
+        Overlay.Canvases = Canvases;
         // Viewer history subscribes before the recipes (and before the steps, which read it), so a run's own points and variables come after the line that set it off.
         ViewerHistory = new ViewerHistory(Paths.Root, Bus, Activity, time)
         {
@@ -202,6 +205,7 @@ public sealed class ShowHost : IAsyncDisposable
         Steps.Register(new Recipes.Steps.SpeechToTextStep(SpeechToText, Voice.SpeechToText.CaptionsStep));
         Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels));
         Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels, AudioLevels.GetStep));
+        Canvases.Lookup = name => Variables.GetGlobal(name) is { } g ? (true, g.Value) : Runtime.HostValues?.Invoke(name) is { } v ? (true, v) : (false, null);
         Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets) ?? PngTubers.Variable(name) ?? AudioLevels.Variable(name) ?? Watch.Variable(name);
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
@@ -406,6 +410,9 @@ public sealed class ShowHost : IAsyncDisposable
     /// <summary>The PNG Tuber avatar, the mic and its browser source (Overlays > PNG Tuber).</summary>
     /// <summary>Every PNG Tuber avatar, each its own folder in UserData/PngTuber.</summary>
     public global::Cuetra.Core.PngTuber.PngTuberAvatars PngTubers { get; }
+
+    /// <summary>Overlays > Canvases: browser sources made of layers, one link each.</summary>
+    public CanvasStore Canvases { get; }
 
     /// <summary>The PNG Tuber avatar on show: the page edits it and /pngtuber shows it.</summary>
     public global::Cuetra.Core.PngTuber.PngTuberService PngTuber => PngTubers.Shown;

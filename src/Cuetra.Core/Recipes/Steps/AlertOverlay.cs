@@ -491,7 +491,39 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             return ("200 OK", TypeOf(picture), System.IO.File.ReadAllBytes(picture));
         if (path.StartsWith("/o/", StringComparison.Ordinal) && Folder is { } folder && File(folder, path[3..]) is { } file)
             return ("200 OK", TypeOf(file), System.IO.File.ReadAllBytes(file));
+        if (path.StartsWith("/canvas/", StringComparison.Ordinal) && Canvases is { } canvases && CanvasRoute(canvases, path[8..]) is { } canvas)
+            return canvas;
         return Text("404 Not Found", "text/plain", "Not found");
+    }
+
+    /// <summary>The canvases made on Overlays > Canvases, each one browser source at /canvas/{id}.</summary>
+    public CanvasStore? Canvases { get; set; }
+
+    /// <summary>/canvas/{id}, its .json, its media, a code layer's page, and a project folder layer's files.</summary>
+    static (string Status, string Type, byte[] Body)? CanvasRoute(CanvasStore canvases, string rest)
+    {
+        var slash = rest.IndexOf('/');
+        var id = slash < 0 ? rest : rest[..slash];
+        if (slash < 0)
+        {
+            if (id.EndsWith(".json", StringComparison.Ordinal))
+                return canvases.Json(id[..^5]) is { } json ? Text("200 OK", "application/json", json) : Text("404 Not Found", "application/json", "{\"missing\":true}");
+            return canvases.Find(id) is null
+                ? Text("404 Not Found", "text/plain", "This canvas is not in Cuetra any more. Make it again on Overlays > Canvases, or remove this browser source.")
+                : Text("200 OK", "text/html", CanvasPage.Html);
+        }
+        var tail = rest[(slash + 1)..];
+        if (tail.StartsWith("media/", StringComparison.Ordinal) && canvases.MediaFile(id, tail) is { } media)
+            return ("200 OK", TypeOf(media), System.IO.File.ReadAllBytes(media));
+        if (tail.StartsWith("code/", StringComparison.Ordinal) && canvases.CodePage(id, tail[5..]) is { } code)
+            return Text("200 OK", "text/html", code);
+        if (tail.StartsWith("folder/", StringComparison.Ordinal))
+        {
+            var parts = tail[7..].Split('/', 2);
+            if (canvases.FolderFile(id, parts[0], parts.Length > 1 ? parts[1] : "") is { } file)
+                return ("200 OK", TypeOf(file), System.IO.File.ReadAllBytes(file));
+        }
+        return null;
     }
 
     /// <summary>The page behind an overlay id from OverlayTheme.Overlays.</summary>
@@ -540,7 +572,11 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         ".wav" => "audio/wav",
         ".ogg" => "audio/ogg",
         ".webm" => "video/webm",
-        ".mp4" => "video/mp4",
+        ".mp4" or ".m4v" => "video/mp4",
+        ".mov" => "video/quicktime",
+        ".m4a" or ".aac" => "audio/mp4",
+        ".flac" => "audio/flac",
+        ".bmp" => "image/bmp",
         ".woff2" => "font/woff2",
         ".woff" => "font/woff",
         ".ttf" => "font/ttf",

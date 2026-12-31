@@ -1,0 +1,246 @@
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Cuetra.Presentation;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace Cuetra.Desktop.Views;
+
+/// <summary>
+/// Glue for Overlays > Canvases. Keys (on the page: shortcuts go to the page, never while you type in a
+/// box), Stage (on the canvas-sized surface over the stage: the mouse in canvas pixels, Ctrl+wheel zooms,
+/// files dropped on it become layers) and Zoomer (on the stage's scroller: sizes the stage to fit, or to
+/// the zoom picked). Everything they do is decided in <see cref="CanvasesPage"/>.
+/// </summary>
+public static class CanvasViews
+{
+    static CanvasesPage? PageOf(object? sender) => (sender as FrameworkElement)?.DataContext as CanvasesPage;
+
+    public static readonly DependencyProperty KeysProperty = DependencyProperty.RegisterAttached(
+        "Keys", typeof(bool), typeof(CanvasViews), new PropertyMetadata(false, OnKeys));
+    public static bool GetKeys(DependencyObject d) => (bool)d.GetValue(KeysProperty);
+    public static void SetKeys(DependencyObject d, bool value) => d.SetValue(KeysProperty, value);
+
+    static void OnKeys(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement f || e.NewValue is not true) return;
+        f.PreviewKeyDown += (s, a) =>
+        {
+            if (a.Handled || PageOf(f) is not { IsEditing: true } page) return;
+            var focused = Keyboard.FocusedElement as DependencyObject;
+            if (focused is not null && EditKeysHost.IsTyping(focused)) return;
+            var key = a.Key == Key.System ? a.SystemKey : a.Key;
+            var mods = Keyboard.Modifiers;
+            // Arrows and Delete belong to a list or slider that has focus, unless the stage does.
+            if (focused is not null && !GetStage(focused) && key is Key.Left or Key.Right or Key.Up or Key.Down && focused is not Button) return;
+            if (page.Key(key.ToString(), mods.HasFlag(ModifierKeys.Control), mods.HasFlag(ModifierKeys.Shift), mods.HasFlag(ModifierKeys.Alt)))
+                a.Handled = true;
+        };
+    }
+
+    public static readonly DependencyProperty StageProperty = DependencyProperty.RegisterAttached(
+        "Stage", typeof(bool), typeof(CanvasViews), new PropertyMetadata(false, OnStage));
+    public static bool GetStage(DependencyObject d) => (bool)d.GetValue(StageProperty);
+    public static void SetStage(DependencyObject d, bool value) => d.SetValue(StageProperty, value);
+
+    static void OnStage(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement f || e.NewValue is not true) return;
+        f.Focusable = true;
+        f.AllowDrop = true;
+        f.MouseLeftButtonDown += (_, a) =>
+        {
+            f.Focus();
+            var at = a.GetPosition(f);
+            if (PageOf(f)?.StagePress(at.X, at.Y) == true) f.CaptureMouse();
+            a.Handled = true;
+        };
+        f.MouseMove += (_, a) =>
+        {
+            if (!f.IsMouseCaptured) return;
+            var at = a.GetPosition(f);
+            var mods = Keyboard.Modifiers;
+            PageOf(f)?.StageDrag(at.X, at.Y, mods.HasFlag(ModifierKeys.Shift), mods.HasFlag(ModifierKeys.Alt));
+        };
+        f.MouseLeftButtonUp += (_, _) =>
+        {
+            f.ReleaseMouseCapture();
+            PageOf(f)?.StageRelease();
+        };
+        f.LostMouseCapture += (_, _) => PageOf(f)?.StageRelease();
+        f.DragOver += (_, a) =>
+        {
+            a.Effects = a.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            a.Handled = true;
+        };
+        f.Drop += (_, a) =>
+        {
+            if (PageOf(f) is not { } page || a.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+            var at = a.GetPosition(f);
+            foreach (var file in files.Where(File.Exists)) page.AddFile(file, at.X, at.Y);
+            a.Handled = true;
+        };
+    }
+
+    /// <summary>The margin around the stage inside its scroller, in Pages.xaml too.</summary>
+    const double StageRoom = 40;
+
+    public static readonly DependencyProperty ZoomerProperty = DependencyProperty.RegisterAttached(
+        "Zoomer", typeof(bool), typeof(CanvasViews), new PropertyMetadata(false, OnZoomer));
+    public static bool GetZoomer(DependencyObject d) => (bool)d.GetValue(ZoomerProperty);
+    public static void SetZoomer(DependencyObject d, bool value) => d.SetValue(ZoomerProperty, value);
+
+    /// <summary>On the ScrollViewer around the stage; its content is sized to the canvas times the zoom.</summary>
+    static void OnZoomer(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not ScrollViewer sv || e.NewValue is not true) return;
+        CanvasesPage? watched = null;
+        void Size()
+        {
+            if (PageOf(sv) is not { } page || sv.Content is not FrameworkElement stage) return;
+            // Room around the canvas for the turn dot above it and the handles on its edges.
+            var room = new Size(Math.Max(40, sv.ActualWidth - 2 * StageRoom), Math.Max(40, sv.ActualHeight - 2 * StageRoom));
+            var fit = Math.Min(room.Width / page.CanvasWidth, room.Height / page.CanvasHeight);
+            if (fit > 0 && double.IsFinite(fit)) page.FitScale = fit;
+            var scale = page.Zoom ?? fit;
+            if (scale <= 0 || !double.IsFinite(scale)) return;
+            stage.Width = Math.Floor(page.CanvasWidth * scale);
+            stage.Height = Math.Floor(page.CanvasHeight * scale);
+            page.StageZoom = 1 / scale;
+        }
+        void Watch(object? s, PropertyChangedEventArgs a)
+        {
+            if (a.PropertyName is nameof(CanvasesPage.Zoom) or nameof(CanvasesPage.CanvasWidth) or nameof(CanvasesPage.CanvasHeight) or nameof(CanvasesPage.IsEditing))
+                sv.Dispatcher.BeginInvoke(Size);
+        }
+        void Attach()
+        {
+            if (watched is not null) watched.PropertyChanged -= Watch;
+            watched = PageOf(sv);
+            if (watched is not null) watched.PropertyChanged += Watch;
+            Size();
+        }
+        sv.SizeChanged += (_, _) => Size();
+        sv.DataContextChanged += (_, _) => Attach();
+        sv.Loaded += (_, _) => Attach();
+        sv.Unloaded += (_, _) => { if (watched is not null) watched.PropertyChanged -= Watch; watched = null; };
+        sv.PreviewMouseWheel += (_, a) =>
+        {
+            if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || PageOf(sv) is not { } page) return;
+            page.Key(a.Delta > 0 ? "OemPlus" : "OemMinus", ctrl: true, shift: false, alt: false);
+            a.Handled = true;
+        };
+    }
+}
+
+/// <summary>
+/// The stage's picture: the canvas's own browser source in WebView2 (Chromium, like OBS), drawn into WPF
+/// so the handles can sit on top. The page is told every change straight away, so dragging is smooth.
+/// </summary>
+public sealed class CanvasWeb : Border
+{
+    readonly TextBlock _note = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24), TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    WebView2CompositionControl? _web;
+    CanvasesPage? _vm;
+    string? _loaded;
+    bool _starting, _broken, _ready;
+
+    public CanvasWeb()
+    {
+        _note.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        Child = _note;
+        IsHitTestVisible = false;
+        DataContextChanged += (_, e) => Attach(e.NewValue as CanvasesPage);
+        Loaded += (_, _) => Attach(DataContext as CanvasesPage);
+        Unloaded += (_, _) => Attach(null);
+    }
+
+    void Attach(CanvasesPage? vm)
+    {
+        if (ReferenceEquals(vm, _vm)) return;
+        if (_vm is not null) _vm.PropertyChanged -= Changed;
+        _vm = vm;
+        if (vm is null) return;
+        vm.PropertyChanged += Changed;
+        Load();
+    }
+
+    void Changed(object? s, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(CanvasesPage.StageUrl): Load(); break;
+            case nameof(CanvasesPage.StageJson): Push(); break;
+            case nameof(CanvasesPage.Reloads): if (_web?.CoreWebView2 is { } core) { _ready = false; core.Reload(); } break;
+        }
+    }
+
+    async void Load()
+    {
+        if (_vm is not { IsEditing: true } vm || _broken) return;
+        try
+        {
+            if (_web is null && !_starting) await StartAsync();
+            if (_web?.CoreWebView2 is not { } core || _loaded == vm.StageUrl) return;
+            _loaded = vm.StageUrl;
+            _ready = false;
+            core.Navigate(vm.StageUrl);
+        }
+        catch (Exception ex) { Fail(ex); }
+    }
+
+    async void Push()
+    {
+        if (!_ready || _web?.CoreWebView2 is null || _vm is null || _vm.StageJson.Length == 0) return;
+        try { await _web.ExecuteScriptAsync("window.cuetraCanvas && cuetraCanvas.apply(" + _vm.StageJson + ")"); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+    }
+
+    async Task StartAsync()
+    {
+        _starting = true;
+        try
+        {
+            try { CoreWebView2Environment.GetAvailableBrowserVersionString(); }
+            catch (WebView2RuntimeNotFoundException)
+            {
+                _broken = true;
+                _note.Text = "The stage needs the Microsoft Edge WebView2 Runtime, which comes with Windows 11. Install it from Microsoft's WebView2 page, then reopen Cuetra. Copy browser source still works.";
+                return;
+            }
+            var env = await OverlayPreview.BrowserAsync(_vm!.StoreFolder);
+            var web = new WebView2CompositionControl { DefaultBackgroundColor = System.Drawing.Color.Transparent };
+            Child = web;
+            await web.EnsureCoreWebView2Async(env);
+            var core = web.CoreWebView2;
+            core.Settings.IsZoomControlEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            core.NavigationCompleted += (_, a) =>
+            {
+                _ready = a.IsSuccess;
+                if (a.IsSuccess) Push();
+                else if (_vm is not null) _vm.Message = $"The stage could not load the canvas ({a.WebErrorStatus}). Browser sources still work; reopen the canvas to try again.";
+            };
+            core.NewWindowRequested += (_, a) => a.Handled = true;
+            core.ProcessFailed += (_, _) => { _ready = false; _loaded = null; if (_vm is not null) _vm.Message = "The stage's browser stopped. Open the canvas again."; };
+            _web = web;
+        }
+        catch (Exception ex) { Fail(ex); }
+        finally { _starting = false; }
+    }
+
+    void Fail(Exception ex)
+    {
+        _broken = true;
+        _web = null;
+        Child = _note;
+        _note.Text = $"The stage could not start: {ex.Message}. Copy browser source and Open in browser still work.";
+        if (_vm is not null) _vm.Message = _note.Text;
+    }
+}

@@ -37,6 +37,7 @@ public static class PageNames
         ["Currencies"] = ([], "viewers points coins loyalty"),
         ["Spam filter"] = ([], "viewers links caps ban timeout"),
         ["Word filter"] = ([], "viewers spam swear bad words bleep slurs"),
+        ["Canvases"] = (["Overlay editor"], "overlay editor layers scene browser source streamelements alerts pictures gif video"),
         ["Workspace"] = ([], "html browser source"),
         ["Themes"] = ([], "style skins"),
         ["Chat overlay"] = (["Chat overlay for OBS"], "settings chat browser source"),

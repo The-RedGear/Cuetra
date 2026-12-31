@@ -1,0 +1,482 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Cuetra.Core.Activity;
+using Cuetra.Core.Storage;
+using Cuetra.Core.Templating;
+
+namespace Cuetra.Core.Overlays;
+
+/// <summary>
+/// One thing on a canvas: a picture or GIF, a video, a sound, text, a shape, your own HTML/CSS/JS, a
+/// project folder with an index.html, or a web page. X and Y are its top left corner before it turns;
+/// it turns and flips around its middle, like CSS.
+/// </summary>
+public sealed class CanvasLayer
+{
+    public string Id { get; set; } = NewId();
+    public string Name { get; set; } = "";
+    public string Kind { get; set; } = CanvasKinds.Text;
+
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double W { get; set; } = 400;
+    public double H { get; set; } = 200;
+    public double Rotation { get; set; }
+    public bool FlipX { get; set; }
+    public bool FlipY { get; set; }
+    public double Opacity { get; set; } = 1;
+    public string Blend { get; set; } = "normal";
+    public bool Hidden { get; set; }
+    public bool Locked { get; set; }
+
+    /// <summary>Picture, video, sound: the file in the canvas's media folder (media/x.png).</summary>
+    public string? File { get; set; }
+    /// <summary>Picture and video: contain, cover or fill.</summary>
+    public string Fit { get; set; } = "contain";
+    public bool Loop { get; set; } = true;
+    public bool Muted { get; set; }
+    public double Volume { get; set; } = 1;
+
+    /// <summary>Text: takes %variables%, filled in live.</summary>
+    public string? Text { get; set; }
+    public string Font { get; set; } = "Poppins";
+    public double Size { get; set; } = 64;
+    public string Color { get; set; } = "#FFFFFF";
+    public bool Bold { get; set; } = true;
+    public bool Italic { get; set; }
+    public string Align { get; set; } = "center";
+    public bool Shadow { get; set; } = true;
+
+    /// <summary>Shape: rect or ellipse.</summary>
+    public string Shape { get; set; } = "rect";
+    public string Fill { get; set; } = "#FF6B3D";
+    public double Corner { get; set; }
+    public string Border { get; set; } = "#FFFFFF";
+    public double BorderWidth { get; set; }
+
+    /// <summary>Code: your own page, with cuetra.js loaded so Cuetra.on(...) works.</summary>
+    public string? Html { get; set; }
+    public string? Css { get; set; }
+    public string? Js { get; set; }
+
+    /// <summary>Project folder: a folder anywhere on this PC, and the page in it to open.</summary>
+    public string? Folder { get; set; }
+    public string Start { get; set; } = "index.html";
+
+    /// <summary>Web page: an http or https address.</summary>
+    public string? Url { get; set; }
+
+    public static string NewId() => Guid.NewGuid().ToString("n")[..8];
+
+    public CanvasLayer Copy() => (CanvasLayer)MemberwiseClone();
+}
+
+/// <summary>The kinds of layer, the files each takes, and how big a new one starts.</summary>
+public static class CanvasKinds
+{
+    public const string Picture = "picture", Video = "video", Sound = "sound", Text = "text", Shape = "shape",
+        Code = "code", Folder = "folder", Page = "page";
+
+    public static readonly IReadOnlyList<string> All = [Picture, Video, Sound, Text, Shape, Code, Folder, Page];
+
+    public static readonly string[] PictureFiles = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".apng", ".svg", ".bmp"];
+    public static readonly string[] VideoFiles = [".mp4", ".webm", ".mov", ".m4v"];
+    public static readonly string[] SoundFiles = [".mp3", ".wav", ".ogg", ".m4a", ".flac", ".aac"];
+
+    /// <summary>What a file becomes when you drop or add it: picture, video or sound. Null for anything else.</summary>
+    public static string? ForFile(string path)
+    {
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        return PictureFiles.Contains(ext) ? Picture : VideoFiles.Contains(ext) ? Video : SoundFiles.Contains(ext) ? Sound : null;
+    }
+
+    public static string Title(string kind) => kind switch
+    {
+        Picture => "Picture", Video => "Video", Sound => "Sound", Text => "Text", Shape => "Shape",
+        Code => "HTML, CSS, JS", Folder => "Project folder", Page => "Web page", _ => kind,
+    };
+
+    public static readonly IReadOnlyList<string> Blends = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "difference", "plus-lighter"];
+    public static readonly IReadOnlyList<string> Fits = ["contain", "cover", "fill"];
+    public static readonly IReadOnlyList<string> Aligns = ["left", "center", "right"];
+}
+
+/// <summary>A canvas: one browser source, any size, with any number of layers. Bottom layer first.</summary>
+public sealed class CanvasFile
+{
+    public int Version { get; set; } = 1;
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int Width { get; set; } = OverlayLibrary.DefaultWidth;
+    public int Height { get; set; } = OverlayLibrary.DefaultHeight;
+    public List<CanvasLayer> Layers { get; set; } = new();
+
+    public CanvasFile Copy()
+    {
+        var c = (CanvasFile)MemberwiseClone();
+        c.Layers = Layers.Select(l => l.Copy()).ToList();
+        return c;
+    }
+}
+
+/// <summary>
+/// Every canvas, in UserData/Canvases: a folder each, with canvas.json and a media folder holding copies
+/// of the pictures, videos and sounds on it, so a canvas never breaks when the file it came from moves.
+/// Served at /canvas/{id}.
+/// </summary>
+public sealed class CanvasStore
+{
+    public const string Category = "canvases";
+    public const string FileName = "canvas.json";
+    public const int MostLayers = 500;
+    public const int SmallestSide = 16, BiggestSide = 8192;
+
+    readonly string _folder;
+    readonly string? _deleted;
+    readonly ActivityLog _activity;
+    readonly object _gate = new();
+    readonly Dictionary<string, CanvasFile> _canvases = new(StringComparer.Ordinal);
+    /// <summary>Canvases whose canvas.json could not be read. They are listed and served empty, and nothing is saved over them.</summary>
+    readonly HashSet<string> _broken = new(StringComparer.Ordinal);
+
+    public CanvasStore(string folder, ActivityLog activity, string? deleted = null)
+    {
+        _folder = Path.GetFullPath(folder);
+        _deleted = deleted;
+        _activity = activity;
+        Load();
+    }
+
+    /// <summary>UserData/Canvases.</summary>
+    public string Folder => _folder;
+
+    /// <summary>Something about a canvas changed: its id, or null for the list.</summary>
+    public event Action<string?>? Changed;
+
+    /// <summary>Fills in %variables% in text layers: global variables, then values Cuetra keeps (goals, voice...).</summary>
+    public Func<string, (bool Found, object? Value)>? Lookup { get; set; }
+
+    public IReadOnlyList<CanvasFile> All
+    {
+        get { lock (_gate) return _canvases.Values.OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).Select(c => c.Copy()).ToList(); }
+    }
+
+    public CanvasFile? Find(string id) { lock (_gate) return _canvases.TryGetValue(id, out var c) ? c.Copy() : null; }
+
+    public bool IsBroken(string id) { lock (_gate) return _broken.Contains(id); }
+
+    public string FolderOf(string id) => Path.Combine(_folder, id);
+    public string MediaFolderOf(string id) => Path.Combine(_folder, id, "media");
+
+    void Load()
+    {
+        lock (_gate)
+        {
+            _canvases.Clear();
+            _broken.Clear();
+            if (!Directory.Exists(_folder)) return;
+            foreach (var dir in Directory.GetDirectories(_folder))
+            {
+                var id = Path.GetFileName(dir);
+                var file = Path.Combine(dir, FileName);
+                if (!System.IO.File.Exists(file)) continue;
+                try
+                {
+                    var c = AtomicFile.ReadJson<CanvasFile>(file) ?? throw new JsonException("the file is empty");
+                    c.Id = id;
+                    Normalize(c);
+                    _canvases[id] = c;
+                }
+                catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+                {
+                    _broken.Add(id);
+                    _canvases[id] = new CanvasFile { Id = id, Name = id };
+                    _activity.Error(Category, $"Canvases/{id}/{FileName} could not be read ({ex.Message}). It shows empty and is not saved over until the file is fixed or deleted.");
+                }
+            }
+        }
+    }
+
+    static void Normalize(CanvasFile c)
+    {
+        if (string.IsNullOrWhiteSpace(c.Name)) c.Name = "Canvas";
+        c.Width = Math.Clamp(c.Width, SmallestSide, BiggestSide);
+        c.Height = Math.Clamp(c.Height, SmallestSide, BiggestSide);
+        c.Layers ??= new();
+        c.Layers.RemoveAll(l => l is null);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var l in c.Layers)
+        {
+            if (string.IsNullOrWhiteSpace(l.Id) || !seen.Add(l.Id)) { l.Id = CanvasLayer.NewId(); seen.Add(l.Id); }
+            if (!CanvasKinds.All.Contains(l.Kind)) l.Kind = CanvasKinds.Text;
+            if (string.IsNullOrWhiteSpace(l.Name)) l.Name = CanvasKinds.Title(l.Kind);
+            l.W = Math.Clamp(double.IsFinite(l.W) ? l.W : 400, 1, BiggestSide * 2);
+            l.H = Math.Clamp(double.IsFinite(l.H) ? l.H : 200, 1, BiggestSide * 2);
+            l.X = double.IsFinite(l.X) ? l.X : 0;
+            l.Y = double.IsFinite(l.Y) ? l.Y : 0;
+            l.Rotation = double.IsFinite(l.Rotation) ? ((l.Rotation + 180) % 360 + 360) % 360 - 180 : 0;
+            l.Opacity = Math.Clamp(double.IsFinite(l.Opacity) ? l.Opacity : 1, 0, 1);
+            l.Volume = Math.Clamp(double.IsFinite(l.Volume) ? l.Volume : 1, 0, 1);
+            l.Size = Math.Clamp(double.IsFinite(l.Size) ? l.Size : 64, 4, 1000);
+            l.Corner = Math.Max(0, double.IsFinite(l.Corner) ? l.Corner : 0);
+            l.BorderWidth = Math.Clamp(double.IsFinite(l.BorderWidth) ? l.BorderWidth : 0, 0, 500);
+            if (!CanvasKinds.Blends.Contains(l.Blend)) l.Blend = "normal";
+            if (!CanvasKinds.Fits.Contains(l.Fit)) l.Fit = "contain";
+            if (!CanvasKinds.Aligns.Contains(l.Align)) l.Align = "center";
+            if (l.Shape is not ("rect" or "ellipse")) l.Shape = "rect";
+            if (string.IsNullOrWhiteSpace(l.Start)) l.Start = "index.html";
+            if (string.IsNullOrWhiteSpace(l.Font)) l.Font = "Poppins";
+        }
+        if (c.Layers.Count > MostLayers) c.Layers.RemoveRange(MostLayers, c.Layers.Count - MostLayers);
+    }
+
+    /// <summary>Makes a new, empty canvas.</summary>
+    public CanvasFile New(string name, int width = OverlayLibrary.DefaultWidth, int height = OverlayLibrary.DefaultHeight)
+    {
+        name = name.Trim();
+        if (name.Length == 0) throw new ArgumentException("Give the canvas a name.");
+        string id;
+        do id = Guid.NewGuid().ToString("n")[..8]; while (Directory.Exists(FolderOf(id)));
+        var c = new CanvasFile { Id = id, Name = name, Width = width, Height = height };
+        Normalize(c);
+        Directory.CreateDirectory(MediaFolderOf(id));
+        Write(c);
+        lock (_gate) _canvases[id] = c.Copy();
+        _activity.Info(Category, $"Made a new canvas, {name}, {c.Width} x {c.Height}.");
+        Changed?.Invoke(null);
+        return c;
+    }
+
+    /// <summary>Saves a canvas: the whole of it, as the editor has it. Returns what is wrong, or null.</summary>
+    public string? Save(CanvasFile canvas)
+    {
+        var c = canvas.Copy();
+        lock (_gate)
+        {
+            if (!_canvases.ContainsKey(c.Id)) return $"{c.Name} is not a canvas any more. It may have been deleted.";
+            if (_broken.Contains(c.Id)) return $"Canvases/{c.Id}/{FileName} could not be read, so it is not saved over. Fix or delete that file first.";
+        }
+        Normalize(c);
+        try { Write(c); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _activity.Error(Category, $"Could not save the canvas {c.Name} ({ex.Message}).");
+            return $"Could not save {c.Name}: {ex.Message}";
+        }
+        bool renamed;
+        lock (_gate)
+        {
+            renamed = _canvases[c.Id].Name != c.Name;
+            _canvases[c.Id] = c;
+        }
+        Changed?.Invoke(renamed ? null : c.Id);
+        return null;
+    }
+
+    void Write(CanvasFile c)
+    {
+        Directory.CreateDirectory(FolderOf(c.Id));
+        AtomicFile.WriteJson(Path.Combine(FolderOf(c.Id), FileName), c);
+    }
+
+    /// <summary>Makes a copy of a canvas, its media too, named "... copy".</summary>
+    public CanvasFile Duplicate(string id)
+    {
+        var from = Find(id) ?? throw new InvalidOperationException("That canvas is not there any more.");
+        var copy = New(from.Name + " copy", from.Width, from.Height);
+        var media = MediaFolderOf(id);
+        if (Directory.Exists(media))
+            foreach (var f in Directory.GetFiles(media)) System.IO.File.Copy(f, Path.Combine(MediaFolderOf(copy.Id), Path.GetFileName(f)), overwrite: false);
+        copy.Layers = from.Layers.Select(l => l.Copy()).ToList();
+        Save(copy);
+        return copy;
+    }
+
+    /// <summary>Deletes a canvas: its folder goes to UserData/Backups/Deleted. Returns where, or null.</summary>
+    public string? Delete(string id)
+    {
+        CanvasFile? c;
+        lock (_gate) { if (!_canvases.Remove(id, out c)) return null; _broken.Remove(id); }
+        string? into = null;
+        var dir = FolderOf(id);
+        if (Directory.Exists(dir))
+        {
+            try
+            {
+                if (_deleted is not null)
+                {
+                    into = Path.Combine(_deleted, $"Canvas-{id}-{DateTime.Now:yyyyMMdd-HHmmss}");
+                    Directory.CreateDirectory(_deleted);
+                    Directory.Move(dir, into);
+                }
+                else Directory.Delete(dir, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                _activity.Warn(Category, $"Deleted the canvas {c.Name}, but its folder Canvases/{id} could not be moved ({e.Message}). It comes back after a restart until you delete that folder.");
+                into = null;
+            }
+        }
+        _activity.Info(Category, into is null ? $"Deleted the canvas {c.Name}." : $"Deleted the canvas {c.Name}. Its folder is in {into} if you want it back.");
+        Changed?.Invoke(null);
+        return into;
+    }
+
+    /// <summary>
+    /// Copies a picture, video or sound into the canvas's media folder and returns its path there
+    /// (media/name.png). A file with that name and the same bytes is reused; a different one gets a number.
+    /// </summary>
+    public string AddMedia(string id, string source)
+    {
+        if (!System.IO.File.Exists(source)) throw new FileNotFoundException($"{Path.GetFileName(source)} is not there any more.", source);
+        var media = MediaFolderOf(id);
+        Directory.CreateDirectory(media);
+        var stem = Clean(Path.GetFileNameWithoutExtension(source));
+        var ext = Path.GetExtension(source).ToLowerInvariant();
+        var name = stem + ext;
+        for (var n = 2; System.IO.File.Exists(Path.Combine(media, name)); n++)
+        {
+            if (SameBytes(Path.Combine(media, name), source)) return "media/" + name;
+            name = $"{stem}-{n}{ext}";
+        }
+        System.IO.File.Copy(source, Path.Combine(media, name));
+        return "media/" + name;
+    }
+
+    static string Clean(string stem)
+    {
+        var s = new string(stem.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '-').ToArray()).Trim('-');
+        while (s.Contains("--")) s = s.Replace("--", "-");
+        return s.Length == 0 ? "file" : s.Length > 60 ? s[..60] : s;
+    }
+
+    static bool SameBytes(string a, string b)
+    {
+        var (fa, fb) = (new FileInfo(a), new FileInfo(b));
+        if (fa.Length != fb.Length) return false;
+        using var sa = fa.OpenRead();
+        using var sb = fb.OpenRead();
+        return SHA256.HashData(sa).AsSpan().SequenceEqual(SHA256.HashData(sb));
+    }
+
+    /// <summary>The full path of a layer's media file, never outside the canvas's media folder.</summary>
+    public string? MediaFile(string id, string? relative)
+    {
+        if (string.IsNullOrEmpty(relative) || !relative.StartsWith("media/", StringComparison.Ordinal)) return null;
+        return Inside(MediaFolderOf(id), relative[6..]);
+    }
+
+    /// <summary>A file inside a folder, never outside it (no .., no other drive). Null when it is not there.</summary>
+    public static string? Inside(string folder, string relative)
+    {
+        if (relative.Length == 0 || relative.EndsWith('/')) relative += "index.html";
+        var root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        string full;
+        try { full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar))); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+        return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(full) ? full : null;
+    }
+
+    // ------------------------------------------------------------------ what the browser source gets
+
+    /// <summary>
+    /// What /canvas/{id}.json answers: the size and every layer, text filled in, files as addresses.
+    /// Null when there is no such canvas. The editor sends the same shape straight to its stage.
+    /// </summary>
+    public string? Json(string id, bool editing = false)
+    {
+        var c = Find(id);
+        return c is null ? null : Json(c, editing);
+    }
+
+    public string Json(CanvasFile c, bool editing = false)
+    {
+        var missing = new List<string>();
+        var layers = c.Layers.Select(l => Payload(c.Id, l, missing, editing)).ToList();
+        var body = JsonSerializer.Serialize(new { w = c.Width, h = c.Height, layers });
+        var rev = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body)))[..12];
+        if (missing.Count > 0 && !editing) WarnMissing(c, missing);   // the editor shows it under the text box instead
+        return body.Insert(1, $"\"rev\":\"{rev}\",");
+    }
+
+    readonly Dictionary<string, string> _warned = new(StringComparer.Ordinal);
+
+    void WarnMissing(CanvasFile c, List<string> missing)
+    {
+        var key = string.Join(",", missing.Distinct().OrderBy(m => m));
+        lock (_warned)
+        {
+            if (_warned.TryGetValue(c.Id, out var was) && was == key) return;
+            _warned[c.Id] = key;
+        }
+        _activity.Warn(Category, $"Canvas {c.Name}: unknown variable(s) {string.Join(", ", missing.Distinct().Select(m => $"%{m}%"))} in a text layer. Set it with a Set variable step, or change the text.");
+    }
+
+    object Payload(string canvas, CanvasLayer l, List<string> missing, bool editing)
+    {
+        string? src = l.Kind switch
+        {
+            CanvasKinds.Picture or CanvasKinds.Video or CanvasKinds.Sound when l.File is { Length: > 0 } f => $"/canvas/{canvas}/{Uri.EscapeDataString(f).Replace("%2F", "/")}",
+            CanvasKinds.Code => $"/canvas/{canvas}/code/{l.Id}?v={Hash((l.Html ?? "") + "\n" + (l.Css ?? "") + "\n" + (l.Js ?? ""))}",
+            CanvasKinds.Folder when l.Folder is { Length: > 0 } => $"/canvas/{canvas}/folder/{l.Id}/{string.Join("/", l.Start.Split('/').Select(Uri.EscapeDataString))}",
+            CanvasKinds.Page when IsWebAddress(l.Url) => l.Url,
+            _ => null,
+        };
+        string? text = null;
+        if (l.Kind == CanvasKinds.Text)
+        {
+            var raw = l.Text ?? "";
+            if (raw.Contains('%') && Lookup is { } look)
+            {
+                text = Template.Render(raw, look, out var m);
+                missing.AddRange(m);
+            }
+            else text = raw;
+        }
+        string F(double v) => Math.Round(v, 2).ToString(CultureInfo.InvariantCulture);
+        return new
+        {
+            id = l.Id, kind = l.Kind, x = Math.Round(l.X, 2), y = Math.Round(l.Y, 2), w = Math.Round(l.W, 2), h = Math.Round(l.H, 2),
+            rot = Math.Round(l.Rotation, 2), fx = l.FlipX, fy = l.FlipY, op = Math.Round(l.Opacity, 3), blend = l.Blend, hidden = l.Hidden,
+            src, fit = l.Fit, loop = l.Loop, muted = l.Muted || editing, volume = Math.Round(l.Volume, 3),
+            text, font = l.Font, fontCss = OverlayFonts.FaceCss(l.Font), size = Math.Round(l.Size, 2), color = l.Color, bold = l.Bold, italic = l.Italic, align = l.Align, shadow = l.Shadow,
+            shape = l.Shape, fill = l.Fill, corner = Math.Round(l.Corner, 2), border = l.Border, borderWidth = Math.Round(l.BorderWidth, 2),
+            name = editing ? l.Name : null,
+        };
+    }
+
+    public static bool IsWebAddress(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps);
+
+    static string Hash(string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s)))[..10];
+
+    /// <summary>The page a code layer runs in: your HTML, your CSS and your script, with cuetra.js first.</summary>
+    public string? CodePage(string canvas, string layer)
+    {
+        var l = Find(canvas)?.Layers.FirstOrDefault(x => x.Id == layer && x.Kind == CanvasKinds.Code);
+        if (l is null) return null;
+        var html = l.Html ?? "";
+        var css = (l.Css ?? "").Replace("</style", "<\\/style", StringComparison.OrdinalIgnoreCase);
+        var js = (l.Js ?? "").Replace("</script", "<\\/script", StringComparison.OrdinalIgnoreCase);
+        return $$"""
+            <!doctype html>
+            <html><head><meta charset="utf-8">
+            <style>html,body{margin:0;background:transparent;overflow:hidden}</style>
+            <style>{{css}}</style>
+            <script src="/cuetra.js"></script>
+            </head><body>
+            {{html}}
+            <script>{{js}}</script>
+            </body></html>
+            """;
+    }
+
+    /// <summary>A file of a project folder layer, never outside that folder.</summary>
+    public string? FolderFile(string canvas, string layer, string relative)
+    {
+        var l = Find(canvas)?.Layers.FirstOrDefault(x => x.Id == layer && x.Kind == CanvasKinds.Folder);
+        return l?.Folder is { Length: > 0 } folder && Directory.Exists(folder) ? Inside(folder, relative) : null;
+    }
+}

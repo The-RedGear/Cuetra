@@ -25,6 +25,8 @@ public sealed class UserDataPaths
     public string Groups => Path.Combine(Root, "Groups");
     public string Services => Path.Combine(Root, "Services");
     public string Overlays => Path.Combine(Root, "Overlays");
+    /// <summary>Overlays > Canvases: a folder per canvas, with canvas.json and its media.</summary>
+    public string Canvases => Path.Combine(Root, "Canvases");
     /// <summary>Saved chat, by platform, month and day (see ChatLogFiles).</summary>
     public string Chat => Path.Combine(Root, "Chat");
     /// <summary>The Rewards page: rewards.json, the redemption queue, categories, tag rules and Custom Power-ups.</summary>

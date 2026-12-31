@@ -2,6 +2,27 @@
 
 Cuetra serves your own browser source pages, so you can build a wheel, a vote bar, a scoreboard or anything else in HTML, and drive it from recipes.
 
+## Canvases: the overlay editor
+
+Overlays > Canvases is the easy way: build an overlay by placing layers on a canvas, like in Photoshop, without writing a page. Make as many canvases as you like. Each one is its own browser source (`http://127.0.0.1:18764/canvas/{id}`) at its own size, so a gameplay canvas, a starting soon canvas and a vertical canvas each get their own link. Use Copy browser source or Add to OBS at the top of the editor.
+
+What a canvas can hold:
+
+| Layer | What it is |
+|---|---|
+| Picture, GIF | PNG, JPG, GIF, WebP, SVG, BMP |
+| Video | MP4, WebM, MOV. WebM keeps see-through parts. Loop, muted and volume |
+| Sound | MP3, WAV, OGG, M4A, FLAC. Plays in OBS, never while you edit |
+| Text | Any font, size, color, shadow. `%variables%` follow the variable live |
+| Shape | A box or a circle with fill, corners and a border |
+| Code | Your own HTML, CSS and JavaScript. cuetra.js is loaded, so `Cuetra.on('follow', e => ...)` works |
+| Folder | A folder on this PC with an index.html (and its scripts, pictures and sounds), served as it is |
+| Web page | Any web address |
+
+Files you add are copied into `UserData/Canvases/{id}/media`, so moving or deleting the file you picked never breaks the canvas. Every change saves at once and OBS shows it within half a second.
+
+Keys in the editor: V select, T text, U shape, Delete, Esc, Ctrl+Z and Ctrl+Y, Ctrl+J duplicate, Ctrl+C and Ctrl+V (also into another canvas), arrows nudge (Shift for 10 px), Ctrl+] and Ctrl+[ up and down (Shift for top and bottom), Shift+H and Shift+V flip, Ctrl+, hide, Ctrl+/ lock, Ctrl+0 fit, Ctrl+1 100%, Ctrl+wheel zoom. While dragging, Shift keeps the shape (or one line, or 15° turns) and Alt sizes from the middle.
+
 ## Where pages go
 
 Put files in `UserData/Overlays`. Every file there is served on this PC at the built-in alert address plus `/o/` (Overlays > Workspace, right-click a page and Copy the OBS address):

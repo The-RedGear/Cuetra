@@ -30,4 +30,4 @@ if errorlevel 1 (
   exit /b 1
 )
 
-start "" "src\Cuetra.Desktop\bin\Release\net8.0-windows\Cuetra.exe" --userdata "%~dp0UserData"
+start "" "src\Cuetra.Desktop\bin\Release\net8.0-windows10.0.17763.0\Cuetra.exe" --userdata "%~dp0UserData"

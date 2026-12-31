@@ -1,0 +1,490 @@
+using System.Text;
+using System.Text.Json;
+using Cuetra.Core.Activity;
+using Cuetra.Core.Hosting;
+using Cuetra.Core.Overlays;
+using Cuetra.Presentation;
+
+namespace Cuetra.Core.Tests;
+
+/// <summary>Canvases: overlays made of layers, saved in UserData/Canvases and served as one browser source each.</summary>
+public class CanvasTests
+{
+    static string Body(ShowHost host, string path) => Encoding.UTF8.GetString(host.Overlay.Route($"GET {path} HTTP/1.1").Body);
+    static string Status(ShowHost host, string path) => host.Overlay.Route($"GET {path} HTTP/1.1").Status;
+
+    [Fact]
+    public void A_canvas_is_saved_with_its_layers_and_comes_back_after_a_restart()
+    {
+        using var d = new TempUserData();
+        var log = new ActivityLog(null);
+        var store = new CanvasStore(d.Paths.Canvases, log);
+        var c = store.New("Gameplay", 1280, 720);
+        c.Layers.Add(new CanvasLayer { Name = "Title", Kind = CanvasKinds.Text, Text = "Hello", X = 10, Y = 20, Rotation = 370, Opacity = 3 });
+        c.Layers.Add(new CanvasLayer { Name = "Box", Kind = CanvasKinds.Shape, Shape = "ellipse", Fill = "#00FF00" });
+        Assert.Null(store.Save(c));
+
+        var again = new CanvasStore(d.Paths.Canvases, log).Find(c.Id)!;
+        Assert.Equal("Gameplay", again.Name);
+        Assert.Equal((1280, 720), (again.Width, again.Height));
+        Assert.Equal(["Title", "Box"], again.Layers.Select(l => l.Name));
+        Assert.Equal(10, again.Layers[0].Rotation, 3);      // turned all the way round and 10 more
+        Assert.Equal(1, again.Layers[0].Opacity);
+        Assert.Equal("ellipse", again.Layers[1].Shape);
+        Assert.True(File.Exists(Path.Combine(d.Paths.Canvases, c.Id, CanvasStore.FileName)));
+    }
+
+    [Fact]
+    public void Many_canvases_can_be_made_copied_and_deleted_into_backups()
+    {
+        using var d = new TempUserData();
+        var log = new ActivityLog(null);
+        var deleted = Path.Combine(d.Paths.Root, "Deleted");
+        var store = new CanvasStore(d.Paths.Canvases, log, deleted);
+        var a = store.New("Just chatting");
+        var b = store.New("BRB");
+        var picture = Path.Combine(d.Paths.Root, "cat.png");
+        File.WriteAllBytes(picture, [1, 2, 3]);
+        a.Layers.Add(new CanvasLayer { Kind = CanvasKinds.Picture, File = store.AddMedia(a.Id, picture) });
+        store.Save(a);
+
+        var copy = store.Duplicate(a.Id);
+        Assert.Equal("Just chatting copy", copy.Name);
+        Assert.True(File.Exists(store.MediaFile(copy.Id, copy.Layers[0].File)));
+        Assert.Equal(["BRB", "Just chatting", "Just chatting copy"], store.All.Select(c => c.Name));
+
+        var into = store.Delete(b.Id);
+        Assert.NotNull(into);
+        Assert.True(File.Exists(Path.Combine(into!, CanvasStore.FileName)));
+        Assert.Equal(2, store.All.Count);
+    }
+
+    [Fact]
+    public void Media_is_copied_into_the_canvas_and_the_same_file_is_not_copied_twice()
+    {
+        using var d = new TempUserData();
+        var store = new CanvasStore(d.Paths.Canvases, new ActivityLog(null));
+        var c = store.New("Main");
+        var one = Path.Combine(d.Paths.Root, "My Alert!.gif");
+        File.WriteAllBytes(one, [1, 2, 3]);
+        Assert.Equal("media/My-Alert.gif", store.AddMedia(c.Id, one));
+        Assert.Equal("media/My-Alert.gif", store.AddMedia(c.Id, one));
+        var other = Path.Combine(d.Paths.Root, "sub", "My Alert!.gif");
+        Directory.CreateDirectory(Path.GetDirectoryName(other)!);
+        File.WriteAllBytes(other, [9, 9]);
+        Assert.Equal("media/My-Alert-2.gif", store.AddMedia(c.Id, other));
+        File.Delete(one);
+        Assert.NotNull(store.MediaFile(c.Id, "media/My-Alert.gif"));   // the copy stays when the file it came from goes
+        Assert.Null(store.MediaFile(c.Id, "media/../canvas.json"));
+        Assert.Null(store.MediaFile(c.Id, "../canvas.json"));
+    }
+
+    [Fact]
+    public void A_broken_canvas_file_is_named_in_activity_and_never_saved_over()
+    {
+        using var d = new TempUserData();
+        var log = new ActivityLog(null);
+        var store = new CanvasStore(d.Paths.Canvases, log);
+        var c = store.New("Main");
+        var file = Path.Combine(d.Paths.Canvases, c.Id, CanvasStore.FileName);
+        File.WriteAllText(file, "{ not json");
+
+        var again = new CanvasStore(d.Paths.Canvases, log);
+        Assert.True(again.IsBroken(c.Id));
+        Assert.Contains(log.Snapshot(), e => e.Level == ActivityLevel.Error && e.Message.Contains($"Canvases/{c.Id}/canvas.json"));
+        Assert.NotNull(again.Save(again.Find(c.Id)!));
+        Assert.Equal("{ not json", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task The_browser_source_serves_the_page_its_layers_its_media_and_code_and_text_fills_in_variables()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var c = host.Canvases.New("Main");
+        var gif = Path.Combine(d.Paths.Root, "sparkles.gif");
+        File.WriteAllBytes(gif, [71, 73, 70]);
+        var project = Path.Combine(d.Paths.Root, "project");
+        Directory.CreateDirectory(project);
+        File.WriteAllText(Path.Combine(project, "index.html"), "<p>mine</p>");
+        File.WriteAllText(Path.Combine(d.Paths.Root, "secret.txt"), "no");
+        host.Variables.SetGlobal("lastFollower", "Priya");
+        c.Layers.Add(new CanvasLayer { Id = "t1", Kind = CanvasKinds.Text, Text = "Latest: %lastFollower%" });
+        c.Layers.Add(new CanvasLayer { Id = "g1", Kind = CanvasKinds.Picture, File = host.Canvases.AddMedia(c.Id, gif), FlipX = true, Rotation = -4 });
+        c.Layers.Add(new CanvasLayer { Id = "c1", Kind = CanvasKinds.Code, Html = "<b>hi</b>", Css = "b{color:red}", Js = "Cuetra.on('follow', () => {});</script><script>alert(1)" });
+        c.Layers.Add(new CanvasLayer { Id = "f1", Kind = CanvasKinds.Folder, Folder = project });
+        c.Layers.Add(new CanvasLayer { Id = "p1", Kind = CanvasKinds.Page, Url = "javascript:alert(1)" });
+        host.Canvases.Save(c);
+
+        Assert.Contains("cuetraCanvas", Body(host, $"/canvas/{c.Id}"));
+        Assert.StartsWith("404", Status(host, "/canvas/nope"));
+
+        using var json = JsonDocument.Parse(Body(host, $"/canvas/{c.Id}.json"));
+        var layers = json.RootElement.GetProperty("layers");
+        Assert.Equal(1920, json.RootElement.GetProperty("w").GetInt32());
+        Assert.Equal("Latest: Priya", layers[0].GetProperty("text").GetString());
+        Assert.Equal($"/canvas/{c.Id}/media/sparkles.gif", layers[1].GetProperty("src").GetString());
+        Assert.True(layers[1].GetProperty("fx").GetBoolean());
+        Assert.Equal(-4, layers[1].GetProperty("rot").GetDouble());
+        Assert.Equal(JsonValueKind.Null, layers[4].GetProperty("src").ValueKind);   // only http and https pages
+
+        Assert.Equal([71, 73, 70], host.Overlay.Route($"GET /canvas/{c.Id}/media/sparkles.gif HTTP/1.1").Body);
+        var code = Body(host, layers[2].GetProperty("src").GetString()!);
+        Assert.Contains("<b>hi</b>", code);
+        Assert.Contains("/cuetra.js", code);
+        Assert.DoesNotContain("</script><script>alert", code);   // a script can not close its own tag
+        Assert.Equal("<p>mine</p>", Body(host, layers[3].GetProperty("src").GetString()!));
+        Assert.StartsWith("404", Status(host, $"/canvas/{c.Id}/folder/f1/../secret.txt"));
+
+        // A variable changes: the text and the mark the page compares both change.
+        var rev = json.RootElement.GetProperty("rev").GetString();
+        host.Variables.SetGlobal("lastFollower", "Bo");
+        using var after = JsonDocument.Parse(Body(host, $"/canvas/{c.Id}.json"));
+        Assert.Equal("Latest: Bo", after.RootElement.GetProperty("layers")[0].GetProperty("text").GetString());
+        Assert.NotEqual(rev, after.RootElement.GetProperty("rev").GetString());
+    }
+
+    [Fact]
+    public async Task An_unknown_variable_in_a_text_layer_is_named_in_activity_once()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var c = host.Canvases.New("Main");
+        c.Layers.Add(new CanvasLayer { Kind = CanvasKinds.Text, Text = "%nobody%" });
+        host.Canvases.Save(c);
+        Body(host, $"/canvas/{c.Id}.json");
+        Body(host, $"/canvas/{c.Id}.json");
+        Assert.Single(host.Activity.Snapshot(), e => e.Level == ActivityLevel.Warning && e.Message.Contains("%nobody%") && e.Message.Contains("Main"));
+    }
+
+    // ------------------------------------------------------------------ the editor
+
+    static async Task<(AppSession Session, ShellViewModel Shell, PresentationTests.FakeShell Ui, TempUserData Data, CanvasesPage Page)> Editor()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        var page = new CanvasesPage(session, ui);
+        page.NewCanvas.Execute(null);
+        return (session, shell, ui, d, page);
+    }
+
+    static CanvasLayer Only(CanvasesPage page) => Assert.Single(page.Canvas!.Layers);
+    static CanvasHandle Handle(CanvasesPage page, string kind) => page.Handles.Single(h => h.Kind == kind);
+
+    [Fact]
+    public async Task Canvases_open_first_in_overlays_and_new_ones_open_in_the_editor()
+    {
+        var (session, shell, ui, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            var overlays = shell.Nav.Single(n => n.Title == "Overlays");
+            Assert.Equal("Canvases", overlays.Children[0].Title);
+            Assert.IsType<CanvasesPage>(overlays.Page);
+
+            Assert.True(page.IsEditing);
+            Assert.Equal("Canvas 1", page.Title);
+            Assert.EndsWith($"/canvas/{page.Canvas!.Id}", page.Url);
+            page.CopyUrl.Execute(null);
+            Assert.Equal(page.Url, ui.Clipboard);
+
+            page.CanvasName = "Gameplay";
+            page.CanvasSize = "1280 x 720";
+            page.Back.Execute(null);
+            Assert.True(page.IsList);
+            page.NewCanvas.Execute(null);
+            page.Back.Execute(null);
+            Assert.Equal(["Canvas 1", "Gameplay"], page.Canvases.Select(c => c.Name));
+            Assert.Equal("1280 x 720 · 0 layers", page.Canvases[1].Detail);
+
+            page.CanvasSize = "nope";   // only while editing; nothing happens on the list
+            page.Canvases[1].Open.Execute(null);
+            page.CanvasSize = "12 x 99999";
+            Assert.Equal("1280 x 720", page.SizeText);
+            Assert.Contains("Type a size", page.Message);
+        }
+    }
+
+    [Fact]
+    public async Task Pictures_text_shapes_and_code_are_added_as_layers_and_the_list_shows_the_top_first()
+    {
+        var (session, _, ui, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            var gif = Path.Combine(d.Paths.Root, "party.gif");
+            // A 64 x 32 GIF: the picture starts at its own size.
+            File.WriteAllBytes(gif, [71, 73, 70, 56, 57, 97, 64, 0, 32, 0, 0, 0, 0]);
+            ui.NextOpenPath = gif;
+            page.AddPicture.Execute(null);
+            var pic = page.Canvas!.Layers[0];
+            Assert.Equal((CanvasKinds.Picture, 64.0, 32.0), (pic.Kind, pic.W, pic.H));
+            Assert.Equal("media/party.gif", pic.File);
+            Assert.Equal(1920 / 2 - 32, pic.X);
+
+            page.AddText.Execute(null);
+            page.AddShape.Execute(null);
+            page.AddCode.Execute(null);
+            page.AddFile(Path.Combine(d.Paths.Root, "notes.txt"));
+            Assert.Contains("not a picture", page.Message);
+
+            Assert.Equal(["Your code", "Shape", "Text", "party"], page.Layers.Select(r => r.Name));
+            Assert.Equal("Your code", page.SelectedRow!.Name);
+            Assert.Contains("Cuetra.on('follow'", page.Js);
+            Assert.Equal(4, session.Host.Canvases.Find(page.Canvas.Id)!.Layers.Count);   // saved as it goes
+        }
+    }
+
+    [Fact]
+    public async Task Dragging_moves_a_layer_snaps_it_to_the_middle_and_undoes_as_one_step()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            page.AddShape.Execute(null);   // 400 x 240 in the middle: 760,420
+            var l = Only(page);
+            Assert.True(page.StagePress(800, 500));
+            page.StageDrag(850, 520);
+            page.StageDrag(903, 547);
+            page.StageRelease();
+            Assert.Equal((863.0, 467.0), (l.X, l.Y));
+
+            // Near the middle, it lands on it, with a guide while dragging.
+            page.Snap = true;
+            Assert.True(page.StagePress(900, 500));
+            page.StageDrag(900 - 100, 500 - 44);
+            Assert.NotEmpty(page.Guides);
+            page.StageRelease();
+            Assert.Empty(page.Guides);
+            Assert.Equal(760, l.X);
+
+            page.Undo();
+            Assert.Equal(863, Only(page).X);
+            page.Undo();
+            Assert.Equal((760.0, 420.0), (Only(page).X, Only(page).Y));
+            page.Redo();
+            Assert.Equal(863, Only(page).X);
+
+            // Shift keeps a move on one line.
+            page.Snap = false;
+            Assert.True(page.StagePress(900, 500));
+            page.StageDrag(1000, 510, shift: true);
+            page.StageRelease();
+            Assert.Equal((963.0, 467.0), (Only(page).X, Only(page).Y));
+
+            // Clicking empty canvas picks nothing.
+            Assert.False(page.StagePress(10, 10));
+            Assert.False(page.HasSelection);
+        }
+    }
+
+    [Fact]
+    public async Task Handles_size_from_the_opposite_side_keep_the_shape_and_turn_in_steps_with_shift()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            page.AddShape.Execute(null);
+            var l = Only(page);
+            page.KeepRatio = false;
+
+            // The right side: wider, the left side stays.
+            var e = Handle(page, "e");
+            Assert.True(page.StagePress(e.X, e.Y));
+            page.StageDrag(e.X + 100, e.Y + 50);
+            page.StageRelease();
+            Assert.Equal((760.0, 420.0, 500.0, 240.0), (l.X, l.Y, l.W, l.H));
+
+            // A corner with Keep shape: the top left stays and it grows in step.
+            page.KeepRatio = true;
+            var se = Handle(page, "se");
+            Assert.True(page.StagePress(se.X, se.Y));
+            page.StageDrag(se.X + 500, se.Y + 10);
+            page.StageRelease();
+            l = Only(page);
+            Assert.Equal((760.0, 420.0), (l.X, l.Y));
+            Assert.Equal(1000, l.W, 0);
+            Assert.Equal(480, l.H, 0);
+
+            // Turn: the dot above, Shift lands on 15° steps.
+            var turn = Handle(page, "turn");
+            var (cx, cy) = (l.X + l.W / 2, l.Y + l.H / 2);
+            Assert.True(page.StagePress(turn.X, turn.Y));
+            page.StageDrag(cx + 300, cy - 280, shift: true);
+            page.StageRelease();
+            Assert.Equal(45, Only(page).Rotation);
+
+            // Sized while turned: the opposite corner stays put on the canvas.
+            l = Only(page);
+            var before = CanvasesPage.Corners(l)[0];
+            page.KeepRatio = false;
+            var corner = Handle(page, "se");
+            Assert.True(page.StagePress(corner.X, corner.Y));
+            page.StageDrag(corner.X + 40, corner.Y + 90);
+            page.StageRelease();
+            var after = CanvasesPage.Corners(Only(page))[0];
+            Assert.Equal(before.X, after.X, 0);
+            Assert.Equal(before.Y, after.Y, 0);
+            Assert.NotEqual(1000, Only(page).W);
+        }
+    }
+
+    [Fact]
+    public async Task Photoshop_keys_nudge_delete_duplicate_order_flip_hide_and_lock()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            page.AddShape.Execute(null);
+            page.AddText.Execute(null);
+            var text = page.Selected!;
+            Assert.True(page.Key("Right", false, false, false));
+            Assert.True(page.Key("Down", false, true, false));
+            Assert.Equal((text.X, text.Y), (page.Selected!.X, page.Selected.Y));
+            Assert.Equal(1920 / 2 - 320 + 1, page.Selected.X);
+            Assert.Equal(1080 / 2 - 60 + 10, page.Selected.Y);
+            page.Undo();   // nudges one after another undo as one
+            Assert.Equal(1920 / 2 - 320, page.Selected!.X);
+
+            Assert.True(page.Key("OemOpenBrackets", true, false, false));   // Ctrl+[: down a layer
+            Assert.Equal(["Shape", "Text"], page.Layers.Select(r => r.Name));
+            Assert.True(page.Key("OemCloseBrackets", true, true, false));   // Ctrl+Shift+]: to the top
+            Assert.Equal(["Text", "Shape"], page.Layers.Select(r => r.Name));
+
+            Assert.True(page.Key("H", false, true, false));
+            Assert.True(page.Selected!.FlipX);
+            Assert.True(page.Key("V", false, true, false));
+            Assert.True(page.Selected!.FlipY);
+
+            Assert.True(page.Key("J", true, false, false));
+            Assert.Equal("Text copy", page.Selected!.Name);
+            Assert.True(page.Key("Delete", false, false, false));
+            Assert.Equal(2, page.Canvas!.Layers.Count);
+
+            Assert.True(page.Key("T", false, false, false));
+            Assert.Equal("text", page.Tool);
+            Assert.True(page.Key("V", false, false, false));
+            Assert.Equal("select", page.Tool);
+
+            // A locked layer is not picked on the stage; the one under it is.
+            page.SelectedRow = page.Layers.Single(r => r.Name == "Text");
+            Assert.True(page.Key("Oem2", true, false, false));
+            Assert.True(page.Selected!.Locked);
+            Assert.Empty(page.Handles);
+            Assert.True(page.StagePress(960, 540));
+            Assert.Equal("Shape", page.Selected!.Name);
+
+            Assert.True(page.Key("OemComma", true, false, false));
+            Assert.True(page.Selected!.Hidden);
+            Assert.Contains("\"hidden\":true", page.StageJson);
+            Assert.True(page.Key("Escape", false, false, false));
+            Assert.False(page.HasSelection);
+            Assert.False(page.Key("Q", false, false, false));
+        }
+    }
+
+    [Fact]
+    public async Task The_text_and_shape_tools_place_new_layers_where_you_click_and_drag()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            page.Tool = "text";
+            Assert.False(page.StagePress(400, 300));
+            Assert.Equal((80.0, 240.0), (Only(page).X, Only(page).Y));
+            Assert.Equal("select", page.Tool);
+
+            page.Tool = "shape";
+            Assert.True(page.StagePress(1000, 600));
+            page.StageDrag(1100, 650);
+            page.StageDrag(1300, 700, shift: true);
+            page.StageRelease();
+            var shape = page.Selected!;
+            Assert.Equal((CanvasKinds.Shape, 1000.0, 600.0, 300.0, 300.0), (shape.Kind, shape.X, shape.Y, shape.W, shape.H));
+            Assert.Equal("select", page.Tool);
+            page.Undo();
+            Assert.Single(page.Canvas!.Layers);
+        }
+    }
+
+    [Fact]
+    public async Task The_inspector_changes_the_picked_layer_and_text_shows_what_its_variables_hold()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            page.AddText.Execute(null);
+            session.Host.Variables.SetGlobal("hype", "level 3");
+            page.LayerText = "H";
+            page.LayerText = "Hy";
+            page.LayerText = "Hype is %hype% %oops%";
+            Assert.Equal("Shows: Hype is level 3 %oops%", page.TextPreview);
+            Assert.Contains("%oops%", page.TextProblem);
+            page.Undo();   // the typing was one step
+            Assert.Equal("Your text", page.LayerText);
+
+            page.TextColor.Hex = "#00ff00";
+            Assert.Equal("#00FF00", page.Selected!.Color);
+            page.LayerOpacity = 40;
+            Assert.Equal(0.4, page.Selected!.Opacity, 3);
+            page.KeepRatio = true;
+            page.LayerW = 1280;   // 640 x 120 doubles, from its middle
+            Assert.Equal((1280.0, 240.0), (page.Selected!.W, page.Selected.H));
+            Assert.Equal(960, page.Selected.X + page.Selected.W / 2, 0);
+            page.BlendIndex = 2;
+            Assert.Equal("screen", page.Selected!.Blend);
+            page.LayerRotation = 200;
+            Assert.Equal(-160, page.Selected!.Rotation);
+            page.Align.Execute("right");
+            Assert.Equal(1920, CanvasesPage.Corners(page.Selected!).Max(c => c.X), 0);
+            page.FillCanvas.Execute(null);
+            Assert.Equal((0.0, 0.0, 1920.0, 1080.0, 0.0), (page.Selected!.X, page.Selected.Y, page.Selected.W, page.Selected.H, page.Selected.Rotation));
+
+            var saved = session.Host.Canvases.Find(page.Canvas!.Id)!.Layers[0];
+            Assert.Equal(("screen", "#00FF00"), (saved.Blend, saved.Color));
+        }
+    }
+
+    [Fact]
+    public async Task Layers_copy_to_another_canvas_with_their_files_and_reorder_by_dragging_in_the_list()
+    {
+        var (session, _, ui, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            var png = Path.Combine(d.Paths.Root, "logo.png");
+            File.WriteAllBytes(png, [137, 80, 78, 71]);
+            page.AddFile(png);
+            page.AddText.Execute(null);
+            var first = page.Canvas!.Id;
+
+            page.SelectedRow = page.Layers.Single(r => r.Name == "logo");
+            Assert.True(page.Key("C", true, false, false));
+            page.Back.Execute(null);
+            page.NewCanvas.Execute(null);
+            Assert.True(page.Key("V", true, false, false));
+            var pasted = Only(page);
+            Assert.Equal("media/logo.png", pasted.File);
+            Assert.NotNull(session.Host.Canvases.MediaFile(page.Canvas!.Id, pasted.File));
+            Assert.NotEqual(first, page.Canvas.Id);
+
+            page.Back.Execute(null);
+            page.Canvases.Single(c => c.Canvas.Id == first).Open.Execute(null);
+            Assert.Equal(["Text", "logo"], page.Layers.Select(r => r.Name));
+            page.Drop(page.Layers[1], page.Layers[0], DropPlace.Before);
+            Assert.Equal(["logo", "Text"], page.Layers.Select(r => r.Name));
+            Assert.Equal("logo", page.Canvas!.Layers[^1].Name);   // the top of the list is the top of the canvas
+        }
+    }
+
+    [Fact]
+    public async Task Deleting_a_canvas_asks_first()
+    {
+        var (session, _, ui, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            page.Back.Execute(null);
+            page.Canvases[0].Delete.Execute(null);   // cancelled
+            Assert.Single(page.Canvases);
+            ui.Answers.Enqueue(dialog => dialog.Ok.Execute(null));
+            page.Canvases[0].Delete.Execute(null);
+            Assert.True(page.HasNone);
+        }
+    }
+}
