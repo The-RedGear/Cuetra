@@ -31,6 +31,14 @@ The timeline under the stage animates layers. Press New move (or click any diamo
 
 Every move plays when the browser source opens: once, then it holds its last keys, or over and over with Loop. Space plays and stops, Home and End jump to the start and end, comma and period step one frame (Shift for the last or next key), K keys the picked layer's place.
 
+### Widgets: make once, place anywhere
+
+The Widgets tab on Overlays > Canvases holds widgets: things you make once and put on as many canvases as you like. Change a widget and it changes on every canvas that has it.
+
+New widget asks what kind: Layers (built in the canvas editor, with its own layers and moves, good for alerts and animations), Web page, PNG Tuber, or one of Cuetra's sources like Chat overlay, Alerts or Credits. On a canvas, Add > Widget places one as a single layer you can move, size and turn. Edit widget opens it; the bar at the top says which canvases the change reaches. Each widget also has its own link, so it works as a browser source on its own.
+
+Canvas steps work on widgets by name: Play canvas move with the canvas set to your Follower alert widget plays it on every canvas.
+
 ### Driving a canvas from recipes
 
 Six steps in a recipe's Add menu, under Overlays, change a canvas on stream: Show or hide canvas layer, Move canvas layer (at once, or eased over a few seconds), Set canvas text, Play canvas move, Stop canvas move and Reset canvas. Name the canvas, layer and move as they are in the editor. A follower alert could be: Set canvas text Latest follower to `%user%`, then Play canvas move Slide in.

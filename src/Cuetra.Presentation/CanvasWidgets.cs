@@ -1,0 +1,296 @@
+using System.Collections.ObjectModel;
+using Cuetra.Core.Overlays;
+
+namespace Cuetra.Presentation;
+
+/// <summary>
+/// The Widgets tab: widgets made once and placed on many canvases. A Layers widget opens in this same
+/// editor; the others (a web page, a PNG Tuber avatar, Cuetra's own sources) have a few settings. On a
+/// canvas a widget is one layer: where it sits belongs to the canvas, what is inside to the widget.
+/// </summary>
+public sealed partial class CanvasesPage
+{
+    bool _showWidgets, _pickingType, _pickingWidget;
+    /// <summary>The canvas to go back to after editing a widget opened from it.</summary>
+    string? _returnTo;
+    CanvasFile? _settings;
+
+    /// <summary>Opens a settings page by its title in the sidebar, like "Chat overlay". Set by the shell.</summary>
+    public Func<string, bool>? GoToPage { get; set; }
+
+    public bool ShowWidgets
+    {
+        get => _showWidgets;
+        set { if (Set(ref _showWidgets, value)) { PickingType = false; Raise(nameof(ShowCanvases)); Raise(nameof(HasNone)); Raise(nameof(HasNoWidgets)); } }
+    }
+
+    public bool ShowCanvases { get => !_showWidgets; set => ShowWidgets = !value; }
+
+    public ObservableCollection<WidgetCard> Widgets { get; } = new();
+    public bool HasNoWidgets => Widgets.Count == 0;
+    public RelayCommand NewWidget => new(() => { ShowWidgets = true; PickingType = true; });
+
+    /// <summary>Editing a widget rather than a canvas.</summary>
+    public bool IsWidget => _canvas is not null && ReferenceEquals(_store, _widgetStore);
+
+    /// <summary>The bar over a widget being edited: how far its changes go.</summary>
+    public string WidgetReach
+    {
+        get
+        {
+            if (!IsWidget || _canvas is null) return "";
+            var on = _canvasStore.UsingWidget(_canvas.Id);
+            return on.Count == 0 ? "Widget. Not on a canvas yet: add it from a canvas's Add > Widget."
+                : $"Widget. Changes show on {Count(on.Count, "canvas", "canvases")}: {string.Join(", ", on.Take(4))}{(on.Count > 4 ? "..." : "")}";
+        }
+    }
+
+    static string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
+
+    void RefreshWidgets()
+    {
+        Widgets.Clear();
+        foreach (var w in _widgetStore.All) Widgets.Add(new WidgetCard(this, w, _canvasStore.UsingWidget(w.Id).Count));
+        Raise(nameof(HasNoWidgets));
+    }
+
+    // ------------------------------------------------------------------ New widget
+
+    public bool PickingType { get => _pickingType; set => Set(ref _pickingType, value); }
+    public RelayCommand CancelPick => new(() => { PickingType = false; PickingWidget = false; });
+
+    public IReadOnlyList<WidgetTypeChoice> OwnTypes => WidgetTypes.All.Where(t => t.Own).Select(t => new WidgetTypeChoice(this, t)).ToList();
+    public IReadOnlyList<WidgetTypeChoice> SourceTypes => WidgetTypes.All.Where(t => !t.Own).Select(t => new WidgetTypeChoice(this, t)).ToList();
+
+    string NextWidgetName(string title)
+    {
+        var names = _widgetStore.All.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!names.Contains(title)) return title;
+        for (var n = 2; ; n++) if (!names.Contains($"{title} {n}")) return $"{title} {n}";
+    }
+
+    /// <summary>Makes a widget of this type. Layers opens in the editor; the rest show their settings.</summary>
+    internal CanvasFile? MakeWidget(WidgetType type)
+    {
+        PickingType = false;
+        CanvasFile? made = null;
+        Try(() =>
+        {
+            var w = _widgetStore.New(NextWidgetName(type.Id == WidgetTypes.Layers ? "Widget" : type.Title), type.Width, type.Height);
+            w.Type = type.Id;
+            var problem = _widgetStore.Save(w);
+            if (problem is not null) { Message = problem; return; }
+            made = w;
+        });
+        if (made is null) return null;
+        RefreshWidgets();
+        if (type.Id == WidgetTypes.Layers) Open(made.Id, widget: true);
+        else EditSettings(made);
+        return made;
+    }
+
+    // ------------------------------------------------------------------ settings of a widget that is not layers
+
+    public bool HasSettings => _settings is not null;
+    public string SettingsTitle => _settings?.Name ?? "";
+    public string SettingsType => _settings is null ? "" : WidgetTypes.Title(_settings.Type);
+    public bool SettingsIsPage => _settings?.Type == WidgetTypes.Page;
+    public bool SettingsIsTuber => _settings?.Type == WidgetTypes.PngTuber;
+    /// <summary>The sidebar page that sets this source up, like "Chat overlay"; null when it has none.</summary>
+    public string? SettingsPage => _settings is null ? null : WidgetLooks.Of(_settings.Type).Page;
+    public bool HasSettingsPage => SettingsPage is not null;
+    public string SettingsPageText => SettingsPage is { } p ? $"Set it up on {p}" : "";
+
+    void EditSettings(CanvasFile? w)
+    {
+        _settings = w;
+        foreach (var n in new[] { nameof(HasSettings), nameof(SettingsTitle), nameof(SettingsType), nameof(SettingsIsPage), nameof(SettingsIsTuber),
+            nameof(SettingsPage), nameof(HasSettingsPage), nameof(SettingsPageText), nameof(SettingsName), nameof(SettingsUrl), nameof(SettingsAvatar), nameof(Avatars) })
+            Raise(n);
+    }
+
+    void SaveSettings(Action<CanvasFile> change)
+    {
+        if (_settings is null) return;
+        var w = _settings.Copy();
+        change(w);
+        if (_widgetStore.Save(w) is { } problem) { Message = problem; return; }
+        _settings = _widgetStore.Find(w.Id);
+        RefreshWidgets();
+    }
+
+    public string SettingsName
+    {
+        get => _settings?.Name ?? "";
+        set { if (!string.IsNullOrWhiteSpace(value)) { SaveSettings(w => w.Name = value.Trim()); Raise(nameof(SettingsTitle)); } }
+    }
+
+    public string SettingsUrl
+    {
+        get => _settings?.Url ?? "";
+        set
+        {
+            var url = (value ?? "").Trim();
+            if (url.Length > 0 && !url.Contains("://")) url = "https://" + url;
+            if (url.Length > 0 && !CanvasStore.IsWebAddress(url)) { Message = "Type a web address, like https://example.com/page."; Raise(); return; }
+            SaveSettings(w => w.Url = url);
+            Message = null;
+        }
+    }
+
+    const string OnShow = "The one on show";
+
+    public IReadOnlyList<string> Avatars => [OnShow, .. _s.Host.PngTubers.All.Select(a => a.Avatar.Name)];
+
+    public string SettingsAvatar
+    {
+        get => string.IsNullOrWhiteSpace(_settings?.Avatar) ? OnShow : _settings!.Avatar!;
+        set => SaveSettings(w => w.Avatar = value is null or OnShow ? null : value);
+    }
+
+    public RelayCommand CloseSettings => new(() => EditSettings(null));
+    public RelayCommand OpenSettingsPage => new(() =>
+    {
+        if (SettingsPage is { } p && GoToPage?.Invoke(p) != true) Message = $"{p} is not in the sidebar right now.";
+    });
+
+    // ------------------------------------------------------------------ widget cards
+
+    internal void EditWidget(CanvasFile w, string? from = null)
+    {
+        if (WidgetTypes.Of(w.Type).Id == WidgetTypes.Layers) { _returnTo = from; Open(w.Id, widget: true); }
+        else
+        {
+            if (from is not null) { _returnTo = null; Close(); }
+            ShowWidgets = true;
+            EditSettings(w);
+        }
+    }
+
+    internal void CopyWidgetLink(CanvasFile w) { _ui.CopyText(UrlOf(_widgetStore, w.Id)); Message = $"Copied the link to {w.Name}. It works on its own as a browser source too."; }
+
+    internal void DuplicateWidget(CanvasFile w) => Try(() => { var copy = _widgetStore.Duplicate(w.Id); RefreshWidgets(); Message = $"Made {copy.Name}."; });
+
+    internal void DeleteWidget(CanvasFile w)
+    {
+        var on = _canvasStore.UsingWidget(w.Id);
+        var ask = new ConfirmDialog($"Delete {w.Name}?",
+            on.Count == 0 ? "It is not on any canvas. Its folder goes to Backups." : $"It disappears from {string.Join(", ", on)}. Its folder goes to Backups.", "Delete");
+        _ui.ShowDialog(ask);
+        if (!ask.Accepted) return;
+        _widgetStore.Delete(w.Id);
+        if (_settings?.Id == w.Id) EditSettings(null);
+        RefreshWidgets();
+        Message = $"Deleted {w.Name}.";
+    }
+
+    // ------------------------------------------------------------------ Add > Widget on a canvas
+
+    public bool PickingWidget { get => _pickingWidget; set => Set(ref _pickingWidget, value); }
+    public IReadOnlyList<WidgetCard> WidgetChoices { get; private set; } = [];
+
+    public RelayCommand AddWidget => new(() =>
+    {
+        if (IsWidget) { Message = "A widget can not hold another widget. Add it to a canvas instead."; return; }
+        WidgetChoices = _widgetStore.All.Select(w => new WidgetCard(this, w, _canvasStore.UsingWidget(w.Id).Count)).ToList();
+        Raise(nameof(WidgetChoices));
+        if (WidgetChoices.Count == 0) { Message = "No widgets yet. Make one on the Widgets tab, then add it here."; return; }
+        PickingWidget = true;
+    });
+
+    /// <summary>Puts the widget on the open canvas as one layer, at its own size, made smaller to fit if it has to.</summary>
+    internal void PlaceWidget(CanvasFile w)
+    {
+        PickingWidget = false;
+        if (_canvas is null || IsWidget) return;
+        double width = w.Width, height = w.Height;
+        var fit = Math.Min(1, Math.Min(CanvasWidth / width, CanvasHeight / height));
+        width = Math.Round(width * fit); height = Math.Round(height * fit);
+        AddLayer(new CanvasLayer
+        {
+            Kind = CanvasKinds.Widget, Widget = w.Id, Name = w.Name,
+            X = Math.Round(CenterX - width / 2), Y = Math.Round(CenterY - height / 2), W = width, H = height,
+        });
+        Message = $"Added {w.Name}. Changing the widget changes it here too.";
+    }
+
+    // ------------------------------------------------------------------ the inspector, for a widget layer
+
+    public bool IsWidgetLayer => Selected?.Kind == CanvasKinds.Widget;
+    CanvasFile? PickedWidget => Selected is { Kind: CanvasKinds.Widget, Widget: { } id } ? _widgetStore.Find(id) : null;
+    public string PickedWidgetText => PickedWidget is { } w
+        ? $"{WidgetTypes.Title(w.Type)} widget, on {Count(_canvasStore.UsingWidget(w.Id).Count, "canvas", "canvases")}"
+        : "This widget was deleted. Delete this layer, or add another widget.";
+    public bool PickedWidgetThere => PickedWidget is not null;
+    public RelayCommand EditPickedWidget => new(() => { if (PickedWidget is { } w && _canvas is not null) EditWidget(w, from: _canvas.Id); });
+}
+
+/// <summary>A widget on the Widgets tab, and in the Add > Widget list.</summary>
+public sealed class WidgetCard
+{
+    public WidgetCard(CanvasesPage page, CanvasFile widget, int canvases)
+    {
+        Widget = widget;
+        var look = WidgetLooks.Of(widget.Type);
+        (Glyph, Color) = (look.Glyph, look.Color);
+        Used = canvases == 0 ? "Not placed yet" : canvases == 1 ? "On 1 canvas" : $"On {canvases} canvases";
+        Edit = new RelayCommand(() => page.EditWidget(widget));
+        Copy = new RelayCommand(() => page.CopyWidgetLink(widget));
+        Duplicate = new RelayCommand(() => page.DuplicateWidget(widget));
+        Delete = new RelayCommand(() => page.DeleteWidget(widget));
+        Place = new RelayCommand(() => page.PlaceWidget(widget));
+    }
+
+    public CanvasFile Widget { get; }
+    public string Name => Widget.Name;
+    public string Glyph { get; }
+    public string Color { get; }
+    public string Used { get; }
+    public string Detail => WidgetTypes.Of(Widget.Type).Id switch
+    {
+        WidgetTypes.Layers => $"Layers · {Widget.Layers.Count} layer{(Widget.Layers.Count == 1 ? "" : "s")}{(Widget.Moves.Count > 0 ? $" · {Widget.Moves.Count} move{(Widget.Moves.Count == 1 ? "" : "s")}" : "")}",
+        WidgetTypes.Page => string.IsNullOrWhiteSpace(Widget.Url) ? "Web page · no address yet" : "Web page · " + Widget.Url,
+        WidgetTypes.PngTuber => "PNG Tuber · " + (string.IsNullOrWhiteSpace(Widget.Avatar) ? "the avatar on show" : Widget.Avatar),
+        _ => WidgetTypes.Title(Widget.Type),
+    };
+    public RelayCommand Edit { get; }
+    public RelayCommand Copy { get; }
+    public RelayCommand Duplicate { get; }
+    public RelayCommand Delete { get; }
+    public RelayCommand Place { get; }
+}
+
+/// <summary>A type in the New widget panel.</summary>
+public sealed class WidgetTypeChoice(CanvasesPage page, WidgetType type)
+{
+    public WidgetType Type { get; } = type;
+    public string Title => Type.Title;
+    public string Hint => WidgetLooks.Of(Type.Id).Hint;
+    public string Glyph => WidgetLooks.Of(Type.Id).Glyph;
+    public string Color => WidgetLooks.Of(Type.Id).Color;
+    public RelayCommand Pick { get; } = new(() => page.MakeWidget(type));
+}
+
+/// <summary>How each widget type looks in Cuetra, and the sidebar page that sets it up.</summary>
+public static class WidgetLooks
+{
+    public sealed record Look(string Glyph, string Color, string Hint, string? Page);
+
+    static readonly Dictionary<string, Look> Looks = new()
+    {
+        [WidgetTypes.Layers] = new("\uE81E", "#FF6B3D", "Text, pictures, video, sound, code and moves. Alerts and animations.", null),
+        [WidgetTypes.Page] = new("\uE774", "#C08CFF", "Any web address, like a song request page.", null),
+        [WidgetTypes.PngTuber] = new("\uE76E", "#6AA9FF", "One of your avatars, or the one on show.", "PNG Tuber"),
+        ["chat"] = new("\uE8BD", "#59D18C", "", "Chat overlay"),
+        ["alerts"] = new("\uEA8F", "#FFC95C", "", "Workspace"),
+        ["credits"] = new("\uE8FD", "#FF8FB1", "", "Credits"),
+        ["captions"] = new("\uE7F0", "#6AD3D3", "", "Captions"),
+        ["timer"] = new("\uE916", "#9FB3FF", "", "Timers"),
+        ["goal"] = new("\uE7C1", "#FFA36A", "", "Goals"),
+        ["leaderboard"] = new("\uE8D4", "#D0D06A", "", "Leaderboard"),
+        ["hype"] = new("\uE945", "#FF6B6B", "", null),
+        ["ads"] = new("\uE714", "#A9A9B2", "", "Ads"),
+    };
+
+    public static Look Of(string? type) => Looks.TryGetValue(WidgetTypes.Of(type).Id, out var l) ? l : Looks[WidgetTypes.Layers];
+}

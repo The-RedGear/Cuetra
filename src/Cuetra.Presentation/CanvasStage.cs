@@ -333,7 +333,7 @@ public sealed partial class CanvasesPage
         {
             nameof(HasSelection), nameof(Selected), nameof(LayerName), nameof(LayerKindTitle), nameof(LayerX), nameof(LayerY), nameof(LayerW), nameof(LayerH),
             nameof(LayerRotation), nameof(LayerOpacity), nameof(LayerFlipX), nameof(LayerFlipY), nameof(BlendIndex), nameof(LayerLocked), nameof(LayerHidden),
-            nameof(IsText), nameof(IsShape), nameof(IsMedia), nameof(IsVisualMedia), nameof(IsPlayable), nameof(IsCode), nameof(IsFolder), nameof(IsPage),
+            nameof(IsText), nameof(IsShape), nameof(IsMedia), nameof(IsVisualMedia), nameof(IsPlayable), nameof(IsCode), nameof(IsFolder), nameof(IsPage), nameof(IsWidgetLayer), nameof(PickedWidgetText), nameof(PickedWidgetThere),
             nameof(LayerText), nameof(TextProblem), nameof(TextPreview), nameof(Font), nameof(FontSize), nameof(Bold), nameof(Italic), nameof(AlignIndex), nameof(Shadow),
             nameof(IsEllipse), nameof(Corner), nameof(BorderWidth), nameof(MediaName), nameof(FitIndex), nameof(Loop), nameof(Muted), nameof(Volume),
             nameof(Html), nameof(Css), nameof(Js), nameof(FolderPath), nameof(StartPage), nameof(PageUrl), nameof(SelectionTag), nameof(StageCursor),

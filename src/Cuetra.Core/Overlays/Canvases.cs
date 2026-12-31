@@ -68,6 +68,9 @@ public sealed class CanvasLayer
     /// <summary>Web page: an http or https address.</summary>
     public string? Url { get; set; }
 
+    // A widget layer: the widget it shows, from the Widgets library. The widget itself says what is inside.
+    public string? Widget { get; set; }
+
     public static string NewId() => Guid.NewGuid().ToString("n")[..8];
 
     public CanvasLayer Copy() => (CanvasLayer)MemberwiseClone();
@@ -77,9 +80,9 @@ public sealed class CanvasLayer
 public static class CanvasKinds
 {
     public const string Picture = "picture", Video = "video", Sound = "sound", Text = "text", Shape = "shape",
-        Code = "code", Folder = "folder", Page = "page";
+        Code = "code", Folder = "folder", Page = "page", Widget = "widget";
 
-    public static readonly IReadOnlyList<string> All = [Picture, Video, Sound, Text, Shape, Code, Folder, Page];
+    public static readonly IReadOnlyList<string> All = [Picture, Video, Sound, Text, Shape, Code, Folder, Page, Widget];
 
     public static readonly string[] PictureFiles = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".apng", ".svg", ".bmp"];
     public static readonly string[] VideoFiles = [".mp4", ".webm", ".mov", ".m4v"];
@@ -95,7 +98,7 @@ public static class CanvasKinds
     public static string Title(string kind) => kind switch
     {
         Picture => "Picture", Video => "Video", Sound => "Sound", Text => "Text", Shape => "Shape",
-        Code => "HTML, CSS, JS", Folder => "Project folder", Page => "Web page", _ => kind,
+        Code => "HTML, CSS, JS", Folder => "Project folder", Page => "Web page", Widget => "Widget", _ => kind,
     };
 
     public static readonly IReadOnlyList<string> Blends = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "difference", "plus-lighter"];
@@ -114,6 +117,13 @@ public sealed class CanvasFile
     public List<CanvasLayer> Layers { get; set; } = new();
     /// <summary>Animations: keys over time for the layers' place, size, turn and opacity.</summary>
     public List<CanvasMove> Moves { get; set; } = new();
+
+    // Widgets only (UserData/Widgets): what kind of widget it is (WidgetTypes), and its settings.
+    public string? Type { get; set; }
+    /// <summary>A PNG Tuber widget's avatar; empty follows the one on show.</summary>
+    public string? Avatar { get; set; }
+    /// <summary>A web page widget's address.</summary>
+    public string? Url { get; set; }
 
     public CanvasFile Copy()
     {
@@ -137,6 +147,7 @@ public sealed class CanvasStore
     public const int SmallestSide = 16, BiggestSide = 8192;
 
     readonly string _folder;
+    readonly string _route, _noun, _shown;
     readonly string? _deleted;
     readonly ActivityLog _activity;
     readonly object _gate = new();
@@ -144,9 +155,13 @@ public sealed class CanvasStore
     /// <summary>Canvases whose canvas.json could not be read. They are listed and served empty, and nothing is saved over them.</summary>
     readonly HashSet<string> _broken = new(StringComparer.Ordinal);
 
-    public CanvasStore(string folder, ActivityLog activity, string? deleted = null)
+    /// <param name="route">"canvas" for UserData/Canvases at /canvas/{id}; "widget" for the Widgets library at /widget/{id}.</param>
+    public CanvasStore(string folder, ActivityLog activity, string? deleted = null, string route = "canvas")
     {
         _folder = Path.GetFullPath(folder);
+        _route = route;
+        _noun = route == "widget" ? "widget" : "canvas";
+        _shown = Path.GetFileName(_folder.TrimEnd(Path.DirectorySeparatorChar));
         _deleted = deleted;
         _activity = activity;
         Load();
@@ -154,6 +169,22 @@ public sealed class CanvasStore
 
     /// <summary>UserData/Canvases.</summary>
     public string Folder => _folder;
+
+    /// <summary>"canvas" or "widget": where it is served, /canvas/{id} or /widget/{id}.</summary>
+    public string Route => _route;
+    /// <summary>"canvas" or "widget", for messages.</summary>
+    public string Noun => _noun;
+
+    /// <summary>The Widgets library, for widget layers on canvases. Null on the widget store itself.</summary>
+    public CanvasStore? Widgets { get; set; }
+
+    /// <summary>Canvases with a layer showing this widget, by name.</summary>
+    public IReadOnlyList<string> UsingWidget(string widgetId)
+    {
+        lock (_gate)
+            return _canvases.Values.Where(c => c.Layers.Any(l => l.Kind == CanvasKinds.Widget && l.Widget == widgetId))
+                .Select(c => c.Name).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
 
     /// <summary>What recipe steps changed while Cuetra runs, on top of the saved canvases.</summary>
     public CanvasLive Live { get; } = new();
@@ -214,7 +245,7 @@ public sealed class CanvasStore
                 {
                     _broken.Add(id);
                     _canvases[id] = new CanvasFile { Id = id, Name = id };
-                    _activity.Error(Category, $"Canvases/{id}/{FileName} could not be read ({ex.Message}). It shows empty and is not saved over until the file is fixed or deleted.");
+                    _activity.Error(Category, $"{_shown}/{id}/{FileName} could not be read ({ex.Message}). It shows empty and is not saved over until the file is fixed or deleted.");
                 }
             }
         }
@@ -258,7 +289,7 @@ public sealed class CanvasStore
     public CanvasFile New(string name, int width = OverlayLibrary.DefaultWidth, int height = OverlayLibrary.DefaultHeight)
     {
         name = name.Trim();
-        if (name.Length == 0) throw new ArgumentException("Give the canvas a name.");
+        if (name.Length == 0) throw new ArgumentException($"Give the {_noun} a name.");
         string id;
         do id = Guid.NewGuid().ToString("n")[..8]; while (Directory.Exists(FolderOf(id)));
         var c = new CanvasFile { Id = id, Name = name, Width = width, Height = height };
@@ -266,7 +297,7 @@ public sealed class CanvasStore
         Directory.CreateDirectory(MediaFolderOf(id));
         Write(c);
         lock (_gate) _canvases[id] = c.Copy();
-        _activity.Info(Category, $"Made a new canvas, {name}, {c.Width} x {c.Height}.");
+        _activity.Info(Category, $"Made a new {_noun}, {name}, {c.Width} x {c.Height}.");
         Changed?.Invoke(null);
         return c;
     }
@@ -277,14 +308,14 @@ public sealed class CanvasStore
         var c = canvas.Copy();
         lock (_gate)
         {
-            if (!_canvases.ContainsKey(c.Id)) return $"{c.Name} is not a canvas any more. It may have been deleted.";
-            if (_broken.Contains(c.Id)) return $"Canvases/{c.Id}/{FileName} could not be read, so it is not saved over. Fix or delete that file first.";
+            if (!_canvases.ContainsKey(c.Id)) return $"{c.Name} is not a {_noun} any more. It may have been deleted.";
+            if (_broken.Contains(c.Id)) return $"{_shown}/{c.Id}/{FileName} could not be read, so it is not saved over. Fix or delete that file first.";
         }
         Normalize(c);
         try { Write(c); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _activity.Error(Category, $"Could not save the canvas {c.Name} ({ex.Message}).");
+            _activity.Error(Category, $"Could not save the {_noun} {c.Name} ({ex.Message}).");
             return $"Could not save {c.Name}: {ex.Message}";
         }
         bool renamed;
@@ -307,13 +338,14 @@ public sealed class CanvasStore
     /// <summary>Makes a copy of a canvas, its media too, named "... copy".</summary>
     public CanvasFile Duplicate(string id)
     {
-        var from = Find(id) ?? throw new InvalidOperationException("That canvas is not there any more.");
+        var from = Find(id) ?? throw new InvalidOperationException($"That {_noun} is not there any more.");
         var copy = New(from.Name + " copy", from.Width, from.Height);
         var media = MediaFolderOf(id);
         if (Directory.Exists(media))
             foreach (var f in Directory.GetFiles(media)) System.IO.File.Copy(f, Path.Combine(MediaFolderOf(copy.Id), Path.GetFileName(f)), overwrite: false);
         copy.Layers = from.Layers.Select(l => l.Copy()).ToList();
         copy.Moves = from.Moves.Select(m => m.Copy()).ToList();
+        (copy.Type, copy.Avatar, copy.Url) = (from.Type, from.Avatar, from.Url);
         Save(copy);
         return copy;
     }
@@ -333,7 +365,7 @@ public sealed class CanvasStore
             {
                 if (_deleted is not null)
                 {
-                    into = Path.Combine(_deleted, $"Canvas-{id}-{DateTime.Now:yyyyMMdd-HHmmss}");
+                    into = Path.Combine(_deleted, $"{(_route == "widget" ? "Widget" : "Canvas")}-{id}-{DateTime.Now:yyyyMMdd-HHmmss}");
                     Directory.CreateDirectory(_deleted);
                     Directory.Move(dir, into);
                 }
@@ -341,11 +373,11 @@ public sealed class CanvasStore
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                _activity.Warn(Category, $"Deleted the canvas {c.Name}, but its folder Canvases/{id} could not be moved ({e.Message}). It comes back after a restart until you delete that folder.");
+                _activity.Warn(Category, $"Deleted the {_noun} {c.Name}, but its folder {_shown}/{id} could not be moved ({e.Message}). It comes back after a restart until you delete that folder.");
                 into = null;
             }
         }
-        _activity.Info(Category, into is null ? $"Deleted the canvas {c.Name}." : $"Deleted the canvas {c.Name}. Its folder is in {into} if you want it back.");
+        _activity.Info(Category, into is null ? $"Deleted the {_noun} {c.Name}." : $"Deleted the {_noun} {c.Name}. Its folder is in {into} if you want it back.");
         Changed?.Invoke(null);
         return into;
     }
@@ -455,17 +487,18 @@ public sealed class CanvasStore
             if (_warned.TryGetValue(c.Id, out var was) && was == key) return;
             _warned[c.Id] = key;
         }
-        _activity.Warn(Category, $"Canvas {c.Name}: unknown variable(s) {string.Join(", ", missing.Distinct().Select(m => $"%{m}%"))} in a text layer. Set it with a Set variable step, or change the text.");
+        _activity.Warn(Category, $"{(_route == "widget" ? "Widget" : "Canvas")} {c.Name}: unknown variable(s) {string.Join(", ", missing.Distinct().Select(m => $"%{m}%"))} in a text layer. Set it with a Set variable step, or change the text.");
     }
 
     object Payload(string canvas, CanvasLayer l, List<string> missing, bool editing, CanvasLiveLayer? change)
     {
         string? src = l.Kind switch
         {
-            CanvasKinds.Picture or CanvasKinds.Video or CanvasKinds.Sound when l.File is { Length: > 0 } f => $"/canvas/{canvas}/{Uri.EscapeDataString(f).Replace("%2F", "/")}",
-            CanvasKinds.Code => $"/canvas/{canvas}/code/{l.Id}?v={Hash((l.Html ?? "") + "\n" + (l.Css ?? "") + "\n" + (l.Js ?? ""))}",
-            CanvasKinds.Folder when l.Folder is { Length: > 0 } => $"/canvas/{canvas}/folder/{l.Id}/{string.Join("/", l.Start.Split('/').Select(Uri.EscapeDataString))}",
+            CanvasKinds.Picture or CanvasKinds.Video or CanvasKinds.Sound when l.File is { Length: > 0 } f => $"/{_route}/{canvas}/{Uri.EscapeDataString(f).Replace("%2F", "/")}",
+            CanvasKinds.Code => $"/{_route}/{canvas}/code/{l.Id}?v={Hash((l.Html ?? "") + "\n" + (l.Css ?? "") + "\n" + (l.Js ?? ""))}",
+            CanvasKinds.Folder when l.Folder is { Length: > 0 } => $"/{_route}/{canvas}/folder/{l.Id}/{string.Join("/", l.Start.Split('/').Select(Uri.EscapeDataString))}",
             CanvasKinds.Page when IsWebAddress(l.Url) => l.Url,
+            CanvasKinds.Widget when l.Widget is { Length: > 0 } w && Widgets?.Find(w) is { } widget => WidgetTypes.Src(widget),
             _ => null,
         };
         string? text = null;

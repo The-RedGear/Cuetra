@@ -10441,16 +10441,26 @@
                 </DataTemplate>
             </Grid.Resources>
 
-            <!-- ============ The list ============ -->
-            <DockPanel Visibility="{Binding IsList, Converter={StaticResource BoolToVisible}}">
+            <!-- ============ The list: canvases and widgets ============ -->
+            <Grid Visibility="{Binding IsList, Converter={StaticResource BoolToVisible}}">
+            <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                    <Button DockPanel.Dock="Right" Content="New canvas" Command="{Binding NewCanvas}" Style="{StaticResource PrimaryButton}" VerticalAlignment="Top"
-                            ToolTip="A new 1920 x 1080 canvas. Change its size in the editor." />
+                    <Grid DockPanel.Dock="Right" VerticalAlignment="Top">
+                        <Button Content="New canvas" Command="{Binding NewCanvas}" Style="{StaticResource PrimaryButton}"
+                                Visibility="{Binding ShowCanvases, Converter={StaticResource BoolToVisible}}" ToolTip="A new 1920 x 1080 canvas. Change its size in the editor." />
+                        <Button Content="New widget" Command="{Binding NewWidget}" Style="{StaticResource PrimaryButton}"
+                                Visibility="{Binding ShowWidgets, Converter={StaticResource BoolToVisible}}" ToolTip="Made once, placed on as many canvases as you like" />
+                    </Grid>
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
                 </DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
+                    <RadioButton Style="{StaticResource Segment}" Content="Canvases" GroupName="CanvasesTab" IsChecked="{Binding ShowCanvases}" ToolTip="Each canvas is one browser source in OBS" />
+                    <RadioButton Style="{StaticResource Segment}" Content="Widgets" GroupName="CanvasesTab" IsChecked="{Binding ShowWidgets}" ToolTip="Made once, placed on many canvases. Change it once, it changes everywhere." />
+                </StackPanel>
                 <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" Style="{StaticResource Muted}" Margin="0,0,0,10"
                            Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" />
                 <Grid>
+                    <Grid Visibility="{Binding ShowCanvases, Converter={StaticResource BoolToVisible}}">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
                         <TextBlock Text="Make your first canvas" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                         <TextBlock Text="Pictures, GIFs, videos, sounds, text, shapes, your own code and web pages, together in one browser source." Style="{StaticResource Muted}" FontSize="13"
@@ -10490,8 +10500,115 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
+                    </Grid>
+                    <Grid Visibility="{Binding ShowWidgets, Converter={StaticResource BoolToVisible}}">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Visibility="{Binding HasNoWidgets, Converter={StaticResource BoolToVisible}}">
+                            <TextBlock Text="Make your first widget" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                            <TextBlock Text="Make it once, put it on any canvas. Change it once, it changes everywhere." Style="{StaticResource Muted}" FontSize="13"
+                                       TextAlignment="Center" Margin="0,6,0,14" TextWrapping="Wrap" />
+                            <Button Content="New widget" Command="{Binding NewWidget}" HorizontalAlignment="Center" />
+                        </StackPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding Widgets}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource Panel}" Width="300" Margin="0,0,14,14" Padding="14,12">
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <Border DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="8" views:Tile.Color="{Binding Color}" Margin="0,0,10,0">
+                                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="14" HorizontalAlignment="Center" />
+                                                    </Border>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding Used}" Style="{StaticResource Muted}" FontSize="12" Margin="0,10,0,10" />
+                                                <WrapPanel>
+                                                    <Button Content="Edit" Command="{Binding Edit}" Margin="0,0,6,6" />
+                                                    <Button Content="Copy link" Command="{Binding Copy}" Margin="0,0,6,6" ToolTip="A widget works on its own as a browser source too" />
+                                                    <Button Content="Copy" Command="{Binding Duplicate}" Style="{StaticResource FlatButton}" Margin="0,0,2,6" ToolTip="Makes a copy of this widget" />
+                                                    <Button Content="Delete..." Command="{Binding Delete}" Style="{StaticResource FlatButton}" Margin="0,0,0,6" />
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
                 </Grid>
             </DockPanel>
+
+            <!-- New widget: pick a type -->
+            <Grid Visibility="{Binding PickingType, Converter={StaticResource BoolToVisible}}" Background="#99000000">
+                <Border Style="{StaticResource Panel}" Background="{DynamicResource RaisedBrush}" MaxWidth="760" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="20,16" CornerRadius="14">
+                    <StackPanel>
+                        <TextBlock Text="New widget" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,12" />
+                        <TextBlock Text="Build your own" Style="{StaticResource CanvasLabel}" Margin="0,0,0,6" />
+                        <ItemsControl ItemsSource="{Binding OwnTypes}" Focusable="False" Margin="0,0,0,12">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Command="{Binding Pick}" Style="{StaticResource FlatButton}" Margin="0,0,8,8" Padding="10" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" AutomationProperties.Name="{Binding Title}">
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="6" views:Tile.Color="{Binding Color}" Margin="0,0,10,0" VerticalAlignment="Top">
+                                                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="13" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                                <TextBlock Text="{Binding Hint}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="Cuetra's sources" Style="{StaticResource CanvasLabel}" Margin="0,0,0,6" />
+                        <ItemsControl ItemsSource="{Binding SourceTypes}" Focusable="False">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Command="{Binding Pick}" Style="{StaticResource FlatButton}" Margin="0,0,8,8" Padding="10,8" HorizontalContentAlignment="Left" AutomationProperties.Name="{Binding Title}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="26" Height="26" CornerRadius="6" views:Tile.Color="{Binding Color}" Margin="0,0,10,0">
+                                                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="12" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="{Binding Title}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Content="Cancel" Command="{Binding CancelPick}" HorizontalAlignment="Right" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- A widget's settings, when it is not layers -->
+            <Grid Visibility="{Binding HasSettings, Converter={StaticResource BoolToVisible}}" Background="#99000000">
+                <Border Style="{StaticResource Panel}" Background="{DynamicResource RaisedBrush}" Width="460" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="20,16" CornerRadius="14">
+                    <StackPanel>
+                        <TextBlock Text="{Binding SettingsType}" Style="{StaticResource CanvasLabel}" />
+                        <TextBox Text="{Binding SettingsName, UpdateSourceTrigger=LostFocus}" FontSize="16" FontWeight="SemiBold" MinHeight="32" Margin="0,4,0,12" AutomationProperties.Name="Widget name" />
+                        <StackPanel Visibility="{Binding SettingsIsPage, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,12">
+                            <TextBlock Text="Address" Style="{StaticResource CanvasSection}" />
+                            <TextBox Text="{Binding SettingsUrl, UpdateSourceTrigger=LostFocus}" MinHeight="28" AutomationProperties.Name="Web page address" />
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding SettingsIsTuber, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,12">
+                            <TextBlock Text="Avatar" Style="{StaticResource CanvasSection}" />
+                            <ComboBox ItemsSource="{Binding Avatars}" SelectedItem="{Binding SettingsAvatar}" MinHeight="28" AutomationProperties.Name="Avatar" />
+                        </StackPanel>
+                        <Button Content="{Binding SettingsPageText}" Command="{Binding OpenSettingsPage}" HorizontalAlignment="Left" Margin="0,0,0,12"
+                                Visibility="{Binding HasSettingsPage, Converter={StaticResource BoolToVisible}}" />
+                        <Button Content="Done" Command="{Binding CloseSettings}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Right" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+            </Grid>
 
             <!-- ============ The editor ============ -->
             <Grid Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisible}}">
@@ -10511,7 +10628,9 @@
                     <TextBox DockPanel.Dock="Left" Text="{Binding CanvasName, UpdateSourceTrigger=LostFocus}" FontSize="24" FontWeight="SemiBold" MinWidth="160" MaxWidth="420"
                              Background="Transparent" BorderThickness="0" Padding="2,0" VerticalContentAlignment="Center" AutomationProperties.Name="Canvas name"
                              ToolTip="The canvas's name. Click to rename it." />
-                    <ToggleButton Style="{StaticResource HelpButton}" Content="{Binding Help}" Margin="10,2,0,0" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                    <ToggleButton DockPanel.Dock="Left" Style="{StaticResource HelpButton}" Content="{Binding Help}" Margin="10,2,0,0" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                    <TextBlock Text="{Binding WidgetReach}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,2,12,0" TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding WidgetReach}" Visibility="{Binding IsWidget, Converter={StaticResource BoolToVisible}}" />
                 </DockPanel>
 
                 <Grid Grid.Row="1">
@@ -10753,6 +10872,10 @@
                                     </Button>
                                     <Button Style="{StaticResource CanvasAdd}" Command="{Binding AddPage}" ToolTip="Any web page, by its address">
                                         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE774;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" /><TextBlock Text="Web page" /></StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource CanvasAdd}" Command="{Binding AddWidget}" ToolTip="One of your widgets. Change the widget and it changes here too."
+                                            Visibility="{Binding IsWidget, Converter={StaticResource InverseBoolToVisible}}">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81E;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" /><TextBlock Text="Widget" /></StackPanel>
                                     </Button>
                                 </UniformGrid>
                                 <TextBlock Text="Or drop files on the stage." Style="{StaticResource Muted}" FontSize="12" Margin="2,2,0,0" />
@@ -11146,6 +11269,14 @@
                                         </DockPanel>
                                     </StackPanel>
 
+                                    <!-- Widget -->
+                                    <StackPanel Visibility="{Binding IsWidgetLayer, Converter={StaticResource BoolToVisible}}">
+                                        <TextBlock Text="Widget" Style="{StaticResource CanvasSection}" />
+                                        <TextBlock Text="{Binding PickedWidgetText}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                                        <Button Content="Edit widget" Command="{Binding EditPickedWidget}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                                Visibility="{Binding PickedWidgetThere, Converter={StaticResource BoolToVisible}}" ToolTip="What is inside belongs to the widget, on every canvas" />
+                                    </StackPanel>
+
                                     <!-- Web page -->
                                     <StackPanel Visibility="{Binding IsPage, Converter={StaticResource BoolToVisible}}">
                                         <TextBlock Text="Address" Style="{StaticResource CanvasSection}" />
@@ -11162,6 +11293,35 @@
                                 </StackPanel>
                             </ScrollViewer>
                         </Grid>
+                    </Border>
+                </Grid>
+                <!-- Add > Widget: pick one of yours -->
+                <Grid Grid.RowSpan="2" Visibility="{Binding PickingWidget, Converter={StaticResource BoolToVisible}}" Background="#99000000">
+                    <Border Style="{StaticResource Panel}" Background="{DynamicResource RaisedBrush}" Width="420" MaxHeight="520" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="16,14" CornerRadius="14">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Add a widget" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,10" />
+                            <Button DockPanel.Dock="Bottom" Content="Cancel" Command="{Binding CancelPick}" HorizontalAlignment="Right" Margin="0,10,0,0" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding WidgetChoices}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Command="{Binding Place}" Style="{StaticResource FlatButton}" HorizontalContentAlignment="Stretch" Padding="8,6" Margin="0,0,0,4" AutomationProperties.Name="{Binding Name}">
+                                                <DockPanel>
+                                                    <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="6" views:Tile.Color="{Binding Color}" Margin="0,0,10,0">
+                                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="13" HorizontalAlignment="Center" />
+                                                    </Border>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Used}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
                     </Border>
                 </Grid>
             </Grid>

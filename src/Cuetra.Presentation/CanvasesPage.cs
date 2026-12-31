@@ -13,7 +13,9 @@ namespace Cuetra.Presentation;
 /// </summary>
 public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews, IPageMenu
 {
-    readonly CanvasStore _store;
+    /// <summary>The store being edited: canvases, or the Widgets library while a widget is open.</summary>
+    CanvasStore _store;
+    readonly CanvasStore _canvasStore, _widgetStore;
     readonly IShellServices _ui;
     readonly AppSession _s;
     readonly List<CanvasFile> _undo = new(), _redo = new();
@@ -35,9 +37,11 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     public CanvasesPage(AppSession s, IShellServices ui)
     {
         _s = s;
-        _store = s.Host.Canvases;
+        _store = _canvasStore = s.Host.Canvases;
+        _widgetStore = s.Host.Widgets;
         _ui = ui;
-        _store.Changed += id => _ui.Post(() => { if (id is null || _canvas is null) RefreshList(); });
+        _canvasStore.Changed += id => _ui.Post(() => { if (id is null || _canvas is null) RefreshList(); });
+        _widgetStore.Changed += id => _ui.Post(() => { if (id is null || _canvas is null) RefreshList(); });
 
         MakeTestButtons();
         NewCanvas = new RelayCommand(() => Try(() => Open(_store.New(NextName()).Id)));
@@ -85,7 +89,8 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         }
     }
 
-    string UrlOf(string id) => _s.Host.Overlay.Url.TrimEnd('/') + "/canvas/" + id;
+    string UrlOf(string id) => UrlOf(_store, id);
+    string UrlOf(CanvasStore store, string id) => _s.Host.Overlay.Url.TrimEnd('/') + "/" + store.Route + "/" + id;
 
     // ------------------------------------------------------------------ the list
 
@@ -95,15 +100,16 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
 
     string NextName()
     {
-        var names = _store.All.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var names = _canvasStore.All.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         for (var n = 1; ; n++) if (!names.Contains($"Canvas {n}")) return $"Canvas {n}";
     }
 
     void RefreshList()
     {
         Canvases.Clear();
-        foreach (var c in _store.All) Canvases.Add(new CanvasCard(this, c, UrlOf(c.Id)));
+        foreach (var c in _canvasStore.All) Canvases.Add(new CanvasCard(this, c, UrlOf(_canvasStore, c.Id)));
         Raise(nameof(HasNone));
+        RefreshWidgets();
     }
 
     public IReadOnlyList<MenuEntry> PageMenu() => IsEditing
@@ -142,14 +148,26 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
             RefreshTimeline();
         });
         yield return ("editor live", () => { if (!IsEditing) Open(id); LiveView = true; });
+        yield return ("editor widget layer", () => { LiveView = false; if (!IsEditing) Open(id); Select(Canvas?.Layers.LastOrDefault(l => l.Kind == CanvasKinds.Widget)?.Id); });
+        yield return ("widgets", () => { LiveView = false; Close(); ShowWidgets = true; });
+        yield return ("new widget", () => { Close(); ShowWidgets = true; PickingType = true; });
+        if (_widgetStore.All.FirstOrDefault(w => w.Type == WidgetTypes.Page) is { } page)
+            yield return ("widget settings", () => { PickingType = false; EditSettings(page); });
+        if (_widgetStore.All.FirstOrDefault(w => WidgetTypes.Of(w.Type).Id == WidgetTypes.Layers) is { } layers)
+            yield return ("widget editor", () => { EditSettings(null); Open(layers.Id, widget: true); });
     }
 
-    public void EndAudit() { LiveView = false; Close(); }
+    public void EndAudit() { LiveView = false; PickingType = false; EditSettings(null); Close(); ShowWidgets = false; }
 
-    internal void Open(string id)
+    internal void Open(string id, bool widget = false)
     {
-        if (_store.Find(id) is not { } c) { Message = "That canvas is not there any more."; RefreshList(); return; }
-        if (_store.IsBroken(id)) { Message = $"Canvases/{id}/canvas.json could not be read. Fix or delete that file, then open it again."; return; }
+        var store = widget ? _widgetStore : _canvasStore;
+        if (!widget) _returnTo = null;
+        if (store.Find(id) is not { } c) { Message = $"That {store.Noun} is not there any more."; RefreshList(); return; }
+        if (store.IsBroken(id)) { Message = $"{Path.GetFileName(store.Folder)}/{id}/canvas.json could not be read. Fix or delete that file, then open it again."; return; }
+        _store = store;
+        PickingWidget = false;
+        EditSettings(null);
         _canvas = c;
         _selectedId = c.Layers.LastOrDefault()?.Id;
         _undo.Clear(); _redo.Clear(); _mergeKey = null;
@@ -168,6 +186,16 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
 
     void Close()
     {
+        // A widget opened from a canvas goes back to that canvas.
+        if (IsWidget && _returnTo is { } back && _canvasStore.Find(back) is not null)
+        {
+            _returnTo = null;
+            Open(back);
+            return;
+        }
+        if (IsWidget) ShowWidgets = true;
+        _store = _canvasStore;
+        _returnTo = null;
         StopPlaying();
         _ticker?.Dispose();
         _ticker = null;
@@ -255,7 +283,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     void RaiseAll()
     {
         foreach (var n in new[] { nameof(Title), nameof(Subtitle), nameof(IsEditing), nameof(IsList), nameof(Canvas), nameof(Url), nameof(StageUrl), nameof(SizeText),
-            nameof(CanvasWidth), nameof(CanvasHeight), nameof(CanvasName), nameof(CanvasSize), nameof(Tool), nameof(CanUndo), nameof(CanRedo), nameof(LiveView), nameof(Editable), nameof(UsedBy) })
+            nameof(CanvasWidth), nameof(CanvasHeight), nameof(CanvasName), nameof(CanvasSize), nameof(Tool), nameof(CanUndo), nameof(CanRedo), nameof(LiveView), nameof(Editable), nameof(UsedBy), nameof(IsWidget), nameof(WidgetReach) })
             Raise(n);
         foreach (var t in Tools) t.Refresh();
         RefreshLayers();
@@ -846,7 +874,7 @@ public static class CanvasLooks
     public static string Glyph(string kind) => kind switch
     {
         CanvasKinds.Picture => "\uEB9F", CanvasKinds.Video => "\uE714", CanvasKinds.Sound => Glyphs.Sound, CanvasKinds.Text => Glyphs.Letters,
-        CanvasKinds.Shape => "M4,4 H20 V20 H4 Z", CanvasKinds.Code => Drawings.Code, CanvasKinds.Folder => Glyphs.Folder, CanvasKinds.Page => Glyphs.Globe, _ => Glyphs.Overlay,
+        CanvasKinds.Shape => "M4,4 H20 V20 H4 Z", CanvasKinds.Code => Drawings.Code, CanvasKinds.Folder => Glyphs.Folder, CanvasKinds.Page => Glyphs.Globe, CanvasKinds.Widget => Glyphs.Layers, _ => Glyphs.Overlay,
     };
 
     public static string Tint(string kind) => kind switch
@@ -854,6 +882,7 @@ public static class CanvasLooks
         CanvasKinds.Picture or CanvasKinds.Video or CanvasKinds.Sound => "#F2B33D",
         CanvasKinds.Code or CanvasKinds.Folder or CanvasKinds.Page => "#B58CFF",
         CanvasKinds.Shape => "#5FD39A",
+        CanvasKinds.Widget => "#FF6B3D",
         _ => "#8FB4FF",
     };
 }

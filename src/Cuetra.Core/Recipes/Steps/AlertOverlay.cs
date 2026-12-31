@@ -352,7 +352,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
                 (status, type, body) = Text("200 OK", "application/json", await live(after, timeout.Token).ConfigureAwait(false));
                 extra = "Access-Control-Allow-Origin: *\r\n";
             }
-            else if (Canvases is { } canvasStore && CanvasLiveTarget(target) is { } liveCanvas)
+            else if (CanvasLiveTarget(target) is { } liveCanvas && (liveCanvas.Widget ? Widgets : Canvases) is { } canvasStore)
             {
                 // A canvas browser source waits here until a step or the editor changes something.
                 timeout.CancelAfter(30000);
@@ -503,22 +503,28 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             return ("200 OK", TypeOf(file), System.IO.File.ReadAllBytes(file));
         if (path.StartsWith("/canvas/", StringComparison.Ordinal) && Canvases is { } canvases && CanvasRoute(canvases, path[8..]) is { } canvas)
             return canvas;
+        if (path.StartsWith("/widget/", StringComparison.Ordinal) && Widgets is { } widgets && CanvasRoute(widgets, path[8..]) is { } widget)
+            return widget;
         return Text("404 Not Found", "text/plain", "Not found");
     }
 
     /// <summary>The canvases made on Overlays > Canvases, each one browser source at /canvas/{id}.</summary>
     public CanvasStore? Canvases { get; set; }
 
-    /// <summary>/canvas/{id}/live?after=N: the canvas once it changes after version N.</summary>
-    static (string Id, long After)? CanvasLiveTarget(string target)
+    /// <summary>The Widgets library: widgets made once and placed on many canvases, each also at /widget/{id}.</summary>
+    public CanvasStore? Widgets { get; set; }
+
+    /// <summary>/canvas/{id}/live?after=N or /widget/{id}/live?after=N: the canvas once it changes after version N.</summary>
+    static (string Id, long After, bool Widget)? CanvasLiveTarget(string target)
     {
-        if (!target.StartsWith("/canvas/", StringComparison.Ordinal)) return null;
+        var widget = target.StartsWith("/widget/", StringComparison.Ordinal);
+        if (!widget && !target.StartsWith("/canvas/", StringComparison.Ordinal)) return null;
         var q = target.IndexOf('?');
         var path = q < 0 ? target : target[..q];
         if (!path.EndsWith("/live", StringComparison.Ordinal)) return null;
         var id = path[8..^5];
         if (id.Length == 0 || id.Contains('/')) return null;
-        return (id, long.TryParse(QueryValue(q < 0 ? "" : target[(q + 1)..], "after"), out var a) ? a : -1);
+        return (id, long.TryParse(QueryValue(q < 0 ? "" : target[(q + 1)..], "after"), out var a) ? a : -1, widget);
     }
 
     /// <summary>/canvas/{id}, its .json, its media, a code layer's page, and a project folder layer's files.</summary>
@@ -530,9 +536,12 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         {
             if (id.EndsWith(".json", StringComparison.Ordinal))
                 return canvases.Json(id[..^5]) is { } json ? Text("200 OK", "application/json", json) : Text("404 Not Found", "application/json", "{\"missing\":true}");
-            return canvases.Find(id) is null
-                ? Text("404 Not Found", "text/plain", "This canvas is not in Cuetra any more. Make it again on Overlays > Canvases, or remove this browser source.")
-                : Text("200 OK", "text/html", CanvasPage.Html);
+            return canvases.Find(id) is not { } found
+                ? Text("404 Not Found", "text/plain", $"This {canvases.Noun} is not in Cuetra any more. Make it again on Overlays > Canvases, or remove this browser source.")
+                // A widget that shows a Cuetra source or a web page fills the browser source with it.
+                : found.Type is { } t && t != WidgetTypes.Layers
+                    ? Text("200 OK", "text/html", WidgetFrame(WidgetTypes.Src(found)))
+                    : Text("200 OK", "text/html", CanvasPage.Html);
         }
         var tail = rest[(slash + 1)..];
         if (tail.StartsWith("media/", StringComparison.Ordinal) && canvases.MediaFile(id, tail) is { } media)
@@ -547,6 +556,12 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         }
         return null;
     }
+
+    /// <summary>A widget's own browser source when it is a Cuetra source or a web page: that page, full size.</summary>
+    static string WidgetFrame(string? src) => src is null
+        ? "<!DOCTYPE html><html><body style=\"margin:0;background:transparent\"></body></html>"
+        : "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}iframe{border:0;width:100%;height:100%;display:block;background:transparent}</style></head>"
+          + $"<body><iframe src=\"{System.Net.WebUtility.HtmlEncode(src)}\" allow=\"autoplay\"></iframe></body></html>";
 
     /// <summary>The page behind an overlay id from OverlayTheme.Overlays.</summary>
     static string? PageOf(string overlay) => overlay switch

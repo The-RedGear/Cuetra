@@ -31,6 +31,7 @@ public static class CanvasPage
           const stage = document.getElementById('stage');
           const editing = new URLSearchParams(location.search).has('edit');
           if (editing) document.body.classList.add('editing');
+          const route = location.pathname.split('/')[1];   // canvas or widget
           const id = location.pathname.split('/')[2];
           const made = new Map();
           let rev = null, size = {w: 1920, h: 1080};
@@ -177,7 +178,7 @@ public static class CanvasPage
               }
               case 'text': { const t = document.createElement('div'); t.className = 'text'; return t; }
               case 'shape': { const s = document.createElement('div'); s.className = 'shape'; return s; }
-              case 'code': case 'folder': case 'page': {
+              case 'code': case 'folder': case 'page': case 'widget': {
                 const f = document.createElement('iframe');
                 f.setAttribute('allowtransparency', 'true');
                 f.allow = 'autoplay';
@@ -270,7 +271,7 @@ public static class CanvasPage
           async function ask() {
             let wait = 0;
             try {
-              const r = await fetch('/canvas/' + id + '/live?after=' + ver, {cache: 'no-store'});
+              const r = await fetch('/' + route + '/' + id + '/live?after=' + ver, {cache: 'no-store'});
               if (r.ok) { const d = await r.json(); ver = d.ver; if (d.rev !== rev) { rev = d.rev; apply(d); } }
               else wait = 1000;
             } catch (e) { wait = 1000; }

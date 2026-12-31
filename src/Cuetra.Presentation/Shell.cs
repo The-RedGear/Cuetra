@@ -518,6 +518,13 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         var overlayNode = new NavNode("Workspace", Glyphs.Overlay, Overlays);
         Canvases = new CanvasesPage(session, ui);
         var canvasesNode = new NavNode("Canvases", Glyphs.Layers, Canvases);
+        // A widget of one of Cuetra's sources opens the page that sets it up.
+        Canvases.GoToPage = title =>
+        {
+            if (AllNodes.FirstOrDefault(n => n.Title == title) is not { } page) return false;
+            Go(page);
+            return true;
+        };
         var overlayThemesNode = new NavNode("Themes", Glyphs.Color, new OverlayThemesPage(session, ui));
         var firstWordsNode = new NavNode("First Words", Glyphs.Smile, FirstWords);
         var quotesNode = new NavNode("Quotes", Glyphs.Quote, new QuotesPage(session, ui));

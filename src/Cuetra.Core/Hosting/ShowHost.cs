@@ -114,6 +114,11 @@ public sealed class ShowHost : IAsyncDisposable
         Overlay.PngTubers = PngTubers;
         Canvases = new CanvasStore(Paths.Canvases, Activity, deleted: Path.Combine(Paths.Backups, "Deleted"));
         Overlay.Canvases = Canvases;
+        Widgets = new CanvasStore(Paths.Widgets, Activity, deleted: Path.Combine(Paths.Backups, "Deleted"), route: "widget");
+        Canvases.Widgets = Widgets;
+        Overlay.Widgets = Widgets;
+        // A widget's change shows on every canvas with it: a PNG Tuber's avatar, a web page's address.
+        Widgets.Changed += _ => Canvases.Live.Bump();
         // Viewer history subscribes before the recipes (and before the steps, which read it), so a run's own points and variables come after the line that set it off.
         ViewerHistory = new ViewerHistory(Paths.Root, Bus, Activity, time)
         {
@@ -205,6 +210,7 @@ public sealed class ShowHost : IAsyncDisposable
         Steps.Register(new Recipes.Steps.SpeechToTextStep(SpeechToText, Voice.SpeechToText.CaptionsStep));
         Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels));
         Steps.Register(new Recipes.Steps.AudioLevelStep(AudioLevels, AudioLevels.GetStep));
+        Widgets.Lookup = name => Canvases.Lookup!(name);
         Canvases.Lookup = name => Variables.GetGlobal(name) is { } g ? (true, g.Value) : Runtime.HostValues?.Invoke(name) is { } v ? (true, v) : (false, null);
         Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets) ?? PngTubers.Variable(name) ?? AudioLevels.Variable(name) ?? Watch.Variable(name);
         Runtime.RunEnded += Tools.RunEnded;
@@ -413,6 +419,9 @@ public sealed class ShowHost : IAsyncDisposable
 
     /// <summary>Overlays > Canvases: browser sources made of layers, one link each.</summary>
     public CanvasStore Canvases { get; }
+
+    /// <summary>Overlays > Canvases > Widgets: made once, placed on many canvases, at /widget/{id}.</summary>
+    public CanvasStore Widgets { get; }
 
     /// <summary>The PNG Tuber avatar on show: the page edits it and /pngtuber shows it.</summary>
     public global::Cuetra.Core.PngTuber.PngTuberService PngTuber => PngTubers.Shown;

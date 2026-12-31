@@ -46,7 +46,7 @@ public sealed partial class CanvasesPage
                 .Where(r => ScriptFiles.Walk(r.Steps).Any(st => st.Kind.StartsWith("canvas.", StringComparison.Ordinal)
                     && st.Arg("canvas") is { } c && (c.Trim().Equals(_canvas.Name, StringComparison.OrdinalIgnoreCase) || c.Trim() == _canvas.Id)))
                 .Select(r => r.Name).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
-            return names.Count == 0 ? "No recipe uses this canvas yet. Add a canvas step, like Play canvas move, to a recipe."
+            return names.Count == 0 ? $"No recipe uses this {_store.Noun} yet. Add a canvas step, like Play canvas move, to a recipe."
                 : names.Count == 1 ? $"Used by {names[0]}" : $"Used by {string.Join(", ", names.Take(3))}{(names.Count > 3 ? $" and {names.Count - 3} more" : "")}";
         }
     }

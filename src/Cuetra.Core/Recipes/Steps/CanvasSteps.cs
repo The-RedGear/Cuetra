@@ -48,7 +48,11 @@ internal sealed class CanvasSteps(StepInfo info, CanvasStore? canvases) : IStepH
         var store = canvases ?? throw new StepException($"{info.Title}: canvases are not available here.");
         var name = (ctx.OptionalArg(step, "canvas") ?? "").Trim();
         if (name.Length == 0) throw new StepException($"{info.Title}: pick a canvas. Yours are {store.Names()}.");
-        var canvas = store.FindByName(name) ?? throw new StepException($"{info.Title}: there is no canvas called \"{name}\". Yours are {store.Names()}.");
+        var canvas = store.FindByName(name);
+        // A widget from the Widgets library works too, and changes it on every canvas that shows it.
+        if (canvas is null && store.Widgets?.FindByName(name) is { } widget) { store = store.Widgets; canvas = widget; }
+        if (canvas is null)
+            throw new StepException($"{info.Title}: there is no canvas called \"{name}\". Yours are {store.Names()}{(store.Widgets is { } w && w.All.Count > 0 ? $", and widgets {w.Names()}" : "")}.");
         ctx.Vars["canvas"] = canvas.Name;
         var live = store.Live;
         switch (Kind)
@@ -66,7 +70,7 @@ internal sealed class CanvasSteps(StepInfo info, CanvasStore? canvases) : IStepH
                 };
                 live.Change(canvas.Id, layer.Id, l => { l.Hidden = hide; l.Seconds = 0; });
                 ctx.Vars["canvasLayerShown"] = hide ? "false" : "true";
-                Report(ctx, $"{(hide ? "Hid" : "Showed")} {layer.Name} on the canvas {canvas.Name}.");
+                Report(ctx, $"{(hide ? "Hid" : "Showed")} {layer.Name} on the {Noun(canvas)} {canvas.Name}.");
                 break;
             }
             case "canvas.place":
@@ -99,7 +103,7 @@ internal sealed class CanvasSteps(StepInfo info, CanvasStore? canvases) : IStepH
                 ctx.Vars["canvasLayerX"] = F(now.X); ctx.Vars["canvasLayerY"] = F(now.Y);
                 ctx.Vars["canvasLayerWidth"] = F(now.W); ctx.Vars["canvasLayerHeight"] = F(now.H);
                 ctx.Vars["canvasLayerTurn"] = F(now.Rotation); ctx.Vars["canvasLayerOpacity"] = F(now.Opacity * 100);
-                Report(ctx, $"Moved {layer.Name} on the canvas {canvas.Name} to {F(now.X)}, {F(now.Y)}{(seconds > 0 ? $" over {F(seconds)} s" : "")}.");
+                Report(ctx, $"Moved {layer.Name} on the {Noun(canvas)} {canvas.Name} to {F(now.X)}, {F(now.Y)}{(seconds > 0 ? $" over {F(seconds)} s" : "")}.");
                 break;
             }
             case "canvas.text":
@@ -108,7 +112,7 @@ internal sealed class CanvasSteps(StepInfo info, CanvasStore? canvases) : IStepH
                 if (layer.Kind != CanvasKinds.Text) throw new StepException($"{info.Title}: {layer.Name} on {canvas.Name} is a {CanvasKinds.Title(layer.Kind).ToLowerInvariant()} layer, not text.");
                 var text = ctx.OptionalArg(step, "text") ?? "";
                 live.Change(canvas.Id, layer.Id, l => { l.Text = text; l.Seconds = 0; });
-                Report(ctx, $"{layer.Name} on the canvas {canvas.Name} now says \"{Short(text)}\".");
+                Report(ctx, $"{layer.Name} on the {Noun(canvas)} {canvas.Name} now says \"{Short(text)}\".");
                 break;
             }
             case "canvas.play":
@@ -123,7 +127,7 @@ internal sealed class CanvasSteps(StepInfo info, CanvasStore? canvases) : IStepH
                 };
                 live.Play(canvas.Id, move.Id, loop);
                 ctx.Vars["canvasMove"] = move.Name;
-                Report(ctx, $"Playing the move {move.Name} on the canvas {canvas.Name}.");
+                Report(ctx, $"Playing the move {move.Name} on the {Noun(canvas)} {canvas.Name}.");
                 break;
             }
             case "canvas.stop":
@@ -131,12 +135,12 @@ internal sealed class CanvasSteps(StepInfo info, CanvasStore? canvases) : IStepH
                 var move = Move(canvas, step, ctx, required: false);
                 live.Stop(canvas.Id, move?.Id, canvas.Moves.Select(m => m.Id));
                 ctx.Vars["canvasMove"] = move?.Name ?? "";
-                Report(ctx, move is null ? $"Stopped every move on the canvas {canvas.Name}." : $"Stopped the move {move.Name} on the canvas {canvas.Name}.");
+                Report(ctx, move is null ? $"Stopped every move on the {Noun(canvas)} {canvas.Name}." : $"Stopped the move {move.Name} on the {Noun(canvas)} {canvas.Name}.");
                 break;
             }
             case "canvas.reset":
                 live.Reset(canvas.Id);
-                Report(ctx, $"Put the canvas {canvas.Name} back as it is saved.");
+                Report(ctx, $"Put the {Noun(canvas)} {canvas.Name} back as it is saved.");
                 break;
             default:
                 throw new StepException($"{info.Title}: Cuetra does not know this canvas step ({Kind}).");
@@ -150,7 +154,7 @@ internal sealed class CanvasSteps(StepInfo info, CanvasStore? canvases) : IStepH
         if (name.Length == 0) throw new StepException($"{info.Title}: pick a layer of {canvas.Name}. It has {LayerNames(canvas)}.");
         var layer = canvas.Layers.FirstOrDefault(l => l.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
             ?? canvas.Layers.FirstOrDefault(l => l.Id == name)
-            ?? throw new StepException($"{info.Title}: the canvas {canvas.Name} has no layer called \"{name}\". It has {LayerNames(canvas)}.");
+            ?? throw new StepException($"{info.Title}: the {Noun(canvas)} {canvas.Name} has no layer called \"{name}\". It has {LayerNames(canvas)}.");
         ctx.Vars["canvasLayer"] = layer.Name;
         return layer;
     }
@@ -162,8 +166,10 @@ internal sealed class CanvasSteps(StepInfo info, CanvasStore? canvases) : IStepH
         if (name.Length == 0)
             return required ? throw new StepException($"{info.Title}: pick a move of {canvas.Name}. It has {names}.") : null;
         return canvas.Moves.FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-            ?? throw new StepException($"{info.Title}: the canvas {canvas.Name} has no move called \"{name}\". It has {names}.");
+            ?? throw new StepException($"{info.Title}: the {Noun(canvas)} {canvas.Name} has no move called \"{name}\". It has {names}.");
     }
+
+    static string Noun(CanvasFile c) => c.Type is null ? "canvas" : "widget";
 
     static string LayerNames(CanvasFile canvas) =>
         canvas.Layers.Count == 0 ? "no layers yet" : string.Join(", ", canvas.Layers.AsEnumerable().Reverse().Select(l => l.Name));
