@@ -38,8 +38,9 @@ public sealed partial class CanvasesPage
     {
         get
         {
-            if (!IsWidget || _canvas is null) return "";
-            var on = _canvasStore.UsingWidget(_canvas.Id);
+            var id = _tuberOpen ? _settings?.Id : IsWidget ? _canvas?.Id : null;
+            if (id is null) return "";
+            var on = _canvasStore.UsingWidget(id);
             return on.Count == 0 ? "Widget. Not on a canvas yet: add it from a canvas's Add > Widget."
                 : $"Widget. Changes show on {Count(on.Count, "canvas", "canvases")}: {string.Join(", ", on.Take(4))}{(on.Count > 4 ? "..." : "")}";
         }
@@ -85,13 +86,13 @@ public sealed partial class CanvasesPage
         if (made is null) return null;
         RefreshWidgets();
         if (type.Id == WidgetTypes.Layers) Open(made.Id, widget: true);
-        else EditSettings(made);
+        else EditWidget(made);
         return made;
     }
 
     // ------------------------------------------------------------------ settings of a widget that is not layers
 
-    public bool HasSettings => _settings is not null;
+    public bool HasSettings => _settings is not null && !_tuberOpen;
     public string SettingsTitle => _settings?.Name ?? "";
     public string SettingsType => _settings is null ? "" : WidgetTypes.Title(_settings.Type);
     public bool SettingsIsPage => _settings?.Type == WidgetTypes.Page;
@@ -145,7 +146,11 @@ public sealed partial class CanvasesPage
     public string SettingsAvatar
     {
         get => string.IsNullOrWhiteSpace(_settings?.Avatar) ? OnShow : _settings!.Avatar!;
-        set => SaveSettings(w => w.Avatar = value is null or OnShow ? null : value);
+        set
+        {
+            SaveSettings(w => w.Avatar = value is null or OnShow ? null : value);
+            if (_tuberOpen) { Tuber?.EditAvatar(_settings?.Avatar); Raise(nameof(WidgetReach)); }
+        }
     }
 
     public RelayCommand CloseSettings => new(() => EditSettings(null));
@@ -154,11 +159,59 @@ public sealed partial class CanvasesPage
         if (SettingsPage is { } p && GoToPage?.Invoke(p) != true) Message = $"{p} is not in the sidebar right now.";
     });
 
+    // ------------------------------------------------------------------ the PNG Tuber editor, in its widget
+
+    bool _tuberOpen;
+
+    /// <summary>The PNG Tuber editor. A PNG Tuber widget opens it here; it has no page of its own. Set by the shell.</summary>
+    public PngTuberPage? Tuber { get; set; }
+
+    /// <summary>A PNG Tuber widget is open: the PNG Tuber editor shows, with the widget's bar above it.</summary>
+    public bool IsTuber => _tuberOpen;
+
+    void OpenTuber(CanvasFile w, string? from)
+    {
+        if (_canvas is not null) { StopPlaying(); _ticker?.Dispose(); _ticker = null; _canvas = null; _store = _canvasStore; }
+        _returnTo = from;
+        PickingType = false;
+        PickingWidget = false;
+        EditSettings(w);
+        _tuberOpen = true;
+        Tuber!.EditAvatar(w.Avatar);
+        Tuber.OnShown();
+        Message = null;
+        RaiseAll();
+        Raise(nameof(HasSettings));
+    }
+
+    void CloseTuber()
+    {
+        _tuberOpen = false;
+        Tuber?.OnHidden();
+        EditSettings(null);
+        if (_returnTo is { } back && _canvasStore.Find(back) is not null) { _returnTo = null; Open(back); return; }
+        _returnTo = null;
+        ShowWidgets = true;
+        RefreshList();
+        RaiseAll();
+    }
+
+    /// <summary>Opens the PNG Tuber editor: in the first PNG Tuber widget, or a new one that follows the avatar on show.</summary>
+    public void OpenPngTuber()
+    {
+        var w = _widgetStore.All.FirstOrDefault(x => x.Type == WidgetTypes.PngTuber);
+        if (w is null) { MakeWidget(WidgetTypes.Of(WidgetTypes.PngTuber)); return; }
+        if (_tuberOpen && _settings?.Id == w.Id) return;
+        if (_tuberOpen) CloseTuber();
+        EditWidget(w);
+    }
+
     // ------------------------------------------------------------------ widget cards
 
     internal void EditWidget(CanvasFile w, string? from = null)
     {
         if (WidgetTypes.Of(w.Type).Id == WidgetTypes.Layers) { _returnTo = from; Open(w.Id, widget: true); }
+        else if (w.Type == WidgetTypes.PngTuber && Tuber is not null) OpenTuber(w, from);
         else
         {
             if (from is not null) { _returnTo = null; Close(); }
@@ -280,7 +333,7 @@ public static class WidgetLooks
     {
         [WidgetTypes.Layers] = new("\uE81E", "#FF6B3D", "Text, pictures, video, sound, code and moves. Alerts and animations.", null),
         [WidgetTypes.Page] = new("\uE774", "#C08CFF", "Any web address, like a song request page.", null),
-        [WidgetTypes.PngTuber] = new("\uE76E", "#6AA9FF", "One of your avatars, or the one on show.", "PNG Tuber"),
+        [WidgetTypes.PngTuber] = new("\uE76E", "#6AA9FF", "One of your avatars, or the one on show.", null),
         ["chat"] = new("\uE8BD", "#59D18C", "", "Chat overlay"),
         ["alerts"] = new("\uEA8F", "#FFC95C", "", "Workspace"),
         ["credits"] = new("\uE8FD", "#FF8FB1", "", "Credits"),

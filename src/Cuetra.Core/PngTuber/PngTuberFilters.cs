@@ -116,7 +116,7 @@ public sealed partial class PngTuberService
             foreach (var f in l.Filters.Where(f => PngFilters.Kind(f.Kind) is null))
             {
                 var on = l.Part.Length == 0 ? "the whole avatar" : a.FindPart(l.Part)?.Name ?? l.Part;
-                _activity.Warn(Category, $"PNG Tuber: avatar.json in UserData/PngTuber/default has a filter Cuetra does not know, \"{f.Kind}\", on {on}. It is skipped. Take it off on the PNG Tuber page.");
+                _activity.Warn(Category, $"PNG Tuber: avatar.json in UserData/PngTuber/default has a filter Cuetra does not know, \"{f.Kind}\", on {on}. It is skipped. Take it off in the PNG Tuber widget.");
             }
         a.FadeMs = Math.Clamp(a.FadeMs, 0, PngFilters.LongestFadeMs);
     }

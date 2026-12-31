@@ -280,6 +280,8 @@ public sealed partial class PngTuberPage
         get => string.Equals(Part.Missing, PngPart.Hide, StringComparison.OrdinalIgnoreCase);
         set
         {
+            // Two radio buttons in one group set this back and forth: only a real change saves and raises.
+            if (value == HideWhenMissing) return;
             Part.Missing = value ? PngPart.Hide : PngPart.UseFirst;
             Tuber.Save();
             Raise(); Raise(nameof(UseFirstWhenMissing));

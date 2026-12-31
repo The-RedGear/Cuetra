@@ -26,6 +26,30 @@ public static class WidgetTypes
         new("ads", "Ads", false, "/ads", 700, 160),
     ];
 
+    /// <summary>Marks that the PNG Tuber widget was made once, so deleting it keeps it deleted.</summary>
+    public const string PngTuberMade = ".pngtuber-widget";
+
+    /// <summary>
+    /// The PNG Tuber is set up in its widget now. Someone who already made an avatar gets one PNG Tuber
+    /// widget, following the avatar on show, the first time. Returns it, or null when nothing was made.
+    /// </summary>
+    public static CanvasFile? MakePngTuberWidget(CanvasStore widgets, bool avatarMade)
+    {
+        var marker = System.IO.Path.Combine(widgets.Folder, PngTuberMade);
+        if (System.IO.File.Exists(marker)) return null;
+        CanvasFile? made = null;
+        if (avatarMade && !widgets.All.Any(w => w.Type == PngTuber))
+        {
+            var type = Of(PngTuber);
+            made = widgets.New(type.Title, type.Width, type.Height);
+            made.Type = PngTuber;
+            widgets.Save(made);
+        }
+        Directory.CreateDirectory(widgets.Folder);
+        Storage.AtomicFile.WriteAllText(marker, "The PNG Tuber widget was made once. Delete this file to have Cuetra make it again.");
+        return made;
+    }
+
     /// <summary>The type, or Layers for a widget with none or one this version does not know.</summary>
     public static WidgetType Of(string? id) => All.FirstOrDefault(t => t.Id == id) ?? All[0];
 

@@ -75,8 +75,8 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         RefreshList();
     }
 
-    public override string Title => _canvas?.Name ?? "Canvases";
-    public override string? Subtitle => _canvas is null ? "Overlays made of layers. One link each, as many as you want." : null;
+    public override string Title => _tuberOpen ? _settings?.Name ?? "PNG Tuber" : _canvas?.Name ?? "Canvases";
+    public override string? Subtitle => _canvas is null && !_tuberOpen ? "Overlays made of layers. One link each, as many as you want." : null;
 
     public string? Message { get => _message; set => Set(ref _message, value); }
 
@@ -112,7 +112,9 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         RefreshWidgets();
     }
 
-    public IReadOnlyList<MenuEntry> PageMenu() => IsEditing
+    public IReadOnlyList<MenuEntry> PageMenu() => _tuberOpen && Tuber is not null
+        ? [.. Tuber.PageMenu(), MenuEntry.Separator, MenuEntry.Do("Back to widgets", () => Back.Execute(null), Glyphs.List)]
+        : IsEditing
         ? new[]
         {
             MenuEntry.Do("Copy the browser source address", () => CopyUrl.Execute(null), Glyphs.Copy),
@@ -155,6 +157,8 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
             yield return ("widget settings", () => { PickingType = false; EditSettings(page); });
         if (_widgetStore.All.FirstOrDefault(w => WidgetTypes.Of(w.Type).Id == WidgetTypes.Layers) is { } layers)
             yield return ("widget editor", () => { EditSettings(null); Open(layers.Id, widget: true); });
+        if (Tuber is not null && _widgetStore.All.FirstOrDefault(w => w.Type == WidgetTypes.PngTuber) is { } tuber)
+            yield return ("png tuber widget", () => { Close(); EditWidget(tuber); });
     }
 
     public void EndAudit() { LiveView = false; PickingType = false; EditSettings(null); Close(); ShowWidgets = false; }
@@ -186,6 +190,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
 
     void Close()
     {
+        if (_tuberOpen) { CloseTuber(); return; }
         // A widget opened from a canvas goes back to that canvas.
         if (IsWidget && _returnTo is { } back && _canvasStore.Find(back) is not null)
         {
@@ -205,7 +210,8 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         RaiseAll();
     }
 
-    public override void OnHidden() { StopPlaying(); _ticker?.Dispose(); _ticker = null; }
+    public override void OnHidden() { StopPlaying(); _ticker?.Dispose(); _ticker = null; if (_tuberOpen) Tuber?.OnHidden(); }
+    public override void OnShown() { base.OnShown(); if (_tuberOpen) Tuber?.OnShown(); }
 
     internal void CopyLink(CanvasFile c) { _ui.CopyText(UrlOf(c.Id)); Message = $"Copied the link to {c.Name}. In OBS, add a Browser source and paste it as the URL."; }
 
@@ -227,7 +233,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     // ------------------------------------------------------------------ the editor
 
     public bool IsEditing => _canvas is not null;
-    public bool IsList => _canvas is null;
+    public bool IsList => _canvas is null && !_tuberOpen;
     public CanvasFile? Canvas => _canvas;
     /// <summary>UserData/Canvases, for the stage's browser profile.</summary>
     public string StoreFolder => _store.Folder;
@@ -283,7 +289,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     void RaiseAll()
     {
         foreach (var n in new[] { nameof(Title), nameof(Subtitle), nameof(IsEditing), nameof(IsList), nameof(Canvas), nameof(Url), nameof(StageUrl), nameof(SizeText),
-            nameof(CanvasWidth), nameof(CanvasHeight), nameof(CanvasName), nameof(CanvasSize), nameof(Tool), nameof(CanUndo), nameof(CanRedo), nameof(LiveView), nameof(Editable), nameof(UsedBy), nameof(IsWidget), nameof(WidgetReach) })
+            nameof(CanvasWidth), nameof(CanvasHeight), nameof(CanvasName), nameof(CanvasSize), nameof(Tool), nameof(CanUndo), nameof(CanRedo), nameof(LiveView), nameof(Editable), nameof(UsedBy), nameof(IsWidget), nameof(WidgetReach), nameof(IsTuber) })
             Raise(n);
         foreach (var t in Tools) t.Refresh();
         RefreshLayers();

@@ -24,21 +24,21 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
     static readonly StepInfo[] Steps =
     [
         new("pngtuber.expression", "PNG Tuber", "Set PNG Tuber expression", "Switches your PNG Tuber to one of its expressions, like Happy, on every browser source. " + Outputs, [
-            new("expression", "Expression", ArgKind.Text, true, "Its name from the PNG Tuber page, like Happy. Variables work, like %rewardInput%.", "Happy"),
+            new("expression", "Expression", ArgKind.Text, true, "Its name from the PNG Tuber widget, like Happy. Variables work, like %rewardInput%.", "Happy"),
             new("seconds", "Go back after", ArgKind.Text, false, "Seconds, then back to the first expression. Empty uses the expression's own setting; 0 stays.", "")]),
-        new("pngtuber.reset", "PNG Tuber", "Reset PNG Tuber expression", "Back to the first expression on the PNG Tuber page. " + Outputs, []),
+        new("pngtuber.reset", "PNG Tuber", "Reset PNG Tuber expression", "Back to the first expression in the PNG Tuber widget. " + Outputs, []),
         new("pngtuber.talk", "PNG Tuber", "Make PNG Tuber talk", "Opens your PNG Tuber's mouth for a while, without the mic. Handy for an alert or a bit. " + Outputs, [
             new("milliseconds", "For", ArgKind.Text, false, "Milliseconds, like 1500. Variables work.", "1500")]),
         new("pngtuber.next", "PNG Tuber", "Next PNG Tuber expression", "Steps through your expressions in page order, and round again. " + Outputs, [
             new("direction", "Which way", ArgKind.Choice, Default: "next", Choices: new[] { "next", "previous" })]),
-        new("pngtuber.setting", "PNG Tuber", "Change PNG Tuber setting", "Changes any setting from the PNG Tuber page and saves it, like the mic, Talk at, size or place. " + Outputs, [
+        new("pngtuber.setting", "PNG Tuber", "Change PNG Tuber setting", "Changes any setting from the PNG Tuber widget and saves it, like the mic, Talk at, size or place. " + Outputs, [
             new("setting", "Setting", ArgKind.Choice, true, "Talk at is dB (like -34), Stay open is ms, size is percent, x and y are canvas pixels, move by is x,y (like 20,-10). Switches take on, off or toggle. Sound expression takes an expression's name, empty for none. Canvas size is width x height, like 1920x1080. Mode is simple or parts. Blink is a switch, blink every is seconds, blink shut is ms.", "talk at", Settings),
             new("value", "Value", ArgKind.Text, false, "Variables work, like %rewardInput%. Start with + or - to change a number by that much, like +5. Talk at is always below 0, so -40 sets it; +5 or +-5 changes it.", "")]),
         new("pngtuber.expression-setting", "PNG Tuber", "Change PNG Tuber expression", "Renames an expression, gives it a hotkey (like Ctrl+Shift+1, empty for none) or sets its Go back after in seconds. " + Outputs, [
             new("expression", "Expression", ArgKind.Text, true, "Its name, like Happy.", "Happy"),
             new("setting", "Setting", ArgKind.Choice, true, null, "hotkey", ExpressionSettings),
             new("value", "Value", ArgKind.Text, false, "Variables work.", "")]),
-        new("pngtuber.add-expression", "PNG Tuber", "Add PNG Tuber expression", "Makes a new expression with this name. Give it pictures on the PNG Tuber page or with Set PNG Tuber picture. " + Outputs, [
+        new("pngtuber.add-expression", "PNG Tuber", "Add PNG Tuber expression", "Makes a new expression with this name. Give it pictures in the PNG Tuber widget or with Set PNG Tuber picture. " + Outputs, [
             new("name", "Name", ArgKind.Text, true, null, "Surprised")]),
         new("pngtuber.remove-expression", "PNG Tuber", "Delete PNG Tuber expression", "Deletes an expression and its pictures. The first expression can not be deleted. " + Outputs, [
             new("expression", "Expression", ArgKind.Text, true, null, "")]),
@@ -50,7 +50,7 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
             new("voice", "Voice", ArgKind.Voice, true, "One of your voices. Takes a %variable% with a voice's name."),
             new("expression", "Expression", ArgKind.Text, false, "Like Robot. Empty for none.", "")]),
         new("pngtuber.part-show", "PNG Tuber", "Show or hide PNG Tuber part", "Shows or hides one part of a parts avatar on every browser source, like a hat or a waving hand, until Cuetra restarts. Sets %pngPart% and %pngPartShown% (true or false).", [
-            new("part", "Part", ArgKind.Text, true, "Its name from the PNG Tuber page, like Hat. Variables work.", "Hat"),
+            new("part", "Part", ArgKind.Text, true, "Its name from the PNG Tuber widget, like Hat. Variables work.", "Hat"),
             new("show", "Do", ArgKind.Choice, Default: "toggle", Choices: new[] { "show", "hide", "toggle" })]),
         new("pngtuber.part-picture", "PNG Tuber", "Set PNG Tuber part picture", "Copies a picture in as one part's Neutral, Talking or Blink picture for an expression, or takes it out of the slot when File is empty. Sets %pngPart%.", [
             new("part", "Part", ArgKind.Text, true, "Like Mouth.", "Mouth"),
@@ -64,7 +64,7 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
             new("size", "Size", ArgKind.Text, false, "Percent, 100 is the picture's own size.", ""),
             new("turn", "Turn", ArgKind.Text, false, "Degrees, clockwise.", "")]),
         new("pngtuber.move-play", "PNG Tuber", "Play PNG Tuber move", "Plays one of your moves, like Wave, on every browser source. Sets %pngMove%.", [
-            new("move", "Move", ArgKind.Text, true, "Its name from the PNG Tuber page, like Wave. Variables work.", "Wave"),
+            new("move", "Move", ArgKind.Text, true, "Its name from the PNG Tuber widget, like Wave. Variables work.", "Wave"),
             new("loop", "Play", ArgKind.Choice, Default: "as set", Choices: new[] { "as set", "once", "loop" }, Help: "As set uses the move's own Loop switch.")]),
         new("pngtuber.move-stop", "PNG Tuber", "Stop PNG Tuber move", "Stops the move playing now, if any. Sets %pngMove% to the one it stopped.", []),
         new("pngtuber.motion", "PNG Tuber", "Set PNG Tuber motion", "Changes how a part moves while idle or while talking, and saves. Empty boxes stay as they are. Sets %pngIdleMotion% and %pngTalkMotion%.", [
@@ -112,8 +112,8 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
     public static readonly StepInfo[] Definitions =
     [
         new("pngtuber.avatar", "PNG Tuber", "Switch PNG Tuber avatar", "Puts another of your avatars on show, on stream too: the browser source cuts or fades to it, as that avatar is set. Sets %pngAvatar% and %pngAvatarBefore%.", [
-            new("to", "Switch to", ArgKind.Choice, Default: "name", Choices: new[] { "name", "next", "previous" }, Help: "Next and previous go in the order of the row on the PNG Tuber page, and round again."),
-            new("avatar", "Avatar", ArgKind.Text, false, "Its name from the PNG Tuber page, like Me, cozy. Only for Switch to name. Variables work, like %rewardInput%.", "")]),
+            new("to", "Switch to", ArgKind.Choice, Default: "name", Choices: new[] { "name", "next", "previous" }, Help: "Next and previous go in the order of the row in the PNG Tuber widget, and round again."),
+            new("avatar", "Avatar", ArgKind.Text, false, "Its name from the PNG Tuber widget, like Me, cozy. Only for Switch to name. Variables work, like %rewardInput%.", "")]),
         .. Steps.Select(d => d with { Args = [.. d.Args, AvatarBox] }),
     ];
 
@@ -142,7 +142,7 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
                 var name = ctx.OptionalArg(step, "expression")?.Trim() ?? "";
                 if (name.Length == 0) throw new StepException("Set PNG Tuber expression: say which expression, like Happy. Check the variables it uses.");
                 var found = t.Avatar.FindExpression(name)
-                    ?? throw new StepException($"Set PNG Tuber expression: there is no expression called \"{name}\". The PNG Tuber page has {string.Join(", ", t.Avatar.Expressions.Select(e => e.Name))}.");
+                    ?? throw new StepException($"Set PNG Tuber expression: there is no expression called \"{name}\". Your avatar has {string.Join(", ", t.Avatar.Expressions.Select(e => e.Name))}.");
                 int? seconds = null;
                 var text = ctx.OptionalArg(step, "seconds")?.Trim() ?? "";
                 if (text.Length > 0)
@@ -316,7 +316,7 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
                 var name = (ctx.OptionalArg(step, "move") ?? "").Trim();
                 if (name.Length == 0) throw new StepException($"{info.Title}: say which move, like Wave. Check the variables it uses.");
                 var m = t.Avatar.FindMove(name) ?? throw new StepException(t.Avatar.Moves.Count == 0
-                    ? $"{info.Title}: there is no move called \"{name}\". Make moves on Overlays > PNG Tuber, under the stage."
+                    ? $"{info.Title}: there is no move called \"{name}\". Make moves in your PNG Tuber widget on Overlays > Canvases, under the stage."
                     : $"{info.Title}: there is no move called \"{name}\". The PNG Tuber has {string.Join(", ", t.Avatar.Moves.Select(x => x.Name))}.");
                 var how = (ctx.OptionalArg(step, "loop") ?? "as set").Trim().ToLowerInvariant();
                 bool? loop = how switch { "once" => false, "loop" => true, "as set" or "" => null, _ => throw new StepException($"{info.Title}: Play takes as set, once or loop, not \"{how}\".") };
@@ -434,7 +434,7 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
                     if (!ctx.Simulated) t.BlinkNow();
                     else ToolSteps.Say(ctx, "Would blink (simulated).");
                     if (!t.Avatar.AllParts().Any(x => x.Part.Variants.Any(v => v.When == PngTuberService.Blink)))
-                        ToolSteps.Say(ctx, "No part has a Blink picture yet, so nothing blinks. Add one on the PNG Tuber page.");
+                        ToolSteps.Say(ctx, "No part has a Blink picture yet, so nothing blinks. Add one in the PNG Tuber widget.");
                 }
                 else
                 {
@@ -471,7 +471,7 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
         {
             if (text.Length == 0) return remove ? null : "";
             if (text.ToLowerInvariant() is "whole" or "whole avatar" or "avatar") return "";
-            if (!t.Avatar.IsParts) throw new StepException($"{info.Title}: your PNG Tuber is in Simple, so filters go on the whole avatar. Leave On empty, or switch to Parts on the PNG Tuber page.");
+            if (!t.Avatar.IsParts) throw new StepException($"{info.Title}: your PNG Tuber is in Simple, so filters go on the whole avatar. Leave On empty, or switch to Parts in the PNG Tuber widget.");
             return Part(t, text).Id;
         }
         string? In(string text)
@@ -521,7 +521,7 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
                 var amount = Amount(Box("amount"), now, k);
                 if (ctx.Simulated) { ToolSteps.Say(ctx, $"Would set {k.Name}{Where()} to {PngFilters.AmountText(new PngFilter { Kind = k.Id, Amount = amount })} (simulated)."); break; }
                 if (t.SetFilterAmount(part!, expression, k.Id, amount) == 0)
-                    throw new StepException($"{info.Title}: there is no {k.Name} filter{Where()}. Add one on the PNG Tuber page or with Add PNG Tuber filter first.");
+                    throw new StepException($"{info.Title}: there is no {k.Name} filter{Where()}. Add one in the PNG Tuber widget or with Add PNG Tuber filter first.");
                 break;
             }
         }
@@ -578,7 +578,7 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
         var n = (name ?? "").Trim();
         if (n.Length == 0) throw new StepException($"{info.Title}: say which expression, like Happy. Check the variables it uses.");
         return t.Avatar.FindExpression(n)
-            ?? throw new StepException($"{info.Title}: there is no expression called \"{n}\". The PNG Tuber page has {string.Join(", ", t.Avatar.Expressions.Select(e => e.Name))}.");
+            ?? throw new StepException($"{info.Title}: there is no expression called \"{n}\". Your avatar has {string.Join(", ", t.Avatar.Expressions.Select(e => e.Name))}.");
     }
 
     PngPart Part(PngTuberService t, string? name)

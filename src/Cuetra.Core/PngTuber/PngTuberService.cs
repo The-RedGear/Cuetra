@@ -176,7 +176,7 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
         }
         foreach (var (part, _, _) in avatar.AllParts())
             foreach (var v in part.Variants.Where(v => v.File.Length > 0 && !File.Exists(Path.Combine(AvatarFolder, v.File))))
-                _activity.Warn(Category, $"PNG Tuber: the {v.When} picture {v.File} of {part.Name} is missing from {FolderText}. Add it again on the PNG Tuber page.");
+                _activity.Warn(Category, $"PNG Tuber: the {v.When} picture {v.File} of {part.Name} is missing from {FolderText}. Add it again in the PNG Tuber widget.");
         CheckFilters(avatar);
         return avatar;
     }
@@ -1069,7 +1069,7 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
         catch (Exception e)
         {
             lock (_gate) _failedMic = open;
-            _activity.Error(Category, $"PNG Tuber: could not open the mic {(open.Length == 0 ? "(Windows default)" : open)}: {e.Message} Pick another mic on the PNG Tuber page, or check Windows mic privacy settings.");
+            _activity.Error(Category, $"PNG Tuber: could not open the mic {(open.Length == 0 ? "(Windows default)" : open)}: {e.Message} Pick another mic in the PNG Tuber widget, or check Windows mic privacy settings.");
         }
     }
 

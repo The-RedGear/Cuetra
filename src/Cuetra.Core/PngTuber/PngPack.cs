@@ -146,7 +146,7 @@ public static class PngPack
             avatar.Name = avatar.Name.Trim();
             return new Contents(avatar, keep, new PngPackSummary(file, avatar.Name, avatar.Expressions.Count, avatar.Moves.Count, avatar.AllParts().Count(), keep.Count));
         }
-        catch (InvalidDataException) { throw new PngPackProblem("it is not a pack file Cuetra can open. Packs are made with Export pack on the PNG Tuber page."); }
+        catch (InvalidDataException) { throw new PngPackProblem("it is not a pack file Cuetra can open. Packs are made with Export pack in the PNG Tuber widget."); }
         catch (IOException x) { throw new PngPackProblem($"it could not be read ({x.Message})."); }
         catch (UnauthorizedAccessException x) { throw new PngPackProblem($"Windows would not let Cuetra read it ({x.Message})."); }
     }

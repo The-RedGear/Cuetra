@@ -35,7 +35,7 @@ Every move plays when the browser source opens: once, then it holds its last key
 
 The Widgets tab on Overlays > Canvases holds widgets: things you make once and put on as many canvases as you like. Change a widget and it changes on every canvas that has it.
 
-New widget asks what kind: Layers (built in the canvas editor, with its own layers and moves, good for alerts and animations), Web page, PNG Tuber, or one of Cuetra's sources like Chat overlay, Alerts or Credits. On a canvas, Add > Widget places one as a single layer you can move, size and turn. Edit widget opens it; the bar at the top says which canvases the change reaches. Each widget also has its own link, so it works as a browser source on its own.
+New widget asks what kind: Layers (built in the canvas editor, with its own layers and moves, good for alerts and animations), Web page, PNG Tuber, or one of Cuetra's sources like Chat overlay, Alerts or Credits. On a canvas, Add > Widget places one as a single layer you can move, size and turn. Edit widget opens it (a PNG Tuber widget opens the whole PNG Tuber editor); the bar at the top says which canvases the change reaches. Each widget also has its own link, so it works as a browser source on its own.
 
 Canvas steps work on widgets by name: Play canvas move with the canvas set to your Follower alert widget plays it on every canvas.
 
@@ -73,7 +73,7 @@ It picks the address from where OBS is. OBS on this PC gets `127.0.0.1`. OBS on 
 
 ## OBS on another PC
 
-Only this PC can open browser sources until you turn on OBS on another PC (Overlays > Workspace under the list, the page menu, or Use it anywhere on the PNG Tuber page). Then every browser source, built in or your own, works from any PC on your home network, and every Copy button gives this PC's network address, like `http://192.168.1.20:18764/pngtuber`, in place of `127.0.0.1`. Copy the links again after turning it on and paste them into OBS on the other PC. It stays on next time (`Connections/overlay-server.json`).
+Only this PC can open browser sources until you turn on OBS on another PC (Overlays > Workspace under the list, the page menu, or Use it anywhere in the PNG Tuber widget). Then every browser source, built in or your own, works from any PC on your home network, and every Copy button gives this PC's network address, like `http://192.168.1.20:18764/pngtuber`, in place of `127.0.0.1`. Copy the links again after turning it on and paste them into OBS on the other PC. It stays on next time (`Connections/overlay-server.json`).
 
 Windows Firewall can still turn the other PC away, most often because this PC's network is set to Public. Cuetra checks: when Windows blocks it, an amber note shows under the switch with a Let other PCs in button. Click it and say yes when Windows asks: Cuetra adds one firewall rule for its browser sources, for PCs on your own network only. To test from the other PC, open the copied link in its web browser first.
 
@@ -367,7 +367,7 @@ Voice > Queue reads messages aloud one at a time. Show what is being said any of
 
 ## PNG Tuber on stream
 
-Overlays > PNG Tuber makes your avatar. Press Copy browser source and paste it into an OBS Browser source (set the source to the canvas size from the Canvas panel, like 800 x 800 or 1920 x 1080; any size works, the avatar is fitted in). It talks when you do: Cuetra listens to your mic and tells the page the moment you start or stop.
+Your avatar is made in a PNG Tuber widget: on Overlays > Canvases, open the Widgets tab and press New widget, then PNG Tuber (or search for PNG Tuber). The widget's bar picks which avatar it shows. Press Copy browser source and paste it into an OBS Browser source (set the source to the canvas size from the Canvas panel, like 800 x 800 or 1920 x 1080; any size works, the avatar is fitted in). It talks when you do: Cuetra listens to your mic and tells the page the moment you start or stop.
 
 You can have more than one avatar (the row under the PNG Tuber title). Copy browser source copies the avatar you are editing its own address, `/pngtuber?avatar=folder` (its folder name, like `default`), so each avatar keeps its own spot in OBS and renaming it keeps the link working. Pick another avatar and copy again for its source. `/pngtuber?avatar=Name` by its name works too. The plain `/pngtuber` instead shows whichever avatar is on show and cuts or fades when another comes on show, as that avatar is set; Follows the one on show copies it. A pinned source with a name Cuetra does not have says so on the page.
 

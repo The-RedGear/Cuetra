@@ -213,4 +213,91 @@ public class CanvasWidgetTests
             Assert.DoesNotContain(page.Widgets, w => w.Widget.Id == alertId);
         }
     }
+
+    // ------------------------------------------------------------------ 4b: the PNG Tuber lives in its widget
+
+    [Fact]
+    public async Task The_PNG_Tuber_editor_opens_in_its_widget_and_has_no_page_of_its_own()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            Assert.Throws<InvalidOperationException>(() => shell.Find("PNG Tuber"));
+            var page = shell.Canvases;
+            Assert.NotNull(page.Tuber);
+
+            // A new PNG Tuber widget opens the PNG Tuber editor, with the widget's bar above it.
+            page.NewWidget.Execute(null);
+            page.OwnTypes.Single(t => t.Type.Id == WidgetTypes.PngTuber).Pick.Execute(null);
+            Assert.True(page.IsTuber);
+            Assert.False(page.IsList);
+            Assert.False(page.HasSettings);
+            Assert.Equal("PNG Tuber", page.Title);
+            Assert.Contains("Not on a canvas yet", page.WidgetReach);
+            Assert.Null(page.Tuber!.EditingNote);   // it follows the one on show
+            var widget = host.Widgets.All.Single(w => w.Type == WidgetTypes.PngTuber);
+
+            // Pinning it to another avatar edits that one without putting it on show.
+            var shown = host.PngTuber;
+            var (other, _) = host.PngTubers.Add("Cozy");
+            Assert.NotNull(other);
+            Assert.Same(shown, host.PngTuber);
+            page.SettingsAvatar = "Cozy";
+            Assert.Equal("Cozy", host.Widgets.Find(widget.Id)!.Avatar);
+            Assert.Same(shown, host.PngTuber);
+            Assert.Contains("Editing Cozy", page.Tuber.EditingNote);
+            Assert.Contains(page.PageMenu(), m => m.Header == "Back to widgets");
+
+            // Back goes to the widgets, and the search's PNG Tuber opens the same widget again.
+            page.Back.Execute(null);
+            Assert.True(page.IsList);
+            Assert.True(page.ShowWidgets);
+            Assert.False(page.IsTuber);
+            page.OpenPngTuber();
+            Assert.True(page.IsTuber);
+            Assert.Single(host.Widgets.All, w => w.Type == WidgetTypes.PngTuber);
+            Assert.Contains("Editing Cozy", page.Tuber.EditingNote);
+            page.SettingsAvatar = "The one on show";
+            Assert.Null(page.Tuber.EditingNote);
+            shell.Search.Open();
+            shell.Search.Query = "png tuber";
+            Assert.Equal("PNG Tuber", shell.Search.Results.First().Title);
+
+            // From a canvas: Edit widget opens it, Back returns to the canvas.
+            page.Back.Execute(null);
+            var c = host.Canvases.New("Gaming");
+            c.Layers.Add(Placed(host.Widgets.Find(widget.Id)!));
+            host.Canvases.Save(c);
+            page.ShowCanvases = true;
+            page.Canvases.Single(x => x.Canvas.Id == c.Id).Open.Execute(null);
+            page.Layers.Single().Pick.Execute(null);
+            page.EditPickedWidget.Execute(null);
+            Assert.True(page.IsTuber);
+            Assert.Contains("Changes show on 1 canvas: Gaming", page.WidgetReach);
+            page.Back.Execute(null);
+            Assert.Equal(c.Id, page.Canvas!.Id);
+        }
+    }
+
+    [Fact]
+    public void Someone_with_an_avatar_gets_one_PNG_Tuber_widget_once()
+    {
+        using var d = new TempUserData();
+        var widgets = new CanvasStore(d.Paths.Widgets, new ActivityLog(null), route: "widget");
+
+        // No avatar yet: nothing is made, and it is not made later either.
+        Assert.Null(WidgetTypes.MakePngTuberWidget(widgets, avatarMade: false));
+        Assert.Null(WidgetTypes.MakePngTuberWidget(widgets, avatarMade: true));
+        Assert.Empty(widgets.All);
+
+        // With an avatar: one widget that follows the one on show. Deleting it keeps it deleted.
+        File.Delete(Path.Combine(widgets.Folder, WidgetTypes.PngTuberMade));
+        var made = WidgetTypes.MakePngTuberWidget(widgets, avatarMade: true);
+        Assert.NotNull(made);
+        Assert.Equal((WidgetTypes.PngTuber, null, "PNG Tuber"), (made.Type, made.Avatar, made.Name));
+        widgets.Delete(made.Id);
+        Assert.Null(WidgetTypes.MakePngTuberWidget(widgets, avatarMade: true));
+        Assert.Empty(widgets.All);
+    }
 }

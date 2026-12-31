@@ -529,7 +529,8 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         var firstWordsNode = new NavNode("First Words", Glyphs.Smile, FirstWords);
         var quotesNode = new NavNode("Quotes", Glyphs.Quote, new QuotesPage(session, ui));
         var creditsNode = new NavNode("Credits", Glyphs.Lines, new CreditsPage(session, ui));
-        var pngTuberNode = new NavNode("PNG Tuber", Glyphs.Smile, new PngTuberPage(session, ui));
+        // The PNG Tuber editor opens in its widget on Overlays > Canvases; it has no page of its own.
+        Canvases.Tuber = new PngTuberPage(session, ui);
         // Spam filter and Word filter are two views of one list of rules.
         var spamRules = new SpamRuleList(session, ui);
         var spamPage = new SpamFilterViewModel(session, ui, spamRules);
@@ -607,7 +608,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode, currenciesNode) { Group = CommunityGroup };
         var moderationPlace = new NavNode("Moderation", Glyphs.Shield, spamPage, spamNode, wordFilterNode) { Group = CommunityGroup };
         // What viewers see on stream: browser sources and the credits roll.
-        var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, canvasesNode.Page, canvasesNode, overlayNode, overlayThemesNode, chatOverlayNode, creditsNode, pngTuberNode) { Group = LookGroup };
+        var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, canvasesNode.Page, canvasesNode, overlayNode, overlayThemesNode, chatOverlayNode, creditsNode) { Group = LookGroup };
         var speakPage = new VoiceSpeakPage(session.Host, ui);
         speakPage.Starters.Attach(session.Starters);
         var voiceSpeakNode = new NavNode("Speak", Glyphs.Chat, speakPage);
@@ -1552,6 +1553,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
                 yield return new PaletteItem(n.Title, n.Title != place.Title ? place.Title : "Page", n.Glyph, () => Go(n), Was: was, Words: place.Title + " " + words);
             }
         yield return new PaletteItem("User Data", "Page", Glyphs.Data, () => Go(UserDataNode));
+        yield return new PaletteItem("PNG Tuber", "Overlays", Glyphs.Smile, () => { Go(Find("Canvases")); Canvases.OpenPngTuber(); }, Words: "avatar png tuber widget");
         yield return new PaletteItem("Updates", "Action", Glyphs.Reload, () => Updates.Open.Execute(null));
         yield return new PaletteItem("Save and back up", "Action", Glyphs.Save, SaveAll, "Ctrl+S");
         yield return new PaletteItem("Reload everything from disk", "Action", Glyphs.Reload, () => ShowToast(_s.ReloadAll()));

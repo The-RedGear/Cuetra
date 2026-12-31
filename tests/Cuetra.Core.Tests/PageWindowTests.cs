@@ -11,7 +11,7 @@ public class PageWindowTests
         await using (session) using (d)
         {
             var place = shell.Find("Overlays");
-            var png = shell.Find("PNG Tuber");
+            var png = shell.Find("Chat overlay");
             var credits = shell.Find("Credits");
             var entry = Assert.Single(shell.MenuFor(png)!);
             Assert.Equal("Open in new window", entry.Header);
@@ -25,14 +25,14 @@ public class PageWindowTests
             var window = Assert.IsType<PlaceWindowPage>(ui.WindowPages[^1]);
             Assert.Equal(place.Tabs.Select(t => t.Title), window.Tabs.Select(t => t.Title));
             Assert.Same(png.Page, window.Current);
-            Assert.True(window.Tabs.Single(t => t.Title == "PNG Tuber").IsSelected);
+            Assert.True(window.Tabs.Single(t => t.Title == "Chat overlay").IsSelected);
 
             // Another tab: that page is live in the window, the one it left is not.
             window.Tabs.Single(t => t.Title == "Credits").Show.Execute(null);
             Assert.Same(credits.Page, window.Current);
             Assert.True(shell.IsInWindow(credits.Page));
             Assert.False(shell.IsInWindow(png.Page));
-            Assert.False(window.Tabs.Single(t => t.Title == "PNG Tuber").IsSelected);
+            Assert.False(window.Tabs.Single(t => t.Title == "Chat overlay").IsSelected);
 
             // The main window moves on: the window's page keeps going.
             shell.Go(shell.Find("Commands"));

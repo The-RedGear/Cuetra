@@ -23,7 +23,7 @@ public sealed partial class PngTuberPage
             Flush();
             var (a, said) = Avatars.Add();
             Message = said;
-            if (a is not null) Avatars.Switch(a, "page");
+            if (a is not null) { _editing = null; Avatars.Switch(a, "page"); }
             AvatarsChanged();
             RaiseAvatar();
         });
@@ -32,7 +32,7 @@ public sealed partial class PngTuberPage
             Flush();
             var (a, said) = Avatars.Copy(Tuber);
             Message = said;
-            if (a is not null) Avatars.Switch(a, "page");
+            if (a is not null) { _editing = null; Avatars.Switch(a, "page"); }
             AvatarsChanged();
         });
         DeleteAvatar = new RelayCommand(() =>
@@ -65,7 +65,7 @@ public sealed partial class PngTuberPage
             var (a, said) = Avatars.AddPack(p.File);
             Message = said;
             Pack = null;
-            if (a is not null) Avatars.Switch(a, "page");
+            if (a is not null) { _editing = null; Avatars.Switch(a, "page"); }
             AvatarsChanged();
         }, () => _pack is not null);
         ForgetPack = new RelayCommand(() => Pack = null, () => _pack is not null);
@@ -106,9 +106,11 @@ public sealed partial class PngTuberPage
     /// <summary>A tile was clicked: put that avatar on show, on stream too, and edit it.</summary>
     internal void PickAvatar(PngTuberService a)
     {
-        if (a == Tuber) return;
+        if (a == Tuber && _editing is null) return;
         Flush();
+        _editing = null;
         Avatars.Switch(a, "page");
+        Raise(nameof(EditingNote));
         AvatarsChanged();
     }
 

@@ -29,7 +29,7 @@ public static class PngTuberSource
                   font: 600 20px system-ui, sans-serif; color: #fff; text-shadow: 0 2px 6px #000; }
         </style>
         <div id="canvas"><div id="show"><div id="av"></div></div></div>
-        <div id="help">Add your pictures on the PNG Tuber page in Cuetra.</div>
+        <div id="help">Add your pictures in Cuetra: Overlays > Canvases > Widgets > PNG Tuber.</div>
         <script>
           const canvas = document.getElementById('canvas'), av = document.getElementById('av'), help = document.getElementById('help');
           const showEl = document.getElementById('show');
@@ -276,7 +276,7 @@ public static class PngTuberSource
               help.style.display = 'grid';
               return;
             }
-            help.textContent = 'Add your pictures on the PNG Tuber page in Cuetra.';
+            help.textContent = 'Add your pictures in Cuetra: Overlays > Canvases > Widgets > PNG Tuber.';
             avatar = a;
             shownAvatar = a.avatar || '';
             rev = a.rev;
@@ -392,7 +392,7 @@ public static class PngTuberSource
             // A hidden browser source may hold back the end: settle anyway, a little after it should have ended.
             setTimeout(rest, ms + 100);
           }
-          // ?try=1, from Try it on the PNG Tuber page: shows and hides over and over with the avatar's animation, as it changes.
+          // ?try=1, from Try it in the PNG Tuber widget: shows and hides over and over with the avatar's animation, as it changes.
           const trying = new URLSearchParams(location.search).get('try') === '1';
           let tryAnim = null;
           if (trying) (async function loop() {

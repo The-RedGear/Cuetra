@@ -10610,6 +10610,25 @@
             </Grid>
             </Grid>
 
+            <!-- ============ A PNG Tuber widget: its bar, then the PNG Tuber editor ============ -->
+            <DockPanel Visibility="{Binding IsTuber, Converter={StaticResource BoolToVisible}}">
+                <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Padding="8,6" Margin="0,0,0,2">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72B;" Command="{Binding Back}" ToolTip="Back" Margin="0,0,6,0" FontSize="14" />
+                        <Border DockPanel.Dock="Left" Width="26" Height="26" CornerRadius="6" views:Tile.Color="#6AA9FF" Margin="0,0,8,0">
+                            <TextBlock Text="&#xE76E;" Style="{StaticResource Glyph}" FontSize="12" HorizontalAlignment="Center" />
+                        </Border>
+                        <TextBox DockPanel.Dock="Left" Text="{Binding SettingsName, UpdateSourceTrigger=LostFocus}" FontWeight="SemiBold" MinWidth="140" MaxWidth="260" MinHeight="28"
+                                 AutomationProperties.Name="Widget name" ToolTip="The widget's name. Click to rename it." />
+                        <TextBlock DockPanel.Dock="Left" Text="Shows" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,0,6,0" />
+                        <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding Avatars}" SelectedItem="{Binding SettingsAvatar}" MinWidth="160" MinHeight="28"
+                                  AutomationProperties.Name="Avatar this widget shows" ToolTip="The avatar this widget shows, or the one on show, which hotkeys and recipes change" />
+                        <TextBlock Text="{Binding WidgetReach}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding WidgetReach}" />
+                    </DockPanel>
+                </Border>
+                <ContentPresenter Content="{Binding Tuber}" Margin="-24,0,-24,-16" />
+            </DockPanel>
+
             <!-- ============ The editor ============ -->
             <Grid Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisible}}">
                 <Grid.RowDefinitions>
@@ -11532,7 +11551,7 @@
         </Grid>
     </DataTemplate>
 
-    <!-- Overlays > PNG Tuber: what it hears on the left, pictures on top, the avatar in the middle, settings on the right -->
+    <!-- The PNG Tuber editor, in its widget on Overlays > Canvases: what it hears on the left, pictures on top, the avatar in the middle, settings on the right -->
     <DataTemplate DataType="{x:Type vm:PngTuberPage}">
         <Grid Margin="24,18,24,16" TextElement.FontSize="13" views:PngTuberViews.Keys="True">
             <Grid.Resources>
@@ -11699,6 +11718,7 @@
                     <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitle}" />
                     <ToggleButton Style="{StaticResource HelpButton}" Content="{Binding Help}" Margin="12,2,0,0"
                                   Visibility="{Binding Help, Converter={StaticResource NullToCollapsed}}" />
+                    <TextBlock Text="{Binding EditingNote}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,4,0,0" Visibility="{Binding EditingNote, Converter={StaticResource NullToCollapsed}}" />
                 </StackPanel>
             </DockPanel>
 
@@ -12433,8 +12453,8 @@
                                     <TextBlock Text="In an expression with no pictures here" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,6" />
                                     <Border HorizontalAlignment="Left" Padding="4" CornerRadius="8" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
                                         <StackPanel Orientation="Horizontal">
-                                            <RadioButton Style="{StaticResource Segment}" Content="{Binding UseFirstText}" GroupName="PngMissing" IsChecked="{Binding UseFirstWhenMissing}" />
-                                            <RadioButton Style="{StaticResource Segment}" Content="Hide this part" GroupName="PngMissing" IsChecked="{Binding HideWhenMissing}" />
+                                            <RadioButton Style="{StaticResource Segment}" Content="{Binding UseFirstText}" IsChecked="{Binding UseFirstWhenMissing}" />
+                                            <RadioButton Style="{StaticResource Segment}" Content="Hide this part" IsChecked="{Binding HideWhenMissing}" />
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
@@ -12482,8 +12502,8 @@
                             <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                                 <StackPanel>
                                     <TextBlock Text="Shows" Style="{StaticResource PanelTitle}" views:PanelFold.Key="shows" Margin="0,0,0,10" />
-                                    <RadioButton Content="Always" GroupName="PngShows" IsChecked="{Binding ShowsAlways}" FontSize="13" MinHeight="24" Margin="0,0,0,4" />
-                                    <RadioButton Content="Only in some expressions" GroupName="PngShows" IsChecked="{Binding ShowsInSome}" FontSize="13" MinHeight="24" />
+                                    <RadioButton Content="Always" IsChecked="{Binding ShowsAlways}" FontSize="13" MinHeight="24" Margin="0,0,0,4" />
+                                    <RadioButton Content="Only in some expressions" IsChecked="{Binding ShowsInSome}" FontSize="13" MinHeight="24" />
                                     <ItemsControl ItemsSource="{Binding ShowChecks}" Focusable="False" Margin="0,8,0,0" Visibility="{Binding ShowsInSome, Converter={StaticResource BoolToVisible}}">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -12530,8 +12550,8 @@
                                     <StackPanel Margin="0,0,0,10" Visibility="{Binding ShowFilterOn, Converter={StaticResource BoolToVisible}}">
                                         <TextBlock Text="On" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,6" />
                                         <WrapPanel>
-                                            <RadioButton Style="{StaticResource Segment}" GroupName="PngFilterOn" Content="Whole avatar" IsChecked="{Binding FilterOnWhole}" Margin="0,0,0,4" />
-                                            <RadioButton Style="{StaticResource Segment}" GroupName="PngFilterOn" IsChecked="{Binding FilterOnPart}" Margin="0,0,0,4" MaxWidth="200"
+                                            <RadioButton Style="{StaticResource Segment}" Content="Whole avatar" IsChecked="{Binding FilterOnWhole}" Margin="0,0,0,4" />
+                                            <RadioButton Style="{StaticResource Segment}" IsChecked="{Binding FilterOnPart}" Margin="0,0,0,4" MaxWidth="200"
                                                          AutomationProperties.Name="{Binding FilterPartName}">
                                                 <TextBlock Text="{Binding FilterPartName}" TextTrimming="CharacterEllipsis" />
                                             </RadioButton>
@@ -12540,8 +12560,8 @@
                                     <StackPanel Margin="0,0,0,10" Visibility="{Binding ShowFilterIn, Converter={StaticResource BoolToVisible}}">
                                         <TextBlock Text="In" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,6" />
                                         <WrapPanel>
-                                            <RadioButton Style="{StaticResource Segment}" GroupName="PngFilterIn" Content="Every expression" IsChecked="{Binding FilterInEvery}" Margin="0,0,0,4" />
-                                            <RadioButton Style="{StaticResource Segment}" GroupName="PngFilterIn" IsChecked="{Binding FilterInOne}" Margin="0,0,0,4" MaxWidth="200"
+                                            <RadioButton Style="{StaticResource Segment}" Content="Every expression" IsChecked="{Binding FilterInEvery}" Margin="0,0,0,4" />
+                                            <RadioButton Style="{StaticResource Segment}" IsChecked="{Binding FilterInOne}" Margin="0,0,0,4" MaxWidth="200"
                                                          AutomationProperties.Name="{Binding FilterExpressionName}">
                                                 <TextBlock Text="{Binding FilterExpressionName}" TextTrimming="CharacterEllipsis" />
                                             </RadioButton>

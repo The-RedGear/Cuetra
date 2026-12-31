@@ -5,7 +5,7 @@ using Cuetra.Core.PngTuber;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Overlays > PNG Tuber: your avatar's Neutral and Talking pictures, the stage to place it on, the mic
+/// The PNG Tuber editor, in its widget on Overlays > Canvases: your avatar's Neutral and Talking pictures, the stage to place it on, the mic
 /// level with the Talk at line, and the browser source address. Laid out like veadotube mini: what it
 /// hears on the left, pictures along the top, the avatar in the middle, settings on the right.
 /// </summary>
@@ -88,7 +88,25 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         RebuildLooks();
     }
 
-    PngTuberService Tuber => _s.Host.PngTuber;
+    /// <summary>
+    /// The avatar being edited: the one on show, or the avatar a PNG Tuber widget is pinned to, which is
+    /// edited without putting it on show.
+    /// </summary>
+    PngTuberService Tuber => _editing is { } e && Avatars.All.Contains(e) ? e : _s.Host.PngTuber;
+    PngTuberService? _editing;
+
+    /// <summary>Edits this avatar, by name, without putting it on show. Null or an unknown name edits the one on show.</summary>
+    public void EditAvatar(string? name)
+    {
+        var a = string.IsNullOrWhiteSpace(name) ? null : Avatars.All.FirstOrDefault(x => string.Equals(x.Avatar.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+        _editing = a == _s.Host.PngTuber ? null : a;
+        Flush();
+        AvatarsChanged();
+        Raise(nameof(EditingNote));
+    }
+
+    /// <summary>Said when the avatar being edited is not the one on show.</summary>
+    public string? EditingNote => Tuber == _s.Host.PngTuber ? null : $"Editing {Tuber.Avatar.Name}. It is not on show now.";
     /// <summary>The part the slots, the size and the stage edit: the whole avatar in Simple, the picked part in Parts.</summary>
     PngPart Part => Tuber.Avatar.IsParts ? Picked() : Tuber.Avatar.Main();
 
@@ -580,7 +598,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
     }
 }
 
-/// <summary>One expression on the PNG Tuber page's row: its picture, name and hotkey.</summary>
+/// <summary>One expression in the PNG Tuber widget's row: its picture, name and hotkey.</summary>
 public sealed class PngExpressionTile
 {
     internal PngExpressionTile(PngTuberPage page, PngExpression e, string? picture, bool editing, bool shown)

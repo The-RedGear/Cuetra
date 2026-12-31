@@ -119,6 +119,7 @@ public sealed class ShowHost : IAsyncDisposable
         Overlay.Widgets = Widgets;
         // A widget's change shows on every canvas with it: a PNG Tuber's avatar, a web page's address.
         Widgets.Changed += _ => Canvases.Live.Bump();
+        WidgetTypes.MakePngTuberWidget(Widgets, PngTubers.All.Any(a => a.Avatar.AllParts().Any(p => p.Part.Variants.Any(v => !string.IsNullOrEmpty(v.File)))));
         // Viewer history subscribes before the recipes (and before the steps, which read it), so a run's own points and variables come after the line that set it off.
         ViewerHistory = new ViewerHistory(Paths.Root, Bus, Activity, time)
         {
@@ -413,7 +414,7 @@ public sealed class ShowHost : IAsyncDisposable
     }
     /// <summary>Captions page, /voice.json, "speech" events and the OBS text files.</summary>
     public Voice.SpeechOutputs SpeechOutputs { get; }
-    /// <summary>The PNG Tuber avatar, the mic and its browser source (Overlays > PNG Tuber).</summary>
+    /// <summary>The PNG Tuber avatar, the mic and its browser source (edited in its widget on Overlays > Canvases).</summary>
     /// <summary>Every PNG Tuber avatar, each its own folder in UserData/PngTuber.</summary>
     public global::Cuetra.Core.PngTuber.PngTuberAvatars PngTubers { get; }
 
