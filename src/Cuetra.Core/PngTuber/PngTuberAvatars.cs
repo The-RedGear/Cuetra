@@ -660,10 +660,13 @@ public sealed class PngTuberAvatars : IPlaybackWatcher, IDisposable
         o["switchMs"] = ms;
         o["visible"] = !slot.Entry.Hidden;
         var show = slot.Once ?? AnimationOf(slot.Entry);
-        static JsonArray Pieces(IEnumerable<PngShowPiece> list) => new(list.Select(p => (JsonNode)new JsonObject { ["kind"] = p.Kind, ["from"] = p.From, ["amount"] = p.Amount }).ToArray());
+        static JsonArray Pieces(IEnumerable<PngShowPiece> list) => new(list.Select(p => (JsonNode)new JsonObject
+        {
+            ["kind"] = p.Kind, ["from"] = p.From, ["amount"] = p.Amount, ["when"] = p.When, ["ms"] = p.Ms, ["hideMs"] = p.HideMs, ["delay"] = p.Delay,
+        }).ToArray());
         o["show"] = new JsonObject
         {
-            ["pieces"] = Pieces(show.Pieces), ["ms"] = show.Ms, ["feel"] = show.Feel,
+            ["pieces"] = Pieces(show.Pieces), ["ms"] = show.Ms, ["hideMs"] = show.HideTime, ["feel"] = show.Feel,
             ["hide"] = show.HideBackwards ? null : Pieces(show.HidePieces),
         };
         return o;

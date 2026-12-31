@@ -66,7 +66,7 @@ public sealed partial class PngTuberPage
         if (list.Count >= PngShowAnimation.MostPieces) { Message = $"That is {PngShowAnimation.MostPieces} pieces, the most there can be."; return; }
         var piece = kind.New();
         list.Add(piece);
-        (hide ? HidePieces : ShowPieces).Add(new PngShowPieceRow(this, piece, expanded: true));
+        (hide ? HidePieces : ShowPieces).Add(new PngShowPieceRow(this, piece, expanded: true, inHide: hide));
         SaveShow();
         RaiseShowLists();
     }
@@ -97,6 +97,25 @@ public sealed partial class PngTuberPage
 
     public string ShowTimeText => _show.Ms.ToString(CultureInfo.InvariantCulture) + " ms";
 
+    /// <summary>How long hiding takes, for every piece without a hide time of its own. Its own speed, apart from show's.</summary>
+    public double HideTime
+    {
+        get => _show.HideTime;
+        set
+        {
+            var ms = (int)Math.Round(Math.Clamp(value, 0, 2000) / 50) * 50;
+            if (ms == _show.HideTime) return;
+            _show.HideMs = ms;
+            SaveShow();
+            Raise(); Raise(nameof(HideTimeText));
+        }
+    }
+
+    public string HideTimeText => _show.HideTime.ToString(CultureInfo.InvariantCulture) + " ms";
+
+    /// <summary>The longest a piece's own time or wait can be on its slider.</summary>
+    public const double PieceTimeMost = 2000;
+
     public string ShowFeel
     {
         get => ShowPieceLooks.Capital(_show.Feel);
@@ -118,6 +137,7 @@ public sealed partial class PngTuberPage
             _show.HideBackwards = value;
             SaveShow();
             Raise(); Raise(nameof(HasOwnHide));
+            foreach (var row in ShowPieces) row.RaiseWhen();
         }
     }
 
@@ -146,10 +166,11 @@ public sealed partial class PngTuberPage
     {
         if (_tryStart < 0) _tryStart = now;
         var ms = (now - _tryStart) * 1000;
-        var hideFor = _show.Ms;
+        var hideFor = _show.TotalMs(false);
+        var showFor = _show.TotalMs(true);
         if (ms < hideFor) _tryPose = PngShowPose.At(_show, false, ms);
         else if (ms < hideFor + TryGapMs) _tryPose = null;
-        else if (ms < 2 * hideFor + TryGapMs) _tryPose = PngShowPose.At(_show, true, ms - hideFor - TryGapMs);
+        else if (ms < hideFor + TryGapMs + showFor) _tryPose = PngShowPose.At(_show, true, ms - hideFor - TryGapMs);
         else { StopTryShow(); return; }
         RaiseTry();
     }
@@ -190,11 +211,11 @@ public sealed partial class PngTuberPage
             && ShowPieces.Count == _show.Pieces.Count) return;
         _show = now;
         ShowPieces.Clear();
-        foreach (var p in _show.Pieces) ShowPieces.Add(new PngShowPieceRow(this, p, expanded: false));
+        foreach (var p in _show.Pieces) ShowPieces.Add(new PngShowPieceRow(this, p, expanded: false, inHide: false));
         HidePieces.Clear();
-        foreach (var p in _show.HidePieces) HidePieces.Add(new PngShowPieceRow(this, p, expanded: false));
+        foreach (var p in _show.HidePieces) HidePieces.Add(new PngShowPieceRow(this, p, expanded: false, inHide: true));
         RaiseShowLists();
-        Raise(nameof(ShowTime)); Raise(nameof(ShowTimeText)); Raise(nameof(ShowFeel)); Raise(nameof(HideBackwards)); Raise(nameof(HasOwnHide));
+        Raise(nameof(ShowTime)); Raise(nameof(ShowTimeText)); Raise(nameof(HideTime)); Raise(nameof(HideTimeText)); Raise(nameof(ShowFeel)); Raise(nameof(HideBackwards)); Raise(nameof(HasOwnHide));
     }
 
     void RaiseShowLists()
@@ -210,9 +231,12 @@ public sealed class PngShowPieceRow : ObservableObject
     readonly PngShowKind _kind;
     bool _expanded;
 
-    public PngShowPieceRow(PngTuberPage page, PngShowPiece piece, bool expanded)
+    readonly bool _inHide;
+
+    public PngShowPieceRow(PngTuberPage page, PngShowPiece piece, bool expanded, bool inHide = false)
     {
         _page = page;
+        _inHide = inHide;
         Piece = piece;
         _kind = PngShowKind.Find(piece.Kind)!;
         _expanded = expanded;
@@ -261,6 +285,71 @@ public sealed class PngShowPieceRow : ObservableObject
     }
     public string AmountText => _kind.AmountText(Piece.Amount);
 
-    /// <summary>Like "Below · 100%" or "Start 0%".</summary>
-    public string Summary => HasFrom ? $"{ShowPieceLooks.Capital(Piece.From)} · {AmountText}" : $"{_kind.AmountName} {AmountText}";
+    /// <summary>Like "Below · 100%", "Start 0% · Show only" or "Below · 100% · 600 ms".</summary>
+    public string Summary
+    {
+        get
+        {
+            var s = HasFrom ? $"{ShowPieceLooks.Capital(Piece.From)} · {AmountText}" : $"{_kind.AmountName} {AmountText}";
+            if (!_inHide && Piece.When == PngShowAnimation.ShowOnly) s += " · Show only";
+            if (!_inHide && Piece.When == PngShowAnimation.HideOnly) s += " · Hide only";
+            if (Piece.Ms > 0 || Piece.HideMs > 0) s += " · Own speed";
+            if (Piece.Delay > 0) s += $" · Waits {Piece.Delay} ms";
+            return s;
+        }
+    }
+
+    // When it plays, its own speeds and its wait
+
+    public static readonly IReadOnlyList<string> WhenChoices = ["Show and hide", "Show only", "Hide only"];
+
+    /// <summary>Only pieces of the shared list choose: a hide of its own plays all of its pieces.</summary>
+    public bool CanChooseWhen => !_inHide;
+    public string When
+    {
+        get => Piece.When switch { PngShowAnimation.ShowOnly => WhenChoices[1], PngShowAnimation.HideOnly => WhenChoices[2], _ => WhenChoices[0] };
+        set
+        {
+            var w = value == WhenChoices[1] ? PngShowAnimation.ShowOnly : value == WhenChoices[2] ? PngShowAnimation.HideOnly : PngShowAnimation.Both;
+            if (w == Piece.When) return;
+            Piece.When = w;
+            _page.SaveShow();
+            Raise(); Raise(nameof(Summary)); RaiseWhen();
+        }
+    }
+
+    /// <summary>The show speed slider: for pieces that play on show, and every piece of a hide of its own (its one time).</summary>
+    public bool HasShowSpeed => _inHide || Piece.When != PngShowAnimation.HideOnly;
+    /// <summary>The hide speed slider: for pieces that play on hide while hide plays the show backwards.</summary>
+    public bool HasHideSpeed => !_inHide && Piece.When != PngShowAnimation.ShowOnly && _page.HideBackwards;
+    public string ShowSpeedName => _inHide ? "Time" : "Show time";
+
+    internal void RaiseWhen() { Raise(nameof(HasShowSpeed)); Raise(nameof(HasHideSpeed)); }
+
+    static int Snap(double v) => (int)Math.Round(Math.Clamp(v, 0, PngTuberPage.PieceTimeMost) / 50) * 50;
+    static string TimeText(int ms) => ms == 0 ? "Same as all" : ms.ToString(CultureInfo.InvariantCulture) + " ms";
+
+    /// <summary>Its own show time; 0 follows Show time above.</summary>
+    public double ShowMs
+    {
+        get => Piece.Ms;
+        set { var ms = Snap(value); if (ms == Piece.Ms) return; Piece.Ms = ms; _page.SaveShow(); Raise(); Raise(nameof(ShowMsText)); Raise(nameof(Summary)); }
+    }
+    public string ShowMsText => TimeText(Piece.Ms);
+
+    /// <summary>Its own hide time; 0 follows Hide time above.</summary>
+    public double HideMs
+    {
+        get => Piece.HideMs;
+        set { var ms = Snap(value); if (ms == Piece.HideMs) return; Piece.HideMs = ms; _page.SaveShow(); Raise(); Raise(nameof(HideMsText)); Raise(nameof(Summary)); }
+    }
+    public string HideMsText => TimeText(Piece.HideMs);
+
+    /// <summary>How long it waits before it starts, on show and on hide.</summary>
+    public double Delay
+    {
+        get => Piece.Delay;
+        set { var ms = Snap(value); if (ms == Piece.Delay) return; Piece.Delay = ms; _page.SaveShow(); Raise(); Raise(nameof(DelayText)); Raise(nameof(Summary)); }
+    }
+    public string DelayText => Piece.Delay == 0 ? "No wait" : Piece.Delay.ToString(CultureInfo.InvariantCulture) + " ms";
 }

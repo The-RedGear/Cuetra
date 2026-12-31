@@ -295,21 +295,51 @@ public static class PngTuberSource
           // Shown or hidden on stream. Pieces (fade, grow, slide, spin, squish, blur, flip) each say how the avatar
           // looks while hidden; they all play together between that and how it looks on show. Hide plays the show
           // pieces backwards unless it has its own. No pieces cuts. The first answer just sets it.
-          const FEELS = { even: 'linear', smooth: 'cubic-bezier(.45,0,.25,1)', snappy: 'cubic-bezier(.15,.9,.25,1)', bouncy: 'cubic-bezier(.34,1.56,.64,1)' };
-          function hiddenLook(pieces) {
-            let tx = 0, ty = 0, rot = 0, rx = 0, ry = 0, s = 1, sx = 1, sy = 1, blur = 0, op = 1;
-            for (const p of pieces || []) {
-              const n = Number(p.amount) || 0;
-              if (p.kind === 'fade') op *= n / 100;
-              else if (p.kind === 'grow') s *= n / 100;
-              else if (p.kind === 'slide') { if (p.from === 'left') tx -= n; else if (p.from === 'right') tx += n; else if (p.from === 'top') ty -= n; else ty += n; }
-              else if (p.kind === 'spin') rot += p.from === 'counterclockwise' ? -n : n;
-              else if (p.kind === 'squish') { if (p.from === 'wide') sy *= 1 - n / 100; else sx *= 1 - n / 100; }
-              else if (p.kind === 'blur') blur += n;
-              else if (p.kind === 'flip') { if (p.from === 'over') rx += n; else ry += n; }
+          // The feels' curves, the same as the app's. Each piece runs on its own clock (its own time and wait), so the
+          // frames are worked out here and handed to the browser, which plays them smoothly between.
+          const CURVES = { snappy: [.15, .9, .25, 1], bouncy: [.34, 1.56, .64, 1], smooth: [.45, 0, .25, 1] };
+          function feelAt(feel, t) {
+            if (t <= 0) return 0;
+            if (t >= 1) return 1;
+            if (feel === 'even') return t;
+            const [x1, y1, x2, y2] = CURVES[feel] || CURVES.smooth;
+            const c = (a, b, u) => 3 * a * u * (1 - u) * (1 - u) + 3 * b * u * u * (1 - u) + u * u * u;
+            let lo = 0, hi = 1, u = t;
+            for (let i = 0; i < 30; i++) { u = (lo + hi) / 2; if (c(x1, x2, u) < t) lo = u; else hi = u; }
+            return c(y1, y2, u);
+          }
+          // How one piece looks while hidden: [tx, ty, rot, rx, ry, sx, sy, blur, op].
+          function hiddenOf(p) {
+            const n = Number(p.amount) || 0, h = [0, 0, 0, 0, 0, 1, 1, 0, 1];
+            if (p.kind === 'fade') h[8] = n / 100;
+            else if (p.kind === 'grow') h[5] = h[6] = n / 100;
+            else if (p.kind === 'slide') { if (p.from === 'left') h[0] = -n; else if (p.from === 'right') h[0] = n; else if (p.from === 'top') h[1] = -n; else h[1] = n; }
+            else if (p.kind === 'spin') h[2] = p.from === 'counterclockwise' ? -n : n;
+            else if (p.kind === 'squish') { if (p.from === 'wide') h[6] = 1 - n / 100; else h[5] = 1 - n / 100; }
+            else if (p.kind === 'blur') h[7] = n;
+            else if (p.kind === 'flip') { if (p.from === 'over') h[3] = n; else h[4] = n; }
+            return h;
+          }
+          // The pieces that play, with how long each waits and takes.
+          function playing(anim, on) {
+            const own = !on && anim.hide;
+            const hideMs = anim.hideMs == null ? anim.ms : anim.hideMs;
+            return (own ? anim.hide : (anim.pieces || []).filter(p => (p.when || 'both') !== (on ? 'hide' : 'show')))
+              .map(p => ({ h: hiddenOf(p), wait: Math.max(0, p.delay || 0),
+                len: Math.max(0, on ? (p.ms || anim.ms || 0) : own ? (p.ms || hideMs || 0) : (p.hideMs || hideMs || 0)) }));
+          }
+          // Where the avatar is ms into a show or hide: each piece's share, added up.
+          function poseAt(list, anim, on, ms) {
+            const own = !on && anim.hide;
+            let tx = 0, ty = 0, rot = 0, rx = 0, ry = 0, sx = 1, sy = 1, blur = 0, op = 1;
+            for (const p of list) {
+              const t = p.len <= 0 ? 1 : Math.min(1, Math.max(0, (ms - p.wait) / p.len));
+              const f = on ? feelAt(anim.feel, t) : own ? 1 - feelAt(anim.feel, t) : feelAt(anim.feel, 1 - t);
+              const L = (a, b) => a + (b - a) * f, h = p.h;
+              tx += L(h[0], 0); ty += L(h[1], 0); rot += L(h[2], 0); rx += L(h[3], 0); ry += L(h[4], 0); blur += Math.max(0, L(h[7], 0));
+              sx *= L(h[5], 1); sy *= L(h[6], 1); op *= Math.min(1, Math.max(0, L(h[8], 1)));
             }
-            const use = { blur: blur > 0, flip: rx !== 0 || ry !== 0 };
-            return [look(use, tx, ty, rot, rx, ry, s * sx, s * sy, blur, op), use];
+            return [tx, ty, rot, rx, ry, sx, sy, Math.max(0, blur), Math.min(1, Math.max(0, op))];
           }
           // The same list of functions on show and hidden, so the browser can blend them. A 3D turn and a blur cost
           // a lot on every frame in OBS, so they are only there when a Flip or a Blur piece needs them.
@@ -322,7 +352,6 @@ public static class PngTuberSource
             if (use.blur) o.filter = `blur(${blur}px)`;
             return o;
           };
-          const onShow = use => look(use, 0, 0, 0, 0, 0, 1, 1, 0, 1);
           // At rest nothing is applied, so the avatar draws as plainly as it can.
           const RESTING = { transform: '', filter: '', opacity: '', willChange: '' };
           let onStream = null;
@@ -340,8 +369,8 @@ public static class PngTuberSource
             const turn = ++showTurn;
             showEl.getAnimations().forEach(x => x.cancel());
             help.style.visibility = on ? '' : 'hidden';
-            const pieces = anim ? (on || !anim.hide ? anim.pieces : anim.hide) : [];
-            const ms = anim ? Math.max(0, anim.ms || 0) : 0;
+            const list = anim ? playing(anim, on) : [];
+            const ms = list.reduce((m, p) => p.len > 0 ? Math.max(m, p.wait + p.len) : m, 0);
             const rest = () => {
               if (turn !== showTurn) return;
               showEl.getAnimations().forEach(x => x.cancel());   // one held back past its end must not cover the resting look
@@ -349,17 +378,16 @@ public static class PngTuberSource
               // Hidden rests see-through. Not visibility: each picture that is on sets its own visibility, which would show through.
               if (!on) showEl.style.opacity = 0;
             };
-            if (!pieces || !pieces.length || !(ms > 0)) { rest(); return; }
-            const [hidden, use] = hiddenLook(pieces);
-            const shown = onShow(use);
+            if (!list.length || !(ms > 0)) { rest(); return; }
+            const use = { blur: list.some(p => p.h[7] !== 0), flip: list.some(p => p.h[3] !== 0 || p.h[4] !== 0) };
+            // A frame for every 16 ms or so; the browser blends between them on its own.
+            const steps = Math.min(300, Math.max(2, Math.ceil(ms / 16)));
+            const frames = [];
+            for (let i = 0; i <= steps; i++) frames.push(look(use, ...poseAt(list, anim, on, ms * i / steps)));
             // While hiding it rests in its hidden look, so it stays out of sight even if the end never comes.
-            Object.assign(showEl.style, on ? RESTING : hidden);
+            Object.assign(showEl.style, on ? RESTING : frames[steps]);
             showEl.style.willChange = use.blur ? 'transform, opacity, filter' : 'transform, opacity';
-            const ease = FEELS[anim.feel] || FEELS.smooth;
-            // Backwards on hide: the same curve run in reverse, so a bounce in is a bounce out.
-            const x = on ? showEl.animate([hidden, shown], { duration: ms, easing: ease })
-              : anim.hide ? showEl.animate([shown, hidden], { duration: ms, easing: ease })
-              : showEl.animate([hidden, shown], { duration: ms, easing: ease, direction: 'reverse' });
+            const x = showEl.animate(frames, { duration: ms, easing: 'linear' });
             x.onfinish = rest;
             // A hidden browser source may hold back the end: settle anyway, a little after it should have ended.
             setTimeout(rest, ms + 100);
@@ -371,7 +399,8 @@ public static class PngTuberSource
             let on = false;
             for (;;) {
               if (tryAnim) playShow(on = !on, tryAnim);
-              await new Promise(done => setTimeout(done, Math.max(400, (tryAnim && tryAnim.ms) || 0) + 900));
+              const longest = tryAnim ? playing(tryAnim, on).reduce((m, p) => Math.max(m, p.wait + p.len), 0) : 0;
+              await new Promise(done => setTimeout(done, Math.max(400, longest) + 900));
             }
           })();
           const wait = ms => new Promise(done => setTimeout(done, ms));

@@ -218,4 +218,83 @@ public class PngShowAnimationTests
             page.OnHidden();
         }
     }
+
+    [Fact]
+    public void Show_and_hide_each_have_their_own_speed_and_each_piece_can_have_its_own_too()
+    {
+        var a = new PngShowAnimation
+        {
+            Ms = 400, HideMs = 1000, Feel = PngShowAnimation.Even,
+            Pieces =
+            [
+                new PngShowPiece { Kind = "fade", Amount = 0 },
+                new PngShowPiece { Kind = "slide", From = "below", Amount = 100, Ms = 200, HideMs = 600, Delay = 100 },
+            ],
+        };
+        Assert.Equal(400, a.TotalMs(true));          // fade 400; slide waits 100 then 200
+        Assert.Equal(1000, a.TotalMs(false));        // fade hides over 1000; slide 100 + 600
+        // 200 ms into the show: the fade is halfway, and the slide, 100 ms into its 200, is halfway too.
+        var mid = PngShowPose.At(a, true, 200)!.Value;
+        Assert.Equal(0.5, mid.Opacity, 3);
+        Assert.Equal(0.5, mid.MoveY, 3);
+        // On hide the slide waits 100 ms, then takes 600: at 400 ms it is halfway out; the fade is 40% out.
+        var hiding = PngShowPose.At(a, false, 400)!.Value;
+        Assert.Equal(0.5, hiding.MoveY, 3);
+        Assert.Equal(0.6, hiding.Opacity, 3);
+        Assert.Null(PngShowPose.At(a, false, 1000));
+        Assert.Equal(PngShowPose.Shown, PngShowPose.At(a, true, 400));
+
+        // Null hide time: the same as show, as avatars saved before stay the same.
+        Assert.Equal(400, new PngShowAnimation { Ms = 400 }.HideTime);
+    }
+
+    [Fact]
+    public void A_piece_can_play_on_show_only_or_on_hide_only()
+    {
+        var a = new PngShowAnimation
+        {
+            Ms = 500, Feel = PngShowAnimation.Even,
+            Pieces =
+            [
+                new PngShowPiece { Kind = "slide", From = "left", Amount = 100, When = PngShowAnimation.ShowOnly },
+                new PngShowPiece { Kind = "fade", Amount = 0, When = PngShowAnimation.HideOnly },
+            ],
+        };
+        var showing = PngShowPose.At(a, true, 250)!.Value;
+        Assert.Equal(-0.5, showing.MoveX, 3);
+        Assert.Equal(1, showing.Opacity, 3);         // the fade only plays on hide
+        var hiding = PngShowPose.At(a, false, 250)!.Value;
+        Assert.Equal(0, hiding.MoveX, 3);            // the slide only plays on show
+        Assert.Equal(0.5, hiding.Opacity, 3);
+        // Nothing plays on hide: it cuts.
+        var showOnly = new PngShowAnimation { Ms = 500, Pieces = [new PngShowPiece { Kind = "grow", Amount = 0, When = PngShowAnimation.ShowOnly }] };
+        Assert.Equal(0, showOnly.TotalMs(false));
+        Assert.Null(PngShowPose.At(showOnly, false, 0));
+    }
+
+    [Fact]
+    public void Per_piece_speeds_and_when_it_plays_go_through_words_and_back()
+    {
+        var (a, problem) = PngShowAnimation.Parse("slide below in 300ms out 600ms after 100ms, fade show only, 400 ms, hide 900 ms, snappy");
+        Assert.Null(problem);
+        var slide = a!.Pieces[0];
+        Assert.Equal((300, 600, 100), (slide.Ms, slide.HideMs, slide.Delay));
+        Assert.Equal(PngShowAnimation.ShowOnly, a.Pieces[1].When);
+        Assert.Equal((400, 900), (a.Ms, a.HideTime));
+        var text = a.Text();
+        Assert.Equal("slide below 100% in 300ms out 600ms after 100ms, fade 0% show only, 400 ms, hide 900 ms, snappy", text);
+        Assert.Equal(text, PngShowAnimation.Parse(text).Animation!.Text());
+        Assert.Contains("in takes a time", PngShowAnimation.Parse("slide below in soon").Problem);
+        // Out of range and unknown values are kept in range when saved.
+        var clean = PngShowAnimation.Clean(new PngShowPiece { Kind = "fade", When = "sometimes", Ms = -5, Delay = 99999 })!;
+        Assert.Equal((PngShowAnimation.Both, 0, PngShowAnimation.LongestMs), (clean.When, clean.Ms, clean.Delay));
+    }
+
+    [Fact]
+    public void The_browser_source_gets_each_piece_s_speeds_and_works_them_out_itself()
+    {
+        Assert.Contains("p.hideMs || hideMs", PngTuberSource.Html);
+        Assert.Contains("(p.when || 'both') !== (on ? 'hide' : 'show')", PngTuberSource.Html);
+        Assert.Contains("easing: 'linear'", PngTuberSource.Html);   // the frames carry the feel, so the browser only blends
+    }
 }

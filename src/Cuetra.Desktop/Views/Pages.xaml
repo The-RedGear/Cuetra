@@ -11284,11 +11284,18 @@
                                         </Border>
                                     </Popup>
                                     <Grid Margin="0,10,0,2">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="58" /><ColumnDefinition Width="*" /><ColumnDefinition Width="64" /></Grid.ColumnDefinitions>
-                                        <TextBlock Text="Time" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" />
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="*" /><ColumnDefinition Width="64" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="Show time" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" ToolTip="How long showing takes, for pieces without their own" />
                                         <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="50" LargeChange="100" Value="{Binding ShowTime}"
-                                                VerticalAlignment="Center" AutomationProperties.Name="Show and hide time" />
+                                                VerticalAlignment="Center" AutomationProperties.Name="Show time" />
                                         <TextBlock Grid.Column="2" Text="{Binding ShowTimeText}" Style="{StaticResource RowText}" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <Grid Margin="0,2">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="*" /><ColumnDefinition Width="64" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="Hide time" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" ToolTip="How long hiding takes, for pieces without their own" />
+                                        <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="50" LargeChange="100" Value="{Binding HideTime}"
+                                                VerticalAlignment="Center" AutomationProperties.Name="Hide time" />
+                                        <TextBlock Grid.Column="2" Text="{Binding HideTimeText}" Style="{StaticResource RowText}" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                     </Grid>
                                     <DockPanel Margin="0,4,0,0">
                                         <TextBlock DockPanel.Dock="Left" Text="Feel" Style="{StaticResource Muted}" FontSize="13" Width="58" VerticalAlignment="Center" />
@@ -12850,6 +12857,32 @@
                         <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="{Binding Min}" Maximum="{Binding Max}" SmallChange="{Binding Step}" LargeChange="{Binding Step}"
                                 Value="{Binding Amount}" VerticalAlignment="Center" AutomationProperties.Name="{Binding AmountName}" />
                         <TextBlock Grid.Column="2" Text="{Binding AmountText}" Style="{StaticResource RowText}" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{x:Static vm:PngShowPieceRow.WhenChoices}" SelectedItem="{Binding When}" HorizontalAlignment="Left" Margin="0,6,0,4"
+                             Visibility="{Binding CanChooseWhen, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{Binding Name, StringFormat=When {0} plays}">
+                        <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                    </ListBox>
+                    <Grid Margin="0,2" Visibility="{Binding HasShowSpeed, Converter={StaticResource BoolToVisible}}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="*" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding ShowSpeedName}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   ToolTip="Its own speed coming in. All the way left follows Show time." />
+                        <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="50" LargeChange="100" Value="{Binding ShowMs}"
+                                VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat={}{0} show time}" />
+                        <TextBlock Grid.Column="2" Text="{Binding ShowMsText}" Style="{StaticResource RowText}" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid Margin="0,2" Visibility="{Binding HasHideSpeed, Converter={StaticResource BoolToVisible}}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="*" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="Hide time" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" ToolTip="Its own speed going out. All the way left follows Hide time." />
+                        <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="50" LargeChange="100" Value="{Binding HideMs}"
+                                VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat={}{0} hide time}" />
+                        <TextBlock Grid.Column="2" Text="{Binding HideMsText}" Style="{StaticResource RowText}" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid Margin="0,2">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="*" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="Wait" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" ToolTip="How long it waits before it starts, on show and on hide" />
+                        <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="50" LargeChange="100" Value="{Binding Delay}"
+                                VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat={}{0} wait}" />
+                        <TextBlock Grid.Column="2" Text="{Binding DelayText}" Style="{StaticResource RowText}" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
                 </StackPanel>
             </StackPanel>
