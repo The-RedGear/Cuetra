@@ -13,7 +13,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
     public static readonly string[] SwapActions = ["start", "end"];
     public const string StreamOutput = SpeechFrom.StreamOutput, PreviewOutput = SpeechFrom.PreviewOutput;
 
-    const string WaitAllHelp = "Also waits for more messages from this same step that line up meanwhile, so a character on screen stays up until the last one is read. Other voices and steps are not waited for.";
+    const string WaitAllHelp = "Also waits for more messages from this same step that line up meanwhile, so a character on screen stays up until the last one is read. On a queue that runs one at a time, the next run starts while this one waits, so its message lines up too. Other voices and steps are not waited for.";
 
     public static readonly StepInfo[] Definitions =
     [
@@ -436,6 +436,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
             {
                 ctx.Vars["speechId"] = ready.Id;
                 if (ctx.QueueSpeechOnly || !wait) return StepOutcome.Continue;
+                if (waitAll) ctx.LetQueueMoveOn?.Invoke();
                 try { await ready.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false); }
                 catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
                 if (waitAll && ready.Batch is { } readyBatch) await queueNow.WaitForBatchAsync(readyBatch, ctx.CancellationToken).ConfigureAwait(false);
@@ -466,6 +467,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
             return StepOutcome.Continue;
         }
         if (!wait) return StepOutcome.Continue;
+        if (waitAll) ctx.LetQueueMoveOn?.Invoke();   // the next run in line may add its message to this wait
         try { await message.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false); }
         catch (InvalidOperationException ex) { throw new StepException($"{title}: {ex.Message}"); }
         if (waitAll) await queueNow.WaitForBatchAsync(batch, ctx.CancellationToken).ConfigureAwait(false);

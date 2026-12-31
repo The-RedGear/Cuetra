@@ -714,7 +714,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         timeout.CancelAfter(run.Recipe.Type == RecipeType.Timeline && run.Recipe.States is { Count: > 0 } cues
             ? RunTimeout + TimeSpan.FromSeconds(Math.Clamp(cues.Max(c => c.At ?? 0), 0, RecipeStates.MaxCueSeconds))
             : RunTimeout);
-        var ctx = new RunContext(run.RunId, run.Recipe, run.Event, run.Vars, run.Simulated, 0, this, timeout.Token, run.SimulateLocal);
+        var ctx = new RunContext(run.RunId, run.Recipe, run.Event, run.Vars, run.Simulated, 0, this, timeout.Token, run.SimulateLocal) { LetQueueMoveOn = run.LetNextGo };
         PracticeScope? practice = null;
         if (ctx.Practice) practice = PracticeScope.Enter(run.Practice); else PracticeScope.Leave();
         var sw = Stopwatch.StartNew();
@@ -921,7 +921,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         }
         if (mustHaveStates && !RecipeStates.HasStates(recipe))
             throw new StepException($"Run another recipe: {recipe.Name} is a normal recipe, so it has nothing to switch to \"{does}\". Leave Switch to empty, or make it a switch or cycle recipe.");
-        var child = new RunContext(parent.RunId, recipe, parent.Event, parent.Vars, parent.SimulatedRun, parent.Depth + 1, this, parent.CancellationToken, parent.SimulateLocal);
+        var child = new RunContext(parent.RunId, recipe, parent.Event, parent.Vars, parent.SimulatedRun, parent.Depth + 1, this, parent.CancellationToken, parent.SimulateLocal) { LetQueueMoveOn = parent.LetQueueMoveOn };
         Activity.Info("recipe", $"Run {recipe.Name} (inside {parent.Recipe.Name})", parent.RunId, simulated: parent.Simulated);
         // Run another recipe on one with states does what its triggers usually do, not what started this run.
         var hadDo = parent.Vars.Remove(RecipeStates.DoVariable, out var outerDo);
@@ -1431,6 +1431,8 @@ public sealed class RecipeRuntime : IAsyncDisposable
         public CancellationToken Practice { get; init; }
         /// <summary>Recipes Simulate: local steps run for real, without becoming a simulated-chat practice run.</summary>
         public bool SimulateLocal { get; init; }
+        /// <summary>Hands its queue spot to the next run in line before this one ends. Null when it runs outside a queue.</summary>
+        public Action? LetNextGo { get; set; }
     }
 
     /// <summary>
@@ -1528,21 +1530,26 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
         async Task RunAsync(QueuedRun run)
         {
-            try
+            // Hand the slot straight to the next run in line, so arrival order holds. A Speak step that waits
+            // for its whole queue hands it on early, so the next run's message can line up behind its own.
+            var handed = 0;
+            void HandOn()
             {
-                try { await owner.WaitIfPausedAsync(name).ConfigureAwait(false); }
-                catch (OperationCanceledException) { }
-                await owner.ExecuteRunAsync(run).ConfigureAwait(false);
-            }
-            finally
-            {
-                // Hand the slot straight to the next run in line, so arrival order holds.
+                if (Interlocked.Exchange(ref handed, 1) != 0) return;
                 lock (_gate)
                 {
                     if (_waiting.TryDequeue(out var next)) Start(next);
                     else _running--;
                 }
             }
+            run.LetNextGo = HandOn;
+            try
+            {
+                try { await owner.WaitIfPausedAsync(name).ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+                await owner.ExecuteRunAsync(run).ConfigureAwait(false);
+            }
+            finally { HandOn(); }
         }
     }
 }

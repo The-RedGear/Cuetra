@@ -75,6 +75,8 @@ public sealed class RunContext
 
     /// <summary>The voice Play sound already queued, so the Speak step does not queue it again.</summary>
     internal Cuetra.Core.Voice.SpeechMessage? QueuedSpeech { get; set; }
+    /// <summary>Lets the next run waiting on this run's recipe queue start now. Null outside a queue.</summary>
+    internal Action? LetQueueMoveOn { get; init; }
 
     /// <summary>How many loops the current step is inside, so Break loop outside one can say so.</summary>
     internal int LoopDepth { get; set; }

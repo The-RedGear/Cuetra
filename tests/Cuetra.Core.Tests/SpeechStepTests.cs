@@ -212,6 +212,63 @@ public class SpeechStepTests
         Assert.Contains(host.Speech.Messages, m => m.Text == "someone else" && m.IsOpen);   // another step's message is not waited for
     }
 
+    [Fact]
+    public async Task Wait_for_its_whole_queue_on_a_one_at_a_time_queue_lets_the_next_message_line_up_before_it_carries_on()
+    {
+        // A puppet recipe on a blocking queue: the next run used to wait for this one to finish, hide included,
+        // so the puppet hid and came back between every message.
+        using var temp = new TempUserData();
+        var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        await using var _ = host;
+        var output = new FakeOutput();
+        host.Speech.AddEngine(new FakeVoices());
+        host.Speech.Output = output;
+        host.Runtime.Load([
+            new Recipe { Id = "puppet", Name = "Puppet", Queue = "TTS", Steps = { Speak("%message%", ("wait", "true"), ("waitAll", "true")), Log("hide after %message%") } },
+        ]);
+        host.Runtime.SetBlocking("TTS", true);
+        var first = host.Runtime.RunAsync("puppet", new() { ["message"] = "one" });
+        await Until(() => output.Texts.Contains("one"));
+        var second = host.Runtime.RunAsync("puppet", new() { ["message"] = "two" });
+        await Until(() => host.Speech.Messages.Any(m => m.Text == "two"));   // started while the first one waits
+
+        output.Played.Single(p => p.Text == "one").Finish();
+        await Until(() => output.Texts.Contains("two"));
+        await Task.Delay(100);
+        Assert.False(first.IsCompleted);   // "two" is still to say: nothing after the Speak step has run
+        Assert.DoesNotContain(host.Activity.Snapshot(), e => e.Message.Contains("hide after"));
+
+        output.Played.Single(p => p.Text == "two").Finish();
+        Assert.True((await first.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+        Assert.True((await second.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+    }
+
+    [Fact]
+    public async Task A_one_at_a_time_queue_still_runs_one_at_a_time_without_wait_for_its_whole_queue()
+    {
+        using var temp = new TempUserData();
+        var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        await using var _ = host;
+        var output = new FakeOutput();
+        host.Speech.AddEngine(new FakeVoices());
+        host.Speech.Output = output;
+        host.Runtime.Load([
+            new Recipe { Id = "say", Name = "Say", Queue = "TTS", Steps = { Speak("%message%", ("wait", "true")) } },
+        ]);
+        host.Runtime.SetBlocking("TTS", true);
+        var first = host.Runtime.RunAsync("say", new() { ["message"] = "one" });
+        await Until(() => output.Texts.Contains("one"));
+        var second = host.Runtime.RunAsync("say", new() { ["message"] = "two" });
+        await Task.Delay(200);
+        Assert.DoesNotContain(host.Speech.Messages, m => m.Text == "two");   // still waiting its turn
+
+        output.Played.Single(p => p.Text == "one").Finish();
+        Assert.True((await first.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+        await Until(() => output.Texts.Contains("two"));
+        output.Played.Single(p => p.Text == "two").Finish();
+        Assert.True((await second.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+    }
+
     static async Task Until(Func<bool> condition)
     {
         var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
