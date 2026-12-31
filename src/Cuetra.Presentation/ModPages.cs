@@ -78,17 +78,20 @@ public sealed class ModsPage : PageViewModel, IPageMenu, IAuditViews
             _ui.ShowDialog(ask);
             if (!ask.Accepted) { row.Refresh(); return; }
         }
-        try { Message = await _host.Mods.SetEnabledAsync(row.Info.Id, on); }
+        try { Said(row, await _host.Mods.SetEnabledAsync(row.Info.Id, on)); }
         catch (ModProblem ex) { Message = ex.Message; }
         row.Refresh();
     }
+
+    /// <summary>What a switch or Start again did, above the list. A mod with a problem already shows it on its own row, so it is not said twice.</summary>
+    void Said(ModRow row, string text) => Message = row.Info.Problem is null ? text : null;
 
     internal async Task RestartAsync(ModRow row)
     {
         try
         {
             await _host.Mods.RestartAsync(row.Info.Id);
-            Message = row.Info.State == ModState.On ? $"{row.Name} started again." : $"{row.Name} did not start: {row.Info.Problem}";
+            Said(row, $"{row.Name} started again.");
         }
         catch (ModProblem ex) { Message = ex.Message; }
         row.Refresh();
@@ -131,6 +134,12 @@ public sealed class ModRow : ObservableObject
     public bool Expanded { get => _expanded; set => Set(ref _expanded, value); }
 
     public string Glyph => Glyphs.Puzzle;
+
+    /// <summary>The mod's own logo from mod.json's "icon", on its tile like in the left bar. Null: the puzzle piece.</summary>
+    public IconImage? Logo => Info.Manifest?.Icon is { } icon ? new IconImage("mod:" + Info.Id, null, icon.Shapes) : null;
+    public string? LogoColor => Info.Manifest?.Icon?.Color;
+    public string? LogoTile => Info.Manifest?.Icon?.Tile;
+    public bool HasLogo => Info.Manifest?.Icon is not null;
 
     /// <summary>Version, author and the first sentence of the description, on one line.</summary>
     public string Summary
@@ -241,7 +250,7 @@ public sealed class ModRow : ObservableObject
     {
         m.Steps.Count == 0 ? null : $"Steps: {string.Join(", ", m.Steps.Select(s => s.Title))}",
         m.Triggers.Count == 0 ? null : $"Triggers: {string.Join(", ", m.Triggers.Select(t => t.Title))}",
-        m.Pages.Count == 0 ? null : $"Pages under Modded: {string.Join(", ", m.Pages.Select(p => p.Title))}",
+        m.Pages.Count == 0 ? null : $"Pages: {string.Join(", ", m.Pages.Select(p => p.Title))}",
         m.Events.Count == 0 ? null : $"Reacts to: {string.Join(", ", m.Events)}",
     }.OfType<string>().ToList();
 
@@ -299,7 +308,14 @@ public sealed class ModPageView : PageViewModel, IPageMenu
 
     public AsyncCommand RefreshPage { get; }
 
-    public IReadOnlyList<MenuEntry> PageMenu() => new[] { MenuEntry.Do("Draw again", () => RefreshPage.Execute(null), Glyphs.Reload) };
+    public IReadOnlyList<MenuEntry> PageMenu() =>
+        new[] { MenuEntry.Do("Draw again", () => RefreshPage.Execute(null), Glyphs.Reload) }.Concat(PlaceMenu?.Invoke() ?? Array.Empty<MenuEntry>()).ToList();
+
+    /// <summary>Show in: where in the left bar this page sits. Set by the shell.</summary>
+    public Func<IReadOnlyList<MenuEntry>>? PlaceMenu { get; set; }
+
+    /// <summary>What the search bar finds this page by, besides its title: the mod's name, its words and description.</summary>
+    public string SearchWords => string.Join(" ", new[] { _host.Mods.Find(_modId)?.Name, "mod modded", _def.Words, _def.Description }.Where(w => !string.IsNullOrWhiteSpace(w)));
 
     public override void OnShown()
     {

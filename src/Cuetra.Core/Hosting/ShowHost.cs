@@ -116,7 +116,7 @@ public sealed class ShowHost : IAsyncDisposable
         Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter, goals: Goals, header: Header, pngTuber: PngTubers);
         Steps.Register(Overlay);
         // Before the recipes load, so recipes that use a mod's steps load too, even while that mod is off.
-        Mods = new global::Cuetra.Core.Mods.ModHost(Paths, Activity, Bus, Chat, Points, () => Variables, () => WatchTime.PresentViewers(), Steps, time)
+        Mods = new global::Cuetra.Core.Mods.ModHost(Paths, Activity, Bus, Chat, Points, () => Variables, () => WatchTime.PresentViewers(), Steps, time, secrets: Secrets)
         {
             PngTuberValue = name => PngTubers.Variable(name),
         };

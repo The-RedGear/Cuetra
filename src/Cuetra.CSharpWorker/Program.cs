@@ -159,7 +159,7 @@ static class Program
         if (cacheDir is { Length: > 0 })
         {
             var stamp = string.Join("\n", references.Select(r => r + "|" + (File.Exists(r) ? File.GetLastWriteTimeUtc(r).Ticks : 0)));
-            var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Compiler.Version + "\n" + stamp + "\n" + code)))[..32];
+            var key = Compiler.Build + "-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Compiler.Version + "\n" + stamp + "\n" + code)))[..32];
             dll = Path.Combine(cacheDir, key + ".dll");
             pdb = Path.Combine(cacheDir, key + ".pdb");
             if (File.Exists(dll) && File.Exists(pdb))

@@ -42,8 +42,21 @@ public sealed record ModStepDef(string Id, string Title, string Description, IRe
 /// <summary>A trigger a mod adds. Recipes listen for source mod.&lt;mod id&gt; and this id as the type.</summary>
 public sealed record ModTriggerDef(string Id, string Title, string Description, IReadOnlyList<string> Variables);
 
-/// <summary>A page a mod adds under Modded in the left bar.</summary>
-public sealed record ModPageDef(string Id, string Title, string? Description);
+/// <summary>A page a mod adds to the left bar: under Modded, or the place it asks for.</summary>
+public sealed record ModPageDef(string Id, string Title, string? Description)
+{
+    /// <summary>The left-bar place the mod asks for, like "Overlays". Null keeps it under Modded. The streamer can move it.</summary>
+    public string? Place { get; init; }
+
+    /// <summary>More words the search bar finds the page by, like "music song".</summary>
+    public string? Words { get; init; }
+}
+
+/// <summary>
+/// A mod's logo from mod.json's "icon": the shapes of an SVG file in its folder, drawn in one color on
+/// a colored tile, like the Twitch and OBS logos in the left bar. Colors are #RRGGBB.
+/// </summary>
+public sealed record ModIcon(Icons.CustomIcon Shapes, string Color, string Tile);
 
 /// <summary>
 /// mod.json: who made the mod, what it needs, and the steps, triggers and pages it adds. Read
@@ -72,6 +85,22 @@ public sealed record ModManifest(
 
     public string StepKind(string step) => $"mod.{Id}.{step}";
 
+    /// <summary>The oldest Cuetra it works with, from "cuetra", like 0.1.0-alpha.40. Null: any.</summary>
+    public Updates.ReleaseVersion? MinCuetra { get; init; }
+
+    /// <summary>Its logo, from "icon". Null: Cuetra's puzzle piece.</summary>
+    public ModIcon? Icon { get; init; }
+
+    /// <summary>"icon" as mod.json writes it, before Load reads the file.</summary>
+    internal (string File, string Color, string Tile)? IconSpec { get; init; }
+
+    static readonly Regex HexColor = new("^#[0-9A-Fa-f]{6}$", RegexOptions.Compiled);
+
+    /// <summary>How often the mod wants OnTick, in seconds, from mod.json's "tick". Null: never.</summary>
+    public int? TickSeconds { get; init; }
+
+    public const int MaxTickSeconds = 3600;
+
     static readonly Regex IdPattern = new("^[a-z0-9][a-z0-9-]{0,39}$", RegexOptions.Compiled);
     static readonly Regex PartPattern = new("^[a-z0-9][a-z0-9-]{0,39}$", RegexOptions.Compiled);
     static readonly Regex SettingPattern = new("^[A-Za-z][A-Za-z0-9_]{0,39}$", RegexOptions.Compiled);
@@ -93,7 +122,14 @@ public sealed record ModManifest(
         }
         catch (JsonException ex) { throw new ModProblem($"{FileName} is not valid JSON: {ex.Message}"); }
         catch (IOException ex) { throw new ModProblem($"could not read {FileName}: {ex.Message}"); }
-        return Parse(root, Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)));
+        var manifest = Parse(root, Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)));
+        if (manifest.IconSpec is not { } spec) return manifest;
+        var full = Path.GetFullPath(Path.Combine(folder, spec.File));
+        if (!full.StartsWith(Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
+            throw new ModProblem($"\"icon\" names {spec.File}, which is not in the mod's folder. Put the .svg file next to {FileName}.");
+        try { return manifest with { Icon = new ModIcon(Icons.IconLibrary.Parse(manifest.Id, File.ReadAllText(full)), spec.Color, spec.Tile) }; }
+        catch (Icons.IconException ex) { throw new ModProblem($"its icon {spec.File} cannot be drawn: {ex.Message}"); }
+        catch (IOException ex) { throw new ModProblem($"could not read its icon {spec.File}: {ex.Message}"); }
     }
 
     internal static ModManifest Parse(JsonObject root, string folderName)
@@ -173,11 +209,53 @@ public sealed record ModManifest(
             var pid = Text(p, "id", "a page");
             if (!PartPattern.IsMatch(pid)) throw new ModProblem($"the page id \"{pid}\" can only have small letters, digits and dashes.");
             if (pages.Any(x => x.Id == pid)) throw new ModProblem($"two pages are called \"{pid}\".");
-            pages.Add(new ModPageDef(pid, Text(p, "title", $"the page \"{pid}\""), Text(p, "description", "", required: false) is { Length: > 0 } d ? d : null));
+            pages.Add(new ModPageDef(pid, Text(p, "title", $"the page \"{pid}\""), Text(p, "description", "", required: false) is { Length: > 0 } d ? d : null)
+            {
+                Place = Text(p, "place", "", required: false) is { Length: > 0 } place ? place : null,
+                Words = Text(p, "words", "", required: false) is { Length: > 0 } words ? words : null,
+            });
+        }
+
+        Updates.ReleaseVersion? minCuetra = null;
+        if (root["cuetra"] is not null)
+        {
+            var text = Text(root, "cuetra", "\"cuetra\"");
+            if (!Updates.ReleaseVersion.TryParse(text, out var parsed))
+                throw new ModProblem($"\"cuetra\" is \"{text}\". Write the oldest Cuetra the mod works with, like \"cuetra\": \"0.1.0-alpha.40\".");
+            minCuetra = parsed;
+        }
+
+        (string, string, string)? icon = null;
+        if (root["icon"] is { } iconNode)
+        {
+            var o = iconNode as JsonObject ?? throw new ModProblem("\"icon\" is an object, like \"icon\": { \"svg\": \"logo.svg\", \"color\": \"#FFFFFF\", \"tile\": \"#000000\" }.");
+            var file = Text(o, "svg", "\"icon\"");
+            if (!file.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) throw new ModProblem("\"icon\" needs an .svg file in \"svg\".");
+            string Color(string key, string fallback)
+            {
+                var value = Text(o, key, "\"icon\"", required: false);
+                if (value.Length == 0) return fallback;
+                if (!HexColor.IsMatch(value)) throw new ModProblem($"the icon's \"{key}\" is \"{value}\". Write a color like \"#1ED760\".");
+                return value.ToUpperInvariant();
+            }
+            icon = (file, Color("color", "#FFFFFF"), Color("tile", "#302E31"));
+        }
+
+        int? tick = null;
+        if (root["tick"] is { } tickNode)
+        {
+            if (tickNode is not JsonValue tv || !tv.TryGetValue<int>(out var seconds) || seconds < 1 || seconds > MaxTickSeconds)
+                throw new ModProblem($"\"tick\" is how often the mod checks on things, in whole seconds from 1 to {MaxTickSeconds}, like \"tick\": 5.");
+            tick = seconds;
         }
 
         return new ModManifest(id, Text(root, "name", FileName), Text(root, "version", FileName, required: false) is { Length: > 0 } ver ? ver : "1.0.0",
-            Text(root, "author", FileName, required: false), Text(root, "description", FileName, required: false), api, needs, events, steps, triggers, pages);
+            Text(root, "author", FileName, required: false), Text(root, "description", FileName, required: false), api, needs, events, steps, triggers, pages)
+        {
+            TickSeconds = tick,
+            IconSpec = icon,
+            MinCuetra = minCuetra,
+        };
     }
 
     /// <summary>The steps as the step editor and the Add menu show them: Modded > mod name > step.</summary>

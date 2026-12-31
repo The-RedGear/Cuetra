@@ -131,7 +131,7 @@ public static class HelpTopics
             "Put the mod's folder in the Mods folder: press Open folder.",
             "Press Read mods again.",
             "Read what it may do and what it adds, then turn it on.",
-            "Use its steps in a recipe under Add > Modded. Restart Cuetra to see its pages in the left bar."),
+            "Use its steps in a recipe under Add > Modded. Its pages show in the left bar at once. Move one with Show in on its page's menu."),
         ["UdpServerPage"] = T("UDP server", "Games, lighting desks, VoiceAttack and scripts start recipes with a UDP message, the way they do with Streamer.bot.", "Anything on your network can send to it. Turn it off when you do not use it.",
             "Turn it on.",
             "Send {\"request\":\"DoAction\",\"action\":{\"name\":\"Your recipe\"}} to port 4242.",

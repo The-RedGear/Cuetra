@@ -51,6 +51,19 @@ public sealed class ModInfo
 
     internal ModProcess? Process { get; set; }
     internal Channel<ShowEvent>? Events { get; set; }
+
+    /// <summary>Stops the OnTick loop of a mod.json with "tick".</summary>
+    internal CancellationTokenSource? Ticks { get; set; }
+
+    /// <summary>Ends the event queue and the tick loop: the mod is stopping.</summary>
+    internal void EndQueues()
+    {
+        Events?.Writer.TryComplete();
+        Events = null;
+        Ticks?.Cancel();
+        Ticks?.Dispose();
+        Ticks = null;
+    }
 }
 
 /// <summary>
@@ -67,6 +80,7 @@ public sealed class ModHost : IAsyncDisposable
     public const string Category = "mods";
     const int MaxDataBytes = 4 * 1024 * 1024;
     const int MaxFiles = 64;
+    const int MaxSecretChars = 16 * 1024;
 
     static readonly Regex DataName = new("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", RegexOptions.Compiled);
 
@@ -80,6 +94,7 @@ public sealed class ModHost : IAsyncDisposable
     readonly StepRegistry _steps;
     readonly TimeProvider _time;
     readonly Func<string?> _worker;
+    readonly SecretStore? _secrets;
     readonly IDisposable _subscription;
     readonly object _gate = new();
     List<ModInfo> _mods = new();
@@ -92,7 +107,8 @@ public sealed class ModHost : IAsyncDisposable
     public TimeSpan AnswerPatience { get; set; } = TimeSpan.FromSeconds(10);
 
     public ModHost(UserDataPaths paths, ActivityLog activity, EventBus bus, ChatHub chat, PointsLedger points, Func<VariableStore?> variables,
-        Func<IReadOnlyList<(string Platform, string UserId, string Login)>> present, StepRegistry steps, TimeProvider? time = null, Func<string?>? worker = null)
+        Func<IReadOnlyList<(string Platform, string UserId, string Login)>> present, StepRegistry steps, TimeProvider? time = null, Func<string?>? worker = null,
+        SecretStore? secrets = null)
     {
         _paths = paths;
         _activity = activity;
@@ -104,6 +120,7 @@ public sealed class ModHost : IAsyncDisposable
         _steps = steps;
         _time = time ?? TimeProvider.System;
         _worker = worker ?? Recipes.Scripting.CSharpWorker.Find;
+        _secrets = secrets;
         _subscription = bus.Subscribe("mods", OnEventAsync);
         Scan();
     }
@@ -151,6 +168,8 @@ public sealed class ModHost : IAsyncDisposable
                 var manifest = ModManifest.Load(dir);
                 if (found.FirstOrDefault(m => m.Manifest?.Id == manifest.Id) is { } twin)
                     throw new ModProblem($"the folder {twin.FolderName} already has the id \"{manifest.Id}\". Give one of them another \"id\" in {ModManifest.FileName}.");
+                if (manifest.MinCuetra is { } min && Updates.ReleaseVersion.TryParse(Updates.AppVersion.Current, out var current) && current < min)
+                    throw new ModProblem($"it needs Cuetra {min} or newer, and this is {current}. Press Check for updates at the top of Cuetra, update, then press Read mods again.");
                 if (Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories).Length == 0)
                     throw new ModProblem("it has no .cs files. A mod's code goes in .cs files next to mod.json.");
                 mod = new ModInfo(dir, manifest, null);
@@ -295,6 +314,12 @@ public sealed class ModHost : IAsyncDisposable
             var events = Channel.CreateUnbounded<ShowEvent>(new UnboundedChannelOptions { SingleReader = true });
             mod.Events = events;
             _ = PumpEventsAsync(mod, process, events.Reader);
+            if (manifest.TickSeconds is { } seconds)
+            {
+                var ticks = new CancellationTokenSource();
+                mod.Ticks = ticks;
+                _ = TickAsync(mod, process, seconds, ticks.Token);
+            }
             mod.State = ModState.On;
             _activity.Info(Category, $"Started the mod {mod.Name} {manifest.Version}.");
         }
@@ -311,8 +336,7 @@ public sealed class ModHost : IAsyncDisposable
     {
         if (mod.Process != process) return;
         mod.Process = null;
-        mod.Events?.Writer.TryComplete();
-        mod.Events = null;
+        mod.EndQueues();
         mod.State = ModState.Stopped;
         mod.Problem = reason;
         _activity.Error(Category, $"The mod {mod.Name} stopped: {reason} Its steps fail until it runs again. Press Start again on the Mods page.");
@@ -324,8 +348,7 @@ public sealed class ModHost : IAsyncDisposable
     {
         var process = mod.Process;
         mod.Process = null;
-        mod.Events?.Writer.TryComplete();
-        mod.Events = null;
+        mod.EndQueues();
         mod.State = mod.Manifest is null ? ModState.Broken : state;
         if (mod.Manifest is not null) mod.Problem = problem;
         if (process is not null) await process.DisposeAsync().ConfigureAwait(false);
@@ -488,6 +511,39 @@ public sealed class ModHost : IAsyncDisposable
         }
     }
 
+    // ------------------------------------------------------------------ ticks
+
+    /// <summary>
+    /// Calls OnTick every few seconds, as mod.json's "tick" asks, so a mod can check on something
+    /// outside Cuetra (a music player, a web service) and fire its triggers. A tick waits its turn
+    /// like any request. A failing tick is said once in Activity, not every time, until it works again.
+    /// </summary>
+    async Task TickAsync(ModInfo mod, ModProcess process, int seconds, CancellationToken ct)
+    {
+        string? failing = null;
+        try
+        {
+            while (process.IsRunning)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(seconds), ct).ConfigureAwait(false);
+                JsonObject reply;
+                try { reply = await process.RequestAsync(new JsonObject { ["op"] = "tick", ["now"] = Now() }, new ModCallScope(null, false), AnswerPatience, ct).ConfigureAwait(false); }
+                catch (ModStopped) { return; }
+                if (reply["ok"]?.GetValue<bool>() == true)
+                {
+                    if (failing is not null) _activity.Info(Category, $"{mod.Name}: its regular check works again.");
+                    failing = null;
+                    continue;
+                }
+                var why = Failure(reply);
+                if (why != failing)
+                    _activity.Warn(Category, $"{mod.Name}: its regular check (every {seconds} s) failed: {why} It keeps trying, and Activity says when it works again.");
+                failing = why;
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
     // ------------------------------------------------------------------ what a mod can ask for
 
     async Task<JsonNode?> CallAsync(ModInfo mod, string fn, JsonObject args, ModCallScope? scope)
@@ -624,6 +680,24 @@ public sealed class ModHost : IAsyncDisposable
                     o[n] = value(n) is { } v ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : null;
                 return o;
             }
+            case "secret.load":
+                return Secrets().Load(SecretName(mod, Text("name")));
+            case "secret.save":
+            {
+                var name = SecretName(mod, Text("name"));
+                var value = Text("value");
+                if (value.Length > MaxSecretChars) throw new ModProblem($"the secret {Text("name")} is over {MaxSecretChars / 1024} KB. Secrets are for sign-ins and keys, not data: use Show.Data.");
+                if (simulated) { Simulated($"save the secret {Text("name")} (simulated: nothing saved)."); return null; }
+                Secrets().Save(name, value);
+                return null;
+            }
+            case "secret.delete":
+            {
+                var name = SecretName(mod, Text("name"));
+                if (simulated) { Simulated($"forget the secret {Text("name")} (simulated: nothing changed)."); return null; }
+                Secrets().Delete(name);
+                return null;
+            }
             case "data.load":
             {
                 var path = DataPath(mod, Text("name"));
@@ -655,6 +729,15 @@ public sealed class ModHost : IAsyncDisposable
             if (c.Length == 0) c = _points.Currencies.FirstOrDefault()?.Id ?? throw new ModProblem("there are no currencies yet. Add one on Rewards > Currencies.");
             return _points.GetCurrency(c)?.Id ?? throw new ModProblem($"there is no currency \"{c}\". Add it on Rewards > Currencies, or fix the name.");
         }
+    }
+
+    SecretStore Secrets() => _secrets ?? throw new ModProblem("secrets are not available here.");
+
+    /// <summary>A mod's secret in UserData/Secrets: mod.&lt;mod id&gt;.&lt;name&gt; (neither part can hold a dot), so one mod never reads another's.</summary>
+    static string SecretName(ModInfo mod, string name)
+    {
+        if (!DataName.IsMatch(name)) throw new ModProblem($"\"{name}\" is not a name for a secret. Use letters, digits, - and _, like \"token\".");
+        return $"mod.{mod.Id}.{name}";
     }
 
     VariableStore Store() => _variables() ?? throw new ModProblem("variables are not ready yet.");
@@ -719,7 +802,7 @@ public sealed class ModHost : IAsyncDisposable
         {
             var process = mod.Process;
             mod.Process = null;
-            mod.Events?.Writer.TryComplete();
+            mod.EndQueues();
             if (process is not null) await process.DisposeAsync().ConfigureAwait(false);
             if (mod.Manifest is not null) Catalog.RemoveModEntries(mod.Manifest.Id);
         }

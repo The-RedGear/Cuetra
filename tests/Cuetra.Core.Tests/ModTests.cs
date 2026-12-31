@@ -54,6 +54,50 @@ public class ModTests
         }
         """;
 
+    [Fact]
+    public async Task A_mod_that_uses_what_this_Cuetra_does_not_have_says_to_update_Cuetra_not_compiler_words()
+    {
+        using var d = new TempUserData();
+        // A member the mod API does not have, and an override of a CuetraMod method it does not know:
+        // what an older Cuetra sees when a mod is made for a newer one.
+        Install(d, "member", Manifest("member"), "public class M : CuetraMod\n{\n    public override void Start() { var x = Show.Telepathy; }\n}\n");
+        Install(d, "hook", Manifest("hook"), "public class H : CuetraMod\n{\n    public override void OnFullMoon() { }\n}\n");
+        // A plain mistake in the mod's own code still names the file and line.
+        Install(d, "own", Manifest("own"), "public class O : CuetraMod\n{\n    public override void Start() { var x = \"\".Telepathy; }\n}\n");
+        await using var host = Host(d);
+
+        foreach (var id in new[] { "member", "hook" })
+        {
+            await host.Mods.SetEnabledAsync(id, true);
+            var mod = host.Mods.Find(id)!;
+            Assert.Equal(ModState.Stopped, mod.State);
+            Assert.Equal(ModProcess.NeedsNewerCuetra, mod.Problem);
+            Assert.DoesNotContain("CS", mod.Problem);
+        }
+        await host.Mods.SetEnabledAsync("own", true);
+        Assert.Contains("Hello.cs line 3: CS1061", host.Mods.Find("own")!.Problem);
+        Assert.True(Logged(host, ActivityLevel.Error, "The mod Hello member did not start: it needs a newer Cuetra."));
+    }
+
+    [Fact]
+    public async Task A_mod_can_ask_for_a_newer_Cuetra_in_mod_json_and_is_refused_before_it_runs()
+    {
+        using var d = new TempUserData();
+        Install(d, "future", Manifest("future", extra: ", \"cuetra\": \"99.0.0\""));
+        Install(d, "fine", Manifest("fine", extra: ", \"cuetra\": \"0.1.0-alpha.1\""));
+        Install(d, "typo", Manifest("typo", extra: ", \"cuetra\": \"soon\""));
+        await using var host = Host(d);
+
+        var future = host.Mods.Find("future")!;
+        Assert.Null(future.Manifest);
+        Assert.Contains("needs Cuetra 99.0.0 or newer, and this is " + Updates.AppVersion.Current, future.Problem);
+        Assert.Contains("Check for updates", future.Problem);
+        Assert.Contains("cannot be turned on", await host.Mods.SetEnabledAsync("future", true));
+
+        Assert.NotNull(host.Mods.Find("fine")!.Manifest);
+        Assert.Contains("like \"cuetra\": \"0.1.0-alpha.40\"", host.Mods.Find("typo")!.Problem);
+    }
+
     static string Manifest(string id = "hello", string needs = "", string extra = "") => $$"""
         {
           "id": "{{id}}",
@@ -347,6 +391,190 @@ public class ModTests
         Assert.Contains("two steps are called \"a\"", Problem("{\"name\":\"A\",\"steps\":[{\"id\":\"a\",\"title\":\"A\"},{\"id\":\"a\",\"title\":\"B\"}]}"));
         Assert.Contains("needs \"choices\"", Problem("{\"name\":\"A\",\"steps\":[{\"id\":\"a\",\"title\":\"A\",\"settings\":[{\"name\":\"c\",\"type\":\"choice\"}]}]}"));
         Assert.Contains("small letters", Problem("{\"id\":\"Big Name\",\"name\":\"A\"}"));
+    }
+
+    [Fact]
+    public void Tick_is_whole_seconds_from_1_to_an_hour()
+    {
+        static ModManifest Parse(string json) => ModManifest.Parse((System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(json)!, "x");
+
+        Assert.Null(Parse("{\"name\":\"A\"}").TickSeconds);
+        Assert.Equal(5, Parse("{\"name\":\"A\",\"tick\":5}").TickSeconds);
+        foreach (var bad in new[] { "0", "-1", "3601", "\"fast\"", "1.5" })
+            Assert.Contains("whole seconds from 1 to 3600", Assert.Throws<ModProblem>(() => Parse("{\"name\":\"A\",\"tick\":" + bad + "}")).Message);
+    }
+
+    const string Ticker = """
+        public class TickerMod : CuetraMod
+        {
+            int _ticks;
+            public override void OnTick()
+            {
+                _ticks++;
+                Show.Data.SaveText("ticks", _ticks.ToString());
+                if (_ticks >= 2) Show.Trigger("checked", new { ticks = _ticks });
+                if (Show.Data.LoadText("broken") == "yes") throw new ModFailed("the player is not open.");
+            }
+            public override void RunStep(StepCall step) => Show.Data.SaveText("broken", step.Setting("broken"));
+        }
+        """;
+
+    static string TickerManifest => """
+        {
+          "id": "ticker", "name": "Ticker", "tick": 1,
+          "steps": [ { "id": "set", "title": "Set", "settings": [ { "name": "broken", "label": "Broken" } ] } ],
+          "triggers": [ { "id": "checked", "title": "Checked", "variables": ["ticks"] } ]
+        }
+        """;
+
+    [Fact]
+    public async Task A_mod_with_tick_is_called_on_its_own_and_can_fire_triggers()
+    {
+        using var d = new TempUserData();
+        Install(d, "ticker", TickerManifest, Ticker, "Ticker.cs");
+        await using var host = Host(d);
+        var fired = new List<object?>();
+        using var listening = host.Bus.Subscribe("test", (ev, _) =>
+        {
+            if (ev.Source == "mod.ticker" && ev.Type == "checked") lock (fired) fired.Add(ev.Data["ticks"]);
+            return Task.CompletedTask;
+        });
+
+        await host.Mods.SetEnabledAsync("ticker", true);
+        var file = Path.Combine(d.Paths.ModData, "ticker", "ticks.json");
+        // No step, no event: the mod is called by itself, about once a second, and its trigger reaches recipes.
+        await Until(() => { lock (fired) return fired.Count >= 1; });
+        Assert.True(int.Parse(File.ReadAllText(file)) >= 2);
+
+        // Turned off, the ticks stop.
+        await host.Mods.SetEnabledAsync("ticker", false);
+        var stoppedAt = File.ReadAllText(file);
+        await Task.Delay(2500);
+        Assert.Equal(stoppedAt, File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task A_failing_tick_is_said_once_and_again_when_it_works()
+    {
+        using var d = new TempUserData();
+        Install(d, "ticker", TickerManifest, Ticker, "Ticker.cs");
+        await using var host = Host(d);
+        await host.Mods.SetEnabledAsync("ticker", true);
+
+        await Run(host, "mod.ticker.set", new() { ["broken"] = "yes" });
+        int Failures() => host.Activity.Snapshot().Count(e => e.Level == ActivityLevel.Warning && e.Message.Contains("Ticker: its regular check (every 1 s) failed: the player is not open."));
+        await Until(() => Failures() == 1, 40);
+        var file = Path.Combine(d.Paths.ModData, "ticker", "ticks.json");
+        var seen = int.Parse(File.ReadAllText(file));
+        await Until(() => int.Parse(File.ReadAllText(file)) >= seen + 2, 40);
+        // It kept ticking, failing each time, and said so only once. The mod is still on.
+        Assert.Equal(1, Failures());
+        Assert.Equal(ModState.On, host.Mods.Find("ticker")!.State);
+
+        await Run(host, "mod.ticker.set", new() { ["broken"] = "no" });
+        await Until(() => Logged(host, ActivityLevel.Info, "Ticker: its regular check works again."), 40);
+    }
+
+    const string Keeper = """
+        public class KeeperMod : CuetraMod
+        {
+            public override void RunStep(StepCall step)
+            {
+                switch (step.Step)
+                {
+                    case "keep": Show.Secrets.Save("token", step.Setting("value")); break;
+                    case "read": step.Set("token", Show.Secrets.Load("token") ?? "none"); break;
+                    case "forget": Show.Secrets.Delete("token"); break;
+                    case "bad": Show.Secrets.Load("../other"); break;
+                }
+            }
+        }
+        """;
+
+    static string KeeperManifest(string id) => $$"""
+        {
+          "id": "{{id}}", "name": "Keeper {{id}}",
+          "steps": [
+            { "id": "keep", "title": "Keep", "settings": [ { "name": "value", "label": "Value" } ] },
+            { "id": "read", "title": "Read" }, { "id": "forget", "title": "Forget" }, { "id": "bad", "title": "Bad" }
+          ]
+        }
+        """;
+
+    [Fact]
+    public async Task A_mod_keeps_its_own_secrets_in_the_secret_store()
+    {
+        using var d = new TempUserData();
+        Install(d, "keeper", KeeperManifest("keeper"), Keeper, "Keeper.cs");
+        Install(d, "other", KeeperManifest("other"), Keeper, "Keeper.cs");
+        await using var host = Host(d);
+        await host.Mods.SetEnabledAsync("keeper", true);
+        await host.Mods.SetEnabledAsync("other", true);
+
+        Assert.Equal("none", (await Run(host, "mod.keeper.read"))["token"]);
+        await Run(host, "mod.keeper.keep", new() { ["value"] = "s3cret-refresh" });
+        Assert.Equal("s3cret-refresh", (await Run(host, "mod.keeper.read"))["token"]);
+
+        // It is in the secret store under the mod's own name, encrypted on Windows, and never in its saved data.
+        var path = Path.Combine(d.Paths.Secrets, "mod.keeper.token.secret");
+        Assert.True(File.Exists(path));
+        if (OperatingSystem.IsWindows()) Assert.DoesNotContain("s3cret", File.ReadAllText(path));
+        Assert.Equal("s3cret-refresh", host.Secrets.Load("mod.keeper.token"));
+        Assert.False(Directory.Exists(Path.Combine(d.Paths.ModData, "keeper")));
+        Assert.DoesNotContain(host.Activity.Snapshot(), e => e.Message.Contains("s3cret"));
+
+        // Another mod with the same secret name gets its own.
+        Assert.Equal("none", (await Run(host, "mod.other.read"))["token"]);
+
+        // A test run saves and forgets nothing, and says so.
+        await Run(host, "mod.keeper.keep", new() { ["value"] = "changed" }, simulated: true);
+        await Run(host, "mod.keeper.forget", simulated: true);
+        Assert.Equal("s3cret-refresh", host.Secrets.Load("mod.keeper.token"));
+        Assert.True(Logged(host, ActivityLevel.Info, "[simulated] Keeper keeper would save the secret token"));
+
+        await Run(host, "mod.keeper.forget");
+        Assert.Equal("none", (await Run(host, "mod.keeper.read"))["token"]);
+        Assert.False(File.Exists(path));
+
+        Assert.Contains("is not a name for a secret", await Fails(host, "mod.keeper.bad"));
+    }
+
+    /// <summary>The build id of the C# runner next to the tests: its module version id, which changes whenever its code does.</summary>
+    static string RunnerBuild()
+    {
+        var exe = Recipes.Scripting.CSharpWorker.Find() ?? throw new Xunit.Sdk.XunitException("No C# runner next to the tests.");
+        using var file = File.OpenRead(Path.ChangeExtension(exe, ".dll"));
+        using var pe = new System.Reflection.PortableExecutable.PEReader(file);
+        var md = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
+        return md.GetGuid(md.GetModuleDefinition().Mvid).ToString("N")[..12];
+    }
+
+    [Fact]
+    public async Task Compiled_mods_and_code_steps_are_kept_per_runner_build_so_another_Cuetra_never_loads_them()
+    {
+        // Bug: the cache in the temp folder is shared by every Cuetra on the PC and was named by the code
+        // alone, so an older Cuetra loaded a mod compiled against a newer runner, said it started, and
+        // failed later on a method it does not have.
+        using var d = new TempUserData();
+        var code = Hello.Replace("_runs++;", "_runs++; /* " + Guid.NewGuid().ToString("n") + " */");
+        Install(d, "hello", Manifest(), code);
+        await using var host = Host(d);
+        var since = DateTime.UtcNow.AddSeconds(-2);
+        await host.Mods.SetEnabledAsync("hello", true);
+        var build = RunnerBuild();
+
+        static IEnumerable<string> Fresh(string folder, DateTime since) => Directory.Exists(folder)
+            ? Directory.GetFiles(folder, "*.dll").Where(f => File.GetLastWriteTimeUtc(f) >= since).Select(Path.GetFileName)!
+            : Array.Empty<string>();
+        var mods = Fresh(Path.Combine(Recipes.Scripting.CSharpWorker.CacheFolder, "mods"), since).ToList();
+        Assert.NotEmpty(mods);
+        Assert.All(mods, f => Assert.StartsWith(build + "-", f));
+
+        var step = new Step { Kind = "code.csharp", Args = { ["timeout"] = "30", ["code"] = "var x = \"" + Guid.NewGuid().ToString("n") + "\";" } };
+        Assert.True((await host.Runtime.TestAsync("cache", new[] { step })).Success);
+        var steps = Fresh(Recipes.Scripting.CSharpWorker.CacheFolder, since).ToList();
+        Assert.NotEmpty(steps);
+        Assert.All(steps, f => Assert.StartsWith(build + "-", f));
     }
 
     internal static async Task Until(Func<bool> done, int seconds = 15)

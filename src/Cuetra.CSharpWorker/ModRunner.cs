@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
 using Cuetra.Mods;
 using Microsoft.CodeAnalysis;
@@ -43,7 +44,7 @@ static class ModRunner
         var (assembly, problem) = Load(files, (string?)job["cache"]);
         if (assembly is null)
         {
-            protocol.Send(new JsonObject { ["op"] = "error", ["file"] = problem!.Value.File, ["line"] = problem.Value.Line, ["message"] = problem.Value.Message });
+            protocol.Send(new JsonObject { ["op"] = "error", ["file"] = problem!.Value.File, ["line"] = problem.Value.Line, ["message"] = problem.Value.Message, ["newer"] = problem.Value.Newer });
             return 0;
         }
 
@@ -117,6 +118,9 @@ static class ModRunner
                         mod.OnEvent(ev);
                         break;
                     }
+                    case "tick":
+                        mod.OnTick();
+                        break;
                     case "page":
                     {
                         var page = mod.GetPage(new PageCall((string?)request["page"] ?? "", null, null, new Dictionary<string, string>()))
@@ -179,14 +183,47 @@ static class ModRunner
     }
 
     /// <summary>A compiled mod is kept by its files' text, so a mod that has not changed starts without compiling.</summary>
-    static (Assembly? Assembly, (string? File, int? Line, string Message)? Problem) Load(IReadOnlyList<(string Name, string Code)> files, string? cacheDir)
+    /// <summary>
+    /// True when a compile error is the mod using a part of the mod API this runner does not have: a
+    /// member missing on one of its types (Show.Secrets on an older Cuetra), or overriding a CuetraMod
+    /// method it does not know (OnTick). The streamer is then told to update Cuetra, not shown compiler words.
+    /// </summary>
+    static bool NeedsNewerCuetra(Diagnostic d, Compilation compilation)
+    {
+        if (d.Id is "CS1061" or "CS0117")
+        {
+            var type = Regex.Match(d.GetMessage(CultureInfo.InvariantCulture), "^'([^']+)'").Groups[1].Value;
+            return ApiTypes.Contains(type);
+        }
+        if (d.Id == "CS0115" && d.Location.SourceTree is { } tree)
+        {
+            var node = tree.GetRoot().FindNode(d.Location.SourceSpan);
+            var owner = node.AncestorsAndSelf().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax>().FirstOrDefault();
+            var symbol = owner is null ? null : compilation.GetSemanticModel(tree).GetDeclaredSymbol(owner) as INamedTypeSymbol;
+            for (var t = symbol?.BaseType; t is not null; t = t.BaseType)
+                if (t.Name == nameof(CuetraMod) && t.ContainingNamespace?.ToDisplayString() == typeof(CuetraMod).Namespace) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// What this runner's mod API has, as #if symbols, so one mod can use a feature where Cuetra has it and
+    /// do without on an older Cuetra: #if CUETRA_MOD_TICK ... #endif. Only ever add to this list.
+    /// </summary>
+    public static readonly string[] Features = { "CUETRA_MOD_TICK", "CUETRA_MOD_SECRETS" };
+
+    /// <summary>The public types of the mod API, as the compiler names them in its messages.</summary>
+    static readonly HashSet<string> ApiTypes = typeof(CuetraMod).Assembly.GetExportedTypes()
+        .Where(t => t.Namespace == typeof(CuetraMod).Namespace).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+
+    static (Assembly? Assembly, (string? File, int? Line, string Message, bool Newer)? Problem) Load(IReadOnlyList<(string Name, string Code)> files, string? cacheDir)
     {
         string? dll = null, pdb = null;
         if (cacheDir is { Length: > 0 })
         {
             var text = new StringBuilder(Version + "\n" + Compiler.Version);
             foreach (var (name, code) in files) text.Append('\n').Append(name).Append('\n').Append(code);
-            var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..32];
+            var key = Compiler.Build + "-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..32];
             dll = Path.Combine(cacheDir, key + ".dll");
             pdb = Path.Combine(cacheDir, key + ".pdb");
             if (File.Exists(dll) && File.Exists(pdb))
@@ -196,7 +233,8 @@ static class ModRunner
             }
         }
 
-        var trees = files.Select(f => CSharpSyntaxTree.ParseText(f.Code.Replace("\r\n", "\n"), new CSharpParseOptions(LanguageVersion.Latest), path: f.Name, encoding: Encoding.UTF8)).ToList();
+        var parse = new CSharpParseOptions(LanguageVersion.Latest, preprocessorSymbols: Features);
+        var trees = files.Select(f => CSharpSyntaxTree.ParseText(f.Code.Replace("\r\n", "\n"), parse, path: f.Name, encoding: Encoding.UTF8)).ToList();
         trees.Add(CSharpSyntaxTree.ParseText(string.Concat(Usings.Select(u => $"global using {u};\n")), new CSharpParseOptions(LanguageVersion.Latest), path: "<usings>", encoding: Encoding.UTF8));
         var compilation = CSharpCompilation.Create("CuetraMod" + Guid.NewGuid().ToString("n"), trees, Compiler.BaseReferences(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Debug, nullableContextOptions: NullableContextOptions.Disable)
@@ -209,7 +247,7 @@ static class ModRunner
             var first = emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).OrderBy(d => d.Location.SourceTree?.FilePath).ThenBy(d => d.Location.SourceSpan.Start).First();
             var span = first.Location.GetLineSpan();
             var path = span.Path is { Length: > 0 } p && p != "<usings>" ? p : null;
-            return (null, (path, path is null ? null : span.StartLinePosition.Line + 1, $"{first.Id}: {first.GetMessage(CultureInfo.InvariantCulture)}"));
+            return (null, (path, path is null ? null : span.StartLinePosition.Line + 1, $"{first.Id}: {first.GetMessage(CultureInfo.InvariantCulture)}", NeedsNewerCuetra(first, compilation)));
         }
         if (dll is not null && pdb is not null) Program.Save(dll, pdb, image.ToArray(), symbols.ToArray());
         return (Assembly.Load(image.ToArray(), symbols.ToArray()), null);

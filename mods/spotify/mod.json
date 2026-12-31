@@ -1,0 +1,49 @@
+{
+  // Spotify: copy this folder into UserData/Mods to use it, then open Modded > Spotify.
+  "id": "spotify",
+  "name": "Spotify",
+  "version": "1.0.0",
+  "author": "RedGear",
+  "description": "Shows what is playing on your Spotify and controls it from recipes: play, pause, skip, and triggers when the song changes. Sign in once on Modded > Spotify. Controlling playback needs Spotify Premium.",
+  "api": 1,
+  // Spotify's icon in Spotify Green on black, as Spotify's design guidelines allow (developer.spotify.com/documentation/design).
+  "icon": { "svg": "spotify.svg", "color": "#1ED760", "tile": "#000000" },
+  "needs": ["variables"],
+  // Checks Spotify every 3 seconds for a new song, a pause or a play.
+  "tick": 3,
+  "steps": [
+    {
+      "id": "now-playing",
+      "title": "Get now playing",
+      "description": "Reads what Spotify is playing. Sets %spotifyHasSong% (true or false), %spotifyTrack%, %spotifyArtist%, %spotifyAlbum%, %spotifyUrl%, %spotifyCover%, %spotifyPlaying%, %spotifyProgress%, %spotifyLength%, %spotifyDevice% and %spotifyVolume%."
+    },
+    { "id": "play", "title": "Play", "description": "Carries on playing where Spotify left off." },
+    { "id": "pause", "title": "Pause", "description": "Pauses Spotify." },
+    { "id": "toggle", "title": "Play or pause", "description": "Pauses when playing, plays when paused. Sets %spotifyPlaying% to what it is now." },
+    { "id": "next", "title": "Next song", "description": "Skips to the next song." },
+    { "id": "previous", "title": "Previous song", "description": "Goes back to the previous song." }
+  ],
+  "triggers": [
+    {
+      "id": "song-changed",
+      "title": "Song changed",
+      "description": "A new song started on Spotify.",
+      "variables": ["spotifyTrack", "spotifyArtist", "spotifyAlbum", "spotifyUrl", "spotifyCover", "spotifyLength", "spotifyDevice"]
+    },
+    {
+      "id": "playback-started",
+      "title": "Playback started",
+      "description": "Spotify started playing after a pause.",
+      "variables": ["spotifyTrack", "spotifyArtist", "spotifyAlbum", "spotifyUrl", "spotifyCover", "spotifyDevice"]
+    },
+    {
+      "id": "playback-paused",
+      "title": "Playback paused",
+      "description": "Spotify was paused or stopped.",
+      "variables": ["spotifyTrack", "spotifyArtist", "spotifyAlbum", "spotifyUrl", "spotifyCover", "spotifyDevice"]
+    }
+  ],
+  "pages": [
+    { "id": "spotify", "title": "Spotify", "description": "Sign in, and see and control what is playing.", "words": "music song player now playing skip pause" }
+  ]
+}

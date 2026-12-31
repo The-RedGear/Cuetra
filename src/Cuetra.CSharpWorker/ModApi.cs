@@ -25,6 +25,12 @@ public abstract class CuetraMod
     /// <summary>Something happened on stream that mod.json's "events" asks for.</summary>
     public virtual void OnEvent(ModEvent ev) { }
 
+    /// <summary>
+    /// Runs every few seconds when mod.json has "tick", like "tick": 5. Check on something outside
+    /// Cuetra here and fire your triggers. Keep it quick: it takes its turn with your steps.
+    /// </summary>
+    public virtual void OnTick() { }
+
     /// <summary>Cuetra wants to draw one of your pages from mod.json.</summary>
     public virtual Page GetPage(PageCall page) => throw new ModFailed($"this mod does not draw the page \"{page.Page}\" yet. Add it to GetPage.");
 

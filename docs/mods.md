@@ -2,16 +2,16 @@
 
 A mod adds things to Cuetra that are not built in: its own steps for recipes, its own triggers, its own pages under **Modded** in the left bar, its own saved data, and code that reacts to what happens on stream. Use one when a system is too big for a Run C# step but is not something every streamer needs, like a voucher system or a discount system.
 
-The example mod, **Vouchers and Discounts**, is in the `mods/vouchers` folder of this repository. Read it next to this page.
+The example mod, **Vouchers and Discounts**, is in the `mods/vouchers` folder of this repository. Read it next to this page. The **Spotify** mod in `mods/spotify` ([docs/spotify.md](spotify.md)) shows a mod that signs in to a web service, keeps the sign-in with `Show.Secrets`, and checks on it with `tick`.
 
 ## Using a mod
 
 1. Copy the mod's folder into `UserData/Mods`, so you have `UserData/Mods/vouchers/mod.json`.
 2. In Cuetra, open **Modded > Mods** and press **Read mods again** (or restart Cuetra).
 3. Read what the mod may do and what it adds, then turn its switch on. Cuetra asks once more, listing what it may do.
-4. Its steps show in the recipe editor under **Add > Modded**, its triggers under **Add trigger > Modded**, and its pages under **Modded** in the left bar.
+4. Its steps show in the recipe editor under **Add > Modded**, its triggers under **Add trigger > Modded**, and its pages under **Modded** in the left bar, or in the place the mod picked. Everything shows at once, no restart needed.
 
-Pages from a mod you just added show in the left bar after Cuetra restarts. Its steps and triggers work at once.
+A mod's page can sit in any place in the left bar that lists pages. To move one, open it, press the page's menu and pick **Show in**. Cuetra remembers where you put it. The search bar finds mod pages by their title, the mod's name and the mod's own search words.
 
 A new mod always starts turned off. Turning one off stops it at once, and Cuetra remembers it stays off. Each mod's saved data lives in `UserData/ModData/<mod id>`, so replacing a mod's folder with a newer version keeps it. Deleting a mod's folder leaves its data alone.
 
@@ -28,7 +28,7 @@ A mod lists what it needs in `mod.json`. It can only do what is on that list, an
 | `events` | See everything that happens on stream | Get every event it asks for (chat, subs, raids and more) |
 | `pngtuber` | Use your PNG Tuber | Run every PNG Tuber step, read the PNG Tuber, and get every PNG Tuber trigger (no need to list them in `events`) |
 
-Every mod may also keep its own saved data and fire its own triggers without asking.
+Every mod may also keep its own saved data and secrets, check on things every few seconds (`tick`) and fire its own triggers without asking.
 
 When a new version of a mod asks for something it did not before, Cuetra keeps it off and says so in Activity. Turn it on again on the Mods page to allow it.
 
@@ -50,7 +50,7 @@ When a recipe is simulated, its mod steps run, but nothing is kept: chat is simu
 
 ## Making a mod
 
-A mod is a folder in `UserData/Mods` with a `mod.json` and one or more `.cs` files (subfolders are fine). Cuetra compiles them itself the first time the mod starts, and again after any file changes. You do not need Visual Studio.
+A mod is a folder in `UserData/Mods` with a `mod.json` and one or more `.cs` files (subfolders are fine). Cuetra compiles them itself the first time the mod starts, and again after any file changes or a Cuetra update. You do not need Visual Studio.
 
 ```
 UserData/Mods/
@@ -72,8 +72,10 @@ UserData/Mods/
   "author": "RedGear",
   "description": "What it does, in a sentence or two for a streamer.",
   "api": 1,
+  "icon": { "svg": "logo.svg", "color": "#FFFFFF", "tile": "#E5484D" },
   "needs": ["chat", "variables", "viewers"],
   "events": [],
+  "tick": 5,
   "steps": [
     {
       "id": "give",
@@ -91,7 +93,7 @@ UserData/Mods/
     { "id": "voucher-given", "title": "Voucher given", "description": "A viewer got a voucher.", "variables": ["voucherItem"] }
   ],
   "pages": [
-    { "id": "vouchers", "title": "Vouchers", "description": "Who holds vouchers." }
+    { "id": "vouchers", "title": "Vouchers", "description": "Who holds vouchers.", "place": "Rewards", "words": "coupons free items" }
   ]
 }
 ```
@@ -102,12 +104,17 @@ UserData/Mods/
 | `name` | What streamers see. Required |
 | `version`, `author`, `description` | Shown on the Mods page |
 | `api` | The mod contract it was made for. This Cuetra speaks `1`. A mod made for a newer contract does not load and says to update Cuetra |
+| `cuetra` | Optional. The oldest Cuetra the mod works with, like `"0.1.0-alpha.40"`. An older Cuetra lists the mod but will not turn it on, and says to update. Set it when the mod uses something new in the mod API. Without it, a Cuetra that lacks part of the API still says "it needs a newer Cuetra" when the mod starts, instead of compiler errors |
+| `icon` | Optional. The mod's logo, drawn on its pages in the left bar the way Twitch and OBS have theirs: `svg` is an .svg file in the mod's folder (only its shapes are read, in one color), `color` the logo's color and `tile` the square behind it, both like `"#1ED760"`. Left out: white on a dark tile. The Mods page shows it too. A logo you did not make may have its owner's rules: Spotify's are at developer.spotify.com/documentation/design |
 | `needs` | What it may do, from the table above |
 | `events` | Events it wants, like `"chat-message"`, `"twitch:raid"` or `"*"` for all. Needs `"events"` in `needs` |
+| `tick` | Optional. Calls `OnTick()` every this many seconds (1 to 3600), so the mod can check on something outside Cuetra, like a music player or a web service, and fire its triggers |
 | `steps` | Its steps. In recipe files their kind is `mod.<mod id>.<step id>`, like `mod.vouchers.give` |
 | `steps[].settings` | Boxes in the step editor. `type` is `text` (the default), `longtext`, `number`, `switch` or `choice`. Values may hold `%variables%`, filled in before your code gets them |
 | `triggers` | Its triggers. In recipe files: source `mod.<mod id>`, type the trigger's id. `variables` lists what the trigger gives a recipe |
-| `pages` | Pages under Modded in the left bar |
+| `pages` | Its pages in the left bar |
+| `pages[].place` | Optional. The place in the left bar it goes in, like `"Overlays"` or `"Rewards"`: any place that lists pages, not Home, Live or Connections. Empty, or a place Cuetra does not have, puts it under Modded (the second also writes a line to Activity). The streamer can move it with Show in |
+| `pages[].words` | Optional. More words the search bar finds the page by, like `"music song player"` |
 
 ### The code
 
@@ -161,6 +168,7 @@ Calls run one at a time, so a mod never needs locks. Throw `ModFailed("what went
 | `Stop()` | When the mod is turned off or Cuetra closes. Keep it short |
 | `RunStep(StepCall step)` | A recipe reached one of your steps |
 | `OnEvent(ModEvent ev)` | Something you listed in `events` happened |
+| `OnTick()` | Every few seconds, when `mod.json` has `tick`. It takes its turn with your steps, so keep it quick. A tick that fails is said once in Activity, not every time, and again when it works |
 | `GetPage(PageCall page)` | One of your pages is opened, or needs drawing again |
 | `OnButton(PageCall page)` | A button on one of your pages was pressed. Return a line to show, or null. The page is drawn again after |
 
@@ -192,6 +200,7 @@ Calls run one at a time, so a mod never needs locks. Throw `ModFailed("what went
 | `Simulated` | | True while answering a simulated run |
 | `Log(text)`, `Warn(text)`, `Error(text)` | | A line in Activity, named after your mod |
 | `Data` | | Your saved data (below) |
+| `Secrets` | | Sign-ins and keys (below) |
 | `Say(text)` | chat | Sends a chat message. Returns false when it could not be sent |
 | `GetGlobal(name)`, `GetGlobalNumber(name)`, `SetGlobal(name, value, remember)` | variables | Global variables. `remember: false` keeps it only until Cuetra closes |
 | `GetViewerVar(viewer, name)`, `SetViewerVar(viewer, name, value)` | variables | A viewer's own variables |
@@ -205,6 +214,20 @@ Calls run one at a time, so a mod never needs locks. Throw `ModFailed("what went
 #### Saved data
 
 `Show.Data.Save("holders", value)` and `Show.Data.Load<T>("holders")` keep any object as JSON in `UserData/ModData/<mod id>/holders.json`. `LoadText`, `SaveText` and `List()` work with plain text. Names are letters, numbers, `-` and `_`. Each file is written safely, so a crash never leaves half a file. Up to 4 MB a file.
+
+#### Secrets
+
+`Show.Secrets.Save("token", value)`, `Show.Secrets.Load("token")` and `Show.Secrets.Delete("token")` keep sign-in tokens and keys in `UserData/Secrets`, encrypted for your Windows account, apart from every other mod's. Use them for anything that would let someone into an account: never put those in `Data`, and never write them to Activity. Names are letters, numbers, `-` and `_`. Up to 16 KB each. In a simulated run nothing is saved or forgotten. Deleting the file `mod.<mod id>.<name>.secret` in `UserData/Secrets` signs the mod out.
+
+#### Working on older Cuetras
+
+`tick` and `Secrets` are newer than the mod system. A Cuetra that has them compiles your mod with `#if` symbols for each: `CUETRA_MOD_TICK` and `CUETRA_MOD_SECRETS`. Put code that uses them inside `#if`, with a fallback in `#else`, and the same mod runs on an older Cuetra too. Without a fallback, an older Cuetra says the mod needs a newer Cuetra. The Spotify mod does this: on an older Cuetra it checks Spotify when a step runs or its page is drawn, and keeps its sign-in in its data folder, encrypted with Windows (`mods/spotify/TokenFile.cs`).
+
+```csharp
+#if CUETRA_MOD_TICK
+    public override void OnTick() => Check();
+#endif
+```
 
 #### Pages
 
@@ -238,9 +261,10 @@ Each turned-on mod runs as `Cuetra.CSharpWorker mod`, one process per mod. They 
 3. Cuetra sends one request at a time, each with an `id` and the current time in `now`:
    - `{"op":"step","step":"give","settings":{...},"vars":{...},"simulated":false,"recipe":"..."}`
    - `{"op":"event","event":{"source":"twitch","type":"raid","text":null,"simulated":false,"platform":"twitch","userId":"11","user":"bo","userName":"Bo","data":{...}}}`
+   - `{"op":"tick"}`, every `tick` seconds, for a mod.json that has one
    - `{"op":"page","page":"vouchers"}`
    - `{"op":"action","page":"vouchers","action":"give","arg":null,"values":{"item":"Hydrate"}}`
-4. While working on a request the mod may send `{"op":"call","id":7,"fn":"chat.say","args":{"text":"hi"}}` and wait for `{"op":"reply","id":7,"ok":true,"value":true}` (or `"ok":false,"error":"..."`). Functions: `chat.say`, `global.get`, `global.set`, `viewer.get`, `viewer.set`, `points.get`, `points.add`, `viewers.present`, `viewers.find`, `trigger`, `data.load`, `data.save`, `data.list`, `pngtuber.step` (`{"step":"pngtuber.expression","settings":{...}}`, answers `true`) and `pngtuber.get` (answers an object of PNG Tuber variables).
+4. While working on a request the mod may send `{"op":"call","id":7,"fn":"chat.say","args":{"text":"hi"}}` and wait for `{"op":"reply","id":7,"ok":true,"value":true}` (or `"ok":false,"error":"..."`). Functions: `chat.say`, `global.get`, `global.set`, `viewer.get`, `viewer.set`, `points.get`, `points.add`, `viewers.present`, `viewers.find`, `trigger`, `data.load`, `data.save`, `data.list`, `secret.load`, `secret.save` (`{"name":"token","value":"..."}`), `secret.delete`, `pngtuber.step` (`{"step":"pngtuber.expression","settings":{...}}`, answers `true`) and `pngtuber.get` (answers an object of PNG Tuber variables).
 5. It answers each request with `{"op":"result","id":...,"ok":true}`, plus `vars` (the recipe's variables after a step), `stop` (stop the recipe), `page` (a page) or `message` (after a button). A failure is `"ok":false,"error":"...","file":"...","line":...`.
 6. `{"op":"log","level":"info","text":"..."}` writes to Activity at any time.
 7. `{"op":"stop"}` asks the mod to finish. A mod that has not ended within a few seconds is closed.
@@ -251,7 +275,6 @@ New things will be added to contract 1 in ways old mods ignore. Anything that wo
 
 ## Not built yet
 
-- Pages from a mod added while Cuetra is open show after a restart.
 - Mods can only be written in C#.
 - Mods cannot add new kinds of sound filters, overlay widgets or platform connections yet. Ask on the issue tracker if you need one.
 - Mods cannot add PNG Tuber motions or filters (a script the PNG Tuber browser source runs) yet. A mod.json with a `"pngtuber"` section does not load, and Activity says why.

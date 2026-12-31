@@ -53,6 +53,8 @@ public sealed class Preferences
 
     /// <summary>Settings > Navigation: places and pages hidden from the menu ("Rewards", "Connections/Discord").</summary>
     public List<string> HiddenNav { get; set; } = new();
+    /// <summary>Where the streamer moved a mod's pages in the left bar: "spotify/spotify" to "Overlays". Others go where the mod asks, or under Modded.</summary>
+    public Dictionary<string, string> ModPagePlaces { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Which menu the hidden pages above are named for. A file from before this was saved has the first one (NavigationMoves).</summary>
     public int HiddenNavMenu { get; set; } = 1;
 

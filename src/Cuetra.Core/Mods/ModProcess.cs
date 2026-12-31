@@ -259,8 +259,12 @@ internal sealed class ModProcess : IAsyncDisposable
         await KillAsync().ConfigureAwait(false);
     }
 
+    /// <summary>What a streamer reads when a mod uses a part of the mod API this Cuetra does not have yet.</summary>
+    public const string NeedsNewerCuetra = "it needs a newer Cuetra. Press Check for updates at the top of Cuetra, update, then press Start again.";
+
     internal static string Describe(JsonObject error)
     {
+        if (error["newer"] is JsonValue newer && newer.TryGetValue<bool>(out var yes) && yes) return NeedsNewerCuetra;
         var file = (string?)error["file"];
         var at = error["line"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : (int?)null;
         var where = file is null ? "" : at is null ? $"{file}: " : $"{file} line {at}: ";

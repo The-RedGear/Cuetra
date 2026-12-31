@@ -20,6 +20,7 @@ public sealed class ModShow
         Id = id;
         Name = name;
         Data = new ModData(this);
+        Secrets = new ModSecrets(this);
     }
 
     /// <summary>The mod's id and name from mod.json.</summary>
@@ -34,6 +35,9 @@ public sealed class ModShow
 
     /// <summary>Your saved data: files in UserData/ModData/your mod, written safely by Cuetra.</summary>
     public ModData Data { get; }
+
+    /// <summary>Sign-ins and keys, kept encrypted for your Windows account in UserData/Secrets. Never in your saved data or in Activity.</summary>
+    public ModSecrets Secrets { get; }
 
     /// <summary>Writes a line to Activity, like Console.WriteLine.</summary>
     public void Log(object? text) => Write("info", text);
@@ -147,6 +151,30 @@ public sealed class ModShow
 
 /// <summary>Cuetra is closing the mod while it waited for an answer.</summary>
 internal sealed class ModClosing : Exception;
+
+/// <summary>
+/// Your mod's secrets: sign-in tokens and keys. Cuetra keeps each one encrypted for the streamer's
+/// Windows account, apart from every other mod's. In a test run nothing is saved or forgotten.
+/// </summary>
+public sealed class ModSecrets
+{
+    readonly ModShow _show;
+
+    internal ModSecrets(ModShow show) => _show = show;
+
+    /// <summary>The secret, or null when none is kept under that name.</summary>
+    public string? Load(string name) => (string?)_show.Call("secret.load", new JsonObject { ["name"] = name });
+
+    /// <summary>Keeps a secret under a name of letters, digits, - and _. Null forgets it.</summary>
+    public void Save(string name, string? value)
+    {
+        if (value is null) Delete(name);
+        else _show.Call("secret.save", new JsonObject { ["name"] = name, ["value"] = value });
+    }
+
+    /// <summary>Forgets the secret, like signing out.</summary>
+    public void Delete(string name) => _show.Call("secret.delete", new JsonObject { ["name"] = name });
+}
 
 /// <summary>
 /// Your mod's saved data: one JSON file per name in UserData/ModData/your mod. Cuetra writes it

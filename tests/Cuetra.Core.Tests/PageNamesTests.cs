@@ -84,6 +84,12 @@ public class PageNamesTests
             var root = new DirectoryInfo(AppContext.BaseDirectory);
             while (root is not null && !File.Exists(Path.Combine(root.FullName, "Cuetra.sln"))) root = root.Parent;
             Assert.NotNull(root);
+            // Pages of the mods in this repo (mods/*/mod.json) are under Modded once the mod is added, so their docs may send you there.
+            var modPages = Directory.EnumerateFiles(Path.Combine(root!.FullName, "mods"), "mod.json", SearchOption.AllDirectories)
+                .SelectMany(f => System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f), documentOptions: new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true })!["pages"]?.AsArray() ?? [])
+                .Select(p => (string?)p?["title"]).OfType<string>().ToList();
+            Assert.Contains("Spotify", modPages);
+            pages["Modded"] = pages["Modded"].Concat(modPages).ToArray();
             // PLAN.md is the plan as it was, and STATUS.md's first lines are its history.
             var files = new[] { "src", "docs" }.SelectMany(f => Directory.EnumerateFiles(Path.Combine(root!.FullName, f), "*.*", SearchOption.AllDirectories))
                 .Where(f => Path.GetExtension(f) is ".cs" or ".xaml" or ".md" && !Regex.IsMatch(f, @"[\\/](bin|obj|mockups|node_modules)[\\/]") && Path.GetFileName(f) is not ("PLAN.md" or "NavigationMoves.cs"))

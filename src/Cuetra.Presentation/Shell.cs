@@ -153,9 +153,31 @@ public sealed class NavNode : ObservableObject
         Title = title;
         Glyph = glyph;
         Page = page;
-        Children = children;
+        _children = children.ToList();
         foreach (var c in children) { c.IsChild = true; c.Parent = this; Tabs.Add(c); }
         Tabs.CollectionChanged += (_, _) => { Raise(nameof(Unfolds)); Raise(nameof(ShowsPages)); };
+    }
+
+    readonly List<NavNode> _children;
+
+    /// <summary>Puts a page at the end of this place, as for a mod page. The menu shows it once the layout is applied again.</summary>
+    internal void Adopt(NavNode page)
+    {
+        page.Parent?.Release(page);
+        page.IsChild = true;
+        page.Parent = this;
+        _children.Add(page);
+        Raise(nameof(HasChildren));
+    }
+
+    /// <summary>Takes a page out of this place.</summary>
+    internal void Release(NavNode page)
+    {
+        if (!_children.Remove(page)) return;
+        Tabs.Remove(page);
+        page.Parent = null;
+        if (ReferenceEquals(LastOpened, page)) LastOpened = null;
+        Raise(nameof(HasChildren));
     }
 
     public string Title { get; }
@@ -167,7 +189,7 @@ public sealed class NavNode : ObservableObject
     public string? Drawing { get; init; }
 
     public PageViewModel Page { get; }
-    public IReadOnlyList<NavNode> Children { get; }
+    public IReadOnlyList<NavNode> Children => _children;
     public bool HasChildren => Children.Count > 0;
     public bool IsChild { get; private set; }
 
@@ -223,6 +245,12 @@ public sealed class NavNode : ObservableObject
     /// <summary>A platform whose official logo the menu draws in place of the icon: "T", "Y" or "K".</summary>
     public string? Mark { get; init; }
     public bool HasMark => Mark is not null;
+
+    /// <summary>A mod's own logo (mod.json's "icon"), drawn in LogoColor on a LogoTile tile like the platform logos.</summary>
+    public IconImage? Logo { get; init; }
+    public string? LogoColor { get; init; }
+    public string? LogoTile { get; init; }
+    public bool HasLogo => Logo is not null;
 
     /// <summary>For a place: the page inside it that was open last.</summary>
     public NavNode? LastOpened { get; set; }
@@ -598,13 +626,10 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         // Links for your own scripts and tools, and the place to look when something is wrong.
         var devToolsPlace = new NavNode("Dev tools", "", webhooksNode.Page, webhooksNode, webSocketNode, httpNode, udpNode, socketsNode, consoleNode) { Drawing = Drawings.Code, Group = SetUpGroup };
         SettingsNode = new NavNode("Settings", Glyphs.Settings, Settings, settingsNode, chatSettingsNode, AboutNode) { Pinned = true };
-        // Modded: the Mods page, then every page an installed mod adds (from its mod.json, so it shows while the mod is off and says so).
+        // Modded: the Mods page. Every page an installed mod adds joins it, or the place the mod or the streamer picked (PlaceModPages).
         Mods = new ModsPage(session.Host, ui);
         var modsNode = new NavNode("Mods", Glyphs.Puzzle, Mods);
-        var modPageNodes = session.Host.Mods.Mods.Where(m => m.Manifest is not null)
-            .SelectMany(m => m.Manifest!.Pages.Select(p => new NavNode(p.Title, Glyphs.Document, new ModPageView(session.Host, ui, m.Id, p))))
-            .ToArray();
-        var moddedPlace = new NavNode("Modded", Glyphs.Puzzle, Mods, modPageNodes.Prepend(modsNode).ToArray()) { Group = ModdedGroup };
+        var moddedPlace = _moddedPlace = new NavNode("Modded", Glyphs.Puzzle, Mods, modsNode) { Group = ModdedGroup };
 
         ConnectionCard Card(string glyph, string line, NavNode node, PlatformStatus status, bool canHide = false) => new(glyph, line, node, status, Layout, canHide);
         connectionsHub.Fill(new[]
@@ -645,12 +670,15 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         Nav = new[] { home, live, recipesPlace, commandsPlace, timersNode, controlsPlace, viewersPlace, activitiesPlace, rewardsPlace, moderationPlace,
             overlaysPlace, voicePlace, ConnectionsPlace, devToolsPlace, moddedPlace };
         BottomNav = new[] { SettingsNode };
+        PlaceModPages();
+        // A mod added, updated or taken away with Read mods again shows in the menu at once.
+        session.Host.Mods.Changed += () => ui.Post(() => { if (PlaceModPages()) ApplyLayout(); });
         // One place is unfolded at a time, so the menu stays short.
         foreach (var place in Places)
             place.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(NavNode.IsExpanded) && place.IsExpanded) foreach (var other in Places) if (other != place) other.IsExpanded = false; };
         Layout.Changed += () => ui.Post(ApplyLayout);
         ApplyLayout();
-        Settings.FillNavigation(Nav.Select(n => new NavPlaceSwitch(n, Layout, m => Settings.NavigationMessage = m)).ToList(), Layout);
+        FillNavigationSettings();
         LiveNode = live;
         HomeNode = home;
         // The dot on Save: any page holding edits that are not on disk yet.
@@ -799,6 +827,100 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
 
     /// <summary>Every place in the menu, Settings included.</summary>
     IEnumerable<NavNode> Places => Nav.Concat(BottomNav);
+
+    void FillNavigationSettings() =>
+        Settings.FillNavigation(Nav.Select(n => new NavPlaceSwitch(n, Layout, m => Settings.NavigationMessage = m)).ToList(), Layout);
+
+    // ------------------------------------------------------------------ mod pages
+
+    NavNode _moddedPlace = null!;
+    readonly Dictionary<string, NavNode> _modPages = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> _toldUnknownPlace = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The places a mod page can go: those that list pages in the menu. Not Home or Live (one page each), not Connections (cards).</summary>
+    public IReadOnlyList<NavNode> ModPagePlaces => Nav.Where(n => n.HasChildren && !n.IsHub).ToList();
+
+    static string ModPageKey(string modId, string pageId) => $"{modId}/{pageId}";
+
+    /// <summary>
+    /// Puts every page an installed mod adds where it belongs: where the streamer moved it, else the place
+    /// its mod.json asks for, else Modded. Makes pages for new mods and takes away pages of mods that are gone.
+    /// True when anything moved, so the menu needs its layout applied again.
+    /// </summary>
+    bool PlaceModPages()
+    {
+        var changed = false;
+        var wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var mod in _s.Host.Mods.Mods.Where(m => m.Manifest is not null))
+            foreach (var def in mod.Manifest!.Pages)
+            {
+                var key = ModPageKey(mod.Id, def.Id);
+                wanted.Add(key);
+                var icon = mod.Manifest.Icon;
+                if (!_modPages.TryGetValue(key, out var node) || node.Title != def.Title || !SameLogo(node, icon))
+                {
+                    if (node is not null) { node.Parent?.Release(node); changed = true; }
+                    var view = new ModPageView(_s.Host, _ui, mod.Id, def);
+                    node = new NavNode(def.Title, Glyphs.Document, view)
+                    {
+                        Logo = icon is null ? null : new IconImage("mod:" + mod.Id, null, icon.Shapes),
+                        LogoColor = icon?.Color,
+                        LogoTile = icon?.Tile,
+                    };
+                    var n = node;
+                    view.PlaceMenu = () => ShowInMenu(key, n);
+                    _modPages[key] = node;
+                }
+                var place = PlaceFor(key, mod.Name, def);
+                if (!ReferenceEquals(node.Parent, place)) { place.Adopt(node); changed = true; }
+            }
+        foreach (var key in _modPages.Keys.Where(k => !wanted.Contains(k)).ToList())
+        {
+            var node = _modPages[key];
+            _modPages.Remove(key);
+            node.Parent?.Release(node);
+            if (node.IsSelected) Go(HomeNode);
+            changed = true;
+        }
+        if (changed && Settings.Navigation.Count > 0) FillNavigationSettings();
+        return changed;
+    }
+
+    static bool SameLogo(NavNode node, Cuetra.Core.Mods.ModIcon? icon) =>
+        icon is null ? node.Logo is null
+        : node.Logo?.Custom is { } had && node.LogoColor == icon.Color && node.LogoTile == icon.Tile && had.Shapes.SequenceEqual(icon.Shapes.Shapes);
+
+    NavNode PlaceFor(string key, string modName, Cuetra.Core.Mods.ModPageDef def)
+    {
+        var places = ModPagePlaces;
+        NavNode? Named(string? title) => title is null ? null : places.FirstOrDefault(p => string.Equals(p.Title, title, StringComparison.OrdinalIgnoreCase));
+        if (_prefs.ModPagePlaces.TryGetValue(key, out var picked) && Named(picked) is { } mine) return mine;
+        if (Named(def.Place) is { } asked) return asked;
+        if (def.Place is not null && _toldUnknownPlace.Add(key))
+            _s.Host.Activity.Warn(Cuetra.Core.Mods.ModHost.Category,
+                $"{modName}: its page {def.Title} asks for \"{def.Place}\" in the left bar, which Cuetra does not have, so it is under Modded. Use one of: {string.Join(", ", places.Select(p => p.Title))}.");
+        return _moddedPlace;
+    }
+
+    /// <summary>Show in, on a mod page's menu: every place it can go, the one it is in checked.</summary>
+    IReadOnlyList<MenuEntry> ShowInMenu(string key, NavNode node) => new[]
+    {
+        new MenuEntry("Show in", glyph: Glyphs.Folder, children: ModPagePlaces
+            .Select(p => new MenuEntry(p.Title, new RelayCommand(() => MoveModPage(key, p.Title)), isChecked: ReferenceEquals(node.Parent, p)))
+            .ToList()),
+    };
+
+    /// <summary>Moves a mod page to another place in the left bar and remembers it. The page stays open.</summary>
+    public void MoveModPage(string key, string placeTitle)
+    {
+        _prefs.ModPagePlaces[key] = placeTitle;
+        _prefs.Save(PrefsPath);
+        if (!_modPages.TryGetValue(key, out var node)) return;
+        var open = node.IsSelected;
+        if (PlaceModPages()) ApplyLayout();
+        if (open) Go(node);
+        ShowToast($"{node.Title} is in {placeTitle} now.");
+    }
 
     /// <summary>
     /// Pages you hid stay hidden after they moved to another place. Done once: preferences.json then says
@@ -1413,6 +1535,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
             {
                 var n = node;
                 var (was, words) = PageNames.For(n.Title);
+                if (n.Page is ModPageView mod) words = (words + " " + mod.SearchWords).Trim();
                 yield return new PaletteItem(n.Title, n.Title != place.Title ? place.Title : "Page", n.Glyph, () => Go(n), Was: was, Words: place.Title + " " + words);
             }
         yield return new PaletteItem("User Data", "Page", Glyphs.Data, () => Go(UserDataNode));

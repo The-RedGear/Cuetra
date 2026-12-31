@@ -23,6 +23,14 @@ public static class Compiler
     /// <summary>Changes when the wrapping changes, so old compiled code is not reused.</summary>
     public const string Version = "2";
 
+    /// <summary>
+    /// This runner's build: its module version id, which the compiler changes whenever the runner's code
+    /// does. Every cached DLL's name starts with it. The cache in the temp folder is shared by every Cuetra
+    /// on the PC, and code compiled against another runner's CPH or mod API would load and then fail on a
+    /// method this one does not have, so each build only ever loads what it compiled itself.
+    /// </summary>
+    public static readonly string Build = typeof(Compiler).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..12];
+
     /// <summary>The class a Streamer.bot style script declares.</summary>
     public const string InlineClass = "CPHInline";
 

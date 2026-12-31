@@ -17083,7 +17083,7 @@
                             </StackPanel>
                         </Button>
                         <Button Command="{Binding Reload}" AutomationProperties.Name="Read mods again"
-                                ToolTip="Reads the Mods folder again. Pages from a newly added mod show after Cuetra restarts.">
+                                ToolTip="Reads the Mods folder again. New mods and their pages show at once.">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{x:Static vm:Glyphs.Reload}" Style="{StaticResource Glyph}" FontSize="14" Margin="0,0,8,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                 <TextBlock Text="Read again" VerticalAlignment="Center" />
@@ -17115,10 +17115,17 @@
                                         <Button Style="{StaticResource VariableRow}" Padding="16,12,12,12" Command="{Binding ToggleDetails}" BorderThickness="0"
                                                 AutomationProperties.Name="{Binding Name}" ToolTip="Click for what it may do and what it adds">
                                             <DockPanel>
-                                                <Border DockPanel.Dock="Left" Width="38" Height="38" CornerRadius="9" VerticalAlignment="Center" Margin="0,0,14,0"
-                                                        Background="{DynamicResource RowHoverBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1">
-                                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="18" HorizontalAlignment="Center" />
-                                                </Border>
+                                                <Grid DockPanel.Dock="Left" Width="38" Height="38" VerticalAlignment="Center" Margin="0,0,14,0">
+                                                    <Border CornerRadius="9" Background="{DynamicResource RowHoverBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1">
+                                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="18" HorizontalAlignment="Center" />
+                                                    </Border>
+                                                    <!-- The mod's own logo (mod.json "icon") on its tile, like in the left bar. -->
+                                                    <Border CornerRadius="9" Background="{Binding LogoTile, Converter={StaticResource HexToBrush}}"
+                                                            Visibility="{Binding HasLogo, Converter={StaticResource BoolToVisible}}">
+                                                        <views:IconView Icon="{Binding Logo}" Size="22" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                        TextElement.Foreground="{Binding LogoColor, Converter={StaticResource HexToBrush}}" />
+                                                    </Border>
+                                                </Grid>
                                                 <StackPanel VerticalAlignment="Center">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />

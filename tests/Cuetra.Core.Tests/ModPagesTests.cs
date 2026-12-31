@@ -141,4 +141,185 @@ public class ModPagesTests
         Assert.False(row.Needs.Single(n => n.Text == "Send chat messages").IsNew);
         Assert.True(row.Needs.Single(n => n.Text == "Read and change viewers' points").IsNew);
     }
+
+    [Fact]
+    public async Task A_mod_that_does_not_start_shows_its_problem_on_its_row_only_not_again_above_the_list()
+    {
+        using var d = new TempUserData();
+        var dir = Path.Combine(d.Paths.Mods, "hello");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, ModManifest.FileName), Manifest(""));
+        File.WriteAllText(Path.Combine(dir, "Hello.cs"), "public class HelloMod : CuetraMod\n{\n    int x = ;\n}\n");
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.Mods.AnswerPatience = TimeSpan.FromSeconds(20);
+        var ui = new FakeShell();
+        var page = new ModsPage(host, ui);
+        var row = Assert.Single(page.Mods);
+
+        ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));   // "Turn on Hello?"
+        await page.TurnAsync(row, true);
+        Assert.Contains("Hello.cs line 3", row.Problem);
+        Assert.Null(page.Message);
+
+        await page.RestartAsync(row);
+        Assert.Contains("Hello.cs line 3", row.Problem);
+        Assert.Null(page.Message);
+
+        // Fixed: Start again says so above the list.
+        File.WriteAllText(Path.Combine(dir, "Hello.cs"), "public class HelloMod : CuetraMod { }\n");
+        await page.RestartAsync(row);
+        Assert.Null(row.Problem);
+        Assert.Equal("Hello started again.", page.Message);
+    }
+
+    static void InstallPages(TempUserData d, string id, string name, string pages)
+    {
+        var dir = Path.Combine(d.Paths.Mods, id);
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, ModManifest.FileName), $$"""{ "id": "{{id}}", "name": "{{name}}", "pages": [ {{pages}} ] }""");
+        File.WriteAllText(Path.Combine(dir, "Mod.cs"), "public class PagesMod : CuetraMod { }");
+    }
+
+    static IReadOnlyList<string> PagesIn(ShellViewModel shell, string place) => shell.Nav.Single(n => n.Title == place).Pages.Select(p => p.Title).ToList();
+
+    [Fact]
+    public async Task A_mod_page_goes_where_it_asks_moves_where_the_streamer_puts_it_and_is_found_by_search()
+    {
+        using var d = new TempUserData();
+        InstallPages(d, "music", "Music Box", """
+            { "id": "player", "title": "Player", "place": "overlays", "words": "song tunes" },
+            { "id": "stats", "title": "Stats" },
+            { "id": "lost", "title": "Lost", "place": "Nowhere" }
+            """);
+
+        await using (var session = new AppSession(new ShowHost(d.Paths, writeLogFiles: false)))
+        {
+            var shell = new ShellViewModel(session, new FakeShell());
+            // The mod asked for Overlays (any case): its page is the last one there, and in the menu's tabs.
+            Assert.Equal("Player", PagesIn(shell, "Overlays").Last());
+            Assert.Contains(shell.Nav.Single(n => n.Title == "Overlays").Tabs, t => t.Title == "Player");
+            // No place asked: Modded. A place Cuetra does not have: Modded, and Activity says which places there are.
+            Assert.Equal(new[] { "Mods", "Stats", "Lost" }, PagesIn(shell, "Modded"));
+            Assert.Contains(session.Host.Activity.Snapshot(), e => e.Message.Contains("Music Box: its page Lost asks for \"Nowhere\"") && e.Message.Contains("Overlays"));
+
+            // The search bar finds a mod page by its words, its mod's name and its title.
+            shell.Search.Open();
+            foreach (var query in new[] { "tunes", "music box", "player" })
+            {
+                shell.Search.Query = query;
+                Assert.Contains(shell.Search.Results, r => r.Title == "Player");
+            }
+            shell.Search.Query = "music box";
+            Assert.Contains(shell.Search.Results, r => r.Title == "Stats");
+
+            // Show in, on the page's menu, lists every place that has pages, with the one it is in checked.
+            var player = shell.Find("Player");
+            var showIn = Assert.Single(((ModPageView)player.Page).PageMenu(), m => m.Header == "Show in");
+            Assert.Equal(true, showIn.Children!.Single(c => c.Header == "Overlays").IsChecked);
+            Assert.DoesNotContain(showIn.Children!, c => c.Header is "Home" or "Live" or "Connections");
+            Assert.Contains(showIn.Children!, c => c.Header == "Modded");
+
+            // The streamer moves it: it leaves Overlays and joins Voice at once, and stays open if it was.
+            shell.Go(player);
+            showIn.Children!.Single(c => c.Header == "Voice").Command!.Execute(null);
+            Assert.Equal("Player", PagesIn(shell, "Voice").Last());
+            Assert.DoesNotContain("Player", PagesIn(shell, "Overlays"));
+            Assert.Same(player.Page, shell.Current);
+            Assert.Equal("Voice", shell.Place?.Title);
+        }
+
+        // Cuetra opens again: the streamer's choice beats the mod's.
+        await using (var session = new AppSession(new ShowHost(d.Paths, writeLogFiles: false)))
+        {
+            var shell = new ShellViewModel(session, new FakeShell());
+            Assert.Equal("Player", PagesIn(shell, "Voice").Last());
+            Assert.DoesNotContain("Player", PagesIn(shell, "Overlays"));
+        }
+    }
+
+    [Fact]
+    public async Task Pages_of_a_mod_added_or_taken_away_show_in_the_menu_without_a_restart()
+    {
+        using var d = new TempUserData();
+        await using var session = new AppSession(new ShowHost(d.Paths, writeLogFiles: false));
+        var shell = new ShellViewModel(session, new FakeShell());
+        Assert.Equal(new[] { "Mods" }, PagesIn(shell, "Modded"));
+
+        InstallPages(d, "music", "Music Box", """{ "id": "player", "title": "Player" }""");
+        await session.Host.Mods.ReloadAsync();
+        Assert.Equal(new[] { "Mods", "Player" }, PagesIn(shell, "Modded"));
+        Assert.Contains(shell.Nav.Single(n => n.Title == "Modded").Tabs, t => t.Title == "Player");
+        // Settings > Navigation lists it too, so it can be hidden like any page.
+        Assert.Contains(shell.Settings.Navigation.Single(p => p.Title == "Modded").Pages, p => p.Title == "Player");
+
+        shell.Go(shell.Find("Player"));
+        Directory.Delete(Path.Combine(d.Paths.Mods, "music"), recursive: true);
+        await session.Host.Mods.ReloadAsync();
+        Assert.Equal(new[] { "Mods" }, PagesIn(shell, "Modded"));
+        // Its page was open: Cuetra goes Home instead of showing a page that is gone.
+        Assert.Same(shell.Home, shell.Current);
+    }
+
+    const string Logo = """<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><path d="M0 0h24v24H0z"/></svg>""";
+
+    static ModManifest LoadWithIcon(TempUserData d, string icon, string? svgName = "logo.svg", string svg = Logo)
+    {
+        var dir = Path.Combine(d.Paths.Root, "iconmod");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, ModManifest.FileName), $$"""{ "name": "Icon Mod", "icon": {{icon}} }""");
+        if (svgName is not null) File.WriteAllText(Path.Combine(dir, svgName), svg);
+        return ModManifest.Load(dir);
+    }
+
+    [Fact]
+    public void A_mod_icon_is_an_svg_in_its_folder_with_a_color_and_a_tile()
+    {
+        using var d = new TempUserData();
+        var m = LoadWithIcon(d, """{ "svg": "logo.svg", "color": "#1ed760", "tile": "#000000" }""");
+        Assert.Equal("#1ED760", m.Icon!.Color);
+        Assert.Equal("#000000", m.Icon.Tile);
+        // Only shapes are read: the script is not.
+        Assert.Single(m.Icon.Shapes.Shapes);
+        // Colors left out: a white logo on Cuetra's dark tile.
+        m = LoadWithIcon(d, """{ "svg": "logo.svg" }""");
+        Assert.Equal("#FFFFFF", m.Icon!.Color);
+
+        static string Problem(Func<ModManifest> load) => Assert.Throws<ModProblem>(() => load()).Message;
+        Assert.Contains("not in the mod's folder", Problem(() => LoadWithIcon(d, """{ "svg": "gone.svg" }""", svgName: null)));
+        Assert.Contains("not in the mod's folder", Problem(() => LoadWithIcon(d, """{ "svg": "../outside.svg" }""", svgName: "../outside.svg")));
+        Assert.Contains("Write a color like", Problem(() => LoadWithIcon(d, """{ "svg": "logo.svg", "color": "green" }""")));
+        Assert.Contains("an .svg file", Problem(() => LoadWithIcon(d, """{ "svg": "logo.png" }""")));
+        Assert.Contains("\"icon\" is an object", Problem(() => LoadWithIcon(d, "\"logo.svg\"")));
+        Assert.Contains("cannot be drawn", Problem(() => LoadWithIcon(d, """{ "svg": "logo.svg" }""", svg: "not svg at all")));
+    }
+
+    [Fact]
+    public async Task A_mod_page_shows_its_mods_logo_in_the_menu_and_the_spotify_mod_has_one()
+    {
+        using var d = new TempUserData();
+        var dir = Path.Combine(d.Paths.Mods, "spotify");
+        Directory.CreateDirectory(dir);
+        foreach (var file in Directory.GetFiles(Path.Combine(Path.GetDirectoryName(VoucherModTests.ModFolder())!, "spotify")))
+            File.Copy(file, Path.Combine(dir, Path.GetFileName(file)));
+        InstallPages(d, "plain", "Plain", """{ "id": "page", "title": "Plain page" }""");
+
+        await using var session = new AppSession(new ShowHost(d.Paths, writeLogFiles: false));
+        var shell = new ShellViewModel(session, new FakeShell());
+        var spotify = shell.Find("Spotify");
+        Assert.True(spotify.HasLogo);
+        Assert.Equal("#1ED760", spotify.LogoColor);
+        Assert.Equal("#000000", spotify.LogoTile);
+        Assert.NotNull(spotify.Logo!.Custom);
+        // A mod without an icon keeps the page glyph.
+        Assert.False(shell.Find("Plain page").HasLogo);
+
+        // The Mods page row shows the same logo; a mod without one keeps the puzzle piece.
+        var rows = new ModsPage(session.Host, new FakeShell()).Mods;
+        var row = rows.Single(r => r.Info.Id == "spotify");
+        Assert.True(row.HasLogo);
+        Assert.Equal("#1ED760", row.LogoColor);
+        Assert.Equal("#000000", row.LogoTile);
+        Assert.NotNull(row.Logo!.Custom);
+        Assert.False(rows.Single(r => r.Info.Id == "plain").HasLogo);
+    }
 }

@@ -43,11 +43,19 @@
                     <Border x:Name="M" Width="18" Height="18" CornerRadius="4" Background="{Binding Mark, Converter={StaticResource PlatformLogo}, ConverterParameter=tile}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Image Source="{Binding Mark, Converter={StaticResource PlatformLogo}, ConverterParameter=logo}" Margin="3" Stretch="Uniform" />
                     </Border>
+                    <!-- A mod's own logo (mod.json "icon"), on its tile like the platform logos. -->
+                    <Border x:Name="L" Width="18" Height="18" CornerRadius="4" Background="{Binding LogoTile, Converter={StaticResource HexToBrush}}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <views:IconView Icon="{Binding Logo}" Size="12" TextElement.Foreground="{Binding LogoColor, Converter={StaticResource HexToBrush}}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
                 </Grid>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding HasMark}" Value="True">
                         <Setter TargetName="G" Property="Visibility" Value="Collapsed" />
                         <Setter TargetName="M" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding HasLogo}" Value="True">
+                        <Setter TargetName="G" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="L" Property="Visibility" Value="Visible" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsSelected}" Value="True">
                         <Setter TargetName="G" Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
