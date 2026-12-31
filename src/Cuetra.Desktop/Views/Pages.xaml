@@ -10878,6 +10878,9 @@
                                     <Button Style="{StaticResource CanvasAdd}" Command="{Binding AddPicture}" ToolTip="PNG, JPG, GIF, WebP or SVG. GIFs play.">
                                         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEB9F;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" /><TextBlock Text="Picture" /></StackPanel>
                                     </Button>
+                                    <Button Style="{StaticResource CanvasAdd}" Command="{Binding AddPictureLink}" ToolTip="A picture from a web address or a variable, like %spotifyCover% for the album cover playing now. It changes when the variable does.">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE71B;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" /><TextBlock Text="Picture link" /></StackPanel>
+                                    </Button>
                                     <Button Style="{StaticResource CanvasAdd}" Command="{Binding AddVideo}" ToolTip="MP4 or WebM. WebM keeps see-through parts.">
                                         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE714;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" /><TextBlock Text="Video" /></StackPanel>
                                     </Button>
@@ -11235,7 +11238,13 @@
                                     <!-- Picture, video, sound -->
                                     <StackPanel Visibility="{Binding IsMedia, Converter={StaticResource BoolToVisible}}">
                                         <TextBlock Text="File" Style="{StaticResource CanvasSection}" />
-                                        <TextBlock Text="{Binding MediaName}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="A copy kept with the canvas, so moving the file you added never breaks it" />
+                                        <TextBlock Text="{Binding MediaName}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="A copy kept with the canvas, so moving the file you added never breaks it"
+                                                   Visibility="{Binding HasMediaFile, Converter={StaticResource BoolToVisible}}" />
+                                        <StackPanel Visibility="{Binding IsPicture, Converter={StaticResource BoolToVisible}}" Margin="0,4,0,0">
+                                            <TextBlock Text="Or from an address" Style="{StaticResource CanvasLabel}" Margin="0,0,0,4" />
+                                            <TextBox Text="{Binding PictureUrl, UpdateSourceTrigger=LostFocus}" MinHeight="28" AutomationProperties.Name="Picture address"
+                                                     ToolTip="A web address, or a variable like %spotifyCover%. It changes when the variable does. A file wins when there is one." />
+                                        </StackPanel>
                                         <WrapPanel Margin="0,6,0,0">
                                             <Button Content="Replace..." Command="{Binding ReplaceMedia}" Margin="0,0,6,6" ToolTip="Another file, in the same place and size" />
                                             <Button Content="Open folder" Command="{Binding OpenMediaFolder}" Style="{StaticResource FlatButton}" Margin="0,0,6,6" />
@@ -18410,13 +18419,41 @@
         </ScrollViewer>
     </DataTemplate>
 
-    <!-- A button on a mod page. Primary ones use the accent color. -->
+    <!-- A button on a mod page. Primary ones use the accent color. With an icon it is drawn as the icon, its words as the tooltip. -->
+    <Style x:Key="ModIconButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+        <Setter Property="Width" Value="34" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="FontSize" Value="15" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Active}" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
     <DataTemplate x:Key="ModButton">
         <Grid Margin="0,0,8,0">
             <Button Content="{Binding Label}" Command="{Binding Command}" Style="{StaticResource PrimaryButton}"
-                    Visibility="{Binding Primary, Converter={StaticResource BoolToVisible}}" />
+                    Visibility="{Binding IsPrimaryWords, Converter={StaticResource BoolToVisible}}" />
             <Button Content="{Binding Label}" Command="{Binding Command}"
-                    Visibility="{Binding Primary, Converter={StaticResource InverseBoolToVisible}}" />
+                    Visibility="{Binding IsPlainWords, Converter={StaticResource BoolToVisible}}" />
+            <Button Content="{Binding Glyph}" Command="{Binding Command}" ToolTip="{Binding Label}" Style="{StaticResource PrimaryButton}"
+                    AutomationProperties.Name="{Binding Label}" FontFamily="{StaticResource IconFont}" FontSize="16" Width="42" Height="38" Padding="0"
+                    HorizontalContentAlignment="Center" Visibility="{Binding IsPrimaryIcon, Converter={StaticResource BoolToVisible}}" />
+            <Button Content="{Binding Glyph}" Command="{Binding Command}" ToolTip="{Binding Label}" Style="{StaticResource ModIconButton}"
+                    Visibility="{Binding IsPlainIcon, Converter={StaticResource BoolToVisible}}" />
+        </Grid>
+    </DataTemplate>
+
+    <!-- A mod's picture: rounded, with a music note while it loads or when there is none -->
+    <DataTemplate x:Key="ModPicture40">
+        <Grid Width="40" Height="40">
+            <Border CornerRadius="6" Background="{DynamicResource RowBrush}">
+                <TextBlock Text="&#xE8D6;" Style="{StaticResource Glyph}" FontSize="15" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
+            </Border>
+            <Image Source="{Binding Image, TargetNullValue={x:Null}}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
+                   Visibility="{Binding HasImage, Converter={StaticResource BoolToVisible}}">
+                <Image.Clip><RectangleGeometry Rect="0,0,40,40" RadiusX="6" RadiusY="6" /></Image.Clip>
+            </Image>
         </Grid>
     </DataTemplate>
 
@@ -18541,6 +18578,159 @@
                 <ContentPresenter Content="{Binding Submit}" ContentTemplate="{StaticResource ModButton}" HorizontalAlignment="Left" Margin="0,4,0,0" />
             </StackPanel>
         </Border>
+    </DataTemplate>
+
+    <!-- What is playing: cover, song, progress, controls, a slider and a drop-down -->
+    <DataTemplate DataType="{x:Type vm:ModMediaView}">
+        <StackPanel Margin="0,0,0,10">
+            <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Visibility="{Binding HasTitle, Converter={StaticResource BoolToVisible}}" />
+            <Border Style="{StaticResource Panel}" Padding="18">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button Command="{Binding OpenLink}" IsEnabled="{Binding HasLink}" Cursor="Hand" Focusable="False" Margin="0,0,20,0" VerticalAlignment="Top"
+                            ToolTip="Open in your browser" AutomationProperties.Name="Open in your browser">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button"><ContentPresenter /></ControlTemplate>
+                        </Button.Template>
+                        <Grid Width="148" Height="148">
+                            <Border CornerRadius="10" Background="{DynamicResource RowBrush}">
+                                <TextBlock Text="&#xE8D6;" Style="{StaticResource Glyph}" FontSize="40" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
+                            </Border>
+                            <Image Source="{Binding Image, TargetNullValue={x:Null}}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
+                                   Visibility="{Binding HasImage, Converter={StaticResource BoolToVisible}}">
+                                <Image.Clip><RectangleGeometry Rect="0,0,148,148" RadiusX="10" RadiusY="10" /></Image.Clip>
+                            </Image>
+                        </Grid>
+                    </Button>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Empty}" FontSize="15" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                                   Visibility="{Binding HasName, Converter={StaticResource InverseBoolToVisible}}" />
+                        <TextBlock Text="{Binding Name}" FontFamily="{StaticResource DisplayFont}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" Visibility="{Binding HasName, Converter={StaticResource BoolToVisible}}" />
+                        <TextBlock Text="{Binding Subtitle}" FontSize="14" Foreground="{DynamicResource TextBrush}" Opacity="0.86" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                                   Visibility="{Binding HasSubtitle, Converter={StaticResource BoolToVisible}}" />
+                        <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="13" Margin="0,2,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisible}}" />
+                        <Grid Margin="0,12,0,0" Visibility="{Binding HasProgress, Converter={StaticResource BoolToVisible}}" DataContext="{Binding Progress}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="42" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="42" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Text}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
+                            <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="{Binding Min}" Maximum="{Binding Max}" Value="{Binding Value}"
+                                    IsEnabled="{Binding CanMove}" AutomationProperties.Name="{Binding Label}" Margin="4,0" />
+                            <TextBlock Grid.Column="2" Text="{Binding MaxText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                        </Grid>
+                        <DockPanel Margin="0,10,0,0" LastChildFill="False">
+                            <ItemsControl DockPanel.Dock="Left" ItemsSource="{Binding Controls}" ItemTemplate="{StaticResource ModButton}" Focusable="False" VerticalAlignment="Center"
+                                          Visibility="{Binding HasControls, Converter={StaticResource BoolToVisible}}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                            <ComboBox FontSize="14" DockPanel.Dock="Right" DataContext="{Binding Choice}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" MinWidth="150" MaxWidth="220"
+                                      VerticalAlignment="Center" ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}"
+                                      Visibility="{Binding DataContext.HasChoice, RelativeSource={RelativeSource AncestorType=DockPanel}, Converter={StaticResource BoolToVisible}}" />
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center" DataContext="{Binding Slider}"
+                                        Visibility="{Binding DataContext.HasSlider, RelativeSource={RelativeSource AncestorType=DockPanel}, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="14" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" />
+                                <Slider Style="{StaticResource ValueSlider}" Width="110" Minimum="{Binding Min}" Maximum="{Binding Max}" Value="{Binding Value}"
+                                        ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}" />
+                                <TextBlock Text="{Binding Text}" Style="{StaticResource Muted}" FontSize="12" Width="26" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ModTabsView}">
+        <StackPanel Margin="0,4,0,10">
+            <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Visibility="{Binding HasTitle, Converter={StaticResource BoolToVisible}}" />
+            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Selected}" HorizontalAlignment="Left" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ModListView}">
+        <StackPanel Margin="0,0,0,10">
+            <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Visibility="{Binding HasTitle, Converter={StaticResource BoolToVisible}}" />
+            <Border Style="{StaticResource Panel}" Padding="12,6">
+                <StackPanel>
+                    <TextBlock Text="{Binding Empty}" Style="{StaticResource RowText}" FontSize="13" Margin="4,8" TextWrapping="Wrap" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />
+                    <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border x:Name="Row" CornerRadius="6" Padding="4,5" Background="Transparent">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ModPicture40}" Margin="0,0,12,0" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock x:Name="Name" Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Muted}" FontSize="13" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                       Visibility="{Binding HasSubtitle, Converter={StaticResource BoolToVisible}}" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="13" TextWrapping="NoWrap" VerticalAlignment="Center" Margin="12,0"
+                                                   Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisible}}" />
+                                        <ItemsControl Grid.Column="3" ItemsSource="{Binding Buttons}" ItemTemplate="{StaticResource ModButton}" Focusable="False" VerticalAlignment="Center"
+                                                      Visibility="{Binding HasButtons, Converter={StaticResource BoolToVisible}}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Current}" Value="True">
+                                        <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                        <Setter TargetName="Name" Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                    <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource RowBrush}" />
+                                    </Trigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ModSearchView}">
+        <StackPanel Margin="0,0,0,10">
+            <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Visibility="{Binding HasTitle, Converter={StaticResource BoolToVisible}}" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="{Binding Label}" Command="{Binding Search}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                <ComboBox FontSize="14" DockPanel.Dock="Right" DataContext="{Binding Choice}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" MinWidth="140" Margin="8,0,0,0"
+                          ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}"
+                          Visibility="{Binding DataContext.HasChoice, RelativeSource={RelativeSource AncestorType=DockPanel}, Converter={StaticResource BoolToVisible}}" />
+                <TextBox Style="{StaticResource SearchBox}" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding Hint}" AutomationProperties.Name="{Binding Hint}">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Return" Command="{Binding Search}" />
+                    </TextBox.InputBindings>
+                </TextBox>
+            </DockPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ModChoiceView}">
+        <StackPanel Margin="0,0,0,10">
+            <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Visibility="{Binding HasTitle, Converter={StaticResource BoolToVisible}}" />
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <ComboBox FontSize="14" ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" MinWidth="180" AutomationProperties.Name="{Binding Label}" />
+            </StackPanel>
+        </StackPanel>
     </DataTemplate>
 
     <!-- A page a mod adds: the mod says what is on it, Cuetra draws it -->

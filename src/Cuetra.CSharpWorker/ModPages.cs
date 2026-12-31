@@ -3,13 +3,34 @@ using System.Text.Json.Nodes;
 
 namespace Cuetra.Mods;
 
-/// <summary>A button on your page. Pressing it calls OnButton with its Id and Arg.</summary>
-public sealed record Button(string Id, string Label, string? Arg = null, bool Primary = false, string? Confirm = null)
+/// <summary>
+/// A button on your page. Pressing it calls OnButton with its Id and Arg. Give an Icon (play, pause, next,
+/// previous, shuffle, repeat, repeat-one, heart, heart-filled, add, queue, volume, mute, search, device, link,
+/// remove, refresh, music, list, history, star, settings, account) to draw it as that icon, with Label as its
+/// tooltip. Active lights it up, like shuffle being on.
+/// </summary>
+public sealed record Button(string Id, string Label, string? Arg = null, bool Primary = false, string? Confirm = null, string? Icon = null, bool Active = false)
 {
     internal JsonObject ToJson() => new()
     {
-        ["id"] = Id, ["label"] = Label, ["arg"] = Arg, ["primary"] = Primary, ["confirm"] = Confirm,
+        ["id"] = Id, ["label"] = Label, ["arg"] = Arg, ["primary"] = Primary, ["confirm"] = Confirm, ["icon"] = Icon, ["active"] = Active,
     };
+}
+
+/// <summary>A drop-down. Picking a choice calls OnButton with Id, and the choice as Arg.</summary>
+public sealed record Choice(string Id, string Label, IEnumerable<string> Choices, string? Value = null)
+{
+    internal JsonObject ToJson() => new()
+    {
+        ["id"] = Id, ["label"] = Label, ["value"] = Value,
+        ["choices"] = new JsonArray(Choices.Select(c => (JsonNode)JsonValue.Create(c)!).ToArray()),
+    };
+}
+
+/// <summary>A slider. Letting go calls OnButton with Id, and the value as Arg.</summary>
+public sealed record Slider(string Id, string Label, int Value, int Min = 0, int Max = 100, string? Icon = null)
+{
+    internal JsonObject ToJson() => new() { ["id"] = Id, ["label"] = Label, ["value"] = Value, ["min"] = Min, ["max"] = Max, ["icon"] = Icon };
 }
 
 /// <summary>
@@ -31,6 +52,9 @@ public sealed class Page
 
     /// <summary>One line under the title.</summary>
     public string? Text { get; set; }
+
+    /// <summary>While the page is open, Cuetra asks for it again this often, in seconds. Empty: only after a button.</summary>
+    public int? RefreshEvery { get; set; }
 
     /// <summary>A paragraph.</summary>
     public Page Paragraph(string text, string? title = null)
@@ -73,7 +97,150 @@ public sealed class Page
         return this;
     }
 
-    internal JsonObject ToJson() => new() { ["title"] = Title, ["text"] = Text, ["blocks"] = _blocks.DeepClone() };
+    /// <summary>
+    /// What is playing: a picture, a name and two lines. Add a progress bar, control buttons, a slider
+    /// and a drop-down to what this gives back. Empty name: it says Empty instead.
+    /// </summary>
+    public Media Media(string name, string? subtitle = null, string? image = null, string? title = null)
+    {
+        var m = new Media(name, subtitle, image, title);
+        _blocks.Add(m.Json);
+        return m;
+    }
+
+    /// <summary>Tabs. Picking one calls OnButton with Id and the tab's id as Arg; draw what belongs under it.</summary>
+    public Page Tabs(string id, string? selected, params (string Id, string Label)[] tabs)
+    {
+        _blocks.Add(new JsonObject
+        {
+            ["type"] = "tabs", ["id"] = id, ["selected"] = selected,
+            ["tabs"] = new JsonArray(tabs.Select(t => (JsonNode)new JsonObject { ["id"] = t.Id, ["label"] = t.Label }).ToArray()),
+        });
+        return this;
+    }
+
+    /// <summary>A list with pictures, like songs or playlists. Add items to what this gives back.</summary>
+    public ItemList List(string? title = null)
+    {
+        var l = new ItemList(title);
+        _blocks.Add(l.Json);
+        return l;
+    }
+
+    /// <summary>A search box. Enter or its button calls OnButton with buttonId; the words are in Values[name].</summary>
+    public Page Search(string name, string buttonId, string? value = null, string? hint = null, Choice? choice = null, string? title = null)
+    {
+        _blocks.Add(new JsonObject
+        {
+            ["type"] = "search", ["title"] = title, ["name"] = name, ["value"] = value, ["hint"] = hint,
+            ["submit"] = new Button(buttonId, "Search", Primary: true, Icon: "search").ToJson(), ["choice"] = choice?.ToJson(),
+        });
+        return this;
+    }
+
+    /// <summary>A drop-down on its own line.</summary>
+    public Page Choose(Choice choice, string? title = null)
+    {
+        _blocks.Add(new JsonObject { ["type"] = "choice", ["title"] = title, ["choice"] = choice.ToJson() });
+        return this;
+    }
+
+    internal JsonObject ToJson() => new() { ["title"] = Title, ["text"] = Text, ["refresh"] = RefreshEvery, ["blocks"] = _blocks.DeepClone() };
+}
+
+public sealed class Media
+{
+    readonly JsonArray _controls = new();
+
+    internal Media(string name, string? subtitle, string? image, string? title)
+    {
+        Json = new JsonObject { ["type"] = "media", ["title"] = title, ["name"] = name, ["subtitle"] = subtitle, ["image"] = image, ["controls"] = _controls };
+    }
+
+    internal JsonObject Json { get; }
+
+    /// <summary>A smaller line under the subtitle, like the playlist it plays from.</summary>
+    public Media Detail(string? text)
+    {
+        Json["detail"] = text;
+        return this;
+    }
+
+    /// <summary>Where the picture and name lead when clicked, like the song on open.spotify.com.</summary>
+    public Media Link(string? url)
+    {
+        Json["link"] = url;
+        return this;
+    }
+
+    /// <summary>What it says when the name is empty.</summary>
+    public Media Empty(string text)
+    {
+        Json["empty"] = text;
+        return this;
+    }
+
+    /// <summary>A progress bar, in milliseconds. Running moves it along by itself. Dragging it calls OnButton with seekId and the milliseconds as Arg.</summary>
+    public Media Progress(long atMs, long lengthMs, bool running, string? seekId = null)
+    {
+        Json["at"] = atMs;
+        Json["length"] = lengthMs;
+        Json["running"] = running;
+        Json["seek"] = seekId;
+        return this;
+    }
+
+    /// <summary>Buttons under the name, like previous, play and next. Icons look best here.</summary>
+    public Media Controls(params Button[] buttons)
+    {
+        foreach (var b in buttons) _controls.Add(b.ToJson());
+        return this;
+    }
+
+    public Media With(Slider slider)
+    {
+        Json["slider"] = slider.ToJson();
+        return this;
+    }
+
+    public Media With(Choice choice)
+    {
+        Json["choice"] = choice.ToJson();
+        return this;
+    }
+}
+
+public sealed class ItemList
+{
+    readonly JsonArray _items = new();
+
+    internal ItemList(string? title)
+    {
+        Json = new JsonObject { ["type"] = "list", ["title"] = title, ["items"] = _items };
+    }
+
+    internal JsonObject Json { get; }
+
+    /// <summary>What the list says when it has nothing in it.</summary>
+    public ItemList Empty(string text)
+    {
+        Json["empty"] = text;
+        return this;
+    }
+
+    /// <summary>One thing in the list. Current marks it, like the song playing now. Give buttons with .With(...).</summary>
+    public Row Item(string name, string? subtitle = null, string? detail = null, string? image = null, bool current = false)
+    {
+        var row = new Row(Array.Empty<string>());
+        row.Json.Remove("cells");
+        row.Json["name"] = name;
+        row.Json["subtitle"] = subtitle;
+        row.Json["detail"] = detail;
+        row.Json["image"] = image;
+        row.Json["current"] = current;
+        _items.Add(row.Json);
+        return row;
+    }
 }
 
 public sealed class Table

@@ -11,14 +11,18 @@ using System.Text.RegularExpressions;
 /// Cuetra it checks whenever a step runs or the page is drawn, and keeps the sign-in in its data
 /// folder, encrypted for this Windows account (TokenFile).
 /// </summary>
-public class SpotifyMod : CuetraMod
+public partial class SpotifyMod : CuetraMod
 {
     const string RefreshSecret = "refresh";
     const string Dashboard = "https://developer.spotify.com/dashboard";
     static readonly Regex ClientIdPattern = new("^[0-9a-fA-F]{32}$");
 
     /// <summary>The variables kept as globals, so %spotifyTrack% works in any recipe without a step.</summary>
-    static readonly string[] GlobalNames = { "spotifyHasSong", "spotifyTrack", "spotifyArtist", "spotifyAlbum", "spotifyUrl", "spotifyCover", "spotifyPlaying", "spotifyDevice" };
+    static readonly string[] GlobalNames = { "spotifyHasSong", "spotifyTrack", "spotifyArtist", "spotifyAlbum", "spotifyUrl", "spotifyCover", "spotifyPlaying",
+        "spotifyVolume", "spotifyShuffle", "spotifyRepeat", "spotifyPlaylist", "spotifyDevice" };
+
+    /// <summary>Song ending fires this long before the end.</summary>
+    const long EndingMs = 15_000;
 
     SpotifySettings _settings = new();
     SpotifyClient _spotify = null!;
@@ -104,6 +108,7 @@ public class SpotifyMod : CuetraMod
             _spotify.FinishSignIn(code!, signIn.Verifier, signIn.Redirect);
             var me = _spotify.Call(HttpMethod.Get, "/me");
             _settings.Account = (string?)me?["display_name"] is { Length: > 0 } name ? name : (string?)me?["id"] ?? "your account";
+            _settings.UserId = (string?)me?["id"];
             SaveSettings();
             _looked = false;
             Show.Log($"Signed in to Spotify as {_settings.Account}.");
@@ -164,8 +169,11 @@ public class SpotifyMod : CuetraMod
         switch (step.Step)
         {
             case "now-playing":
-                foreach (var (name, value) in NowPlaying.Variables(Now())) step.Set(name, value);
+            {
+                var now = Now();
+                foreach (var (name, value) in Variables(now)) step.Set(name, value);
                 break;
+            }
             case "play":
                 if (Simulate(step, "play")) break;
                 if (Now()?.Playing != true) Play();
@@ -187,7 +195,7 @@ public class SpotifyMod : CuetraMod
                 Previous();
                 break;
             default:
-                base.RunStep(step);
+                if (!RunControl(step)) base.RunStep(step);
                 break;
         }
     }
@@ -224,7 +232,7 @@ public class SpotifyMod : CuetraMod
         FinishSignIn();
         if (!SignedIn) return;
         var now = Now();
-        var vars = NowPlaying.Variables(now);
+        var vars = Variables(now);
         PublishGlobals(vars);
         var before = _last;
         var looked = _looked;
@@ -238,6 +246,51 @@ public class SpotifyMod : CuetraMod
         var playing = now?.Playing ?? false;
         if (playing && !wasPlaying) Show.Trigger("playback-started", vars);
         else if (!playing && wasPlaying) Show.Trigger("playback-paused", vars);
+        if (now is null || before is null) return;
+
+        if (now.Volume != before.Volume && now.Volume is not null)
+            Show.Trigger("volume-changed", With(vars, "spotifyVolumeBefore", before.Volume is { } v ? v : ""));
+        if (now.Device != before.Device && now.Device.Length > 0)
+            Show.Trigger("device-changed", With(vars, "spotifyDeviceBefore", before.Device));
+        if (now.Shuffle != before.Shuffle) Show.Trigger("shuffle-changed", vars);
+        if (now.Repeat != before.Repeat) Show.Trigger("repeat-changed", vars);
+        if (now.ContextUri != before.ContextUri && now.ContextUri.Length > 0) Show.Trigger("playlist-changed", vars);
+        // Once per song: while playing, within the last 15 seconds, of a song long enough to have an end worth marking.
+        if (playing && now.HasSong && now.LengthMs > 2 * EndingMs && now.LengthMs - now.ProgressMs <= EndingMs && _endingSaid != now.Id)
+        {
+            _endingSaid = now.Id;
+            Show.Trigger("song-ending", vars);
+        }
+    }
+
+    string? _endingSaid;
+    readonly Dictionary<string, string> _contextNames = new();
+
+    static Dictionary<string, object?> With(Dictionary<string, object?> vars, string name, object? value) => new(vars) { [name] = value };
+
+    /// <summary>The now playing variables, plus %spotifyPlaylist%: the name of the playlist, album or artist it plays from.</summary>
+    Dictionary<string, object?> Variables(NowPlaying? now)
+    {
+        var vars = NowPlaying.Variables(now);
+        vars["spotifyPlaylist"] = now is null ? "" : ContextName(now);
+        return vars;
+    }
+
+    /// <summary>Looked up once per playlist, album or artist. Empty when Spotify will not say.</summary>
+    string ContextName(NowPlaying now)
+    {
+        if (now.ContextUri.Length == 0) return "";
+        if (_contextNames.TryGetValue(now.ContextUri, out var known)) return known;
+        var id = now.ContextUri.Split(':').Last();
+        var name = now.ContextUri.EndsWith(":collection", StringComparison.Ordinal) ? "Liked Songs"
+            : now.ContextType == "album" ? now.Album
+            : "";
+        if (name.Length == 0 && now.ContextType is "playlist" or "artist")
+        {
+            try { name = (string?)_spotify.Call(HttpMethod.Get, (now.ContextType == "playlist" ? "/playlists/" : "/artists/") + id)?["name"] ?? ""; }
+            catch (ModFailed) { }
+        }
+        return _contextNames[now.ContextUri] = name;
     }
 
     /// <summary>Keeps %spotifyTrack% and friends as globals, writing only what changed. Kept until Cuetra closes.</summary>
@@ -293,7 +346,15 @@ public class SpotifyMod : CuetraMod
             return page;
         }
 
+#if CUETRA_MOD_MEDIA
+        return Player(page);
+#else
         page.Text = $"Signed in as {_settings.Account}.";
+        if (!_spotify.Allows("user-library-read"))
+        {
+            page.Paragraph("This Spotify mod can now play playlists, change the volume, like songs and more. Spotify needs your OK for that once: press Sign in with Spotify.", "New controls");
+            page.Buttons(new Button("sign-in", "Sign in with Spotify", Primary: true));
+        }
         try
         {
             var now = Now();
@@ -318,6 +379,7 @@ public class SpotifyMod : CuetraMod
         page.Buttons(new Button("sign-out", "Sign out", Confirm: "Sign out of Spotify? Spotify steps stop working until you sign in again."),
             new Button("change-app", "Change Spotify app", Confirm: "Sign out and put in another Spotify app's Client ID?"));
         return page;
+#endif
     }
 
     public override string? OnButton(PageCall call)
@@ -362,7 +424,11 @@ public class SpotifyMod : CuetraMod
             case "refresh":
                 return null;
             default:
+#if CUETRA_MOD_MEDIA
+                return PlayerButton(call);
+#else
                 return null;
+#endif
         }
     }
 }

@@ -2,9 +2,9 @@
   // Spotify: copy this folder into UserData/Mods to use it, then open Modded > Spotify.
   "id": "spotify",
   "name": "Spotify",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "RedGear",
-  "description": "Shows what is playing on your Spotify and controls it from recipes: play, pause, skip, and triggers when the song changes. Sign in once on Modded > Spotify. Controlling playback needs Spotify Premium.",
+  "description": "Full control of your Spotify from recipes: play any playlist, album, artist or song, the queue, volume, shuffle, repeat, devices, likes and playlists, with triggers when the song, volume or device changes. Sign in once on Modded > Spotify. Controlling playback needs Spotify Premium.",
   "api": 1,
   // Spotify's icon in Spotify Green on black, as Spotify's design guidelines allow (developer.spotify.com/documentation/design).
   "icon": { "svg": "spotify.svg", "color": "#1ED760", "tile": "#000000" },
@@ -15,13 +15,110 @@
     {
       "id": "now-playing",
       "title": "Get now playing",
-      "description": "Reads what Spotify is playing. Sets %spotifyHasSong% (true or false), %spotifyTrack%, %spotifyArtist%, %spotifyAlbum%, %spotifyUrl%, %spotifyCover%, %spotifyPlaying%, %spotifyProgress%, %spotifyLength%, %spotifyDevice% and %spotifyVolume%."
+      "description": "Reads what Spotify is playing. Sets %spotifyHasSong% (true or false), %spotifyTrack%, %spotifyArtist%, %spotifyAlbum%, %spotifyUrl%, %spotifyCover%, %spotifyPlaying%, %spotifyProgress%, %spotifyLength%, %spotifyRemaining%, %spotifyDevice%, %spotifyVolume%, %spotifyShuffle%, %spotifyRepeat% (off, song or all) and %spotifyPlaylist%."
     },
     { "id": "play", "title": "Play", "description": "Carries on playing where Spotify left off." },
     { "id": "pause", "title": "Pause", "description": "Pauses Spotify." },
     { "id": "toggle", "title": "Play or pause", "description": "Pauses when playing, plays when paused. Sets %spotifyPlaying% to what it is now." },
     { "id": "next", "title": "Next song", "description": "Skips to the next song." },
-    { "id": "previous", "title": "Previous song", "description": "Goes back to the previous song." }
+    { "id": "previous", "title": "Previous song", "description": "Goes back to the previous song." },
+    {
+      "id": "play-item", "title": "Play playlist, album or song",
+      "description": "Plays a playlist, album, artist, song, podcast episode or your Liked Songs, from a Spotify link or by name. Playlists look in yours first. Sets %spotifyPlayedName%, %spotifyPlayedArtist%, %spotifyPlayedUrl% and %spotifyPlayedKind%.",
+      "settings": [
+        { "name": "kind", "label": "What", "type": "choice", "choices": ["Playlist", "Album", "Artist", "Song", "Podcast episode", "Liked Songs"], "default": "Playlist" },
+        { "name": "what", "label": "Link or name", "help": "A Spotify link, or words to search for, like Stream vibes. Not needed for Liked Songs." },
+        { "name": "shuffle", "label": "Shuffle", "type": "choice", "choices": ["Keep as is", "On", "Off"], "default": "Keep as is" },
+        { "name": "start", "label": "Start at song number", "type": "number", "help": "For a playlist, album or Liked Songs. Empty starts at the top." }
+      ]
+    },
+    { "id": "seek", "title": "Jump to time", "description": "Jumps to a time in the song.", "settings": [ { "name": "to", "label": "Time", "required": true, "help": "Like 1:30, or 90 for 90 seconds." } ] },
+    { "id": "skip-seconds", "title": "Skip seconds", "description": "Skips ahead, or back with a minus number.", "settings": [ { "name": "seconds", "label": "Seconds", "type": "number", "default": "15", "help": "Use -15 to go back." } ] },
+    { "id": "restart", "title": "Restart song", "description": "Starts the song from the beginning." },
+    { "id": "volume-set", "title": "Set volume", "description": "Sets Spotify's volume. Sets %spotifyVolume%.", "settings": [ { "name": "volume", "label": "Volume (0 to 100)", "type": "number", "default": "50" } ] },
+    { "id": "volume-change", "title": "Volume up or down", "description": "Turns the volume up, or down with a minus number. Sets %spotifyVolume%.", "settings": [ { "name": "by", "label": "By", "type": "number", "default": "10", "help": "Use -10 to turn it down." } ] },
+    { "id": "mute", "title": "Mute or unmute", "description": "Mutes Spotify, and unmutes it back to the volume it had. Sets %spotifyMuted%.", "settings": [ { "name": "action", "label": "Action", "type": "choice", "choices": ["Toggle", "Mute", "Unmute"], "default": "Toggle" } ] },
+    { "id": "shuffle", "title": "Shuffle", "description": "Turns shuffle on or off. Sets %spotifyShuffle%.", "settings": [ { "name": "action", "label": "Shuffle", "type": "choice", "choices": ["Toggle", "On", "Off"], "default": "Toggle" } ] },
+    { "id": "repeat", "title": "Repeat", "description": "Sets repeat: off, the whole playlist or album, or this song. Sets %spotifyRepeat%.", "settings": [ { "name": "mode", "label": "Repeat", "type": "choice", "choices": ["Next mode", "Off", "All", "Song"], "default": "Next mode" } ] },
+    {
+      "id": "device", "title": "Play on device", "description": "Moves playback to another device, like your phone or a speaker. Sets %spotifyDevice%.",
+      "settings": [
+        { "name": "name", "label": "Device name", "required": true, "help": "As Spotify shows it. Part of the name is enough." },
+        { "name": "play", "label": "Start playing there", "type": "switch", "default": "true" }
+      ]
+    },
+    { "id": "devices", "title": "Get devices", "description": "Lists the devices Spotify can play on. Sets %spotifyDevices%, %spotifyDeviceCount%, %spotifyActiveDevice% and %spotifyDevice1%, %spotifyDevice2% and so on." },
+    {
+      "id": "queue-add", "title": "Add to queue", "description": "Adds a song or podcast episode to play next. Sets %spotifyQueuedName%, %spotifyQueuedArtist% and %spotifyQueuedUrl%.",
+      "settings": [
+        { "name": "what", "label": "Link or name", "required": true, "help": "A Spotify link, or words to search for, like %rawInput%." },
+        { "name": "kind", "label": "What", "type": "choice", "choices": ["Song", "Podcast episode"], "default": "Song" }
+      ]
+    },
+    { "id": "queue-get", "title": "Get queue", "description": "Reads what plays next. Sets %spotifyNextTrack%, %spotifyNextArtist%, %spotifyQueue%, %spotifyQueueCount% and %spotifyQueue1%, %spotifyQueue2% and so on." },
+    {
+      "id": "like", "title": "Like song", "description": "Likes or unlikes a song, saving it in your Liked Songs. Sets %spotifyLiked% and %spotifyLikedTrack%.",
+      "settings": [
+        { "name": "song", "label": "Song", "help": "Empty: the song playing now. Or a Spotify link or words to search for." },
+        { "name": "action", "label": "Action", "type": "choice", "choices": ["Like", "Unlike", "Toggle"], "default": "Like" }
+      ]
+    },
+    { "id": "is-liked", "title": "Is song liked", "description": "Checks if a song is in your Liked Songs. Sets %spotifyLiked% (true or false).", "settings": [ { "name": "song", "label": "Song", "help": "Empty: the song playing now." } ] },
+    {
+      "id": "playlist-add", "title": "Add song to playlist", "description": "Adds a song to one of your playlists. Sets %spotifyPlaylistName% and %spotifyPlaylistUrl%.",
+      "settings": [
+        { "name": "playlist", "label": "Playlist", "required": true, "help": "Its name or Spotify link." },
+        { "name": "song", "label": "Song", "help": "Empty: the song playing now." }
+      ]
+    },
+    {
+      "id": "playlist-remove", "title": "Remove song from playlist", "description": "Takes a song out of one of your playlists.",
+      "settings": [
+        { "name": "playlist", "label": "Playlist", "required": true, "help": "Its name or Spotify link." },
+        { "name": "song", "label": "Song", "help": "Empty: the song playing now." }
+      ]
+    },
+    {
+      "id": "playlist-create", "title": "Create playlist", "description": "Makes a new playlist. Sets %spotifyPlaylistName% and %spotifyPlaylistUrl%.",
+      "settings": [
+        { "name": "name", "label": "Name", "required": true },
+        { "name": "description", "label": "Description" },
+        { "name": "public", "label": "Public", "type": "switch", "default": "false" }
+      ]
+    },
+    {
+      "id": "save-album", "title": "Save album", "description": "Saves an album to your library, or removes it. Sets %spotifyAlbumName%.",
+      "settings": [
+        { "name": "album", "label": "Album", "help": "Empty: the album of the song playing now." },
+        { "name": "action", "label": "Action", "type": "choice", "choices": ["Save", "Remove"], "default": "Save" }
+      ]
+    },
+    {
+      "id": "follow-artist", "title": "Follow artist", "description": "Follows or unfollows an artist. Sets %spotifyArtistName%.",
+      "settings": [
+        { "name": "artist", "label": "Artist", "help": "Empty: the artist of the song playing now." },
+        { "name": "action", "label": "Action", "type": "choice", "choices": ["Follow", "Unfollow"], "default": "Follow" }
+      ]
+    },
+    {
+      "id": "search", "title": "Search Spotify", "description": "Searches Spotify. Sets %spotifyResult% (the first), %spotifyResultArtist%, %spotifyResultUrl%, %spotifyResults%, %spotifyResultCount% and %spotifyResult1%, %spotifyResult2% and so on.",
+      "settings": [
+        { "name": "words", "label": "Search for", "required": true },
+        { "name": "kind", "label": "What", "type": "choice", "choices": ["Song", "Album", "Artist", "Playlist", "Podcast episode"], "default": "Song" },
+        { "name": "count", "label": "How many (1 to 10)", "type": "number", "default": "5" }
+      ]
+    },
+    { "id": "song-info", "title": "Get song info", "description": "Reads a song's details. Sets %spotifyInfoTrack%, %spotifyInfoArtist%, %spotifyInfoAlbum%, %spotifyInfoLength%, %spotifyInfoUrl% and %spotifyInfoCover%.", "settings": [ { "name": "song", "label": "Song", "required": true, "help": "A Spotify link, or words to search for." } ] },
+    { "id": "playlists", "title": "Get my playlists", "description": "Lists your playlists. Sets %spotifyPlaylists%, %spotifyPlaylistCount% and %spotifyPlaylist1%, %spotifyPlaylist2% and so on." },
+    { "id": "recent", "title": "Get recently played", "description": "Reads the songs you played last. Sets %spotifyLastTrack%, %spotifyLastArtist%, %spotifyRecent%, %spotifyRecentCount% and %spotifyRecent1%, %spotifyRecent2% and so on.", "settings": [ { "name": "count", "label": "How many (1 to 50)", "type": "number", "default": "5" } ] },
+    {
+      "id": "top", "title": "Get top songs or artists", "description": "Reads what you play most. Sets %spotifyTop%, %spotifyTopCount% and %spotifyTop1%, %spotifyTop2% and so on.",
+      "settings": [
+        { "name": "kind", "label": "What", "type": "choice", "choices": ["Songs", "Artists"], "default": "Songs" },
+        { "name": "period", "label": "Over", "type": "choice", "choices": ["Last 4 weeks", "Last 6 months", "All time"], "default": "Last 6 months" },
+        { "name": "count", "label": "How many (1 to 50)", "type": "number", "default": "5" }
+      ]
+    }
   ],
   "triggers": [
     {
@@ -41,9 +138,15 @@
       "title": "Playback paused",
       "description": "Spotify was paused or stopped.",
       "variables": ["spotifyTrack", "spotifyArtist", "spotifyAlbum", "spotifyUrl", "spotifyCover", "spotifyDevice"]
-    }
+    },
+    { "id": "volume-changed", "title": "Volume changed", "description": "Spotify's volume changed, from Cuetra or anywhere else.", "variables": ["spotifyVolume", "spotifyVolumeBefore", "spotifyTrack", "spotifyDevice"] },
+    { "id": "device-changed", "title": "Device changed", "description": "Spotify moved to another device.", "variables": ["spotifyDevice", "spotifyDeviceBefore", "spotifyTrack", "spotifyPlaying"] },
+    { "id": "shuffle-changed", "title": "Shuffle changed", "description": "Shuffle was turned on or off.", "variables": ["spotifyShuffle", "spotifyTrack", "spotifyPlaylist"] },
+    { "id": "repeat-changed", "title": "Repeat changed", "description": "Repeat changed to off, all or song.", "variables": ["spotifyRepeat", "spotifyTrack", "spotifyPlaylist"] },
+    { "id": "playlist-changed", "title": "Playlist changed", "description": "Spotify started playing from another playlist, album or artist.", "variables": ["spotifyPlaylist", "spotifyContextType", "spotifyContextUrl", "spotifyTrack", "spotifyArtist"] },
+    { "id": "song-ending", "title": "Song ending", "description": "The song playing has 15 seconds left. Once per song.", "variables": ["spotifyTrack", "spotifyArtist", "spotifyRemaining", "spotifyUrl", "spotifyCover", "spotifyPlaylist"] }
   ],
   "pages": [
-    { "id": "spotify", "title": "Spotify", "description": "Sign in, and see and control what is playing.", "words": "music song player now playing skip pause" }
+    { "id": "spotify", "title": "Spotify", "description": "Sign in, and see and control what is playing.", "words": "music song player now playing skip pause playlist queue volume shuffle" }
   ]
 }

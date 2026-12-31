@@ -14,6 +14,19 @@ public sealed class NowPlaying
     public bool Playing { get; init; }
     public string Device { get; init; } = "";
     public int? Volume { get; init; }
+    public string DeviceId { get; init; } = "";
+    public string Uri { get; init; } = "";
+    public string AlbumUri { get; init; } = "";
+    public string ArtistUri { get; init; } = "";
+    public bool Shuffle { get; init; }
+
+    /// <summary>off, song or all: Spotify's off, track and context.</summary>
+    public string Repeat { get; init; } = "off";
+
+    /// <summary>What it plays from: a playlist, album or artist URI. Empty when playing single songs.</summary>
+    public string ContextUri { get; init; } = "";
+    public string ContextType { get; init; } = "";
+    public string ContextUrl { get; init; } = "";
 
     public bool HasSong => Id.Length > 0;
 
@@ -41,6 +54,15 @@ public sealed class NowPlaying
             Playing = (bool?)player["is_playing"] ?? false,
             Device = (string?)device?["name"] ?? "",
             Volume = (int?)device?["volume_percent"],
+            DeviceId = (string?)device?["id"] ?? "",
+            Uri = (string?)item?["uri"] ?? "",
+            AlbumUri = episode ? (string?)item?["show"]?["uri"] ?? "" : (string?)item?["album"]?["uri"] ?? "",
+            ArtistUri = episode ? "" : (string?)(item?["artists"] as JArray)?.FirstOrDefault()?["uri"] ?? "",
+            Shuffle = (bool?)player["shuffle_state"] ?? false,
+            Repeat = (string?)player["repeat_state"] switch { "track" => "song", "context" => "all", _ => "off" },
+            ContextUri = (string?)player["context"]?["uri"] ?? "",
+            ContextType = (string?)player["context"]?["type"] ?? "",
+            ContextUrl = (string?)player["context"]?["external_urls"]?["spotify"] ?? "",
         };
     }
 
@@ -60,6 +82,13 @@ public sealed class NowPlaying
         ["spotifyLengthMs"] = now?.LengthMs ?? 0,
         ["spotifyDevice"] = now?.Device ?? "",
         ["spotifyVolume"] = now?.Volume is { } v ? v : "",
+        ["spotifyShuffle"] = now?.Shuffle ?? false,
+        ["spotifyRepeat"] = now?.Repeat ?? "off",
+        ["spotifyRemaining"] = Clock(Math.Max(0, (now?.LengthMs ?? 0) - (now?.ProgressMs ?? 0))),
+        ["spotifyRemainingMs"] = Math.Max(0, (now?.LengthMs ?? 0) - (now?.ProgressMs ?? 0)),
+        ["spotifyTrackUri"] = now?.Uri ?? "",
+        ["spotifyContextType"] = now?.ContextType ?? "",
+        ["spotifyContextUrl"] = now?.ContextUrl ?? "",
     };
 
     /// <summary>Like 3:07, or 1:02:45 for long episodes.</summary>

@@ -221,7 +221,7 @@ Calls run one at a time, so a mod never needs locks. Throw `ModFailed("what went
 
 #### Working on older Cuetras
 
-`tick` and `Secrets` are newer than the mod system. A Cuetra that has them compiles your mod with `#if` symbols for each: `CUETRA_MOD_TICK` and `CUETRA_MOD_SECRETS`. Put code that uses them inside `#if`, with a fallback in `#else`, and the same mod runs on an older Cuetra too. Without a fallback, an older Cuetra says the mod needs a newer Cuetra. The Spotify mod does this: on an older Cuetra it checks Spotify when a step runs or its page is drawn, and keeps its sign-in in its data folder, encrypted with Windows (`mods/spotify/TokenFile.cs`).
+`tick` and `Secrets` are newer than the mod system. A Cuetra that has them compiles your mod with `#if` symbols for each: `CUETRA_MOD_TICK` and `CUETRA_MOD_SECRETS`, and `CUETRA_MOD_MEDIA` for the live page parts below. Put code that uses them inside `#if`, with a fallback in `#else`, and the same mod runs on an older Cuetra too. Without a fallback, an older Cuetra says the mod needs a newer Cuetra. The Spotify mod does this: on an older Cuetra it checks Spotify when a step runs or its page is drawn, and keeps its sign-in in its data folder, encrypted with Windows (`mods/spotify/TokenFile.cs`).
 
 ```csharp
 #if CUETRA_MOD_TICK
@@ -249,6 +249,33 @@ page.Paragraph("Vouchers run out after 24 hours.", "How it works");
 ```
 
 A table shows up to 500 rows. A button with `Primary: true` uses the accent color, and one with `Confirm` asks first.
+
+Pages can also be live, like a media player. The Spotify mod's page (`mods/spotify/Player.cs`) uses all of these:
+
+```csharp
+page.RefreshEvery = 4;   // asked for again every 4 seconds while it is open
+page.Media("Feel It", "Ada", "https://i.scdn.co/image/...")
+    .Detail("Moods · from Stream vibes")
+    .Link("https://open.spotify.com/track/...")
+    .Progress(65000, 200000, running: true, seekId: "seek")
+    .Controls(new Button("previous", "Previous song", Icon: "previous"),
+              new Button("toggle", "Pause", Primary: true, Icon: "pause"),
+              new Button("shuffle", "Shuffle is on", Icon: "shuffle", Active: true))
+    .With(new Slider("volume", "Volume", 40, Icon: "volume"))
+    .With(new Choice("device", "Play on", new[] { "Desk PC", "Phone" }, "Desk PC"));
+page.Tabs("tab", "playlists", ("queue", "Up next"), ("playlists", "Playlists"));
+page.List().Empty("No playlists yet.")
+    .Item("Stream vibes", "12 songs", image: "https://...", current: true)
+    .With(new Button("play", "Play Stream vibes", Arg: "spotify:playlist:...", Icon: "play"));
+page.Search("words", "search", hint: "Search songs", choice: new Choice("kind", "What", new[] { "Songs", "Albums" }));
+page.Choose(new Choice("quality", "Quality", new[] { "High", "Low" }));
+```
+
+- A button with an `Icon` is drawn as that icon, with its label as the tooltip. The icons: play, pause, next, previous, shuffle, repeat, repeat-one, heart, heart-filled, add, queue, volume, mute, search, device, link, remove, refresh, music, list, history, star, settings, account. `Active: true` lights it up.
+- Dragging the progress bar calls `OnButton` with the seek id and the milliseconds as `Arg`. Letting go of a slider sends its value as `Arg`, picking in a drop-down sends the choice, and picking a tab sends the tab's id. A search sends its words in `Value(name)` and the drop-down beside it in `Value(its id)`.
+- The progress bar moves by itself while `running` is true. A refresh never pulls back a slider being moved, and keeps what was typed in a search or form.
+- Pictures and links must be web addresses (https). Anything else is left out.
+- These parts need a Cuetra with `CUETRA_MOD_MEDIA`. Put the page that uses them inside `#if CUETRA_MOD_MEDIA` with a plainer page in `#else`, like the Spotify mod does.
 
 ## Mod contract v1
 

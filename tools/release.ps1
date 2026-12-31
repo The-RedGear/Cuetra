@@ -20,6 +20,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Version,
     # A text or Markdown file with what changed. GitHub shows it on the release and Cuetra shows it in Update Cuetra.
+    # Left out: the version's section of CHANGELOG.md, which is the usual way.
     [string]$Notes,
     [switch]$Publish,
     [switch]$DryRun,
@@ -55,6 +56,30 @@ function Test-Newer([string]$next, [string]$now) {
     return $false
 }
 if ($Publish -and $DryRun) { throw 'Use -Publish or -DryRun, not both.' }
+
+# CHANGELOG.md keeps every update. Its "## <version>" section is the release notes unless -Notes says otherwise,
+# and on release its "Not released yet." line becomes "Released <date>." in the Version commit.
+$changelog = [IO.Path]::Combine($root, 'CHANGELOG.md')
+$notReleased = 'Not released yet.'
+function Get-ChangelogSection([string]$version) {
+    if (-not [IO.File]::Exists($changelog)) { return $null }
+    $text = [IO.File]::ReadAllText($changelog).Replace("`r`n", "`n")
+    $m = [regex]::Match($text, "(?ms)^## $([regex]::Escape($version))[ \t]*\n(.*?)(?=^## |\z)")
+    if (-not $m.Success) { return $null }
+    $body = ($m.Groups[1].Value.Split("`n") | Where-Object { $_.Trim() -ne $notReleased -and $_.Trim() -notmatch '^Released ' }) -join "`n"
+    if ($body.Trim().Length -eq 0) { return $null }
+    return $body.Trim()
+}
+if (-not $Notes) {
+    $section = Get-ChangelogSection $Version
+    if ($section) {
+        $Notes = [IO.Path]::Combine([IO.Path]::GetTempPath(), "cuetra-notes-$Version.md")
+        [IO.File]::WriteAllText($Notes, $section, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host "Release notes: the $Version section of CHANGELOG.md."
+    } elseif ($Publish) {
+        throw "CHANGELOG.md has no ""## $Version"" section with what changed. Add one (or pass -Notes), so streamers see it in Cuetra updates."
+    }
+}
 if ($Publish -and -not $Notes) { throw 'A published release needs -Notes with what changed, so streamers see it in Update Cuetra.' }
 if ($Notes -and -not [IO.File]::Exists($Notes)) { throw "The notes file was not found: $Notes" }
 
@@ -185,8 +210,16 @@ catch {
 
 if ($DryRun) { Write-Host 'Dry run: nothing in the repo changed.'; return }
 
-if (-not $sameAsCurrent) {
-    Invoke-Git add -- Directory.Build.props
+$datedLog = $false
+if ([IO.File]::Exists($changelog)) {
+    $log = [IO.File]::ReadAllText($changelog)
+    $released = 'Released ' + (Get-Date).ToString('d MMMM yyyy', [Globalization.CultureInfo]::InvariantCulture) + '.'
+    $dated = [regex]::Replace($log, "(?m)^(## $([regex]::Escape($Version))[ \t]*\r?\n\r?\n)$([regex]::Escape($notReleased))", { param($x) $x.Groups[1].Value + $released })
+    if ($dated -ne $log) { [IO.File]::WriteAllText($changelog, $dated, (New-Object System.Text.UTF8Encoding($false))); $datedLog = $true }
+}
+if (-not $sameAsCurrent -or $datedLog) {
+    if (-not $sameAsCurrent) { Invoke-Git add -- Directory.Build.props }
+    if ($datedLog) { Invoke-Git add -- CHANGELOG.md }
     Invoke-Git commit -m "Version $Version"
     Write-Host "Committed Version $Version."
 }

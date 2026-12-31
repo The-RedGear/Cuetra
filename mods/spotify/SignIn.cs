@@ -10,7 +10,14 @@ using System.Security.Cryptography;
 /// </summary>
 public sealed class SignIn : IDisposable
 {
-    public const string Scopes = "user-read-playback-state user-modify-playback-state user-read-currently-playing";
+    /// <summary>
+    /// Everything the mod's steps use. Adding one here means streamers sign in once more, and the
+    /// steps that need it say so (SpotifyClient.SignInAgain) until they do.
+    /// </summary>
+    public const string Scopes = "user-read-playback-state user-modify-playback-state user-read-currently-playing"
+        + " playlist-read-private playlist-modify-private playlist-modify-public"
+        + " user-library-read user-library-modify user-follow-read user-follow-modify"
+        + " user-read-recently-played user-top-read";
     static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
 
     readonly TcpListener _listener;

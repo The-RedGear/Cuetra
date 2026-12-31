@@ -60,6 +60,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         AddCode = new RelayCommand(() => AddLayer(NewCode()));
         AddFolder = new RelayCommand(AddProjectFolder);
         AddPage = new RelayCommand(AddWebPage);
+        AddPictureLink = new RelayCommand(AddLinkedPicture);
 
         Tools =
         [
@@ -553,6 +554,22 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     public RelayCommand AddCode { get; }
     public RelayCommand AddFolder { get; }
     public RelayCommand AddPage { get; }
+    public RelayCommand AddPictureLink { get; }
+
+    /// <summary>A picture from a web address or a variable, like %spotifyCover%: it changes when the variable does.</summary>
+    void AddLinkedPicture()
+    {
+        var ask = new PromptDialog("Add a picture from an address", "Address or variable, like %spotifyCover%", "", "Add",
+            t => CanvasStore.IsPictureAddress(t?.Trim()) ? null : "Type a whole address starting with https://, or a variable like %spotifyCover%.");
+        _ui.ShowDialog(ask);
+        if (!ask.Accepted) return;
+        var address = ask.Text.Trim();
+        AddLayer(new CanvasLayer
+        {
+            Kind = CanvasKinds.Picture, Name = address.StartsWith('%') ? address.Trim('%') : "Picture", Url = address, Fit = "cover",
+            W = 400, H = 400, X = Math.Round(CenterX - 200), Y = Math.Round(CenterY - 200),
+        });
+    }
 
     internal void DeleteLayer(string? id = null)
     {

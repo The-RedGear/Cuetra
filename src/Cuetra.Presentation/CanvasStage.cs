@@ -336,7 +336,7 @@ public sealed partial class CanvasesPage
             nameof(IsText), nameof(IsShape), nameof(IsMedia), nameof(IsVisualMedia), nameof(IsPlayable), nameof(IsCode), nameof(IsFolder), nameof(IsPage), nameof(IsWidgetLayer), nameof(PickedWidgetText), nameof(PickedWidgetThere),
             nameof(LayerText), nameof(TextProblem), nameof(TextPreview), nameof(Font), nameof(FontSize), nameof(Bold), nameof(Italic), nameof(AlignIndex), nameof(Shadow),
             nameof(IsEllipse), nameof(Corner), nameof(BorderWidth), nameof(MediaName), nameof(FitIndex), nameof(Loop), nameof(Muted), nameof(Volume),
-            nameof(Html), nameof(Css), nameof(Js), nameof(FolderPath), nameof(StartPage), nameof(PageUrl), nameof(SelectionTag), nameof(StageCursor),
+            nameof(Html), nameof(Css), nameof(Js), nameof(FolderPath), nameof(StartPage), nameof(PageUrl), nameof(PictureUrl), nameof(IsPicture), nameof(HasMediaFile), nameof(SelectionTag), nameof(StageCursor),
             nameof(LayerTint), nameof(LayerGlyphText), nameof(LayerGlyphPath), nameof(KeepRatio),
         })
             Raise(n);
@@ -427,6 +427,8 @@ public sealed partial class CanvasesPage
     public bool IsCode => Selected?.Kind == CanvasKinds.Code;
     public bool IsFolder => Selected?.Kind == CanvasKinds.Folder;
     public bool IsPage => Selected?.Kind == CanvasKinds.Page;
+    public bool IsPicture => Selected?.Kind == CanvasKinds.Picture;
+    public bool HasMediaFile => Selected?.File is { Length: > 0 };
 
     public string LayerText { get => Selected?.Text ?? ""; set => EditLayer(l => l.Text = value ?? "", "text"); }
 
@@ -516,6 +518,21 @@ public sealed partial class CanvasesPage
         {
             if (!CanvasStore.IsWebAddress(value)) { Message = "Type a whole address, starting with https://"; return; }
             EditLayer(l => l.Url = value.Trim(), "url");
+        }
+    }
+
+    /// <summary>
+    /// A picture from a web address instead of a file. Takes %variables%, so %spotifyCover% shows the cover
+    /// playing now and changes with the song. Empty goes back to the file. The file wins when there is one.
+    /// </summary>
+    public string PictureUrl
+    {
+        get => Selected?.Url ?? "";
+        set
+        {
+            value = (value ?? "").Trim();
+            if (value.Length > 0 && !CanvasStore.IsPictureAddress(value)) { Message = "Type a whole address starting with https://, or a variable like %spotifyCover%."; return; }
+            EditLayer(l => l.Url = value.Length == 0 ? null : value, "url");
         }
     }
 

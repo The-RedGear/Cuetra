@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text.Json;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Mods;
 
@@ -301,6 +303,14 @@ public sealed class ModPageView : PageViewModel, IPageMenu
     public string PageId => _def.Id;
 
     public ObservableCollection<object> Blocks { get; } = new();
+
+    /// <summary>What each block was drawn from, so a refresh redraws only what changed.</summary>
+    readonly List<string> _keys = new();
+    int? _refresh;
+    TimeSpan _sinceLoad;
+    int _loads;
+    int _shown;
+
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public bool IsProblem { get => _isProblem; private set => Set(ref _isProblem, value); }
     public bool IsLoading { get => _loading; private set => Set(ref _loading, value); }
@@ -321,9 +331,28 @@ public sealed class ModPageView : PageViewModel, IPageMenu
     {
         IsShowing = true;
         _ = LoadAsync();
+        _ = TickWhileShownAsync(++_shown);
     }
 
     public override void OnHidden() => IsShowing = false;
+
+    /// <summary>Once a second while the page is open: progress bars move, and the page is asked for again when the mod said so.</summary>
+    async Task TickWhileShownAsync(int shown)
+    {
+        while (IsShowing && shown == _shown)
+        {
+            await Task.Delay(1000).ConfigureAwait(false);
+            if (!IsShowing || shown != _shown) return;
+            _ui.Post(() => Tick(TimeSpan.FromSeconds(1)));
+        }
+    }
+
+    internal void Tick(TimeSpan elapsed)
+    {
+        foreach (var media in Blocks.OfType<ModMediaView>()) media.Tick(elapsed);
+        _sinceLoad += elapsed;
+        if (_refresh is { } every && _sinceLoad >= TimeSpan.FromSeconds(every) && _loads == 0) _ = LoadAsync(keep: true);
+    }
 
     void Show(string? message, bool problem)
     {
@@ -331,34 +360,79 @@ public sealed class ModPageView : PageViewModel, IPageMenu
         IsProblem = problem && message is not null;
     }
 
-    /// <summary>Asks the mod for the page and draws it. A mod that is off or broken says so instead.</summary>
-    public async Task LoadAsync()
+    /// <summary>
+    /// Asks the mod for the page and draws it. A mod that is off or broken says so instead. Keep: a timed
+    /// refresh, which leaves forms with what was typed; otherwise (after a button) forms start empty again.
+    /// </summary>
+    public async Task LoadAsync(bool keep = false)
     {
-        IsLoading = true;
+        _loads++;
+        _sinceLoad = TimeSpan.Zero;
+        // Loading... only before anything is drawn: a page that refreshes itself must not blink.
+        IsLoading = Blocks.Count == 0;
         try
         {
             var page = await _host.Mods.PageAsync(_modId, _def.Id);
             _title = page.Title;
             _text = page.Text;
+            _refresh = page.Refresh;
             Raise(nameof(Title));
             Raise(nameof(Subtitle));
-            Blocks.Clear();
-            foreach (var b in page.Blocks) Blocks.Add(Block(b));
+            Draw(page.Blocks, freshForms: !keep);
             if (IsProblem) Show(null, false);
         }
         catch (ModProblem ex)
         {
             Blocks.Clear();
+            _keys.Clear();
             Show(char.ToUpperInvariant(ex.Message[0]) + ex.Message[1..], true);
         }
         finally
         {
+            _loads--;
+            _sinceLoad = TimeSpan.Zero;
             IsLoading = false;
+        }
+    }
+
+    /// <summary>
+    /// Puts the page's blocks on screen. A block that did not change stays as it is, and live ones
+    /// (what is playing, tabs, search) take the new values in place, so a slider being dragged or words
+    /// being typed are never swept away by a refresh.
+    /// </summary>
+    void Draw(IReadOnlyList<ModBlock> blocks, bool freshForms)
+    {
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var b = blocks[i];
+            var key = JsonSerializer.Serialize(b, b.GetType());
+            if (i < Blocks.Count)
+            {
+                if (_keys[i] == key && !(freshForms && Blocks[i] is ModFormView)) continue;
+                _keys[i] = key;
+                if (Blocks[i] is ILiveBlock live && live.Update(b)) continue;
+                Blocks[i] = Block(b);
+            }
+            else
+            {
+                Blocks.Add(Block(b));
+                _keys.Add(key);
+            }
+        }
+        while (Blocks.Count > blocks.Count)
+        {
+            Blocks.RemoveAt(Blocks.Count - 1);
+            _keys.RemoveAt(_keys.Count - 1);
         }
     }
 
     object Block(ModBlock b) => b switch
     {
+        ModMediaBlock m => new ModMediaView(m, this),
+        ModTabsBlock t => new ModTabsView(t, this),
+        ModListBlock l => new ModListView(l.Title, l.Items.Select(i => new ModItemView(i.Name, i.Subtitle, i.Detail, i.Image, i.Buttons.Select(Button).ToList(), i.Current)).ToList(), l.Empty),
+        ModSearchBlock sb => new ModSearchView(sb, this),
+        ModChoiceBlock c => new ModChoiceView(c.Title, c.Choice, this, sends: true),
         ModTextBlock t => new ModTextView(t.Title, t.Text),
         ModStatsBlock s => new ModStatsView(s.Title, s.Items),
         ModTableBlock t => new ModTableView(t.Title, t.Columns, t.Rows.Select(r => new ModRowView(r.Cells, r.Buttons.Select(Button).ToList(), t.Columns.Count)).ToList(), t.Empty),
@@ -373,12 +447,23 @@ public sealed class ModPageView : PageViewModel, IPageMenu
         return new ModFormView(f.Title, fields, Button(f.Submit, fields));
     }
 
-    ModButtonView Button(ModButton b) => Button(b, null);
+    internal ModButtonView Button(ModButton b) => Button(b, null);
 
     ModButtonView Button(ModButton b, IReadOnlyList<ModFieldView>? fields) =>
-        new(b.Label, b.Primary, new AsyncCommand(_ => PressAsync(b, fields), ex => Show(ex.Message, true)));
+        new(b.Label, b.Primary, new AsyncCommand(_ => PressAsync(b, fields), ex => Show(ex.Message, true)), ModIconGlyphs.For(b.Icon), b.Active);
 
-    internal async Task PressAsync(ModButton b, IReadOnlyList<ModFieldView>? fields)
+    internal Task PressAsync(ModButton b, IReadOnlyList<ModFieldView>? fields) =>
+        PressAsync(b, (fields ?? Array.Empty<ModFieldView>()).ToDictionary(f => f.Name, f => f.Result, StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>A slider let go, a drop-down picked, a tab chosen or a search sent: the same as a button, with what was picked as Arg.</summary>
+    internal Task SendAsync(string id, string? arg, Dictionary<string, string>? values = null) =>
+        PressAsync(new ModButton(id, id, arg), values ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+
+    internal void Failed(Exception ex) => Show(ex.Message, true);
+
+    internal void OpenLink(string url) => _ui.OpenUrl(url);
+
+    internal async Task PressAsync(ModButton b, Dictionary<string, string> values)
     {
         if (b.Confirm is { Length: > 0 } confirm)
         {
@@ -386,7 +471,6 @@ public sealed class ModPageView : PageViewModel, IPageMenu
             _ui.ShowDialog(ask);
             if (!ask.Accepted) return;
         }
-        var values = (fields ?? Array.Empty<ModFieldView>()).ToDictionary(f => f.Name, f => f.Result, StringComparer.OrdinalIgnoreCase);
         ModActionResult result;
         try { result = await _host.Mods.ActionAsync(_modId, _def.Id, b.Id, b.Arg, values); }
         catch (ModProblem ex) { result = new ModActionResult(ex.Message, true); }
@@ -407,9 +491,416 @@ public sealed record ModStatsView(string? Title, IReadOnlyList<ModStat> Items)
     public bool HasTitle => Title is { Length: > 0 };
 }
 
-public sealed record ModButtonView(string Label, bool Primary, AsyncCommand Command)
+/// <summary>A mod button. With a Glyph it is drawn as an icon, its Label as the tooltip; Active lights it up.</summary>
+public sealed record ModButtonView(string Label, bool Primary, AsyncCommand Command, string? Glyph = null, bool Active = false)
+{
+    public bool HasGlyph => Glyph is not null;
+    public bool IsPrimaryWords => Primary && !HasGlyph;
+    public bool IsPlainWords => !Primary && !HasGlyph;
+    public bool IsPrimaryIcon => Primary && HasGlyph;
+    public bool IsPlainIcon => !Primary && HasGlyph;
+    public override string ToString() => Label;
+}
+
+/// <summary>The icon names from ModIcons, in Cuetra's icon font.</summary>
+public static class ModIconGlyphs
+{
+    static readonly Dictionary<string, string> Map = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["play"] = "\uE768", ["pause"] = "\uE769", ["next"] = "\uE893", ["previous"] = "\uE892",
+        ["shuffle"] = "\uE8B1", ["repeat"] = "\uE8EE", ["repeat-one"] = "\uE8ED",
+        ["heart"] = "\uEB51", ["heart-filled"] = "\uEB52", ["add"] = "\uE710", ["queue"] = "\uE8FD",
+        ["volume"] = "\uE767", ["mute"] = "\uE74F", ["search"] = "\uE721", ["device"] = "\uE772",
+        ["link"] = "\uE71B", ["remove"] = "\uE74D", ["refresh"] = "\uE72C", ["music"] = "\uE8D6",
+        ["list"] = "\uE8FD", ["history"] = "\uE81C", ["star"] = "\uE734", ["settings"] = "\uE713", ["account"] = "\uE77B",
+    };
+
+    public static IReadOnlyCollection<string> Names => Map.Keys;
+
+    public static string? For(string? icon) => icon is not null && Map.TryGetValue(icon, out var g) ? g : null;
+}
+
+/// <summary>A mod page block that takes a refreshed copy of itself in place. False: draw it again instead.</summary>
+interface ILiveBlock
+{
+    bool Update(ModBlock block);
+}
+
+/// <summary>
+/// What is playing on a mod page: picture, name, lines, a progress bar that moves by itself and can be
+/// dragged, control buttons, a slider (like volume) and a drop-down (like the device).
+/// </summary>
+public sealed class ModMediaView : ObservableObject, ILiveBlock
+{
+    readonly ModPageView _page;
+    ModMediaBlock _block;
+    IReadOnlyList<ModButtonView> _controls = Array.Empty<ModButtonView>();
+
+    internal ModMediaView(ModMediaBlock block, ModPageView page)
+    {
+        _page = page;
+        _block = block;
+        OpenLink = new RelayCommand(() => { if (_block.Link is { } url) _page.OpenLink(url); });
+        Progress = new ModSliderView("Position", null, 0, 1, 0, true, page, block.SeekId);
+        Apply(block);
+    }
+
+    public string? Title => _block.Title;
+    public bool HasTitle => Title is { Length: > 0 };
+    public string Name => _block.Name;
+    public bool HasName => Name.Length > 0;
+    public string Empty => _block.Empty ?? "Nothing is playing.";
+    public string? Subtitle => _block.Subtitle;
+    public bool HasSubtitle => Subtitle is { Length: > 0 };
+    public string? Detail => _block.Detail;
+    public bool HasDetail => Detail is { Length: > 0 };
+    public string? Image => _block.Image;
+    public bool HasImage => Image is not null;
+    public bool HasLink => _block.Link is not null;
+    public RelayCommand OpenLink { get; }
+
+    public ModSliderView Progress { get; }
+    public bool HasProgress => _block.LengthMs > 0;
+    public IReadOnlyList<ModButtonView> Controls { get => _controls; private set => Set(ref _controls, value); }
+    public bool HasControls => Controls.Count > 0;
+
+    ModSliderView? _slider;
+    public ModSliderView? Slider { get => _slider; private set => Set(ref _slider, value); }
+    public bool HasSlider => Slider is not null;
+
+    ModChoiceView? _choice;
+    public ModChoiceView? Choice { get => _choice; private set => Set(ref _choice, value); }
+    public bool HasChoice => Choice is { HasChoices: true };
+
+    public bool Update(ModBlock block)
+    {
+        if (block is not ModMediaBlock m) return false;
+        Apply(m);
+        return true;
+    }
+
+    void Apply(ModMediaBlock m)
+    {
+        var old = _block;
+        _block = m;
+        Progress.SeekId = m.SeekId;
+        Progress.Take(m.AtMs / 1000.0, 0, m.LengthMs / 1000.0, m.Running);
+        if (m.Slider is { } s)
+        {
+            if (Slider?.Id == s.Id) Slider.Take(s.Value, s.Min, s.Max, false);
+            else Slider = new ModSliderView(s.Label, ModIconGlyphs.For(s.Icon), s.Value, s.Max, s.Min, false, _page, s.Id);
+        }
+        else Slider = null;
+        if (m.Choice is { } c)
+        {
+            if (Choice?.Id == c.Id) Choice.Take(c);
+            else Choice = new ModChoiceView(null, c, _page, sends: true);
+        }
+        else Choice = null;
+        if (!ReferenceEquals(old, m) || Controls.Count == 0)
+            Controls = m.Controls.Select(_page.Button).ToList();
+        foreach (var n in new[] { nameof(Title), nameof(HasTitle), nameof(Name), nameof(HasName), nameof(Empty), nameof(Subtitle), nameof(HasSubtitle),
+            nameof(Detail), nameof(HasDetail), nameof(Image), nameof(HasImage), nameof(HasLink), nameof(HasProgress), nameof(HasControls),
+            nameof(HasSlider), nameof(HasChoice) }) Raise(n);
+    }
+
+    internal void Tick(TimeSpan elapsed) => Progress.Tick(elapsed);
+
+    public override string ToString() => Name;
+}
+
+/// <summary>
+/// A slider on a mod page. Moving it sends its value a moment after it stops moving. A refresh does not
+/// pull it back while it is being moved. A time slider (a progress bar) counts seconds and moves by itself while Running.
+/// </summary>
+public sealed class ModSliderView : ObservableObject
+{
+    /// <summary>How long a slider waits after the last move before it sends.</summary>
+    internal static TimeSpan SendDelay = TimeSpan.FromMilliseconds(350);
+
+    /// <summary>After a move, a refresh leaves the slider alone this long, so it does not jump back before the mod has caught up.</summary>
+    internal static readonly TimeSpan Hold = TimeSpan.FromSeconds(2.5);
+
+    readonly ModPageView _page;
+    double _value, _min, _max;
+    bool _running;
+    DateTime _moved = DateTime.MinValue;
+    int _version;
+
+    internal ModSliderView(string label, string? glyph, double value, double max, double min, bool isTime, ModPageView page, string? id)
+    {
+        Label = label;
+        Glyph = glyph;
+        IsTime = isTime;
+        _page = page;
+        Id = id;
+        _value = value;
+        _min = min;
+        _max = max;
+    }
+
+    public string Label { get; }
+    public string? Glyph { get; }
+    public bool HasGlyph => Glyph is not null;
+    public bool IsTime { get; }
+    internal string? Id { get; private set; }
+    internal string? SeekId { get => Id; set => Id = value; }
+
+    /// <summary>Can it be moved: only when the mod listens.</summary>
+    public bool CanMove => Id is not null;
+
+    public double Min => _min;
+    public double Max => _max;
+
+    /// <summary>The last send, for tests.</summary>
+    internal Task? Pending { get; private set; }
+
+    public double Value
+    {
+        get => _value;
+        set
+        {
+            value = Math.Clamp(value, _min, Math.Max(_min, _max));
+            if (Math.Abs(value - _value) < 0.0001) return;
+            _value = value;
+            Raise();
+            Raise(nameof(Text));
+            if (Id is null) return;
+            _moved = DateTime.UtcNow;
+            Pending = SendLaterAsync(++_version);
+        }
+    }
+
+    /// <summary>A time slider's words, like 1:05 of 3:20; otherwise the number, like 40.</summary>
+    public string Text => IsTime ? Clock(_value) : ((int)Math.Round(_value)).ToString(CultureInfo.InvariantCulture);
+    public string MaxText => IsTime ? Clock(_max) : "";
+
+    async Task SendLaterAsync(int version)
+    {
+        await Task.Delay(SendDelay);
+        if (version != _version || Id is null) return;
+        var arg = IsTime ? ((long)Math.Round(_value * 1000)).ToString(CultureInfo.InvariantCulture) : ((int)Math.Round(_value)).ToString(CultureInfo.InvariantCulture);
+        try { await _page.SendAsync(Id, arg); }
+        catch (Exception ex) { _page.Failed(ex); }
+    }
+
+    bool Holding => Pending is { IsCompleted: false } || DateTime.UtcNow - _moved < Hold;
+
+    /// <summary>What the mod says now. Ignored while the slider is being moved.</summary>
+    internal void Take(double value, double min, double max, bool running)
+    {
+        _running = running;
+        if (_min != min || _max != max)
+        {
+            _min = min;
+            _max = max;
+            Raise(nameof(Min));
+            Raise(nameof(Max));
+            Raise(nameof(MaxText));
+        }
+        if (Holding) return;
+        _value = Math.Clamp(value, min, Math.Max(min, max));
+        Raise(nameof(Value));
+        Raise(nameof(Text));
+        Raise(nameof(CanMove));
+    }
+
+    internal void Tick(TimeSpan elapsed)
+    {
+        if (!_running || Holding || _value >= _max) return;
+        _value = Math.Min(_max, _value + elapsed.TotalSeconds);
+        Raise(nameof(Value));
+        Raise(nameof(Text));
+    }
+
+    static string Clock(double seconds)
+    {
+        var t = TimeSpan.FromSeconds(Math.Max(0, Math.Floor(seconds)));
+        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
+    }
+
+    public override string ToString() => Label;
+}
+
+/// <summary>A drop-down on a mod page. A sending one tells the mod the moment a choice is picked; one inside a search box only rides along with the search.</summary>
+public sealed class ModChoiceView : ObservableObject, ILiveBlock
+{
+    readonly ModPageView _page;
+    readonly bool _sends;
+    string? _value;
+    IReadOnlyList<string> _choices;
+
+    internal ModChoiceView(string? title, ModChoice choice, ModPageView page, bool sends)
+    {
+        Title = title;
+        Id = choice.Id;
+        Label = choice.Label;
+        _page = page;
+        _sends = sends;
+        _choices = choice.Choices;
+        _value = choice.Value ?? choice.Choices.FirstOrDefault();
+    }
+
+    public string? Title { get; }
+    public bool HasTitle => Title is { Length: > 0 };
+    public string Id { get; }
+    public string Label { get; }
+    public IReadOnlyList<string> Choices { get => _choices; private set => Set(ref _choices, value); }
+    public bool HasChoices => Choices.Count > 0;
+
+    /// <summary>The last send, for tests.</summary>
+    internal Task? Pending { get; private set; }
+
+    public string? Value
+    {
+        get => _value;
+        set
+        {
+            if (value is null || value == _value) return;
+            _value = value;
+            Raise();
+            if (_sends) Pending = SendAsync(value);
+        }
+    }
+
+    async Task SendAsync(string value)
+    {
+        try { await _page.SendAsync(Id, value); }
+        catch (Exception ex) { _page.Failed(ex); }
+    }
+
+    internal void Take(ModChoice c)
+    {
+        if (!c.Choices.SequenceEqual(_choices)) Choices = c.Choices;
+        _value = c.Value ?? c.Choices.FirstOrDefault();
+        Raise(nameof(Value));
+        Raise(nameof(HasChoices));
+    }
+
+    public bool Update(ModBlock block)
+    {
+        if (block is not ModChoiceBlock c || c.Choice.Id != Id || c.Title != Title) return false;
+        Take(c.Choice);
+        return true;
+    }
+
+    public override string ToString() => Label;
+}
+
+public sealed record ModTabView(string Id, string Label)
 {
     public override string ToString() => Label;
+}
+
+/// <summary>Tabs across a mod page. Picking one tells the mod, which then draws that tab.</summary>
+public sealed class ModTabsView : ObservableObject, ILiveBlock
+{
+    readonly ModPageView _page;
+    readonly string _id;
+    ModTabView? _selected;
+
+    internal ModTabsView(ModTabsBlock block, ModPageView page)
+    {
+        _page = page;
+        _id = block.Id;
+        Title = block.Title;
+        Tabs = block.Tabs.Select(t => new ModTabView(t.Id, t.Label)).ToList();
+        _selected = Tabs.FirstOrDefault(t => t.Id == block.Selected);
+    }
+
+    public string? Title { get; }
+    public bool HasTitle => Title is { Length: > 0 };
+    public IReadOnlyList<ModTabView> Tabs { get; }
+
+    /// <summary>The last send, for tests.</summary>
+    internal Task? Pending { get; private set; }
+
+    public ModTabView? Selected
+    {
+        get => _selected;
+        set
+        {
+            if (value is null || ReferenceEquals(value, _selected)) return;
+            _selected = value;
+            Raise();
+            Pending = SendAsync(value.Id);
+        }
+    }
+
+    async Task SendAsync(string tab)
+    {
+        try { await _page.SendAsync(_id, tab); }
+        catch (Exception ex) { _page.Failed(ex); }
+    }
+
+    public bool Update(ModBlock block)
+    {
+        if (block is not ModTabsBlock t || t.Id != _id || t.Title != Title || !t.Tabs.Select(x => (x.Id, x.Label)).SequenceEqual(Tabs.Select(x => (x.Id, x.Label)))) return false;
+        _selected = Tabs.FirstOrDefault(x => x.Id == t.Selected);
+        Raise(nameof(Selected));
+        return true;
+    }
+}
+
+public sealed record ModItemView(string Name, string? Subtitle, string? Detail, string? Image, IReadOnlyList<ModButtonView> Buttons, bool Current)
+{
+    public bool HasSubtitle => Subtitle is { Length: > 0 };
+    public bool HasDetail => Detail is { Length: > 0 };
+    public bool HasImage => Image is not null;
+    public bool HasButtons => Buttons.Count > 0;
+    public override string ToString() => Name;
+}
+
+public sealed record ModListView(string? Title, IReadOnlyList<ModItemView> Items, string Empty)
+{
+    public bool HasTitle => Title is { Length: > 0 };
+    public bool IsEmpty => Items.Count == 0;
+}
+
+/// <summary>A search box on a mod page. What was typed stays through refreshes; Enter or the button sends it.</summary>
+public sealed class ModSearchView : ObservableObject, ILiveBlock
+{
+    readonly ModPageView _page;
+    ModSearchBlock _block;
+    string _value;
+
+    internal ModSearchView(ModSearchBlock block, ModPageView page)
+    {
+        _page = page;
+        _block = block;
+        _value = block.Value ?? "";
+        Choice = block.Choice is { } c ? new ModChoiceView(null, c, page, sends: false) : null;
+        Search = new AsyncCommand(_ => SendAsync(), page.Failed);
+    }
+
+    public string? Title => _block.Title;
+    public bool HasTitle => Title is { Length: > 0 };
+    public string Hint => _block.Hint ?? "Search";
+    public string Label => _block.Submit.Label;
+    public ModChoiceView? Choice { get; }
+    public bool HasChoice => Choice is not null;
+    public AsyncCommand Search { get; }
+
+    public string Value { get => _value; set => Set(ref _value, value ?? ""); }
+
+    internal Task SendAsync()
+    {
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [_block.Name] = Value };
+        if (Choice?.Value is { } kind) values[Choice.Id] = kind;
+        return _page.PressAsync(_block.Submit, values);
+    }
+
+    public bool Update(ModBlock block)
+    {
+        if (block is not ModSearchBlock sb || sb.Name != _block.Name || sb.Choice?.Id != _block.Choice?.Id) return false;
+        // Only words the mod changed replace what was typed.
+        if (sb.Value != _block.Value) Value = sb.Value ?? "";
+        if (sb.Choice is { } c && Choice is not null && c.Value != _block.Choice?.Value) Choice.Take(c);
+        _block = sb;
+        Raise(nameof(Hint));
+        Raise(nameof(Title));
+        return true;
+    }
 }
 
 public sealed record ModRowView(IReadOnlyList<string> Cells, IReadOnlyList<ModButtonView> Buttons, int ColumnCount)

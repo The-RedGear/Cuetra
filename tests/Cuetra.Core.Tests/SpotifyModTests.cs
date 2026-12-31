@@ -6,6 +6,7 @@ using Cuetra.Core.Activity;
 using Cuetra.Core.Events;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Mods;
+using Cuetra.Presentation;
 
 namespace Cuetra.Core.Tests;
 
@@ -153,6 +154,318 @@ public sealed class SpotifyModTests : IDisposable
 
     static Task<Dictionary<string, object?>> Run(ShowHost host, string step, bool simulated = false) =>
         ModTests.Run(host, "mod.spotify." + step, simulated: simulated);
+
+    static Task<Dictionary<string, object?>> Do(ShowHost host, string step, Dictionary<string, string> args, bool simulated = false) =>
+        ModTests.Run(host, "mod.spotify." + step, args, simulated: simulated);
+
+    static async Task<string> Fails(ShowHost host, string step, Dictionary<string, string> args) =>
+        (await Assert.ThrowsAsync<Recipes.StepException>(() => Do(host, step, args))).Message;
+
+    List<string> Commands() { lock (_spotify.Commands) return _spotify.Commands.ToList(); }
+
+    [Fact]
+    public async Task Play_a_playlist_album_song_or_Liked_Songs_by_name_or_link()
+    {
+        using var d = new TempUserData();
+        await using var host = await Start(d);
+
+        // Your own playlists come first, and part of the name is enough.
+        var vars = await Do(host, "play-item", new() { ["kind"] = "Playlist", ["what"] = "vibes", ["shuffle"] = "On" });
+        Assert.Equal("Stream vibes", vars["spotifyPlayedName"]);
+        Assert.Equal("playlist", vars["spotifyPlayedKind"]);
+        Assert.Contains("play context=spotify:playlist:p1", Commands());
+        Assert.Contains("shuffle true", Commands());
+
+        // A link, with Spotify's share ending, plays what it points at, whatever the What says.
+        vars = await Do(host, "play-item", new() { ["kind"] = "Playlist", ["what"] = "https://open.spotify.com/intl-de/album/a9?si=abc" });
+        Assert.Equal("Night Drive", vars["spotifyPlayedName"]);
+        Assert.Contains("play context=spotify:album:a9", Commands());
+
+        // A song by search words plays that song alone; Liked Songs can start at a song number.
+        vars = await Do(host, "play-item", new() { ["kind"] = "Song", ["what"] = "second" });
+        Assert.Equal("Second Song", vars["spotifyPlayedName"]);
+        Assert.Contains("play uris=spotify:track:t2", Commands());
+        await Do(host, "play-item", new() { ["kind"] = "Liked Songs", ["start"] = "3" });
+        Assert.Contains("play context=spotify:user:bo:collection offset=2", Commands());
+
+        // Spotify open but idle: it plays on the computer instead of failing.
+        _spotify.Idle = true;
+        await Do(host, "play-item", new() { ["kind"] = "Playlist", ["what"] = "Chill" });
+        Assert.Contains("play context=spotify:playlist:p2 on d1", Commands());
+
+        // Simulated: found and named, nothing played.
+        var before = Commands().Count(c => c.StartsWith("play", StringComparison.Ordinal));
+        vars = await Do(host, "play-item", new() { ["kind"] = "Playlist", ["what"] = "vibes" }, simulated: true);
+        Assert.Equal("Stream vibes", vars["spotifyPlayedName"]);
+        Assert.Equal(before, Commands().Count(c => c.StartsWith("play", StringComparison.Ordinal)));
+        Assert.True(Logged(host, ActivityLevel.Info, "[simulated] Spotify would play the playlist Stream vibes."));
+
+        Assert.Contains("found no album for \"nothing at all\"", await Fails(host, "play-item", new() { ["kind"] = "Album", ["what"] = "nothing at all" }));
+        Assert.Contains("Say which playlist", await Fails(host, "play-item", new() { ["kind"] = "Playlist", ["what"] = "" }));
+    }
+
+    [Fact]
+    public async Task Volume_mute_shuffle_repeat_time_and_devices()
+    {
+        using var d = new TempUserData();
+        await using var host = await Start(d);
+
+        Assert.Equal(70L, (await Do(host, "volume-set", new() { ["volume"] = "70" }))["spotifyVolume"]);
+        Assert.Equal(50L, (await Do(host, "volume-change", new() { ["by"] = "-20" }))["spotifyVolume"]);
+        Assert.Equal(100L, (await Do(host, "volume-set", new() { ["volume"] = "250" }))["spotifyVolume"]);
+        await Do(host, "volume-set", new() { ["volume"] = "35" });
+        Assert.Equal(true, (await Do(host, "mute", new() { ["action"] = "Toggle" }))["spotifyMuted"]);
+        Assert.Equal(0, _spotify.Volume);
+        await Do(host, "mute", new() { ["action"] = "Unmute" });
+        Assert.Equal(35, _spotify.Volume);
+
+        Assert.Equal(true, (await Do(host, "shuffle", new() { ["action"] = "Toggle" }))["spotifyShuffle"]);
+        Assert.Equal(false, (await Do(host, "shuffle", new() { ["action"] = "Off" }))["spotifyShuffle"]);
+        // Next mode goes like Spotify's button: off, all, song, off.
+        Assert.Equal("all", (await Do(host, "repeat", new()))["spotifyRepeat"]);
+        Assert.Equal("song", (await Do(host, "repeat", new()))["spotifyRepeat"]);
+        Assert.Equal("track", _spotify.Repeat);
+        Assert.Equal("off", (await Do(host, "repeat", new() { ["mode"] = "Off" }))["spotifyRepeat"]);
+
+        await Do(host, "seek", new() { ["to"] = "1:30" });
+        Assert.Contains("seek 90000", Commands());
+        await Do(host, "skip-seconds", new() { ["seconds"] = "-30" });
+        Assert.Contains("seek 60000", Commands());
+        await Do(host, "restart", new());
+        Assert.Contains("seek 0", Commands());
+        _spotify.Progress = 195000;
+        await Do(host, "skip-seconds", new() { ["seconds"] = "15" });
+        Assert.Contains("next", Commands());
+        Assert.Contains("not a time", await Fails(host, "seek", new() { ["to"] = "soon" }));
+
+        var devices = await Do(host, "devices", new());
+        Assert.Equal("Desk PC, Bo's Phone", devices["spotifyDevices"]);
+        Assert.Equal(2L, devices["spotifyDeviceCount"]);
+        Assert.Equal("Bo's Phone", devices["spotifyDevice2"]);
+        Assert.Equal("Desk PC", devices["spotifyActiveDevice"]);
+        Assert.Equal("Bo's Phone", (await Do(host, "device", new() { ["name"] = "phone" }))["spotifyDevice"]);
+        Assert.Contains("transfer d2 play=True", Commands());
+        Assert.Contains("It sees: Desk PC, Bo's Phone", await Fails(host, "device", new() { ["name"] = "Kitchen" }));
+    }
+
+    [Fact]
+    public async Task Queue_likes_playlists_albums_artists_and_lookups()
+    {
+        using var d = new TempUserData();
+        await using var host = await Start(d);
+
+        var queued = await Do(host, "queue-add", new() { ["what"] = "second song" });
+        Assert.Equal("Second Song", queued["spotifyQueuedName"]);
+        Assert.Contains("queue spotify:track:t2", Commands());
+        Assert.Contains("Only songs and podcast episodes", await Fails(host, "queue-add", new() { ["what"] = "spotify:album:a9" }));
+        var queue = await Do(host, "queue-get", new());
+        Assert.Equal("Second Song", queue["spotifyNextTrack"]);
+        Assert.Equal(2L, queue["spotifyQueueCount"]);
+        Assert.Equal("Feel It by Ada, Bo", queue["spotifyQueue2"]);
+
+        // Liking with no song named: the one playing now.
+        Assert.Equal(true, (await Do(host, "like", new()))["spotifyLiked"]);
+        Assert.Contains("save spotify:track:t1", Commands());
+        Assert.Equal(true, (await Do(host, "is-liked", new()))["spotifyLiked"]);
+        Assert.Equal(false, (await Do(host, "like", new() { ["action"] = "Toggle" }))["spotifyLiked"]);
+        Assert.Contains("unsave spotify:track:t1", Commands());
+
+        Assert.Equal("Stream vibes", (await Do(host, "playlist-add", new() { ["playlist"] = "stream" }))["spotifyPlaylistName"]);
+        Assert.Contains("add p1 spotify:track:t1", Commands());
+        await Do(host, "playlist-remove", new() { ["playlist"] = "https://open.spotify.com/playlist/p1", ["song"] = "spotify:track:t2" });
+        Assert.Contains("remove p1 spotify:track:t2", Commands());
+        Assert.Contains("no playlist called \"Party\"", await Fails(host, "playlist-add", new() { ["playlist"] = "Party" }));
+        var made = await Do(host, "playlist-create", new() { ["name"] = "Raid songs", ["public"] = "true" });
+        Assert.Equal("https://open.spotify.com/playlist/new1", made["spotifyPlaylistUrl"]);
+        Assert.Contains("create Raid songs public=True", Commands());
+
+        await Do(host, "save-album", new());
+        Assert.Contains("save spotify:album:a1", Commands());
+        Assert.Equal("Ada", (await Do(host, "follow-artist", new()))["spotifyArtistName"]);
+        Assert.Contains("save spotify:artist:ar10", Commands());
+        await Do(host, "follow-artist", new() { ["artist"] = "Dee", ["action"] = "Unfollow" });
+        Assert.Contains("unsave spotify:artist:ar9", Commands());
+
+        // A null in Spotify's playlist results is skipped; the count is capped at 10, Spotify's limit.
+        var found = await Do(host, "search", new() { ["words"] = "lists", ["kind"] = "Playlist", ["count"] = "40" });
+        Assert.Equal("Found list", found["spotifyResult"]);
+        Assert.Equal(1L, found["spotifyResultCount"]);
+        Assert.Contains("search playlist lists 10", Commands());
+        Assert.Equal(0L, (await Do(host, "search", new() { ["words"] = "nothing at all" }))["spotifyResultCount"]);
+
+        var info = await Do(host, "song-info", new() { ["song"] = "https://open.spotify.com/track/t2" });
+        Assert.Equal("Second Song", info["spotifyInfoTrack"]);
+        Assert.Equal("3:20", info["spotifyInfoLength"]);
+        var lists = await Do(host, "playlists", new());
+        Assert.Equal("Stream vibes, Chill", lists["spotifyPlaylists"]);
+        Assert.Equal("Chill", lists["spotifyPlaylist2"]);
+        var recent = await Do(host, "recent", new() { ["count"] = "2" });
+        Assert.Equal("Second Song", recent["spotifyLastTrack"]);
+        var top = await Do(host, "top", new() { ["kind"] = "Songs", ["period"] = "All time" });
+        Assert.Equal("Feel It by Ada, Bo", top["spotifyTop1"]);
+        Assert.Contains("top tracks long_term", Commands());
+        Assert.Equal("Ada, Cy", (await Do(host, "top", new() { ["kind"] = "Artists" }))["spotifyTop"]);
+    }
+
+    [Fact]
+    public async Task A_sign_in_from_before_the_new_controls_is_asked_to_sign_in_again()
+    {
+        using var d = new TempUserData();
+        _spotify.GrantScope = "user-read-playback-state user-modify-playback-state user-read-currently-playing";
+        await using var host = await Start(d);
+
+        Assert.Contains(SignInAgain, await Fails(host, "like", new()));
+        Assert.Contains(SignInAgain, await Fails(host, "playlists", new()));
+        // What the old sign-in allows keeps working.
+        await Do(host, "volume-set", new() { ["volume"] = "60" });
+        Assert.Contains(OlderRunner ? "Spotify needs your OK for that once" : "Spotify needs your OK once more", AllText(await Page(host)));
+    }
+
+    static async Task Pressed(ModPageView view, IEnumerable<ModButtonView> buttons, string label) =>
+        await buttons.Single(b => b.Label == label).Command.ExecuteAsync();
+
+    [Fact]
+    public async Task The_Spotify_page_shows_what_plays_with_cover_progress_controls_volume_device_and_tabs()
+    {
+        if (OlderRunner) return;   // an older Cuetra draws the plain page
+        using var d = new TempUserData();
+        await using var host = await Start(d);
+        var def = host.Mods.Find("spotify")!.Manifest!.Pages.Single();
+        var view = new ModPageView(host, new PresentationTests.FakeShell(), "spotify", def);
+        ModSliderView.SendDelay = TimeSpan.Zero;
+        await view.LoadAsync();
+        Assert.False(view.IsProblem, view.Message);
+
+        var media = Assert.Single(view.Blocks.OfType<ModMediaView>());
+        Assert.Equal(("Feel It", "Ada, Bo", "Moods \u00b7 from Stream vibes"), (media.Name, media.Subtitle, media.Detail));
+        Assert.Equal("https://i.scdn.co/image/big", media.Image);
+        Assert.Equal((65.0, 200.0, "1:05", "3:20"), (media.Progress.Value, media.Progress.Max, media.Progress.Text, media.Progress.MaxText));
+        Assert.Equal(new[] { "Shuffle is off", "Previous song", "Pause", "Next song", "Repeat is off", "Add to Liked Songs" }, media.Controls.Select(c => c.Label));
+        Assert.Equal("\uE769", media.Controls[2].Glyph);
+        Assert.Equal(40.0, media.Slider!.Value);
+        Assert.Equal(new[] { "Desk PC", "Bo's Phone" }, media.Choice!.Choices);
+        Assert.Equal("Desk PC", media.Choice.Value);
+
+        // The progress bar moves by itself while playing, and dragging it jumps there.
+        view.Tick(TimeSpan.FromSeconds(2));
+        Assert.Equal(67.0, media.Progress.Value);
+        media.Progress.Value = 90;
+        await media.Progress.Pending!;
+        Assert.Contains("seek 90000", Commands());
+
+        // Volume: moved, sent, and a refresh right after does not pull it back while Spotify catches up.
+        media = view.Blocks.OfType<ModMediaView>().Single();
+        media.Slider!.Value = 70;
+        await media.Slider.Pending!;
+        Assert.Contains("volume 70", Commands());
+        _spotify.Volume = 40;
+        await view.LoadAsync(keep: true);
+        Assert.Same(media, view.Blocks.OfType<ModMediaView>().Single());
+        Assert.Equal(70.0, media.Slider.Value);
+
+        await Pressed(view, media.Controls, "Pause");
+        Assert.Contains("pause", Commands());
+        media = view.Blocks.OfType<ModMediaView>().Single();
+        Assert.Equal("\uE768", media.Controls.Single(c => c.Label == "Play").Glyph);
+        await Pressed(view, media.Controls, "Add to Liked Songs");
+        Assert.Contains("spotify:track:t1", _spotify.Liked);
+        media = view.Blocks.OfType<ModMediaView>().Single();
+        Assert.True(media.Controls.Single(c => c.Label == "In your Liked Songs").Active);
+        await Pressed(view, media.Controls, "Shuffle is off");
+        Assert.True(_spotify.Shuffle);
+        await Pressed(view, view.Blocks.OfType<ModMediaView>().Single().Controls, "Repeat is off");
+        Assert.Equal("context", _spotify.Repeat);
+
+        media = view.Blocks.OfType<ModMediaView>().Single();
+        media.Choice!.Value = "Bo's Phone";
+        await media.Choice.Pending!;
+        Assert.Equal("d2", _spotify.Device);
+        Assert.Equal("Playing on Bo's Phone.", view.Message);
+
+        // Playlists first: Liked Songs, then yours, the one playing marked.
+        var list = Assert.Single(view.Blocks.OfType<ModListView>());
+        Assert.Equal(new[] { "Liked Songs", "Stream vibes", "Chill" }, list.Items.Select(i => i.Name));
+        Assert.True(list.Items[1].Current);
+        Assert.Equal("12 songs", list.Items[2].Subtitle);
+        await Pressed(view, list.Items[2].Buttons, "Shuffle Chill");
+        Assert.Contains("shuffle true", Commands());
+        Assert.Contains("play context=spotify:playlist:p2", Commands());
+        Assert.Equal("Playing Chill on shuffle.", view.Message);
+
+        // Search: what was typed is sent with the kind, and a result can go in the queue.
+        var tabs = view.Blocks.OfType<ModTabsView>().Single();
+        Assert.Equal(new[] { "Up next", "Playlists", "Search", "Recently played", "Account" }, tabs.Tabs.Select(t => t.Label));
+        tabs.Selected = tabs.Tabs.Single(t => t.Id == "search");
+        await tabs.Pending!;
+        Assert.Same(tabs, view.Blocks.OfType<ModTabsView>().Single());
+        var search = Assert.Single(view.Blocks.OfType<ModSearchView>());
+        search.Value = "second";
+        await search.SendAsync();
+        Assert.Contains("search track second 10", Commands());
+        var found = view.Blocks.OfType<ModListView>().Single();
+        Assert.Equal("Second Song", found.Items[0].Name);
+        await Pressed(view, found.Items[0].Buttons, "Add Second Song to the queue");
+        Assert.Contains("queue spotify:track:t2", Commands());
+        Assert.Equal("Added Second Song to the queue.", view.Message);
+        Assert.Equal("second", view.Blocks.OfType<ModSearchView>().Single().Value);
+
+        tabs = view.Blocks.OfType<ModTabsView>().Single();
+        tabs.Selected = tabs.Tabs.Single(t => t.Id == "queue");
+        await tabs.Pending!;
+        Assert.Equal(new[] { "Second Song", "Feel It" }, view.Blocks.OfType<ModListView>().Single().Items.Select(i => i.Name));
+
+        tabs.Selected = tabs.Tabs.Single(t => t.Id == "account");
+        await tabs.Pending!;
+        Assert.Contains(view.Blocks.OfType<ModButtonsView>().Single().Buttons, b => b.Label == "Sign out");
+
+        // Spotify closed: the page says what to do and the tabs still work.
+        _spotify.Idle = true;
+        await view.LoadAsync();
+        media = view.Blocks.OfType<ModMediaView>().Single();
+        Assert.False(media.HasName);
+        Assert.Contains("Spotify is not playing anywhere", media.Empty);
+    }
+
+    const string SignInAgain = "Spotify needs your OK for this first. Open Modded > Spotify and press Sign in with Spotify again.";
+
+    [Fact]
+    public async Task Volume_device_shuffle_repeat_playlist_and_song_ending_fire_triggers()
+    {
+        if (OlderRunner) return;   // an older Cuetra has no regular checks
+        using var d = new TempUserData();
+        await using var host = await Start(d, tick: 1);
+        var fired = new List<(string Type, Dictionary<string, object?> Data)>();
+        using var listening = host.Bus.Subscribe("test", (ev, _) =>
+        {
+            if (ev.Source == "mod.spotify") lock (fired) fired.Add((ev.Type, new Dictionary<string, object?>(ev.Data)));
+            return Task.CompletedTask;
+        });
+        (string Type, Dictionary<string, object?> Data)? Fired(string type) { lock (fired) return fired.LastOrDefault(f => f.Type == type) is { Type: not null } f ? f : null; }
+
+        await ModTests.Until(() => host.Variables.GetGlobal("spotifyDevice")?.Value == "Desk PC");
+        Assert.Equal("Stream vibes", host.Variables.GetGlobal("spotifyPlaylist")!.Value);
+        Assert.Equal("40", host.Variables.GetGlobal("spotifyVolume")!.Value);
+
+        _spotify.Volume = 55;
+        await ModTests.Until(() => Fired("volume-changed") is not null);
+        Assert.Equal("40", Convert.ToString(Fired("volume-changed")!.Value.Data["spotifyVolumeBefore"]));
+        _spotify.Device = "d2";
+        await ModTests.Until(() => Fired("device-changed") is not null);
+        Assert.Equal("Desk PC", Fired("device-changed")!.Value.Data["spotifyDeviceBefore"]);
+        _spotify.Shuffle = true;
+        _spotify.Repeat = "context";
+        await ModTests.Until(() => Fired("shuffle-changed") is not null && Fired("repeat-changed") is not null);
+        Assert.Equal("all", Fired("repeat-changed")!.Value.Data["spotifyRepeat"]);
+        _spotify.Context = "spotify:user:bo:collection";
+        await ModTests.Until(() => Fired("playlist-changed") is not null);
+        Assert.Equal("Liked Songs", Fired("playlist-changed")!.Value.Data["spotifyPlaylist"]);
+
+        _spotify.Progress = 190000;
+        await ModTests.Until(() => Fired("song-ending") is not null);
+        Assert.Equal("0:10", Fired("song-ending")!.Value.Data["spotifyRemaining"]);
+        await Task.Delay(2500);
+        lock (fired) Assert.Single(fired, f => f.Type == "song-ending");
+    }
 
     static async Task<string> Fails(ShowHost host, string step) =>
         (await Assert.ThrowsAsync<Recipes.StepException>(() => Run(host, step))).Message;
@@ -404,7 +717,27 @@ public sealed class SpotifyModTests : IDisposable
         public int CallbackPort { get; }
         public string Access { get; private set; } = "acc-0";
         public string Refresh { get; private set; } = "ref-1";
-        public volatile bool Playing = true, Closed, NoDevice, NoPremium, Deny, RotateRefresh, RevokeAll;
+        public volatile bool Playing = true, Closed, NoDevice, NoPremium, Deny, RotateRefresh, RevokeAll, Idle, Shuffle;
+        public volatile int Volume = 40;
+        public volatile string Repeat = "off", Device = "d1", Context = "spotify:playlist:p1";
+        public long Progress = 65000;
+        public HashSet<string> Liked { get; } = new();
+        public string GrantScope = "user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-modify-private playlist-modify-public user-library-read user-library-modify user-follow-read user-follow-modify user-read-recently-played user-top-read";
+        static readonly (string Id, string Name, string Type)[] DeviceList = { ("d1", "Desk PC", "Computer"), ("d2", "Bo's Phone", "Smartphone") };
+
+        string TrackJson(int i)
+        {
+            var t = _songs[i];
+            return $$"""
+                {"id":"{{t.Id}}","uri":"spotify:track:{{t.Id}}","type":"track","name":"{{t.Name}}","duration_ms":200000,
+                 "artists":[{{string.Join(",", t.Artists.Split(',').Select((a, n) => "{\"name\":" + a + ",\"uri\":\"spotify:artist:ar" + (i + 1) + n + "\"}"))}}],
+                 "album":{"name":"{{t.Album}}","uri":"spotify:album:a{{i + 1}}","images":[{"url":"https://i.scdn.co/image/big"},{"url":"https://i.scdn.co/image/small"}]},
+                 "external_urls":{"spotify":"https://open.spotify.com/track/{{t.Id}}"} }
+                """;
+        }
+
+        static string PlaylistJson(string id, string name) =>
+            $$"""{"id":"{{id}}","uri":"spotify:playlist:{{id}}","type":"playlist","name":"{{name}}","images":[{"url":"https://i.scdn.co/image/{{id}}"}],"external_urls":{"spotify":"https://open.spotify.com/playlist/{{id}}"},"items":{"total":12} }""";
         public List<string> Commands { get; } = new();
 
         public void ExpireAccess() { lock (_gate) Access = "expired-" + Guid.NewGuid().ToString("n"); }
@@ -424,7 +757,7 @@ public sealed class SpotifyModTests : IDisposable
         {
             var path = c.Request.Url!.AbsolutePath;
             var body = await new StreamReader(c.Request.InputStream).ReadToEndAsync();
-            var (status, text, location) = Handle(c.Request.HttpMethod, path, c.Request.QueryString, Form(body), c.Request.Headers["Authorization"]);
+            var (status, text, location) = Handle(c.Request.HttpMethod, path, c.Request.QueryString, Form(body), c.Request.Headers["Authorization"], body);
             c.Response.StatusCode = status;
             if (location is not null) c.Response.RedirectLocation = location;
             var bytes = Encoding.UTF8.GetBytes(text);
@@ -436,7 +769,7 @@ public sealed class SpotifyModTests : IDisposable
         static Dictionary<string, string> Form(string body) => body.Split('&', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Split('=', 2)).ToDictionary(p => WebUtility.UrlDecode(p[0]), p => p.Length > 1 ? WebUtility.UrlDecode(p[1]) : "");
 
-        (int, string, string?) Handle(string method, string path, System.Collections.Specialized.NameValueCollection query, Dictionary<string, string> form, string? auth)
+        (int, string, string?) Handle(string method, string path, System.Collections.Specialized.NameValueCollection query, Dictionary<string, string> form, string? auth, string raw)
         {
             lock (_gate)
             {
@@ -477,23 +810,98 @@ public sealed class SpotifyModTests : IDisposable
                     case ("GET", "/v1/me"):
                         return (200, """{"display_name":"Bo","id":"bo"}""", null);
                     case ("GET", "/v1/me/player"):
-                        if (Closed) return (204, "", null);
-                        var s = _songs[_song];
+                        if (Closed || Idle) return (204, "", null);
+                        var device = DeviceList.First(d => d.Id == Device);
                         return (200, $$"""
-                            {"is_playing":{{(Playing ? "true" : "false")}},"progress_ms":65000,"currently_playing_type":"track",
-                             "device":{"name":"Desk PC","volume_percent":40},
-                             "item":{"id":"{{s.Id}}","type":"track","name":"{{s.Name}}","duration_ms":200000,
-                               "artists":[{{string.Join(",", s.Artists.Split(',').Select(a => "{\"name\":" + a + "}"))}}],
-                               "album":{"name":"{{s.Album}}","images":[{"url":"https://i.scdn.co/image/big"},{"url":"https://i.scdn.co/image/small"}]},
-                               "external_urls":{"spotify":"https://open.spotify.com/track/{{s.Id}}"} }
+                            {"is_playing":{{(Playing ? "true" : "false")}},"progress_ms":{{Progress}},"currently_playing_type":"track",
+                             "shuffle_state":{{(Shuffle ? "true" : "false")}},"repeat_state":"{{Repeat}}",
+                             "context":{"type":"{{Context.Split(':')[1]}}","uri":"{{Context}}","external_urls":{"spotify":"https://open.spotify.com/{{Context.Split(':')[1]}}/{{Context.Split(':')[2]}}"} },
+                             "device":{"id":"{{device.Id}}","name":"{{device.Name}}","type":"{{device.Type}}","volume_percent":{{Volume}}},
+                             "item":{{TrackJson(_song)}}
                             }
                             """, null);
+                    case ("GET", "/v1/me/player/devices"):
+                        return (200, "{\"devices\":[" + string.Join(",", DeviceList.Select(d => $$"""{"id":"{{d.Id}}","name":"{{d.Name}}","type":"{{d.Type}}","is_active":{{(!Idle && d.Id == Device ? "true" : "false")}}}""")) + "]}", null);
+                    case ("GET", "/v1/me/player/queue"):
+                        return (200, "{\"currently_playing\":" + TrackJson(_song) + ",\"queue\":[" + TrackJson((_song + 1) % _songs.Length) + "," + TrackJson(_song) + "]}", null);
+                    case ("GET", "/v1/me/playlists"):
+                        return (200, "{\"items\":[" + PlaylistJson("p1", "Stream vibes") + "," + PlaylistJson("p2", "Chill") + "],\"next\":null}", null);
+                    case ("GET", "/v1/playlists/p1"):
+                        return (200, PlaylistJson("p1", "Stream vibes"), null);
+                    case ("GET", "/v1/albums/a9"):
+                        return (200, """{"id":"a9","uri":"spotify:album:a9","type":"album","name":"Night Drive","artists":[{"name":"Dee","uri":"spotify:artist:ar9"}],"external_urls":{"spotify":"https://open.spotify.com/album/a9"}}""", null);
+                    case ("GET", "/v1/tracks/t2"):
+                        return (200, TrackJson(1), null);
+                    case ("GET", "/v1/search"):
+                    {
+                        var type = query["type"];
+                        if (query["q"] == "nothing at all") return (200, "{\"" + type + "s\":{\"items\":[]}}", null);
+                        var items = type switch
+                        {
+                            "track" => TrackJson(1) + "," + TrackJson(0),
+                            // Spotify leaves null where it will not show a playlist.
+                            "playlist" => "null," + PlaylistJson("p7", "Found list"),
+                            "album" => """{"id":"a9","uri":"spotify:album:a9","type":"album","name":"Night Drive","artists":[{"name":"Dee"}]}""",
+                            _ => """{"id":"ar9","uri":"spotify:artist:ar9","type":"artist","name":"Dee"}""",
+                        };
+                        Commands.Add($"search {type} {query["q"]} {query["limit"]}");
+                        return (200, "{\"" + type + "s\":{\"items\":[" + items + "]}}", null);
+                    }
+                    case ("GET", "/v1/me/library/contains"):
+                        return (200, "[" + (Liked.Contains(query["uris"]!) ? "true" : "false") + "]", null);
+                    case ("PUT", "/v1/me/library"):
+                        Liked.Add(query["uris"]!); Commands.Add("save " + query["uris"]); return (200, "", null);
+                    case ("DELETE", "/v1/me/library"):
+                        Liked.Remove(query["uris"]!); Commands.Add("unsave " + query["uris"]); return (200, "", null);
+                    case ("GET", "/v1/me/player/recently-played"):
+                        return (200, "{\"items\":[{\"track\":" + TrackJson(1) + "},{\"track\":" + TrackJson(0) + "}]}", null);
+                    case ("GET", "/v1/me/top/tracks"):
+                        Commands.Add("top tracks " + query["time_range"]);
+                        return (200, "{\"items\":[" + TrackJson(0) + "," + TrackJson(1) + "]}", null);
+                    case ("GET", "/v1/me/top/artists"):
+                        return (200, """{"items":[{"name":"Ada","type":"artist","uri":"spotify:artist:ar10"},{"name":"Cy","type":"artist","uri":"spotify:artist:ar20"}]}""", null);
+                    case ("POST", "/v1/me/playlists"):
+                    {
+                        var made = Newtonsoft.Json.Linq.JObject.Parse(raw);
+                        Commands.Add($"create {made["name"]} public={made["public"]}");
+                        return (201, """{"id":"new1","uri":"spotify:playlist:new1","name":"Made","external_urls":{"spotify":"https://open.spotify.com/playlist/new1"}}""", null);
+                    }
+                }
+                if (path.StartsWith("/v1/playlists/", StringComparison.Ordinal) && path.EndsWith("/items", StringComparison.Ordinal))
+                {
+                    var id = path.Split('/')[3];
+                    var sent = Newtonsoft.Json.Linq.JObject.Parse(raw);
+                    if (method == "POST") { Commands.Add($"add {id} {sent["uris"]![0]}"); return (201, """{"snapshot_id":"s2"}""", null); }
+                    if (method == "DELETE") { Commands.Add($"remove {id} {sent["items"]![0]!["uri"]}"); return (200, """{"snapshot_id":"s3"}""", null); }
                 }
                 if (NoPremium) return (403, """{"error":{"status":403,"message":"Player command failed: Premium required","reason":"PREMIUM_REQUIRED"}}""", null);
                 if (NoDevice || Closed) return (404, """{"error":{"status":404,"message":"Player command failed: No active device found","reason":"NO_ACTIVE_DEVICE"}}""", null);
                 switch (method, path)
                 {
-                    case ("PUT", "/v1/me/player/play"): Playing = true; Commands.Add("play"); return (204, "", null);
+                    case ("PUT", "/v1/me/player/play"):
+                    {
+                        if (Idle && query["device_id"] is null) return (404, """{"error":{"status":404,"message":"Player command failed: No active device found","reason":"NO_ACTIVE_DEVICE"}}""", null);
+                        if (query["device_id"] is { } on) { Device = on; Idle = false; }
+                        Playing = true;
+                        if (raw.Length == 0) { Commands.Add("play"); return (204, "", null); }
+                        var sent = Newtonsoft.Json.Linq.JObject.Parse(raw);
+                        var what = sent["context_uri"] is { } ctx ? "context=" + ctx : "uris=" + string.Join(",", sent["uris"]!);
+                        if (sent["context_uri"] is not null) Context = (string)sent["context_uri"]!;
+                        Commands.Add($"play {what}{(sent["offset"]?["position"] is { } o ? " offset=" + o : "")}{(query["device_id"] is { } d ? " on " + d : "")}");
+                        return (204, "", null);
+                    }
+                    case ("PUT", "/v1/me/player/seek"): Progress = long.Parse(query["position_ms"]!); Commands.Add("seek " + Progress); return (204, "", null);
+                    case ("PUT", "/v1/me/player/volume"): Volume = int.Parse(query["volume_percent"]!); Commands.Add("volume " + Volume); return (204, "", null);
+                    case ("PUT", "/v1/me/player/shuffle"): Shuffle = query["state"] == "true"; Commands.Add("shuffle " + query["state"]); return (204, "", null);
+                    case ("PUT", "/v1/me/player/repeat"): Repeat = query["state"]!; Commands.Add("repeat " + Repeat); return (204, "", null);
+                    case ("POST", "/v1/me/player/queue"): Commands.Add("queue " + query["uri"]); return (204, "", null);
+                    case ("PUT", "/v1/me/player"):
+                    {
+                        var sent = Newtonsoft.Json.Linq.JObject.Parse(raw);
+                        Device = (string)sent["device_ids"]![0]!;
+                        Commands.Add($"transfer {Device} play={sent["play"]}");
+                        return (204, "", null);
+                    }
                     case ("PUT", "/v1/me/player/pause"): Playing = false; Commands.Add("pause"); return (204, "", null);
                     case ("POST", "/v1/me/player/next"): _song = (_song + 1) % _songs.Length; Commands.Add("next"); return (204, "", null);
                     case ("POST", "/v1/me/player/previous"): _song = (_song + _songs.Length - 1) % _songs.Length; Commands.Add("previous"); return (204, "", null);
@@ -505,7 +913,7 @@ public sealed class SpotifyModTests : IDisposable
         string Tokens(string? refresh)
         {
             Access = "acc-" + ++_tokens;
-            var more = refresh is null ? "" : ",\"refresh_token\":\"" + refresh + "\"";
+            var more = (refresh is null ? "" : ",\"refresh_token\":\"" + refresh + "\"") + ",\"scope\":\"" + GrantScope + "\"";
             return "{\"access_token\":\"" + Access + "\",\"token_type\":\"Bearer\",\"expires_in\":3600" + more + "}";
         }
 

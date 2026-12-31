@@ -146,6 +146,13 @@ public sealed class ShowHost : IAsyncDisposable
         _subathonControl.Engine = Subathon;
         Header.Watch(Timers, () => Subathon.Hype, Twitch, Activity, checkPins: time is null);
         Variables = new VariableStore(Paths.Variables, Activity, time);
+        // Text and pictures with %variables% change on stream the moment a global variable does, like a new song's cover.
+        Variables.VariableChanged += change =>
+        {
+            if (change.Viewer is not null) return;
+            Canvases.Live.Bump();
+            Widgets.Live.Bump();
+        };
         FilterPresets = new Voice.AudioFilterPresets(Paths.Voice, Activity);
         Speech.FilterPresets = FilterPresets;
         // Sounds and voices fill in global %variables% in their filter and folder settings when they play.

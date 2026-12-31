@@ -65,7 +65,10 @@ public sealed class CanvasLayer
     public string? Folder { get; set; }
     public string Start { get; set; } = "index.html";
 
-    /// <summary>Web page: an http or https address.</summary>
+    /// <summary>
+    /// Web page: an http or https address. Picture with no file: a picture from the web, which takes
+    /// %variables% and changes when they do, like %spotifyCover% for the album cover playing now.
+    /// </summary>
     public string? Url { get; set; }
 
     // A widget layer: the widget it shows, from the Widgets library. The widget itself says what is inside.
@@ -487,7 +490,7 @@ public sealed class CanvasStore
             if (_warned.TryGetValue(c.Id, out var was) && was == key) return;
             _warned[c.Id] = key;
         }
-        _activity.Warn(Category, $"{(_route == "widget" ? "Widget" : "Canvas")} {c.Name}: unknown variable(s) {string.Join(", ", missing.Distinct().Select(m => $"%{m}%"))} in a text layer. Set it with a Set variable step, or change the text.");
+        _activity.Warn(Category, $"{(_route == "widget" ? "Widget" : "Canvas")} {c.Name}: unknown variable(s) {string.Join(", ", missing.Distinct().Select(m => $"%{m}%"))} in a layer. Set it with a Set variable step, or change the layer.");
     }
 
     object Payload(string canvas, CanvasLayer l, List<string> missing, bool editing, CanvasLiveLayer? change)
@@ -497,6 +500,7 @@ public sealed class CanvasStore
             CanvasKinds.Picture or CanvasKinds.Video or CanvasKinds.Sound when l.File is { Length: > 0 } f => $"/{_route}/{canvas}/{Uri.EscapeDataString(f).Replace("%2F", "/")}",
             CanvasKinds.Code => $"/{_route}/{canvas}/code/{l.Id}?v={Hash((l.Html ?? "") + "\n" + (l.Css ?? "") + "\n" + (l.Js ?? ""))}",
             CanvasKinds.Folder when l.Folder is { Length: > 0 } => $"/{_route}/{canvas}/folder/{l.Id}/{string.Join("/", l.Start.Split('/').Select(Uri.EscapeDataString))}",
+            CanvasKinds.Picture when l.Url is { Length: > 0 } address => PictureAddress(address, missing),
             CanvasKinds.Page when IsWebAddress(l.Url) => l.Url,
             CanvasKinds.Widget when l.Widget is { Length: > 0 } w && Widgets?.Find(w) is { } widget => WidgetTypes.Src(widget),
             _ => null,
@@ -525,6 +529,21 @@ public sealed class CanvasStore
             tw = change is { Seconds: > 0 } ? new object[] { change.Seq, Math.Round(change.Seconds, 3), change.Ease } : null,
         };
     }
+
+    /// <summary>A picture layer's web address with its %variables% filled in. Null while it is not a whole address, like a variable that is still empty.</summary>
+    string? PictureAddress(string address, List<string> missing)
+    {
+        if (address.Contains('%') && Lookup is { } look)
+        {
+            address = Template.Render(address, look, out var m);
+            missing.AddRange(m);
+        }
+        address = address.Trim();
+        return IsWebAddress(address) ? address : null;
+    }
+
+    /// <summary>What a picture layer may take as its address: a whole web address, or one with %variables% in it.</summary>
+    public static bool IsPictureAddress(string? text) => text is { Length: > 0 } t && (t.Contains('%') || IsWebAddress(t.Trim()));
 
     public static bool IsWebAddress(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps);

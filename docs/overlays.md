@@ -11,9 +11,10 @@ What a canvas can hold:
 | Layer | What it is |
 |---|---|
 | Picture, GIF | PNG, JPG, GIF, WebP, SVG, BMP |
+| Picture link | A picture from a web address, or from a variable like `%spotifyCover%`. It changes on stream the moment the variable does. A picture layer with a file can take an address too, under **Or from an address**: the file wins while there is one |
 | Video | MP4, WebM, MOV. WebM keeps see-through parts. Loop, muted and volume |
 | Sound | MP3, WAV, OGG, M4A, FLAC. Plays in OBS, never while you edit |
-| Text | Any font, size, color, shadow. `%variables%` follow the variable live |
+| Text | Any font, size, color, shadow. `%variables%` follow the variable live: a new value shows on stream at once |
 | Shape | A box or a circle with fill, corners and a border |
 | Code | Your own HTML, CSS and JavaScript. cuetra.js is loaded, so `Cuetra.on('follow', e => ...)` works |
 | Folder | A folder on this PC with an index.html (and its scripts, pictures and sounds), served as it is |

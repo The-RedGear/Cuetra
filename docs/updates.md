@@ -110,11 +110,13 @@ Use one of:
 
 A higher number is newer. For the same three numbers, publish alphas first, then betas, then the full release. After `0.1.0`, the next line is `0.2.0-alpha.1` or `0.1.1-alpha.1`.
 
-1. Write what changed in a short notes file, for streamers. Use a heading and `-` bullets. `**bold**` is fine on GitHub. Cuetra's updates window shows the words without those marks. The notes show on GitHub and in Cuetra updates.
+Every update is recorded in `CHANGELOG.md` at the top of the repo, newest first. The next update has its own section, like `## 1.0.1` with the line `Not released yet.`, and every change adds a line to it as it lands.
+
+1. Check the next version's section in `CHANGELOG.md`: short `-` bullets, for streamers. `**bold**` is fine on GitHub. Cuetra's updates window shows the words without those marks. Without `-Notes`, `tools\release.ps1` uses this section as the notes on GitHub and in Cuetra updates, and in the `Version ...` commit it changes `Not released yet.` to `Released` and the date. `-Notes notes.md` still works for a one-off.
 2. Make the release on your PC:
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 0.1.0-alpha.3 -Notes notes.md
+   powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 1.0.1
    ```
 
    For a beta or full release, put that version on the same line, for example `-Version 0.1.0-beta.1` or `-Version 0.1.0`.

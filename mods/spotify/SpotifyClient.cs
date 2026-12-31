@@ -27,6 +27,32 @@ public sealed class SpotifyClient : IDisposable
     }
 
     public const string NotSignedIn = "Spotify is not signed in. Open Modded > Spotify and press Sign in with Spotify.";
+    public const string NoActiveDevice = "Spotify is not playing on any device. Open Spotify and play a song once, then try again.";
+    public const string SignInAgain = "Spotify needs your OK for this first. Open Modded > Spotify and press Sign in with Spotify again.";
+
+    /// <summary>The permissions Spotify granted the last sign-in or renewal, from its "scope" answer. Null until the first token.</summary>
+    public string? Granted { get; private set; }
+
+    /// <summary>False only when Spotify said which permissions it granted and this one is not among them.</summary>
+    public bool Allows(string scope)
+    {
+        if (Granted is null) AccessTokenOrNull();
+        return Granted is null || Granted.Split(' ').Contains(scope);
+    }
+
+    void AccessTokenOrNull()
+    {
+        try { AccessToken(); } catch (ModFailed) { }
+    }
+
+    /// <summary>"/search" plus ("q", "x"), ("type", "track"): values escaped, empty ones left out.</summary>
+    public static string Query(string path, params (string Name, object? Value)[] query)
+    {
+        var parts = query.Where(q => q.Value is not null && Convert.ToString(q.Value, System.Globalization.CultureInfo.InvariantCulture) is { Length: > 0 })
+            .Select(q => q.Name + "=" + Uri.EscapeDataString(q.Value is bool b ? (b ? "true" : "false") : Convert.ToString(q.Value, System.Globalization.CultureInfo.InvariantCulture)!));
+        var joined = string.Join("&", parts);
+        return joined.Length == 0 ? path : path + "?" + joined;
+    }
 
     /// <summary>Forgets the access token in memory, after a sign-out.</summary>
     public void Forget()
@@ -53,7 +79,10 @@ public sealed class SpotifyClient : IDisposable
     /// One Web API call, like Call(HttpMethod.Get, "/me/player"). Null when Spotify answers with no
     /// body (204, as when nothing is playing). A token that ran out is renewed once, unseen.
     /// </summary>
-    public JObject? Call(HttpMethod method, string path, JObject? body = null)
+    public JObject? Call(HttpMethod method, string path, JObject? body = null) => CallAny(method, path, body) as JObject;
+
+    /// <summary>Like Call, for answers that are a list, like /me/library/contains.</summary>
+    public JToken? CallAny(HttpMethod method, string path, JObject? body = null)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -71,7 +100,7 @@ public sealed class SpotifyClient : IDisposable
             if ((int)status is >= 200 and < 300)
             {
                 if (string.IsNullOrWhiteSpace(text)) return null;
-                try { return JObject.Parse(text); }
+                try { return JToken.Parse(text); }
                 catch (Newtonsoft.Json.JsonException) { return null; }
             }
             throw new ModFailed(Explain(status, text, retryAfter));
@@ -96,6 +125,7 @@ public sealed class SpotifyClient : IDisposable
     {
         _access = (string?)tokens["access_token"] ?? throw new ModFailed("Spotify did not send a sign-in token. Try signing in again.");
         _expires = _now().AddSeconds((int?)tokens["expires_in"] ?? 3600);
+        if ((string?)tokens["scope"] is { } scope) Granted = scope;
         // Spotify may hand out a new refresh token; the old one then stops working.
         if ((string?)tokens["refresh_token"] is { Length: > 0 } refresh) _saveRefresh(refresh);
     }
@@ -149,11 +179,13 @@ public sealed class SpotifyClient : IDisposable
         if (reason == "PREMIUM_REQUIRED" || (message?.Contains("Premium", StringComparison.OrdinalIgnoreCase) ?? false))
             return "Spotify only lets Premium accounts control playback. Reading what is playing still works.";
         if (reason == "NO_ACTIVE_DEVICE" || status == HttpStatusCode.NotFound)
-            return "Spotify is not playing on any device. Open Spotify and play a song once, then try again.";
+            return NoActiveDevice;
         if ((int)status == 429)
             return $"Spotify asked Cuetra to slow down. Try again in {(int)Math.Ceiling(retryAfter?.TotalSeconds ?? 30)} seconds.";
         if (status == HttpStatusCode.Unauthorized)
             return "Spotify did not accept the sign-in. Open Modded > Spotify, sign out and sign in again.";
+        if (status == HttpStatusCode.Forbidden && (message?.Contains("scope", StringComparison.OrdinalIgnoreCase) ?? false))
+            return SignInAgain;
         if (status == HttpStatusCode.Forbidden)
             return $"Spotify would not do that right now{(message is null ? "." : ": " + Clip(message))}";
         return $"Spotify answered {(int)status}{(message is null ? "." : ": " + Clip(message))}";
@@ -172,6 +204,9 @@ public sealed class SpotifySettings
 
     /// <summary>The Spotify account's name, shown on the page once signed in.</summary>
     public string? Account { get; set; }
+
+    /// <summary>The Spotify account's id, for playing its Liked Songs.</summary>
+    public string? UserId { get; set; }
 
     /// <summary>The port on this PC that Spotify sends the browser back to after sign-in.</summary>
     public int Port { get; set; } = 47812;

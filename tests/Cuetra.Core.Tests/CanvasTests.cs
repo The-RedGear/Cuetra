@@ -145,6 +145,38 @@ public class CanvasTests
     }
 
     [Fact]
+    public async Task A_picture_from_an_address_follows_its_variable_and_a_variable_change_wakes_the_browser_source()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var c = host.Canvases.New("Music");
+        var file = Path.Combine(d.Paths.Root, "frame.png");
+        File.WriteAllBytes(file, [1, 2, 3]);
+        c.Layers.Add(new CanvasLayer { Id = "cover", Kind = CanvasKinds.Picture, Url = "%spotifyCover%" });
+        c.Layers.Add(new CanvasLayer { Id = "file", Kind = CanvasKinds.Picture, File = host.Canvases.AddMedia(c.Id, file), Url = "https://example.com/x.png" });
+        c.Layers.Add(new CanvasLayer { Id = "bad", Kind = CanvasKinds.Picture, Url = "file:///C:/secret.png" });
+        host.Canvases.Save(c);
+
+        // Nothing playing yet: no picture rather than a broken one, and the empty variable is named once.
+        host.Variables.SetGlobal("spotifyCover", "", remembered: false);
+        string? Src(int i) { using var j = JsonDocument.Parse(Body(host, $"/canvas/{c.Id}.json")); var v = j.RootElement.GetProperty("layers")[i].GetProperty("src"); return v.ValueKind == JsonValueKind.Null ? null : v.GetString(); }
+        Assert.Null(Src(0));
+        Assert.Equal($"/canvas/{c.Id}/media/frame.png", Src(1));   // a file wins over an address
+        Assert.Null(Src(2));                                        // only web pictures
+
+        // A new song: the browser source waiting at /live wakes at once, and the cover is the new one.
+        var version = host.Canvases.Live.Version;
+        var woke = host.Canvases.Live.WaitAsync(version, TimeSpan.FromSeconds(20), CancellationToken.None);
+        host.Variables.SetGlobal("spotifyCover", "https://i.scdn.co/image/abc", remembered: false);
+        Assert.Same(woke, await Task.WhenAny(woke, Task.Delay(5000)));
+        Assert.Equal("https://i.scdn.co/image/abc", Src(0));
+
+        Assert.True(CanvasStore.IsPictureAddress("%spotifyCover%"));
+        Assert.True(CanvasStore.IsPictureAddress("https://example.com/a.png"));
+        Assert.False(CanvasStore.IsPictureAddress("C:\\a.png"));
+    }
+
+    [Fact]
     public async Task An_unknown_variable_in_a_text_layer_is_named_in_activity_once()
     {
         using var d = new TempUserData();
@@ -401,6 +433,30 @@ public class CanvasTests
             Assert.Equal("select", page.Tool);
             page.Undo();
             Assert.Single(page.Canvas!.Layers);
+        }
+    }
+
+    [Fact]
+    public async Task Picture_link_adds_a_picture_that_follows_a_variable_and_its_address_can_change()
+    {
+        var (session, _, ui, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = "%spotifyCover%"; p.Ok.Execute(null); });
+            page.AddPictureLink.Execute(null);
+            var layer = Only(page);
+            Assert.Equal((CanvasKinds.Picture, "%spotifyCover%", "spotifyCover", "cover"), (layer.Kind, layer.Url, layer.Name, layer.Fit));
+            Assert.True(page.IsPicture);
+            Assert.False(page.HasMediaFile);
+            Assert.Equal("%spotifyCover%", page.PictureUrl);
+
+            page.PictureUrl = "C:\\cover.png";
+            Assert.Equal("%spotifyCover%", Only(page).Url);
+            Assert.Contains("%spotifyCover%", page.Message);
+            page.PictureUrl = "https://example.com/logo.png";
+            Assert.Equal("https://example.com/logo.png", Only(page).Url);
+            page.PictureUrl = "";
+            Assert.Null(Only(page).Url);
         }
     }
 

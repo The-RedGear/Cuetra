@@ -1,0 +1,307 @@
+# What's new in Cuetra
+
+Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
+
+## 1.0.1
+
+Not released yet.
+
+- Canvases: an overlay editor with layers, its own sidebar icon and a right-click menu.
+- Canvases: moves, with a keyframe timeline and easing.
+- Canvases: recipe steps that show, hide, move and retext layers and play moves, and a Test bar that tries them live.
+- Canvases: a Widgets library. Make a widget once, place it on any canvas, change it once for all of them.
+- PNG Tuber: it is a widget now. Edit it from Overlays > Canvases > Widgets; the PNG Tuber page is gone. If you already have an avatar, a PNG Tuber widget is made for you.
+- Chat overlay, Credits and Captions are widgets now too: edit them from Overlays > Canvases > Widgets, or search for them. Your OBS links still work.
+- Open in new window brings the whole place, with its pages as tabs.
+- Spotify mod 1.1.0: full control from recipes. Play any playlist, album, artist, song or your Liked Songs by name or link, jump in a song, volume and mute, shuffle, repeat, switch devices, add to the queue, like songs, add to playlists, save albums, follow artists, search, and read your playlists, recent and top songs. New triggers when the volume, device, shuffle, repeat or playlist changes, and when a song is about to end. Sign in to Spotify once more for the new steps.
+- The Spotify page is now a full player: cover, song and playlist, a progress bar you can drag, shuffle, previous, play, next, repeat and like, volume and the device to play on. Tabs show what is up next, your playlists with play and shuffle, search, recently played and your account. It follows Spotify by itself while open.
+- Mods can make live pages: pictures, progress bars, sliders, drop-downs, tabs, lists and search boxes, with icon buttons.
+- Canvases: Add > Picture link shows a picture from a web address or a variable, like `%spotifyCover%` for the album cover playing now. Text and pictures with variables now change on stream the moment the variable does.
+
+## 0.1.0-alpha.40
+
+Released 31 December 2026.
+
+- Mods: the first mod, Spotify. Sign in with your own Spotify app, see what is playing, play, pause and skip from recipes, and react when the song changes.
+- Mods can check on things every few seconds, keep sign-ins in Cuetra's secret store, and have their own logo.
+- Mod pages show in the left bar at once, can be moved to any place with Show in, and are found by search.
+- A mod made for a newer Cuetra says so, instead of showing compiler errors.
+- Accurate live captions with AssemblyAI, on Controls > Captions.
+- Voice control page: commands with their words, and a Heard log.
+- Chat overlay and Credits pages in the PNG Tuber layout, with test lines, saved looks and moves.
+- Open in new window: right-click a page in the left menu.
+- PNG Tuber: show and hide each get their own speed, and so can every piece.
+- Browser sources keep working after Cuetra restarts.
+
+## 0.1.0-alpha.39
+
+Released 30 December 2026.
+
+- Add to OBS: puts a browser source in OBS for you, and Cuetra keeps its links working.
+
+## 0.1.0-alpha.38
+
+Released 30 December 2026.
+
+- Smoother PNG Tuber stage and show and hide.
+- Search no longer sits under the update button.
+
+## 0.1.0-alpha.37
+
+Released 30 December 2026.
+
+- PNG Tuber: hidden stays hidden, pieces can repeat, and Try it plays on the stage.
+
+## 0.1.0-alpha.36
+
+Released 30 December 2026.
+
+- Speak: Wait for its whole queue works on a one-at-a-time recipe queue.
+- PNG Tuber: four settings tabs with one job each, and an avatar no longer vanishes after show and hide.
+
+## 0.1.0-alpha.35
+
+Released 30 December 2026.
+
+- Run another recipe skips a recipe that is turned off.
+- PNG Tuber: drops in the parts list land where you let go, and show and hide are made of pieces that play together.
+
+## 0.1.0-alpha.34
+
+Released 30 December 2026.
+
+- PNG Tuber: flipped pictures stay in place in the browser source.
+
+## 0.1.0-alpha.33
+
+Released 30 December 2026.
+
+- PNG Tuber: the Motion tab is a list like Filters, with a slider per motion, on and off, and Add motion.
+- OBS on another PC: Cuetra says when Windows Firewall turns other PCs away, with a Let other PCs in button.
+- Fixed: picking another PNG Tuber motion to adjust no longer crashes Cuetra.
+
+## 0.1.0-alpha.32
+
+Released 30 December 2026.
+
+- PNG Tuber: show and hide each avatar on stream with pop, fade or cut, a hotkey, a step and a trigger.
+- PNG Tuber: each motion has its own strength, speed, start, play and end, and the right side has Layer, Motion, Look and Avatar tabs.
+- Chat window: scrolling away from the newest line no longer snaps back.
+
+## 0.1.0-alpha.31
+
+Released 30 December 2026.
+
+- PNG Tuber editor: undo and redo, keys, snap to grid, folding panels, frame rate and several motions at once. Each avatar copies its own browser source.
+- Browser sources on another PC: OBS on a second PC can load them.
+- VTube Studio, Lumia Stream and IFTTT connections and steps.
+- Speech to text: Listen for speech, Stop listening and a Speech heard trigger. Live captions with a browser source and captions.txt.
+- Request lists, stream summary and live stats, with variables, text files and browser source data.
+- OBS: set transition, Studio Mode, preview scene and Transition now.
+- Audio levels everywhere: Get audio level, variables, /audio.json and audio.txt.
+- New triggers: active window changed, chat quiet, chat busy, viewer count, and a scene on for a while.
+- Get pronouns, and pronouns after names in the Chat window.
+- 22 more CPH methods for C# scripts.
+
+## 0.1.0-alpha.30
+
+Released 30 December 2026.
+
+- PNG Tuber: an avatar that talks when you do, with expressions, hotkeys, parts, blinking, motion, filters, more than one avatar, packs and mods.
+- OBS audio levels: an Audio level trigger and an If audio level step.
+
+## 0.1.0-alpha.29
+
+Released 30 December 2026.
+
+- Name dropdowns everywhere, recipes picked by name, Speak waits for its queue, and a chat menu.
+
+## 0.1.0-alpha.28
+
+Released 30 December 2026.
+
+- Side menu: the chosen pill glides from the line you left.
+
+## 0.1.0-alpha.27
+
+Released 30 December 2026.
+
+- Speak: Simple, Lines and Advanced. Filters before a voice apply to it.
+- Select several steps at once, Switch to on Run recipe, and renames follow everywhere.
+
+## 0.1.0-alpha.26
+
+Released 30 December 2026.
+
+- Dialogs keep one size, side windows stay usable, and Variables opens beside the main window.
+- Voice output: sound effects play on their own output, so a talking avatar only hears voices.
+
+## 0.1.0-alpha.25
+
+Released 30 December 2026.
+
+- Speak: build a message as lines of voice, words, sound and filters. Preview plays the whole message.
+- Filter tags take values, Play again and Save audio on Speak.
+
+## 0.1.0-alpha.24
+
+Released 30 December 2026.
+
+- Speak: recent messages with Copy and Use again, Up brings back what you typed, and a queue right-click menu.
+- Original sound weight, %filters%, and OBS events named in the Console.
+
+## 0.1.0-alpha.23
+
+Released 29 December 2026.
+
+- Filter weights, and [echo] tags turn filters on in spoken text.
+- Speak uses filters, and Viewer voices has three sections.
+
+## 0.1.0-alpha.22
+
+Released 29 December 2026.
+
+- Set run variable: Auto type and %name% names.
+- Hear a filter preset on a voice.
+
+## 0.1.0-alpha.21
+
+Released 29 December 2026.
+
+- Smoother motion: sliding folds and gliding selection.
+
+## 0.1.0-alpha.20
+
+Released 29 December 2026.
+
+- Open and close motion everywhere, a spring for switches, and numbers that count up.
+
+## 0.1.0-alpha.19
+
+Released 29 December 2026.
+
+- Recipes: separate New and Simulate buttons, a practice state and type icons. Chat fixes.
+
+## 0.1.0-alpha.18
+
+Released 29 December 2026.
+
+- Type-to-pick boxes find close names, with no lag typing a scene or source.
+
+## 0.1.0-alpha.17
+
+Released 29 December 2026.
+
+- Add menus: reorder and hide areas in Settings, apps as their own areas with logos.
+
+## 0.1.0-alpha.16
+
+Released 29 December 2026.
+
+- OBS filters: pick Source or Scene first, and hide apps you don't use.
+
+## 0.1.0-alpha.15
+
+Released 29 December 2026.
+
+- One Icon and color row at the top of every editor.
+
+## 0.1.0-alpha.14
+
+Released 29 December 2026.
+
+- Chat header uses the shared icons and colors.
+
+## 0.1.0-alpha.13
+
+Released 29 December 2026.
+
+- Chat header: reminders until done, icons, preview, pinned, hype train and timer pages.
+- Variables window with live values.
+- Leaderboard keeps simulated viewers off, and can remove a viewer for good.
+- Five timing problems fixed in the app.
+
+## 0.1.0-alpha.12
+
+Released 29 December 2026.
+
+- Activities tabs, header strip pages, Show in chat header and a color picker.
+- Live: inner scenes fold under their parent, and scenes and audio can be dragged into your own order.
+
+## 0.1.0-alpha.11
+
+Released 29 December 2026.
+
+- Mods: add-ons with their own steps, triggers, pages and data.
+- Live: a new layout with a mixer strip per input, filters and stream time.
+- Twitch ads: Ads page, schedule, countdowns, snoozes and steps.
+- Twitch chat GIFs in the Chat window, OBS dock and overlay.
+- Audio filters and sound folders.
+- Leaderboard tracking per recipe, and goal bars that ease to new values.
+- A new look for Cuetra updates.
+
+## 0.1.0-alpha.10
+
+Released 29 December 2026.
+
+- Sound effects can go up to 200% volume.
+
+## 0.1.0-alpha.9
+
+Released 28 December 2026.
+
+- Home is the landing page again, and Live groups scenes and audio.
+- Simulate runs scene and other local steps.
+
+## 0.1.0-alpha.8
+
+Released 28 December 2026.
+
+- Fixed Play sound test, Simulate steps, action search names and OBS pickers.
+
+## 0.1.0-alpha.7
+
+Released 28 December 2026.
+
+- A reworked left menu.
+
+## 0.1.0-alpha.6
+
+Released 28 December 2026.
+
+- Simulate chat with saved chat lines and quick actions.
+- Saved chat in folders, with a time to keep it.
+- Overlay themes, Twitch polls and predictions from Rewards, custom viewer groups, and a Goals page.
+- Viewers can pick their voice, and bad words are replaced in speech.
+- Live StreamElements and Streamlabs tip triggers.
+
+## 0.1.0-alpha.5
+
+Released 28 December 2026.
+
+- Cuetra asks Twitch for VIP access, and the recipe list stays usable in a short window.
+
+## 0.1.0-alpha.4
+
+Released 28 December 2026.
+
+- UserData and Backups sit beside Cuetra.exe, and a backup can be restored by dragging it in.
+- Shorter recipe errors.
+
+## 0.1.0-alpha.3
+
+Released 28 December 2026.
+
+- Fixed subathon time and stuck OBS text files.
+
+## 0.1.0-alpha.2
+
+Released 28 December 2026.
+
+- Fixed the update helper and GitHub upload.
+
+## 0.1.0-alpha.1
+
+Released 28 December 2026.
+
+- The first alpha: recipes, triggers and steps for Twitch, Kick, YouTube and OBS, a Stream Deck plugin, rewards with modes and tags, Twitch Power-ups and Guest Star, Meld Studio, and updates from GitHub inside Cuetra.
