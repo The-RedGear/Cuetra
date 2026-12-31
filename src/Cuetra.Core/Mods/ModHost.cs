@@ -55,6 +55,11 @@ public sealed class ModInfo
     /// <summary>Stops the OnTick loop of a mod.json with "tick".</summary>
     internal CancellationTokenSource? Ticks { get; set; }
 
+    /// <summary>When it stopped on its own lately, to give up restarting a mod that keeps stopping.</summary>
+    internal List<DateTimeOffset> Stops { get; } = new();
+
+    internal bool RestartPending { get; set; }
+
     /// <summary>Ends the event queue and the tick loop: the mod is stopping.</summary>
     internal void EndQueues()
     {
@@ -105,6 +110,15 @@ public sealed class ModHost : IAsyncDisposable
 
     /// <summary>How long a mod has to answer a step, an event, a page or a button.</summary>
     public TimeSpan AnswerPatience { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// A turned-on mod that stops (it crashed, or did not answer in time) is started again after these waits:
+    /// the first stop waits the first one, and so on. Once it has stopped this many times in RestartWindow,
+    /// it stays stopped until the streamer presses Start again, so a broken mod never loops.
+    /// </summary>
+    public IReadOnlyList<TimeSpan> RestartDelays { get; set; } = new[] { TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(30) };
+
+    public TimeSpan RestartWindow { get; set; } = TimeSpan.FromMinutes(10);
 
     public ModHost(UserDataPaths paths, ActivityLog activity, EventBus bus, ChatHub chat, PointsLedger points, Func<VariableStore?> variables,
         Func<IReadOnlyList<(string Platform, string UserId, string Login)>> present, StepRegistry steps, TimeProvider? time = null, Func<string?>? worker = null,
@@ -243,6 +257,7 @@ public sealed class ModHost : IAsyncDisposable
         var mod = Find(id) ?? throw new ModProblem($"there is no mod called {id} in Mods.");
         if (on && mod.Manifest is null) return $"{mod.Name} cannot be turned on: {mod.Problem}";
         mod.Enabled = on;
+        mod.Stops.Clear();
         if (on) mod.Allowed = mod.Manifest!.Needs.ToList();
         SaveSettings();
         if (on)
@@ -259,6 +274,7 @@ public sealed class ModHost : IAsyncDisposable
     public async Task RestartAsync(string id)
     {
         var mod = Find(id) ?? throw new ModProblem($"there is no mod called {id} in Mods.");
+        mod.Stops.Clear();
         await StopAsync(mod, ModState.Off, null).ConfigureAwait(false);
         if (mod.Enabled) await StartAsync(mod).ConfigureAwait(false);
     }
@@ -309,6 +325,14 @@ public sealed class ModHost : IAsyncDisposable
             };
             var process = await ModProcess.StartAsync(worker, job, (fn, args, scope) => CallAsync(mod, fn, args, scope),
                 (level, text) => Log(mod, level, text), StartPatience).ConfigureAwait(false);
+            // Cuetra closing, or the mod turned off, while it started (a start on its own after a stop can be late): never leave it running.
+            if (_disposed || !mod.Enabled)
+            {
+                await process.DisposeAsync().ConfigureAwait(false);
+                mod.State = ModState.Off;
+                Raise();
+                return;
+            }
             mod.Process = process;
             process.Stopped += reason => _ = Crashed(mod, process, reason);
             var events = Channel.CreateUnbounded<ShowEvent>(new UnboundedChannelOptions { SingleReader = true });
@@ -339,10 +363,28 @@ public sealed class ModHost : IAsyncDisposable
         mod.EndQueues();
         mod.State = ModState.Stopped;
         mod.Problem = reason;
-        _activity.Error(Category, $"The mod {mod.Name} stopped: {reason} Its steps fail until it runs again. Press Start again on the Mods page.");
+        var now = _time.GetUtcNow();
+        mod.Stops.RemoveAll(t => now - t > RestartWindow);
+        mod.Stops.Add(now);
+        var tries = mod.Stops.Count;
+        var again = mod.Enabled && !_disposed && tries <= RestartDelays.Count;
+        if (again)
+            _activity.Error(Category, $"The mod {mod.Name} stopped: {reason} Cuetra starts it again in {Seconds(RestartDelays[tries - 1])}.");
+        else
+            _activity.Error(Category, $"The mod {mod.Name} stopped: {reason}{(tries > 1 ? $" It stopped {tries} times in {RestartWindow.TotalMinutes:0} minutes, so Cuetra leaves it stopped." : "")} Its steps fail until it runs again. Press Start again on the Mods page.");
         Raise();
         await process.DisposeAsync().ConfigureAwait(false);
+        if (!again) return;
+        mod.RestartPending = true;
+        try { await Task.Delay(RestartDelays[tries - 1], _time).ConfigureAwait(false); }
+        finally { mod.RestartPending = false; }
+        // Only if nothing else happened meanwhile: turned off, started by hand, or Cuetra closing.
+        if (_disposed || !mod.Enabled || mod.Process is not null || mod.State != ModState.Stopped) return;
+        await StartAsync(mod).ConfigureAwait(false);
+        if (mod.State == ModState.On) _activity.Info(Category, $"The mod {mod.Name} runs again.");
     }
+
+    static string Seconds(TimeSpan t) => Math.Ceiling(t.TotalSeconds) <= 1 ? "1 second" : $"{Math.Ceiling(t.TotalSeconds):0} seconds";
 
     async Task StopAsync(ModInfo mod, ModState state, string? problem)
     {
@@ -374,6 +416,7 @@ public sealed class ModHost : IAsyncDisposable
         if (!mod.Enabled) throw new ModProblem($"the mod {mod.Name} is turned off. Turn it on on the Mods page.");
         if (mod.Process is not { IsRunning: true } p)
             throw new ModProblem(mod.State == ModState.Starting ? $"the mod {mod.Name} is still starting. Try again in a moment."
+                : mod.RestartPending ? $"the mod {mod.Name} stopped, and Cuetra is starting it again. Try again in a moment."
                 : $"the mod {mod.Name} is not running{(mod.Problem is null ? "" : ": " + mod.Problem)} Press Start again on the Mods page.");
         return p;
     }

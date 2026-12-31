@@ -290,6 +290,7 @@ public class ModTests
         using var d = new TempUserData();
         Install(d, "hello", Manifest());
         await using var host = Host(d);
+        host.Mods.RestartDelays = Array.Empty<TimeSpan>();   // this test starts it again by hand
         await host.Mods.SetEnabledAsync("hello", true);
 
         var message = await Fails(host, "mod.hello.crash");
@@ -309,6 +310,62 @@ public class ModTests
     }
 
     [Fact]
+    public async Task A_mod_that_stops_is_started_again_on_its_own_until_it_keeps_stopping()
+    {
+        using var d = new TempUserData();
+        Install(d, "hello", Manifest());
+        await using var host = Host(d);
+        host.Mods.RestartDelays = new[] { TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(300) };
+        await host.Mods.SetEnabledAsync("hello", true);
+        var mod = host.Mods.Find("hello")!;
+
+        // A crash: Activity says it starts again, a step meanwhile says to wait, then it works again by itself.
+        await Fails(host, "mod.hello.crash");
+        // The step can hear of the crash a moment before Activity does.
+        await Until(() => Logged(host, ActivityLevel.Error, "Cuetra starts it again in 1 second."));
+        Assert.True(Logged(host, ActivityLevel.Error, "The mod Hello hello stopped: its process ended (exit code 3)"));
+        await Until(() => mod.State == ModState.On);
+        Assert.Equal("Hello Bo 1", (await Run(host, "mod.hello.greet", new() { ["name"] = "Bo" }))["greeting"]);
+        Assert.True(Logged(host, ActivityLevel.Info, "The mod Hello hello runs again."));
+
+        // A hang counts too.
+        host.Mods.AnswerPatience = TimeSpan.FromSeconds(1);
+        await Fails(host, "mod.hello.hang");
+        await Until(() => mod.State == ModState.On);
+
+        // A third stop in ten minutes: it stays stopped and says why, so a broken mod never loops.
+        await Fails(host, "mod.hello.crash");
+        await Until(() => mod.State == ModState.Stopped);
+        await Task.Delay(800);
+        Assert.Equal(ModState.Stopped, mod.State);
+        Assert.True(Logged(host, ActivityLevel.Error, "It stopped 3 times in 10 minutes, so Cuetra leaves it stopped."));
+
+        // Start again by hand forgets the count.
+        await host.Mods.RestartAsync("hello");
+        Assert.Equal(ModState.On, mod.State);
+        await Fails(host, "mod.hello.crash");
+        await Until(() => mod.State == ModState.On);
+    }
+
+    [Fact]
+    public async Task A_mod_turned_off_while_it_waits_to_start_again_stays_off()
+    {
+        using var d = new TempUserData();
+        Install(d, "hello", Manifest());
+        await using var host = Host(d);
+        host.Mods.RestartDelays = new[] { TimeSpan.FromSeconds(1) };
+        await host.Mods.SetEnabledAsync("hello", true);
+        var mod = host.Mods.Find("hello")!;
+
+        await Fails(host, "mod.hello.crash");
+        await Until(() => mod.State == ModState.Stopped);
+        Assert.Contains("Cuetra is starting it again", await Fails(host, "mod.hello.greet"));
+        await host.Mods.SetEnabledAsync("hello", false);
+        await Task.Delay(1500);
+        Assert.Equal(ModState.Off, mod.State);
+    }
+
+    [Fact]
     public async Task A_mod_that_never_answers_is_stopped_after_the_time_limit()
     {
         using var d = new TempUserData();
@@ -316,6 +373,7 @@ public class ModTests
         await using var host = Host(d);
         await host.Mods.SetEnabledAsync("hello", true);
         host.Mods.AnswerPatience = TimeSpan.FromSeconds(1);
+        host.Mods.RestartDelays = Array.Empty<TimeSpan>();
 
         var message = await Fails(host, "mod.hello.hang");
         Assert.Contains("did not answer within 1 seconds", message);

@@ -40,7 +40,7 @@ A broken mod never takes Cuetra down. It stops, and Activity says which mod and 
 
 - A `mod.json` with a mistake: "The mod in Mods/vouchers cannot load: two steps are called "give"." Fix the file and press **Read mods again**.
 - Code that does not compile: the file and line, like "Vouchers.cs line 40: ...".
-- A mod that crashes or stops answering for 10 seconds is stopped. Its steps fail with a readable message until you press **Start again** on the Mods page.
+- A mod that crashes or stops answering for 10 seconds is stopped, and Cuetra starts it again on its own: after 2 seconds, then 10, then 30. Activity says each time. A mod that stops a fourth time within 10 minutes stays stopped, and its steps fail with a readable message until you press **Start again** on the Mods page.
 - A mod that tries something it did not ask for: "Vouchers and Discounts may not send chat messages: add "chat" to "needs" in mod.json, then turn the mod on again."
 - A recipe that uses a step of a mod that is off fails that step: "Vouchers and Discounts: Give voucher: The mod Vouchers and Discounts is turned off. Turn it on on the Mods page."
 

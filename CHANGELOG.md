@@ -8,6 +8,7 @@ Not released yet.
 
 - Spotify mod 1.1.2: the Spotify page no longer breaks with "Cannot access child value" while a song from your PC plays, and podcasts now show as playing. A slow or busy Spotify can no longer get the mod stopped: the page says Spotify is slow and the mod tries again on its own, and when Spotify asks Cuetra to slow down, it waits instead of asking again. Ads, empty queues and lists with hidden items no longer break anything.
 - Mod pages: if a mod sends something Cuetra cannot draw, the page now says so with a Refresh hint instead of staying stuck.
+- Mods that crash or stop answering now start again on their own, after 2, 10 and then 30 seconds, and Activity says so. A mod that keeps stopping (four times in 10 minutes) stays stopped until you press Start again, so a broken mod never loops.
 
 ## 0.1.0-alpha.43
 
