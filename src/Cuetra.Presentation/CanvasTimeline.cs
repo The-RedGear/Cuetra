@@ -227,6 +227,26 @@ public sealed partial class CanvasesPage
     void PutPose(CanvasLayer layer, CanvasLayer pose)
     {
         var now = ShownOf(layer);
+        if (layer.Kind == CanvasKinds.Group && _canvas is not null)
+        {
+            // A folder's own place is the box around its layers: moving, sizing or turning it carries them.
+            // Properties keyed in the open move are keys on the folder, which moves them all on stream.
+            var to = now.Copy();
+            foreach (var prop in new[] { CanvasProps.X, CanvasProps.Y, CanvasProps.W, CanvasProps.H, CanvasProps.Rotation })
+            {
+                var v = CanvasProps.Get(pose, prop);
+                if (Math.Abs(v - CanvasProps.Get(now, prop)) < 1e-6) continue;
+                if (OpenMove?.LaneOf(layer.Id, prop) is { } lane) SetKey(lane, _time, v);
+                else CanvasProps.Set(to, prop, v);
+            }
+            CanvasGroups.Carry(_canvas.Layers.Where(l => l.Group == layer.Id), now, to);
+            if (Math.Abs(pose.Opacity - now.Opacity) > 1e-6)
+            {
+                if (OpenMove?.LaneOf(layer.Id, CanvasProps.Opacity) is { } lane) SetKey(lane, _time, pose.Opacity);
+                else layer.Opacity = pose.Opacity;
+            }
+            return;
+        }
         foreach (var prop in CanvasProps.All)
         {
             var v = CanvasProps.Get(pose, prop);

@@ -18,6 +18,7 @@ Not released yet.
 - Canvas: crop pictures, videos, widgets and web pages. Double-click a layer or press Crop, then drag the edges.
 - Canvas: masks. Show a layer only inside a circle, rounded box, star, heart, a PNG, or the layer below it (text filled with video), with a soft edge or inside out.
 - Canvas: a pen tool. Draw your own lines and shapes with corners and curves, edit their points, and draw a line on over time in a move.
+- Canvas: folders for layers. Ctrl+click to pick several layers and move or delete them together, Ctrl+G puts them in a folder that hides, fades and moves everything in it.
 - Open in new window brings the whole place, with its pages as tabs.
 - Spotify mod 1.1.0: full control from recipes. Play any playlist, album, artist, song or your Liked Songs by name or link, jump in a song, volume and mute, shuffle, repeat, switch devices, add to the queue, like songs, add to playlists, save albums, follow artists, search, and read your playlists, recent and top songs. New triggers when the volume, device, shuffle, repeat or playlist changes, and when a song is about to end. Sign in to Spotify once more for the new steps.
 - The Spotify page is now a full player: cover, song and playlist, a progress bar you can drag, shuffle, previous, play, next, repeat and like, volume and the device to play on. Tabs show what is up next, your playlists with play and shuffle, search, recently played and your account. It follows Spotify by itself while open.

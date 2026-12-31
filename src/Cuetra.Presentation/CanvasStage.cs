@@ -11,7 +11,7 @@ namespace Cuetra.Presentation;
 /// </summary>
 public sealed partial class CanvasesPage
 {
-    enum Grab { None, Move, Size, Turn, Draw, Crop, Pen, Point }
+    enum Grab { None, Move, Size, Turn, Draw, Crop, Pen, Point, MoveMany }
 
     Grab _grab;
     string _handle = "";
@@ -84,8 +84,16 @@ public sealed partial class CanvasesPage
         string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
         var path = "";
         var handles = new List<CanvasHandle>();
+        string Box(CanvasLayer l)
+        {
+            var b = Corners(l);
+            return $"M{F(b[0].X)},{F(b[0].Y)} L{F(b[1].X)},{F(b[1].Y)} L{F(b[2].X)},{F(b[2].Y)} L{F(b[3].X)},{F(b[3].Y)} Z";
+        }
         if (DrawCrop(handles, ref path)) { }
         else if (DrawPoints(handles, ref path)) { }
+        else if (_more.Count > 0)
+            // Several picked: an outline around each, and no handles; dragging one moves them all.
+            path = string.Join(" ", Picked.Where(l => !l.Hidden).Select(l => Box(ShownOf(l))));
         else if (Selected is { Hidden: false } picked)
         {
             var l = ShownOf(picked);
@@ -122,7 +130,7 @@ public sealed partial class CanvasesPage
     /// a new shape starts there and the drag sizes it. Otherwise a handle of the picked layer sizes or
     /// turns it, and anywhere else picks the top layer under the mouse to move. False when nothing is there.
     /// </summary>
-    public bool StagePress(double x, double y)
+    public bool StagePress(double x, double y, bool add = false)
     {
         if (_canvas is null) return false;
         if (_liveView) { Message = "Live shows what OBS shows. Turn Live off to change the canvas."; return false; }
@@ -153,7 +161,26 @@ public sealed partial class CanvasesPage
             Tool = "shape";
             return true;
         }
-        if (Selected is { Locked: false, Hidden: false } picked)
+        if (add)
+        {
+            // Ctrl or Shift: the layer under the mouse joins the picked ones, or leaves them.
+            var under = _canvas.Layers.AsEnumerable().Reverse().FirstOrDefault(l => Pickable(l) && Hits(ShownOf(l), x, y));
+            if (under is not null) TogglePick(PickFor(under).Id);
+            return false;
+        }
+        if (_more.Count > 0)
+        {
+            // Several picked: a press on any of them drags them all.
+            var on = Picked.FirstOrDefault(l => !l.Locked && Hits(ShownOf(l), x, y));
+            if (on is not null)
+            {
+                _starts = Picked.Where(l => !l.Locked).ToDictionary(l => l.Id, ShownOf);
+                _start = ShownOf(on);
+                _grab = Grab.MoveMany;
+                return true;
+            }
+        }
+        if (Selected is { Locked: false, Hidden: false } picked && _more.Count == 0)
         {
             foreach (var h in Handles)
             {
@@ -165,9 +192,11 @@ public sealed partial class CanvasesPage
             }
         }
         // The picked layer first, so a layer under others stays easy to move once picked.
-        var hit = Selected is { Locked: false, Hidden: false } s && Hits(ShownOf(s), x, y) ? s
-            : _canvas.Layers.AsEnumerable().Reverse().FirstOrDefault(l => !l.Hidden && !l.Locked && Hits(ShownOf(l), x, y));
+        var hit = Selected is { Locked: false, Hidden: false } s && _more.Count == 0 && Hits(ShownOf(s), x, y) ? s
+            : _canvas.Layers.AsEnumerable().Reverse().FirstOrDefault(l => Pickable(l) && Hits(ShownOf(l), x, y));
         if (hit is null) { Select(null); return false; }
+        // A click on a layer in a folder picks the folder, unless you are already working inside it.
+        hit = PickFor(hit);
         Select(hit.Id);
         _start = ShownOf(hit);
         _grab = Grab.Move;
@@ -185,6 +214,24 @@ public sealed partial class CanvasesPage
         _moved = true;
         if (_grab != Grab.Draw) StopPlaying();
         var pose = _grab == Grab.Draw ? l : _start.Copy();
+        if (_grab == Grab.MoveMany && _starts is not null)
+        {
+            var (dx, dy) = (x - _press.X, y - _press.Y);
+            if (shift) { if (Math.Abs(dx) > Math.Abs(dy)) dy = 0; else dx = 0; }
+            foreach (var (id, start) in _starts)
+            {
+                if (LayerOf(id) is not { } each) continue;
+                FromPress(each);
+                var p = start.Copy();
+                p.X = Math.Round(start.X + dx);
+                p.Y = Math.Round(start.Y + dy);
+                PutPose(each, p);
+            }
+            if (_canvas is not null) CanvasGroups.Tidy(_canvas);
+            RaiseInspector();
+            RefreshStage();
+            return;
+        }
         switch (_grab)
         {
             case Grab.Move:
@@ -224,9 +271,22 @@ public sealed partial class CanvasesPage
                 break;
             }
         }
-        if (_grab != Grab.Draw) PutPose(l, pose);
+        if (_grab != Grab.Draw) { FromPress(l); PutPose(l, pose); }
+        if (l.Kind == CanvasKinds.Group || l.Group is not null) CanvasGroups.Tidy(_canvas);
         RaiseInspector();
         RefreshStage();
+    }
+
+    /// <summary>
+    /// A drag sets where things are from where they were at the press. A folder carries its layers from where
+    /// they are, so before each step of a drag they go back to where they were at the press.
+    /// </summary>
+    void FromPress(CanvasLayer layer)
+    {
+        if (layer.Kind != CanvasKinds.Group || _before is null || _canvas is null) return;
+        foreach (var l in CanvasGroups.Block(_canvas, layer))
+            if (_before.Layers.FirstOrDefault(b => b.Id == l.Id) is { } was)
+                (l.X, l.Y, l.W, l.H, l.Rotation, l.FlipX, l.FlipY) = (was.X, was.Y, was.W, was.H, was.Rotation, was.FlipX, was.FlipY);
     }
 
     /// <summary>The mouse came up: what the drag changed becomes one step to undo, and is saved.</summary>
@@ -358,6 +418,7 @@ public sealed partial class CanvasesPage
         RaiseCrop();
         RaiseMask();
         RaisePen();
+        Raise(nameof(IsGroup)); Raise(nameof(FolderText)); Raise(nameof(PickedText)); Raise(nameof(PickedCount));
     }
 
     double Num(Func<CanvasLayer, double> read) => Selected is { } l ? read(l) : 0;
@@ -398,8 +459,8 @@ public sealed partial class CanvasesPage
     public double LayerRotation { get => Math.Round(Posed(l => l.Rotation), 1); set { if (double.IsFinite(value)) EditPose(l => l.Rotation = value, "rotation"); } }
     /// <summary>0 to 100.</summary>
     public double LayerOpacity { get => Math.Round(Posed(l => l.Opacity) * 100); set => EditPose(l => l.Opacity = Math.Clamp(value / 100, 0, 1), "opacity"); }
-    public bool LayerFlipX { get => Selected?.FlipX == true; set => EditLayer(l => l.FlipX = value); }
-    public bool LayerFlipY { get => Selected?.FlipY == true; set => EditLayer(l => l.FlipY = value); }
+    public bool LayerFlipX { get => Selected?.FlipX == true; set { if (IsGroup) Flip(true); else EditLayer(l => l.FlipX = value); } }
+    public bool LayerFlipY { get => Selected?.FlipY == true; set { if (IsGroup) Flip(false); else EditLayer(l => l.FlipY = value); } }
     public bool LayerLocked { get => Selected?.Locked == true; set => EditLayer(l => l.Locked = value); }
     public bool LayerHidden { get => Selected?.Hidden == true; set => EditLayer(l => l.Hidden = value); }
 

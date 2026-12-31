@@ -103,8 +103,16 @@ public static class CanvasPage
           function place(el, l, p) {
             shown.set(l.id, p);
             const s = el.style;
-            s.left = p.x + 'px'; s.top = p.y + 'px'; s.width = p.w + 'px'; s.height = p.h + 'px';
-            s.transform = 'rotate(' + p.rot + 'deg) scale(' + (l.fx ? -1 : 1) + ',' + (l.fy ? -1 : 1) + ')';
+            if (l.kind === 'group') {
+              // Drawn at its own size; when a move or step sizes it, what is in it is scaled.
+              s.left = (p.x + (p.w - l.w) / 2) + 'px'; s.top = (p.y + (p.h - l.h) / 2) + 'px'; s.width = l.w + 'px'; s.height = l.h + 'px';
+              s.transform = 'rotate(' + p.rot + 'deg) scale(' + (p.w / l.w) + ',' + (p.h / l.h) + ')';
+            } else {
+              // A layer in a folder sits in the folder's box, so its place is from the folder's corner.
+              const g = l.group && base.get(l.group), ox = g ? g.x : 0, oy = g ? g.y : 0;
+              s.left = (p.x - ox) + 'px'; s.top = (p.y - oy) + 'px'; s.width = p.w + 'px'; s.height = p.h + 'px';
+              s.transform = 'rotate(' + p.rot + 'deg) scale(' + (l.fx ? -1 : 1) + ',' + (l.fy ? -1 : 1) + ')';
+            }
             s.opacity = p.op;
             if (l.kind === 'path') drawPath(el, l, p);
             mask(el, l, p);
@@ -405,6 +413,7 @@ public static class CanvasPage
             place(el, l, poseOf(l, performance.now()));
             s.mixBlendMode = l.blend;
             s.display = l.hidden ? 'none' : '';
+            if (l.kind === 'group') return;
             const c = el.firstChild;
             if (!c) return;
             // Crop: the picture is made bigger than the layer and moved so only the kept part shows.
@@ -462,23 +471,31 @@ public static class CanvasPage
             const fonts = document.getElementById('fonts');
             if (fonts.textContent !== css) fonts.textContent = css;
             const keep = new Set();
-            data.layers.forEach((l, i) => {
+            data.layers.forEach(l => {
               keep.add(l.id);
               let m = made.get(l.id);
               if (!m || m.key !== keyOf(l)) {
-                if (m) m.el.remove();
+                if (m) { for (const k of [...m.el.querySelectorAll(':scope > .layer')]) stage.appendChild(k); m.el.remove(); }
                 const el = document.createElement('div');
                 el.className = 'layer';
                 el.dataset.id = l.id;
-                el.appendChild(inner(l));
+                if (l.kind !== 'group') el.appendChild(inner(l));
                 m = {el, key: keyOf(l)};
                 made.set(l.id, m);
               }
+            });
+            // A folder is a box its layers sit in, so moving, turning, fading or hiding it takes them along.
+            data.layers.forEach((l, i) => {
+              const m = made.get(l.id), g = l.group && made.get(l.group);
+              const parent = g ? g.el : stage;
               m.el.style.zIndex = i + 1;
-              if (m.el.parentNode !== stage) stage.appendChild(m.el);
+              if (m.el.parentNode !== parent) parent.appendChild(m.el);
               style(m.el, l);
             });
-            for (const [k, m] of made) if (!keep.has(k)) { m.el.remove(); made.delete(k); maskKeys.delete(k); }
+            for (const [k, m] of made) if (!keep.has(k)) {
+              for (const c of [...m.el.querySelectorAll(':scope > .layer')]) if (keep.has(c.dataset.id)) stage.appendChild(c);
+              m.el.remove(); made.delete(k); maskKeys.delete(k);
+            }
             // A layer masked by the one below it follows that layer's changes too.
             for (const l of data.layers) if (l.mask && l.mask.k === 'below') rerunMask(l.id);
             play();

@@ -44,6 +44,26 @@ public static class CanvasViews
         };
     }
 
+    /// <summary>On the Layers list: Ctrl or Shift and a click adds the row to the picked layers instead of picking it alone.</summary>
+    public static readonly DependencyProperty LayerListProperty = DependencyProperty.RegisterAttached(
+        "LayerList", typeof(bool), typeof(CanvasViews), new PropertyMetadata(false, OnLayerList));
+    public static bool GetLayerList(DependencyObject d) => (bool)d.GetValue(LayerListProperty);
+    public static void SetLayerList(DependencyObject d, bool value) => d.SetValue(LayerListProperty, value);
+
+    static void OnLayerList(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement f || e.NewValue is not true) return;
+        f.PreviewMouseLeftButtonDown += (_, a) =>
+        {
+            if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+            if (a.OriginalSource is not FrameworkElement hit || hit.DataContext is not CanvasLayerRow row) return;
+            for (DependencyObject? o = hit; o is not null && o != f; o = VisualTreeHelper.GetParent(o))
+                if (o is Button) return;
+            PageOf(f)?.TogglePick(row.Id);
+            a.Handled = true;
+        };
+    }
+
     public static readonly DependencyProperty StageProperty = DependencyProperty.RegisterAttached(
         "Stage", typeof(bool), typeof(CanvasViews), new PropertyMetadata(false, OnStage));
     public static bool GetStage(DependencyObject d) => (bool)d.GetValue(StageProperty);
@@ -59,7 +79,8 @@ public static class CanvasViews
             f.Focus();
             var at = a.GetPosition(f);
             if (a.ClickCount == 2 && PageOf(f)?.StageDoubleClick(at.X, at.Y) == true) { a.Handled = true; return; }
-            if (PageOf(f)?.StagePress(at.X, at.Y) == true) f.CaptureMouse();
+            var add = Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+            if (PageOf(f)?.StagePress(at.X, at.Y, add) == true) f.CaptureMouse();
             a.Handled = true;
         };
         f.MouseMove += (_, a) =>

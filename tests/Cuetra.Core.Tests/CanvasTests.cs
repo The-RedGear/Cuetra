@@ -921,4 +921,217 @@ public class CanvasTests
             Assert.Equal(("round", 1.0), (back.Ends, back.Draw));
         }
     }
+    // ------------------------------------------------------------------ folders and picking several
+
+    static CanvasLayer AddBox(CanvasesPage page, string name, double x, double y, double w = 100, double h = 100)
+    {
+        var l = new CanvasLayer { Kind = CanvasKinds.Shape, Name = name, X = x, Y = y, W = w, H = h };
+        page.Edit(c => c.Layers.Add(l));
+        return page.Canvas!.Layers.Single(x => x.Id == l.Id);
+    }
+
+    [Fact]
+    public async Task Ctrl_click_picks_several_dragging_moves_them_all_and_ctrl_g_puts_them_in_a_folder()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            var a = AddBox(page, "a", 100, 100);
+            var b = AddBox(page, "b", 400, 300);
+            var c = AddBox(page, "c", 1000, 800);
+
+            // Click a, Ctrl+click b: both picked, and dragging one moves both.
+            page.StagePress(150, 150); page.StageRelease();
+            Assert.False(page.StagePress(450, 350, add: true));
+            Assert.Equal(2, page.PickedCount);
+            Assert.NotNull(page.PickedText);
+            Assert.True(page.Layers.Single(r => r.Id == b.Id).IsPicked);
+            Assert.True(page.StagePress(450, 350)); page.StageDrag(500, 370); page.StageRelease();
+            Assert.Equal((150.0, 120.0, 450.0, 320.0), (a.X, a.Y, b.X, b.Y));
+            Assert.Equal(1000.0, c.X);
+            page.Undo();
+            Assert.Equal((100.0, 400.0), (page.Canvas!.Layers[0].X, page.Canvas.Layers[1].X));
+
+            // Ctrl+G: a folder around a and b, above them, picked; one undo takes it away.
+            page.Select(a.Id); page.TogglePick(b.Id);
+            Assert.True(page.Key("G", true, false, false));
+            var folder = page.Selected!;
+            Assert.Equal(CanvasKinds.Group, folder.Kind);
+            Assert.Equal("Folder", folder.Name);
+            Assert.True(page.IsGroup);
+            Assert.Equal("2 layers inside", page.FolderText);
+            Assert.Equal(new[] { "a", "b", "Folder", "c" }, page.Canvas!.Layers.Select(l => l.Name));
+            Assert.Equal((100.0, 100.0, 400.0, 300.0), (folder.X, folder.Y, folder.W, folder.H));
+            Assert.Equal(new[] { "c", "Folder", "b", "a" }, page.Layers.Select(r => r.Name));
+            Assert.True(page.Layers.Single(r => r.Name == "b").IsInFolder);
+            Assert.True(page.Layers.Single(r => r.Name == "Folder").IsGroup);
+            var saved = session.Host.Canvases.Find(page.Canvas.Id)!;
+            Assert.Equal(2, saved.Layers.Count(l => l.Group == folder.Id));
+            Assert.Contains($"\"group\":\"{folder.Id}\"", session.Host.Canvases.Json(page.Canvas));
+            page.Undo();
+            Assert.DoesNotContain(page.Canvas!.Layers, l => l.Kind == CanvasKinds.Group || l.Group is not null);
+            page.Redo();
+
+            // A click on a layer in the folder picks the folder; a double-click picks the layer.
+            page.Select(null);
+            page.StagePress(450, 350); page.StageRelease();
+            Assert.Equal(CanvasKinds.Group, page.Selected!.Kind);
+            Assert.True(page.StageDoubleClick(450, 350));
+            Assert.Equal("b", page.Selected!.Name);
+
+            // Closing the folder hides its rows; the row says how many are inside.
+            page.ToggleFolded(folder.Id);
+            Assert.Equal(new[] { "c", "Folder" }, page.Layers.Select(r => r.Name));
+            Assert.Equal("2 layers", page.Layers.Single(r => r.Name == "Folder").FoldedText);
+            page.ToggleFolded(folder.Id);
+
+            // Ctrl+Shift+G takes them out; they stay where they are and stay picked.
+            page.Select(folder.Id);
+            Assert.True(page.Key("G", true, true, false));
+            Assert.Equal(new[] { "a", "b", "c" }, page.Canvas!.Layers.Select(l => l.Name));
+            Assert.Equal(2, page.PickedCount);
+            Assert.Equal((100.0, 400.0), (page.Canvas.Layers[0].X, page.Canvas.Layers[1].X));
+        }
+    }
+
+    [Fact]
+    public async Task Moving_sizing_turning_and_flipping_a_folder_carries_what_is_in_it()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            AddBox(page, "a", 100, 100);
+            AddBox(page, "b", 300, 300);
+            page.Select(page.Canvas!.Layers[0].Id); page.TogglePick(page.Canvas.Layers[1].Id);
+            page.GroupPicked();
+            var folder = page.Selected!;
+            Assert.Equal((100.0, 100.0, 300.0, 300.0), (folder.X, folder.Y, folder.W, folder.H));
+            CanvasLayer L(string n) => page.Canvas!.Layers.Single(l => l.Name == n);
+
+            // A drag on the stage moves the folder and both layers, as one undo.
+            Assert.True(page.StagePress(150, 150)); page.StageDrag(200, 150); page.StageDrag(250, 150); page.StageRelease();
+            Assert.Equal((200.0, 400.0), (L("a").X, L("b").X));
+            Assert.Equal(200.0, page.Selected!.X);
+            page.Undo();
+            Assert.Equal((100.0, 300.0), (L("a").X, L("b").X));
+
+            // Twice as wide: the layers stretch and keep their spots in it.
+            page.Select(folder.Id);
+            page.KeepRatio = false;
+            page.LayerW = 600;
+            Assert.Equal((-50.0, 200.0, 350.0, 200.0), (L("a").X, L("a").W, L("b").X, L("b").W));
+            Assert.Equal((-50.0, 600.0), (page.Selected!.X, page.Selected.W));
+            page.Undo();
+
+            // A half turn: they trade places and turn with it; the folder itself stays straight.
+            page.Select(folder.Id);
+            page.LayerRotation = 180;
+            Assert.Equal((300.0, 300.0, 180.0), (L("a").X, L("a").Y, L("a").Rotation));
+            Assert.Equal(0.0, page.Selected!.Rotation);
+            page.Undo();
+
+            // Flip across: mirrored inside the folder, each one flipped.
+            page.Select(folder.Id);
+            page.LayerFlipX = true;
+            Assert.Equal((300.0, true, 100.0), (L("a").X, L("a").FlipX, L("b").X));
+            Assert.False(page.Selected!.FlipX);
+
+            // Fading or hiding the folder is the folder's own; its layers keep theirs.
+            page.LayerOpacity = 50;
+            page.LayerHidden = true;
+            Assert.Equal((0.5, true), (page.Selected!.Opacity, page.Selected.Hidden));
+            Assert.Equal((1.0, false), (L("a").Opacity, L("a").Hidden));
+            // A hidden folder's layers can not be clicked on the stage.
+            page.Select(null);
+            Assert.False(page.StagePress(150, 150));
+            Assert.Contains("kind === 'group'", CanvasPage.Html);
+        }
+    }
+
+    [Fact]
+    public async Task A_folder_deletes_duplicates_copies_and_takes_dropped_layers_as_a_whole()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            AddBox(page, "a", 100, 100);
+            AddBox(page, "b", 300, 300);
+            AddBox(page, "loose", 900, 100);
+            page.Select(page.Canvas!.Layers[0].Id); page.TogglePick(page.Canvas.Layers[1].Id);
+            page.GroupPicked();
+            var folder = page.Selected!;
+
+            // A row dropped on the folder goes in it, at the top; the box grows to fit.
+            page.Drop(page.Layers.Single(r => r.Name == "loose"), page.Layers.Single(r => r.Id == folder.Id), DropPlace.Into);
+            Assert.Equal(new[] { "a", "b", "loose", "Folder" }, page.Canvas!.Layers.Select(l => l.Name));
+            Assert.Equal(folder.Id, page.Canvas.Layers[2].Group);
+            Assert.Equal(900.0, page.Canvas.Layers[^1].W);
+            // Dropped beside a layer with no folder, it leaves the folder.
+            page.Edit(c => c.Layers.Add(new CanvasLayer { Kind = CanvasKinds.Shape, Name = "top", X = 0, Y = 0, W = 10, H = 10 }));
+            page.Drop(page.Layers.Single(r => r.Name == "loose"), page.Layers.Single(r => r.Name == "top"), DropPlace.Before);
+            Assert.Equal(new[] { "a", "b", "Folder", "top", "loose" }, page.Canvas!.Layers.Select(l => l.Name));
+            Assert.Null(page.Canvas.Layers[^1].Group);
+
+            // Up and down move the folder with what is in it.
+            page.Select(folder.Id);
+            page.Arrange(1);
+            Assert.Equal(new[] { "top", "a", "b", "Folder", "loose" }, page.Canvas!.Layers.Select(l => l.Name));
+
+            // Duplicate copies the folder and its layers, with new ids.
+            page.DuplicateLayer(folder.Id);
+            var copy = page.Selected!;
+            Assert.Equal("Folder copy", copy.Name);
+            Assert.Equal(2, page.Canvas!.Layers.Count(l => l.Group == copy.Id));
+            Assert.Equal(2, page.Canvas.Layers.Count(l => l.Group == folder.Id));
+            Assert.Equal(120.0, page.Canvas.Layers.First(l => l.Group == copy.Id).X);
+
+            // Copy and paste on another canvas brings the folder with its layers.
+            page.Select(folder.Id);
+            Assert.True(page.Key("C", true, false, false));
+            page.NewCanvas.Execute(null);
+            Assert.True(page.Key("V", true, false, false));
+            Assert.Equal(new[] { "a", "b", "Folder" }, page.Canvas!.Layers.Select(l => l.Name));
+            Assert.Equal(page.Canvas.Layers[2].Id, page.Canvas.Layers[0].Group);
+            Assert.NotEqual(folder.Id, page.Canvas.Layers[2].Id);
+
+            // Deleting a folder takes its layers too; one undo brings all back.
+            page.Select(page.Canvas.Layers[2].Id);
+            page.DeleteLayer();
+            Assert.Empty(page.Canvas!.Layers);
+            page.Undo();
+            Assert.Equal(3, page.Canvas!.Layers.Count);
+
+            // Several picked: Delete takes them all.
+            page.Select(page.Canvas.Layers[0].Id);
+            page.Select(page.Canvas.Layers[0].Id); page.TogglePick(page.Canvas.Layers[1].Id);
+            page.DeleteLayer();
+            Assert.Empty(page.Canvas!.Layers);
+        }
+    }
+
+    [Fact]
+    public async Task Folders_in_a_file_are_put_right_when_read()
+    {
+        var (session, _, _, d, _) = await Editor();
+        await using (session) using (d)
+        {
+            var c = session.Host.Canvases.New("Odd");
+            c.Layers.Add(new CanvasLayer { Id = "a", Kind = CanvasKinds.Shape, X = 0, Y = 0, W = 10, H = 10, Group = "g" });
+            c.Layers.Add(new CanvasLayer { Id = "x", Kind = CanvasKinds.Shape, Group = "nowhere" });
+            c.Layers.Add(new CanvasLayer { Id = "g", Kind = CanvasKinds.Group, X = 5, Y = 5, W = 1, H = 1, Rotation = 30, FlipX = true });
+            c.Layers.Add(new CanvasLayer { Id = "b", Kind = CanvasKinds.Shape, X = 50, Y = 50, W = 10, H = 10, Group = "g" });
+            c.Layers.Add(new CanvasLayer { Id = "empty", Kind = CanvasKinds.Group });
+            c.Layers.Add(new CanvasLayer { Id = "h", Kind = CanvasKinds.Group, Group = "g" });
+            c.Layers.Add(new CanvasLayer { Id = "c", Kind = CanvasKinds.Shape, Group = "h" });
+            session.Host.Canvases.Save(c);
+            var back = session.Host.Canvases.Find(c.Id)!.Layers;
+            // Unknown folders are dropped, a folder in a folder is lifted out, empty folders go,
+            // and a folder's layers are put together under it with a box that fits them.
+            Assert.Equal(new[] { "x", "a", "b", "g", "c", "h" }, back.Select(l => l.Id));
+            Assert.Null(back[0].Group);
+            Assert.Null(back.Single(l => l.Id == "h").Group);
+            var g = back.Single(l => l.Id == "g");
+            Assert.Equal((0.0, 0.0, 60.0, 60.0, 0.0, false), (g.X, g.Y, g.W, g.H, g.Rotation, g.FlipX));
+        }
+    }
 }

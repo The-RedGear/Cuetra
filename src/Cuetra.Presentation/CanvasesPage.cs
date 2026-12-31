@@ -363,6 +363,9 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     void Save()
     {
         if (_canvas is null) return;
+        CanvasGroups.Tidy(_canvas);
+        if (_selectedId is not null && _canvas.Layers.All(l => l.Id != _selectedId)) _selectedId = null;
+        _more.RemoveWhere(id => _canvas.Layers.All(l => l.Id != id));
         if (_store.Save(_canvas) is { } problem) Message = problem;
     }
 
@@ -432,6 +435,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
 
     internal void Select(string? id)
     {
+        if (!_keepMore && _more.Count > 0) { _more.Clear(); AfterPicks(); }
         if (id == _selectedId) return;
         if (IsCropping) FinishCrop();
         if (IsEditingPoints && id != _pointsId) EndPoints();
@@ -446,13 +450,14 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
 
     void RefreshLayers()
     {
-        var want = (_canvas?.Layers ?? []).AsEnumerable().Reverse().ToList();
+        // A closed folder hides its layers in the list.
+        var want = (_canvas?.Layers ?? []).AsEnumerable().Reverse().Where(l => l.Group is null || !_folded.Contains(l.Group)).ToList();
         if (want.Count != Layers.Count || want.Where((l, i) => Layers[i].Id != l.Id).Any())
         {
             Layers.Clear();
             foreach (var l in want) Layers.Add(new CanvasLayerRow(this, l.Id));
         }
-        foreach (var r in Layers) { r.IsSelected = r.Id == _selectedId; r.Refresh(); }
+        foreach (var r in Layers) { r.IsSelected = r.Id == _selectedId; r.IsPicked = _more.Contains(r.Id); r.Refresh(); }
         Raise(nameof(HasNoLayers));
         Raise(nameof(SelectedRow));
     }
@@ -471,6 +476,8 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         Edit(c =>
         {
             var at = c.Layers.FindIndex(l => l.Id == _selectedId);
+            // Added above a layer in a folder, it goes in that folder too.
+            if (at >= 0 && c.Layers[at].Group is { } folder && layer.Kind != CanvasKinds.Group) layer.Group = folder;
             c.Layers.Insert(at < 0 ? c.Layers.Count : at + 1, layer);
             also?.Invoke(c);
         });
@@ -600,23 +607,28 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
 
     internal void DeleteLayer(string? id = null)
     {
-        id ??= _selectedId;
-        if (id is null || LayerOf(id) is not { } l) return;
-        var below = _canvas!.Layers.IndexOf(l);
+        // With several picked, Delete takes them all; a folder goes with what is in it.
+        var targets = id is null && _more.Count > 0 ? Picked.ToList() : (id ?? _selectedId) is { } one && LayerOf(one) is { } l0 ? [l0] : [];
+        if (targets.Count == 0 || _canvas is null) return;
+        var below = _canvas.Layers.IndexOf(targets[0]);
+        var gone = targets.SelectMany(t => CanvasGroups.Block(_canvas, t)).Select(x => x.Id).ToHashSet();
         Edit(c =>
         {
-            c.Layers.RemoveAll(x => x.Id == id);
-            foreach (var m in c.Moves) m.Lanes.RemoveAll(x => x.Layer == id);
+            c.Layers.RemoveAll(x => gone.Contains(x.Id));
+            foreach (var m in c.Moves) m.Lanes.RemoveAll(x => gone.Contains(x.Layer));
         });
+        _more.Clear();
         _selectedId = null;
         Select(_canvas.Layers.Count == 0 ? null : _canvas.Layers[Math.Clamp(below - 1, 0, _canvas.Layers.Count - 1)].Id);
-        Message = $"Deleted {l.Name}. Ctrl+Z brings it back.";
+        AfterPicks();
+        Message = targets.Count == 1 ? $"Deleted {targets[0].Name}. Ctrl+Z brings it back." : $"Deleted {targets.Count} layers. Ctrl+Z brings them back.";
     }
 
     internal void DuplicateLayer(string? id = null)
     {
         id ??= _selectedId;
         if (id is null || LayerOf(id) is not { } l) return;
+        if (l.Kind == CanvasKinds.Group) { DuplicateFolder(l); return; }
         var copy = l.Copy();
         copy.Id = CanvasLayer.NewId();
         copy.Name = l.Name + " copy";
@@ -636,32 +648,54 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         });
     }
 
-    /// <summary>Moves the picked layer up (toward the top) or down; all the way with toEnd.</summary>
+    /// <summary>A copy of a folder and what is in it, right above it, with their keys.</summary>
+    void DuplicateFolder(CanvasLayer g)
+    {
+        if (_canvas is null) return;
+        var block = CanvasGroups.Block(_canvas, g);
+        var copies = CloneAll(block, out var ids);
+        foreach (var c in copies) { c.X += 20; c.Y += 20; }
+        copies[^1].Name = UniqueName(g.Name + " copy");
+        Edit(c =>
+        {
+            c.Layers.InsertRange(c.Layers.FindIndex(l => l.Id == g.Id) + 1, copies);
+            foreach (var m in c.Moves)
+                foreach (var lane in m.Lanes.Where(x => ids.ContainsKey(x.Layer)).ToList())
+                {
+                    var keys = lane.Copy();
+                    keys.Layer = ids[lane.Layer];
+                    if (lane.Prop is CanvasProps.X or CanvasProps.Y) foreach (var k in keys.Keys) k.V += 20;
+                    m.Lanes.Add(keys);
+                }
+        });
+        Select(copies[^1].Id);
+    }
+
+    /// <summary>Moves the picked layer up (toward the top) or down; all the way with toEnd. A folder moves with what is in it.</summary>
     internal void Arrange(int by, bool toEnd = false, string? id = null)
     {
         id ??= _selectedId;
-        if (_canvas is null || id is null) return;
-        var at = _canvas.Layers.FindIndex(l => l.Id == id);
-        if (at < 0) return;
-        var to = toEnd ? (by > 0 ? _canvas.Layers.Count - 1 : 0) : Math.Clamp(at + by, 0, _canvas.Layers.Count - 1);
-        if (to == at) return;
-        Edit(c => { var l = c.Layers[at]; c.Layers.RemoveAt(at); c.Layers.Insert(to, l); });
+        if (id is not null) ArrangeBlock(id, by, toEnd);
     }
 
     void CopyLayer()
     {
-        if (_canvas is null || Selected is not { } l) return;
-        _clipboard = (_canvas.Id, [l.Copy()]);
-        Message = $"Copied {l.Name}. Ctrl+V pastes it here or on another canvas.";
+        if (_canvas is null || Picked.Count == 0) return;
+        var layers = Picked.SelectMany(l => CanvasGroups.Block(_canvas, l)).Distinct().ToList();
+        _clipboard = (_canvas.Id, layers.Select(l => l.Copy()).ToList());
+        Message = layers.Count == 1 ? $"Copied {layers[0].Name}. Ctrl+V pastes it here or on another canvas." : $"Copied {layers.Count} layers. Ctrl+V pastes them here or on another canvas.";
     }
 
+    /// <summary>Pastes what Ctrl+C copied above the picked layer, as one step: folders come with what is in them.</summary>
     void PasteLayers()
     {
         if (_canvas is null || _clipboard is not { } clip) return;
-        foreach (var l in clip.Layers)
+        var ready = new List<CanvasLayer>();
+        var copies = CloneAll(clip.Layers, out var ids);
+        var newIds = ids.Values.ToHashSet();
+        foreach (var copy in copies)
         {
-            var copy = l.Copy();
-            copy.Id = CanvasLayer.NewId();
+            if (copy.Group is { } g && !newIds.Contains(g)) copy.Group = null;
             if (clip.Canvas != _canvas.Id && copy.File is { Length: > 0 } && _store.MediaFile(clip.Canvas, copy.File) is { } source)
             {
                 try { copy.File = _store.AddMedia(_canvas.Id, source); }
@@ -673,29 +707,40 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
                 try { copy.MaskFile = _store.AddMedia(_canvas.Id, maskSource); }
                 catch (IOException e) { Message = $"Could not copy {Path.GetFileName(maskSource)}: {e.Message}"; copy.MaskFile = null; copy.Mask = null; }
             }
-            AddLayer(copy);
+            copy.Name = UniqueName(copy.Name);
+            ready.Add(copy);
         }
+        if (ready.Count == 0) return;
+        if (_canvas.Layers.Count + ready.Count > CanvasStore.MostLayers) { Message = $"A canvas holds up to {CanvasStore.MostLayers} layers. Make another canvas for more."; return; }
+        // Above the picked layer's block, so a paste never lands inside someone else's folder.
+        var anchor = Selected is { } s ? (s.Group is { } fg ? LayerOf(fg) : CanvasGroups.Block(_canvas, s)[^1]) : null;
+        Edit(c =>
+        {
+            var at = anchor is null ? c.Layers.Count : c.Layers.FindIndex(l => l.Id == anchor.Id) + 1;
+            c.Layers.InsertRange(Math.Clamp(at, 0, c.Layers.Count), ready);
+        });
+        var tops = ready.Where(l => l.Group is null).ToList();
+        _selectedId = null;
+        Select(tops[^1].Id);
+        foreach (var l in tops.Take(tops.Count - 1)) _more.Add(l.Id);
+        AfterPicks();
     }
 
     // ------------------------------------------------------------------ drag to reorder the list
 
     public bool CanDrag(object row) => row is CanvasLayerRow;
 
-    public DropPlace? DropAt(object dragged, object target, DropPlace wanted) =>
-        dragged is CanvasLayerRow d && target is CanvasLayerRow t && d != t ? (wanted == DropPlace.Into ? DropPlace.Before : wanted) : null;
+    /// <summary>A layer dropped on a folder goes in it; anywhere else it goes before or after the row.</summary>
+    public DropPlace? DropAt(object dragged, object target, DropPlace wanted)
+    {
+        if (dragged is not CanvasLayerRow d || target is not CanvasLayerRow t || d == t) return null;
+        if (wanted == DropPlace.Into) return t.IsGroup && !d.IsGroup ? DropPlace.Into : DropPlace.Before;
+        return wanted;
+    }
 
     public void Drop(object dragged, object target, DropPlace place)
     {
-        if (_canvas is null || dragged is not CanvasLayerRow d || target is not CanvasLayerRow t) return;
-        Edit(c =>
-        {
-            var l = c.Layers.First(x => x.Id == d.Id);
-            c.Layers.Remove(l);
-            var at = c.Layers.FindIndex(x => x.Id == t.Id);
-            // The list shows the top first, so before a row in the list is above it on the canvas.
-            c.Layers.Insert(place == DropPlace.Before ? at + 1 : at, l);
-        });
-        Select(d.Id);
+        if (dragged is CanvasLayerRow d && target is CanvasLayerRow t) DropBlock(d.Id, t.Id, place);
     }
 
     // ------------------------------------------------------------------ tools and keys
@@ -784,6 +829,8 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
                 case "Y": Redo(); return true;
                 case "J": DuplicateLayer(); return true;
                 case "C": CopyLayer(); return true;
+                case "G" when shift: UngroupSelected(); return true;
+                case "G": GroupPicked(); return true;
                 case "V": PasteLayers(); return true;
                 case "OemCloseBrackets": case "Oem6": Arrange(1, shift); return true;
                 case "OemOpenBrackets": case "Oem4": Arrange(-1, shift); return true;
@@ -836,6 +883,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     {
         id ??= _selectedId;
         if (id is null) return;
+        if (LayerOf(id) is { Kind: CanvasKinds.Group } g) { FlipFolder(g, across); return; }
         SetLayer(id, l => { if (across) l.FlipX = !l.FlipX; else l.FlipY = !l.FlipY; });
     }
 
@@ -921,6 +969,7 @@ public sealed class CanvasLayerRow : ObservableObject
         ToggleLocked = new RelayCommand(() => page.ToggleLocked(id));
         Delete = new RelayCommand(() => page.DeleteLayer(id));
         Duplicate = new RelayCommand(() => page.DuplicateLayer(id));
+        ToggleOpen = new RelayCommand(() => page.ToggleFolded(id));
     }
 
     public string Id { get; }
@@ -941,6 +990,15 @@ public sealed class CanvasLayerRow : ObservableObject
     public bool IsHidden => Layer?.Hidden == true;
     public bool IsLocked => Layer?.Locked == true;
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
+    /// <summary>Picked besides the main picked layer, with Ctrl or Shift.</summary>
+    public bool IsPicked { get => _picked; set => Set(ref _picked, value); }
+    bool _picked;
+    public bool IsGroup => Kind == CanvasKinds.Group;
+    public bool IsInFolder => Layer?.Group is not null;
+    public bool IsOpen => !_page.IsFolded(Id);
+    /// <summary>How many layers a closed folder holds, under its name.</summary>
+    public string? FoldedText => IsGroup && !IsOpen ? _page.CountIn(Id) : null;
+    public RelayCommand ToggleOpen { get; }
 
     public RelayCommand Pick { get; }
     public RelayCommand ToggleHidden { get; }
@@ -951,7 +1009,7 @@ public sealed class CanvasLayerRow : ObservableObject
     internal void Refresh()
     {
         Raise(nameof(Name)); Raise(nameof(Kind)); Raise(nameof(KindTitle)); Raise(nameof(Glyph)); Raise(nameof(GlyphText)); Raise(nameof(GlyphPath)); Raise(nameof(Tint));
-        Raise(nameof(IsHidden)); Raise(nameof(IsLocked));
+        Raise(nameof(IsHidden)); Raise(nameof(IsLocked)); Raise(nameof(IsGroup)); Raise(nameof(IsInFolder)); Raise(nameof(IsOpen)); Raise(nameof(FoldedText));
     }
 }
 
@@ -964,7 +1022,7 @@ public static class CanvasLooks
     public static string Glyph(string kind) => kind switch
     {
         CanvasKinds.Picture => "\uEB9F", CanvasKinds.Video => "\uE714", CanvasKinds.Sound => Glyphs.Sound, CanvasKinds.Text => Glyphs.Letters,
-        CanvasKinds.Shape => "M4,4 H20 V20 H4 Z", CanvasKinds.Path => "M4,20 L8,19 L19,8 L16,5 L5,16 Z M14,7 L17,10", CanvasKinds.Code => Drawings.Code, CanvasKinds.Folder => Glyphs.Folder, CanvasKinds.Page => Glyphs.Globe, CanvasKinds.Widget => Glyphs.Layers, _ => Glyphs.Overlay,
+        CanvasKinds.Shape => "M4,4 H20 V20 H4 Z", CanvasKinds.Path => "M4,20 L8,19 L19,8 L16,5 L5,16 Z M14,7 L17,10", CanvasKinds.Group => "M3,6 H10 L12,8 H21 V19 H3 Z", CanvasKinds.Code => Drawings.Code, CanvasKinds.Folder => Glyphs.Folder, CanvasKinds.Page => Glyphs.Globe, CanvasKinds.Widget => Glyphs.Layers, _ => Glyphs.Overlay,
     };
 
     public static string Tint(string kind) => kind switch

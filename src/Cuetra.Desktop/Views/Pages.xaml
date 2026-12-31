@@ -11030,7 +11030,7 @@
                                         <StackPanel Orientation="Horizontal"><Path Data="M8,7 L3,12 L8,17 M16,7 L21,12 L16,17" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.8" Stretch="Uniform" Width="12" Height="9" Margin="0,0,6,0" /><TextBlock Text="Code" /></StackPanel>
                                     </Button>
                                     <Button Style="{StaticResource CanvasAdd}" Command="{Binding AddFolder}" ToolTip="A folder on this PC with an index.html, served as it is">
-                                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" /><TextBlock Text="Folder" /></StackPanel>
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" /><TextBlock Text="Project folder" /></StackPanel>
                                     </Button>
                                     <Button Style="{StaticResource CanvasAdd}" Command="{Binding AddPage}" ToolTip="Any web page, by its address">
                                         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE774;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,6,0" /><TextBlock Text="Web page" /></StackPanel>
@@ -11041,11 +11041,15 @@
                                     </Button>
                                 </UniformGrid>
                                 <TextBlock Text="Or drop files on the stage." Style="{StaticResource Muted}" FontSize="12" Margin="2,2,0,0" />
+                                <Button Command="{Binding NewFolder}" Style="{StaticResource FlatButton}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                        ToolTip="Puts the picked layers in a folder (Ctrl+G). Ctrl+click picks more.">
+                                    <StackPanel Orientation="Horizontal"><Path Data="M3,6 H10 L12,8 H21 V19 H3 Z" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" Stretch="Uniform" Width="13" Height="11" Margin="0,0,6,0" /><TextBlock Text="New folder" /></StackPanel>
+                                </Button>
                             </StackPanel>
                             <Grid>
                                 <TextBlock Text="No layers yet. Add one below." Style="{StaticResource Muted}" Margin="2,4,0,0"
                                            Visibility="{Binding HasNoLayers, Converter={StaticResource BoolToVisible}}" />
-                                <ListBox ItemsSource="{Binding Layers}" SelectedItem="{Binding SelectedRow}" views:DragRows.List="True" Background="Transparent" BorderThickness="0"
+                                <ListBox ItemsSource="{Binding Layers}" SelectedItem="{Binding SelectedRow}" views:DragRows.List="True" views:CanvasViews.LayerList="True" Background="Transparent" BorderThickness="0"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Layers">
                                     <ListBox.ItemContainerStyle>
                                         <Style TargetType="ListBoxItem">
@@ -11060,6 +11064,10 @@
                                                         </Border>
                                                         <ControlTemplate.Triggers>
                                                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource RowHoverBrush}" /></Trigger>
+                                                            <DataTrigger Binding="{Binding IsPicked}" Value="True">
+                                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                            </DataTrigger>
                                                             <Trigger Property="IsSelected" Value="True">
                                                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
                                                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
@@ -11074,6 +11082,20 @@
                                         <DataTemplate>
                                             <DockPanel ToolTip="{Binding KindTitle}">
                                                 <views:DragGrip DockPanel.Dock="Left" Width="10" Padding="1,0,0,0" />
+                                                <Border DockPanel.Dock="Left" Width="14" Visibility="{Binding IsInFolder, Converter={StaticResource BoolToVisible}}" />
+                                                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Width="18" Command="{Binding ToggleOpen}" ToolTip="Open or close the folder"
+                                                        Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="Open or close the folder">
+                                                    <TextBlock FontFamily="{StaticResource IconFont}" FontSize="9">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Text" Value="&#xE70D;" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsOpen}" Value="False"><Setter Property="Text" Value="&#xE76C;" /></DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Button>
                                                 <Border DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="6" views:Tile.Color="{Binding Tint}" Margin="2,0,8,0">
                                                     <Grid>
                                                         <TextBlock Text="{Binding GlyphText}" Style="{StaticResource Glyph}" FontSize="12" HorizontalAlignment="Center"
@@ -11124,6 +11146,8 @@
                                                         </TextBlock>
                                                     </Button.Content>
                                                 </Button>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding FoldedText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="4,0"
+                                                           Visibility="{Binding FoldedText, Converter={StaticResource NullToCollapsed}}" />
                                                 <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextBrush}">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
@@ -11293,6 +11317,21 @@
                                             <TextBlock Text="{Binding LayerKindTitle}" Style="{StaticResource CanvasLabel}" Margin="2,3,0,0" />
                                         </StackPanel>
                                     </DockPanel>
+                                    <Border Background="{DynamicResource RowBrush}" CornerRadius="8" Padding="10,8" Margin="0,10,0,0"
+                                            Visibility="{Binding PickedText, Converter={StaticResource NullToCollapsed}}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding PickedText}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
+                                            <Button Content="New folder" Command="{Binding NewFolder}" HorizontalAlignment="Left" Margin="0,8,0,0" ToolTip="Ctrl+G" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="{DynamicResource RowBrush}" CornerRadius="8" Padding="10,8" Margin="0,10,0,0"
+                                            Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisible}}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding FolderText}" Foreground="{DynamicResource TextBrush}" />
+                                            <TextBlock Text="Moves, hides and fades everything in it. Double-click a layer on the stage to work inside." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            <Button Content="Take layers out" Command="{Binding Ungroup}" Style="{StaticResource FlatButton}" HorizontalAlignment="Left" Margin="0,8,0,0" ToolTip="Ctrl+Shift+G" />
+                                        </StackPanel>
+                                    </Border>
 
                                     <TextBlock Text="Place" Style="{StaticResource CanvasSection}" />
                                     <Grid>

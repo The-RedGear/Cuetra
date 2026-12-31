@@ -17,6 +17,7 @@ What a canvas can hold:
 | Text | Any font, size, color, shadow. `%variables%` follow the variable live: a new value shows on stream at once |
 | Shape | A box or a circle with fill, corners and a border |
 | Path | Your own shape or line, drawn with the pen tool |
+| Folder | Holds other layers, so they hide, fade and move together |
 | Code | Your own HTML, CSS and JavaScript. cuetra.js is loaded, so `Cuetra.on('follow', e => ...)` works |
 | Folder | A folder on this PC with an index.html (and its scripts, pictures and sounds), served as it is |
 | Web page | Any web address |
@@ -50,6 +51,14 @@ Press the pen in the tool strip (or P). Click to put down corners, or press and 
 A path is a layer like any other: it moves, turns, fades and takes a mask. In the inspector: **Closed**, **Filled** with its color, **Line** width and color, round or square **Ends**, and **Draw on**, how much of the line shows. Key Draw on in a move, from 0 to 100, and the line draws itself in.
 
 **Edit points** (or double-click the path) shows its points. Drag a point or a curve handle, double-click a point to make it sharp or smooth, press Delete to take the picked point away, and Enter when done.
+
+### Folders and picking several layers
+
+Ctrl+click (or Shift+click) layers on the stage or in the Layers list to pick several. Drag any of them and they all move; Delete takes them all away; Ctrl+C copies them all.
+
+**New folder** (or Ctrl+G) puts the picked layers in a folder. A folder hides, locks, fades and masks everything in it, and moving, sizing, turning or flipping it carries its layers along. On the stage a click picks the folder; double-click to pick a layer inside it. In the Layers list, drag a layer onto a folder to put it in, or out beside another layer to take it out, and use the arrow on a folder to close it. **Take layers out** (or Ctrl+Shift+G) undoes a folder and leaves its layers where they are. A folder can not go inside another folder.
+
+Steps and moves treat a folder like a layer: show, hide or move it by name, or key it in a move, and everything in it goes along.
 
 ### Moves: animating layers
 

@@ -116,6 +116,9 @@ public sealed class CanvasLayer
     /// Ends is round or square. Draw is how much of the line shows, 0 to 1, which a move can key to draw it on.
     /// </summary>
     public List<CanvasPoint>? Points { get; set; }
+
+    /// <summary>The folder this layer is in: the id of a group layer above it. Null when it is in none.</summary>
+    public string? Group { get; set; }
     public bool Closed { get; set; }
     public bool Filled { get; set; }
     public string Ends { get; set; } = "round";
@@ -166,9 +169,9 @@ public static class CanvasMasks
 public static class CanvasKinds
 {
     public const string Picture = "picture", Video = "video", Sound = "sound", Text = "text", Shape = "shape",
-        Code = "code", Folder = "folder", Page = "page", Widget = "widget", Path = "path";
+        Code = "code", Folder = "folder", Page = "page", Widget = "widget", Path = "path", Group = "group";
 
-    public static readonly IReadOnlyList<string> All = [Picture, Video, Sound, Text, Shape, Code, Folder, Page, Widget, Path];
+    public static readonly IReadOnlyList<string> All = [Picture, Video, Sound, Text, Shape, Code, Folder, Page, Widget, Path, Group];
 
     /// <summary>Kinds that show something, which can take a mask. A sound shows nothing.</summary>
     public static bool Maskable(string kind) => kind != Sound;
@@ -190,7 +193,7 @@ public static class CanvasKinds
     public static string Title(string kind) => kind switch
     {
         Picture => "Picture", Video => "Video", Sound => "Sound", Text => "Text", Shape => "Shape",
-        Code => "HTML, CSS, JS", Folder => "Project folder", Page => "Web page", Widget => "Widget", Path => "Path", _ => kind,
+        Code => "HTML, CSS, JS", Folder => "Project folder", Page => "Web page", Widget => "Widget", Path => "Path", Group => "Folder", _ => kind,
     };
 
     public static readonly IReadOnlyList<string> Blends = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "difference", "plus-lighter"];
@@ -387,6 +390,7 @@ public sealed class CanvasStore
             if (string.IsNullOrWhiteSpace(l.Font)) l.Font = "Poppins";
         }
         if (c.Layers.Count > MostLayers) c.Layers.RemoveRange(MostLayers, c.Layers.Count - MostLayers);
+        CanvasGroups.Tidy(c);
         CanvasAnimate.Normalize(c);
     }
 
@@ -630,7 +634,7 @@ public sealed class CanvasStore
             mask = MaskPayload(canvas, l),
             draw = Math.Round(l.Draw, 4),
             pts = l.Kind == CanvasKinds.Path ? l.Points?.Select(p => new[] { R(p.X), R(p.Y), R(p.IX), R(p.IY), R(p.OX), R(p.OY) }) : null,
-            closed = l.Closed, filled = l.Filled, ends = l.Ends,
+            closed = l.Closed, filled = l.Filled, ends = l.Ends, group = l.Group,
             // Crop: left, top, right, bottom, as shares of the picture.
             crop = l.IsCropped ? new[] { Math.Round(l.CropL, 4), Math.Round(l.CropT, 4), Math.Round(l.CropR, 4), Math.Round(l.CropB, 4) } : null,
             // A step's animated change: the page eases from where the layer is to here, once per number.

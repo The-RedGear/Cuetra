@@ -250,7 +250,9 @@ public sealed partial class CanvasesPage
     {
         if (_canvas is null || _liveView || IsCropping || IsDrawingPath) return false;
         if (IsEditingPoints) return TogglePoint(x, y);
-        var hit = _canvas.Layers.AsEnumerable().Reverse().FirstOrDefault(l => !l.Hidden && !l.Locked && Hits(ShownOf(l), x, y));
+        var hit = _canvas.Layers.AsEnumerable().Reverse().FirstOrDefault(l => Pickable(l) && Hits(ShownOf(l), x, y));
+        // On a folder's layer while the folder is picked: picks that layer, to work inside the folder.
+        if (hit?.Group is { } folder && _selectedId == folder) { _grab = Grab.None; Select(hit.Id); return true; }
         if (hit?.Kind == CanvasKinds.Path) { _grab = Grab.None; StartPoints(hit.Id); return true; }
         if (hit is null || !CanvasKinds.Croppable(hit.Kind)) return false;
         _grab = Grab.None;
