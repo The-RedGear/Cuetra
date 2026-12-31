@@ -25,7 +25,9 @@ public class PngTuberVisibleTests
             using (var first = JsonDocument.Parse(await all.WaitAsync("", -1, "", TimeSpan.FromSeconds(1), default)))
             {
                 Assert.True(first.RootElement.GetProperty("visible").GetBoolean());
-                Assert.Equal("pop", first.RootElement.GetProperty("showWith").GetString());
+                var show = first.RootElement.GetProperty("show");
+                Assert.Equal("grow", show.GetProperty("pieces")[0].GetProperty("kind").GetString());   // a new avatar pops: Grow with Bouncy
+                Assert.Equal("bouncy", show.GetProperty("feel").GetString());
             }
             var v = JsonDocument.Parse(me.LiveJson()).RootElement.GetProperty("v").GetInt64();
             var seen = all.FolderOf(me);
@@ -44,17 +46,15 @@ public class PngTuberVisibleTests
             // A pinned source for another avatar is not hidden.
             using (var cozyDoc = JsonDocument.Parse(all.DataJson("Cozy")!)) Assert.True(cozyDoc.RootElement.GetProperty("visible").GetBoolean());
 
-            Assert.Null(all.SetShowWith(me, "fade", 600));
-            Assert.Contains("pop, fade or cut", all.SetShowWith(me, "spin"));
-            Assert.Equal(("fade", 600), all.ShowOf(me));
+            all.SetShowAnimation(me, PngShowAnimation.Parse("slide left 50, spin 90, 600 ms, snappy").Animation!);
         }
         using var again = new PngTuberAvatars(d.Paths.PngTuber, new ActivityLog(), watch: false);
         Assert.False(again.IsVisible(again.Shown));
-        Assert.Equal(("fade", 600), again.ShowOf(again.Shown));
+        Assert.Equal("slide left 50%, spin clockwise 90°, 600 ms, snappy", again.ShowAnimationOf(again.Shown).Text());
 
-        // The browser source pops, fades or cuts it.
-        Assert.Contains("function showOnStream(on, how, ms)", PngTuberSource.Html);
-        Assert.Contains("showOnStream(r.visible !== false, r.showWith, r.showMs)", PngTuberSource.Html);
+        // The browser source plays the pieces together.
+        Assert.Contains("function showOnStream(on, anim)", PngTuberSource.Html);
+        Assert.Contains("showOnStream(r.visible !== false, r.show)", PngTuberSource.Html);
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class PngTuberVisibleTests
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
         host.Store.Save(new Recipe { Id = "hide", Name = "Hide", Steps =
         {
-            Make.Step("pngtuber.visible", ("do", "hide"), ("with", "cut")),
+            Make.Step("pngtuber.visible", ("do", "hide"), ("with", "spin 360, grow 0, 800 ms")),
             Make.Step("log", ("message", "SHOWN=%pngAvatarShown%")),
         } });
         host.Store.Save(new Recipe { Id = "toggle", Name = "Toggle", Steps = { Make.Step("pngtuber.visible") } });
@@ -94,7 +94,14 @@ public class PngTuberVisibleTests
         Assert.True((await host.Runtime.RunAsync("hide")).Success);
         var me = host.PngTubers.Shown;
         Assert.False(host.PngTubers.IsVisible(me));
-        Assert.Equal("cut", host.PngTubers.ShowOf(me).How);
+        // With pieces is for this time only: the browser source gets them, the avatar keeps its own.
+        using (var doc = JsonDocument.Parse(host.PngTubers.DataJson("")!))
+        {
+            var show = doc.RootElement.GetProperty("show");
+            Assert.Equal(["spin", "grow"], show.GetProperty("pieces").EnumerateArray().Select(p => p.GetProperty("kind").GetString()));
+            Assert.Equal(800, show.GetProperty("ms").GetInt32());
+        }
+        Assert.Equal("grow 0%, 350 ms, bouncy", host.PngTubers.ShowAnimationOf(me).Text());
         Assert.Contains("SHOWN=false", string.Join("\n", host.Activity.Snapshot().Select(e => e.Message)));
         Assert.True((await host.Runtime.RunAsync("toggle")).Success);
         Assert.True(host.PngTubers.IsVisible(me));
@@ -117,11 +124,8 @@ public class PngTuberVisibleTests
             Assert.Contains("hidden on stream", page.Message);
             Assert.True(Assert.Single(page.AvatarTiles).IsHidden);
 
-            page.ShowHow = "Cut";
-            Assert.False(page.IsShowAnimated);
-            page.ShowHow = "Fade";
-            page.ShowMs = 820;
-            Assert.Equal("800 ms", page.ShowMsText);
+            page.ShowTime = 820;
+            Assert.Equal("800 ms", page.ShowTimeText);
             page.ShowHotkey = "Ctrl+Alt+H";
             Assert.Equal("Ctrl+Alt+H", session.Host.PngTubers.ShowHotkeyOf(session.Host.PngTuber));
 

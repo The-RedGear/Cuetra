@@ -19,9 +19,11 @@ public sealed class PngAvatarEntry
     public int SwitchMs { get; set; } = 300;
     /// <summary>Hidden on stream: its browser sources show nothing until it is shown again. Saved, so it stays hidden after a restart.</summary>
     public bool Hidden { get; set; }
-    /// <summary>How it appears and disappears: pop, fade or cut.</summary>
+    /// <summary>How it appeared and disappeared before pieces: pop, fade or cut. Read from older files only; <see cref="Show"/> takes over once set.</summary>
     public string ShowWith { get; set; } = PngTuberAvatars.Pop;
     public int ShowMs { get; set; } = 350;
+    /// <summary>How it appears and disappears: pieces like slide and spin that play together. Null until set: then it is <see cref="ShowWith"/> as pieces.</summary>
+    public PngShowAnimation? Show { get; set; }
     /// <summary>Shows or hides this avatar from anywhere, like Ctrl+Alt+H. Empty for none.</summary>
     public string ShowHotkey { get; set; } = "";
 }
@@ -44,18 +46,19 @@ public sealed class PngTuberAvatars : IPlaybackWatcher, IDisposable
 {
     public const string FileName = "avatars.json";
     public const string Cut = "cut", Fade = "fade", Pop = "pop";
-    public static readonly string[] ShowWiths = [Pop, Fade, Cut];
     /// <summary>Trigger type, from source cuetra: an avatar was shown or hidden on stream.</summary>
     public const string VisibleType = "pngtuber.visible";
     /// <summary>Trigger type, from source cuetra.</summary>
     public const string SwitchedType = "pngtuber.avatar";
     public const int MostAvatars = 20, LongestName = 40, LongestSwitchMs = 5000;
-    public static readonly string[] VariableNames = ["pngAvatar", "pngAvatars", "pngAvatarCount", "pngAvatarShown"];
+    public static readonly string[] VariableNames = ["pngAvatar", "pngAvatars", "pngAvatarCount", "pngAvatarShown", "pngShowAnimation"];
 
     sealed class Slot(PngAvatarEntry entry, PngTuberService service)
     {
         public readonly PngAvatarEntry Entry = entry;
         public readonly PngTuberService Service = service;
+        /// <summary>A step's one-off animation for the latest show or hide, until the next one.</summary>
+        public PngShowAnimation? Once;
     }
 
     readonly ActivityLog _activity;
@@ -459,22 +462,21 @@ public sealed class PngTuberAvatars : IPlaybackWatcher, IDisposable
 
     public string ShowHotkeyOf(PngTuberService avatar) => SlotOf(avatar).Entry.ShowHotkey;
 
-    /// <summary>How an avatar appears and disappears: pop, fade or cut, and how long it takes.</summary>
-    public (string How, int Ms) ShowOf(PngTuberService avatar)
-    {
-        var e = SlotOf(avatar).Entry;
-        return (ShowWiths.Contains(e.ShowWith) ? e.ShowWith : Pop, Math.Clamp(e.ShowMs, 0, LongestSwitchMs));
-    }
+    /// <summary>How an avatar appears and disappears: its pieces, time and feel. A copy: change it with <see cref="SetShowAnimation"/>.</summary>
+    public PngShowAnimation ShowAnimationOf(PngTuberService avatar) => AnimationOf(SlotOf(avatar).Entry);
+
+    static PngShowAnimation AnimationOf(PngAvatarEntry e) => (e.Show ?? PngShowAnimation.FromOld(e.ShowWith, e.ShowMs)).Cleaned();
 
     /// <summary>
-    /// Shows or hides an avatar on stream: its browser sources pop, fade or cut it in or out. Saved.
-    /// Fires PNG Tuber shown or hidden. False when it already was.
+    /// Shows or hides an avatar on stream: its browser sources play its show or hide animation, or
+    /// <paramref name="once"/> for this time only. Saved. Fires PNG Tuber shown or hidden. False when it already was.
     /// </summary>
-    public bool SetVisible(PngTuberService avatar, bool visible, string by = "")
+    public bool SetVisible(PngTuberService avatar, bool visible, string by = "", PngShowAnimation? once = null)
     {
         var slot = SlotOf(avatar);
         if (slot.Entry.Hidden == !visible) return false;
         slot.Entry.Hidden = !visible;
+        slot.Once = once?.Cleaned();
         try { WriteList(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -491,25 +493,13 @@ public sealed class PngTuberAvatars : IPlaybackWatcher, IDisposable
         return true;
     }
 
-    /// <summary>Sets how an avatar appears and disappears: pop, fade or cut, and how many milliseconds it takes. Returns what is wrong, or null.</summary>
-    public string? SetShowWith(PngTuberService avatar, string? how, int? ms = null)
+    /// <summary>Sets how an avatar appears and disappears, and saves. Pieces out of range are brought in range.</summary>
+    public void SetShowAnimation(PngTuberService avatar, PngShowAnimation animation)
     {
-        var e = SlotOf(avatar).Entry;
-        var h = (how ?? "").Trim().ToLowerInvariant();
-        if (h.Length > 0)
-        {
-            if (!ShowWiths.Contains(h)) return $"Show with takes pop, fade or cut, not \"{how}\".";
-            e.ShowWith = h;
-        }
-        if (ms is { } m)
-        {
-            if (m < 0 || m > LongestSwitchMs) return $"Showing takes 0 to {LongestSwitchMs} ms, not {m}.";
-            e.ShowMs = m;
-        }
+        SlotOf(avatar).Entry.Show = animation.Cleaned();
         WriteList();
         avatar.Refresh();
         RaiseChanged();
-        return null;
     }
 
     // ------------------------------------------------------------------ hotkeys
@@ -655,6 +645,7 @@ public sealed class PngTuberAvatars : IPlaybackWatcher, IDisposable
         if (name.Equals("pngAvatars", StringComparison.OrdinalIgnoreCase)) return Names();
         if (name.Equals("pngAvatarCount", StringComparison.OrdinalIgnoreCase)) return Count;
         if (name.Equals("pngAvatarShown", StringComparison.OrdinalIgnoreCase)) return IsVisible(Shown);
+        if (name.Equals("pngShowAnimation", StringComparison.OrdinalIgnoreCase)) return ShowAnimationOf(Shown).Text();
         return Shown.Variable(name);
     }
 
@@ -668,8 +659,13 @@ public sealed class PngTuberAvatars : IPlaybackWatcher, IDisposable
         o["switch"] = how;
         o["switchMs"] = ms;
         o["visible"] = !slot.Entry.Hidden;
-        o["showWith"] = ShowWiths.Contains(slot.Entry.ShowWith) ? slot.Entry.ShowWith : Pop;
-        o["showMs"] = Math.Clamp(slot.Entry.ShowMs, 0, LongestSwitchMs);
+        var show = slot.Once ?? AnimationOf(slot.Entry);
+        static JsonArray Pieces(IEnumerable<PngShowPiece> list) => new(list.Select(p => (JsonNode)new JsonObject { ["kind"] = p.Kind, ["from"] = p.From, ["amount"] = p.Amount }).ToArray());
+        o["show"] = new JsonObject
+        {
+            ["pieces"] = Pieces(show.Pieces), ["ms"] = show.Ms, ["feel"] = show.Feel,
+            ["hide"] = show.HideBackwards ? null : Pieces(show.HidePieces),
+        };
         return o;
     }
 

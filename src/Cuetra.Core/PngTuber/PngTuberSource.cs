@@ -17,6 +17,7 @@ public static class PngTuberSource
         <style>
           html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
           #canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: opacity 0s; }
+          #show { position: absolute; inset: 0; transform-origin: 50% 50%; }
           #av { position: absolute; inset: 0; transform-origin: 50% 100%; }
           .part { position: absolute; left: 0; top: 0; }
           /* Turn and flip around the part's own point, not the picture's middle: flipped around the middle, a picture
@@ -27,10 +28,11 @@ public static class PngTuberSource
           #help { position: absolute; inset: 0; display: none; place-items: center; padding: 20px; text-align: center;
                   font: 600 20px system-ui, sans-serif; color: #fff; text-shadow: 0 2px 6px #000; }
         </style>
-        <div id="canvas"><div id="av"></div></div>
+        <div id="canvas"><div id="show"><div id="av"></div></div></div>
         <div id="help">Add your pictures on the PNG Tuber page in Cuetra.</div>
         <script>
           const canvas = document.getElementById('canvas'), av = document.getElementById('av'), help = document.getElementById('help');
+          const showEl = document.getElementById('show');
           let avatar = null, rev = null, v = -1, talking = false, expression = null, hidden = [];
           let blinking = false, nextBlink = 0, blinkSeq = null, move = null, moveSeq = null, moveLoop = false, moveStart = 0;
           let talkStart = -1e9, talkStop = -1e9, last = 0, els = [];
@@ -284,30 +286,70 @@ public static class PngTuberSource
             hasBlink = !!av.querySelector('img[data-when="blink"]');
             if (move) move = (a.moves || []).find(m => m.id === move.id) || null;
             help.style.display = a.hasPictures ? 'none' : 'grid';
-            showOnStream(a.visible !== false, 'cut', 0);
+            if (trying) tryAnim = a.show || tryAnim; else showOnStream(a.visible !== false, null);
             av.style.filter = '';
             for (const key in fx) paint(key, fx[key].cur);
             fit();
             show();
           }
-          // Shown or hidden on stream: pop, fade or cut in and out. The first answer just sets it.
+          // Shown or hidden on stream. Pieces (fade, grow, slide, spin, squish, blur, flip) each say how the avatar
+          // looks while hidden; they all play together between that and how it looks on show. Hide plays the show
+          // pieces backwards unless it has its own. No pieces cuts. The first answer just sets it.
+          const FEELS = { even: 'linear', smooth: 'cubic-bezier(.45,0,.25,1)', snappy: 'cubic-bezier(.15,.9,.25,1)', bouncy: 'cubic-bezier(.34,1.56,.64,1)' };
+          function hiddenLook(pieces) {
+            let tx = 0, ty = 0, rot = 0, rx = 0, ry = 0, s = 1, sx = 1, sy = 1, blur = 0, op = 1;
+            for (const p of pieces || []) {
+              const n = Number(p.amount) || 0;
+              if (p.kind === 'fade') op *= n / 100;
+              else if (p.kind === 'grow') s *= n / 100;
+              else if (p.kind === 'slide') { if (p.from === 'left') tx -= n; else if (p.from === 'right') tx += n; else if (p.from === 'top') ty -= n; else ty += n; }
+              else if (p.kind === 'spin') rot += p.from === 'counterclockwise' ? -n : n;
+              else if (p.kind === 'squish') { if (p.from === 'wide') sy *= 1 - n / 100; else sx *= 1 - n / 100; }
+              else if (p.kind === 'blur') blur += n;
+              else if (p.kind === 'flip') { if (p.from === 'over') rx += n; else ry += n; }
+            }
+            return look(tx, ty, rot, rx, ry, s * sx, s * sy, blur, op);
+          }
+          // The same list of functions on show and hidden, so the browser can blend them.
+          const look = (tx, ty, rot, rx, ry, sx, sy, blur, op) => ({
+            transform: `translate(${tx}%, ${ty}%) perspective(1200px) rotate(${rot}deg) rotateX(${rx}deg) rotateY(${ry}deg) scale(${sx}, ${sy})`,
+            filter: `blur(${blur}px)`, opacity: op,
+          });
+          const onShow = () => look(0, 0, 0, 0, 0, 1, 1, 0, 1);
           let onStream = null;
-          function showOnStream(on, how, ms) {
+          function showOnStream(on, anim) {
             if (onStream === on) return;
             const first = onStream === null;
             onStream = on;
-            av.getAnimations().forEach(x => x.cancel());
-            help.style.visibility = on ? '' : 'hidden';
-            const pop = how === 'pop';
-            av.style.opacity = on ? '1' : '0';
-            av.style.transform = pop && !on ? 'scale(0)' : 'scale(1)';
-            if (first || how === 'cut' || !(ms > 0)) return;
-            const frames = pop
-              ? (on ? [{ opacity: 0, transform: 'scale(0)' }, { opacity: 1, transform: 'scale(1.08)', offset: .7 }, { opacity: 1, transform: 'scale(1)' }]
-                    : [{ opacity: 1, transform: 'scale(1)' }, { opacity: 1, transform: 'scale(1.08)', offset: .3 }, { opacity: 0, transform: 'scale(0)' }])
-              : [{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }];
-            av.animate(frames, { duration: ms, easing: on ? 'ease-out' : 'ease-in' });
+            playShow(on, first ? null : anim);
           }
+          function playShow(on, anim) {
+            showEl.getAnimations().forEach(x => x.cancel());
+            help.style.visibility = on ? '' : 'hidden';
+            const pieces = anim ? (on || !anim.hide ? anim.pieces : anim.hide) : [];
+            const ms = anim ? Math.max(0, anim.ms || 0) : 0;
+            const done = () => { showEl.style.visibility = on ? '' : 'hidden'; };
+            showEl.style.visibility = '';
+            if (!pieces || !pieces.length || !(ms > 0)) { Object.assign(showEl.style, onShow()); done(); return; }
+            const hidden = hiddenLook(pieces), shown = onShow();
+            Object.assign(showEl.style, shown);
+            const ease = FEELS[anim.feel] || FEELS.smooth;
+            // Backwards on hide: the same curve run in reverse, so a bounce in is a bounce out.
+            const x = on ? showEl.animate([hidden, shown], { duration: ms, easing: ease })
+              : anim.hide ? showEl.animate([shown, hidden], { duration: ms, easing: ease, fill: 'forwards' })
+              : showEl.animate([hidden, shown], { duration: ms, easing: ease, direction: 'reverse', fill: 'forwards' });
+            x.onfinish = done;
+          }
+          // ?try=1, from Try it on the PNG Tuber page: shows and hides over and over with the avatar's animation, as it changes.
+          const trying = new URLSearchParams(location.search).get('try') === '1';
+          let tryAnim = null;
+          if (trying) (async function loop() {
+            let on = false;
+            for (;;) {
+              if (tryAnim) playShow(on = !on, tryAnim);
+              await new Promise(done => setTimeout(done, Math.max(400, (tryAnim && tryAnim.ms) || 0) + 900));
+            }
+          })();
           const wait = ms => new Promise(done => setTimeout(done, ms));
           // Another avatar came on show: cut to it, or fade out, swap and fade in.
           async function switchTo(r) {
@@ -325,7 +367,7 @@ public static class PngTuberSource
               if (r.missing !== undefined) { avatar = null; await load(); setTimeout(live, 0); return; }
               if (r.avatar && r.avatar !== shownAvatar) await switchTo(r);
               else if (r.rev !== rev) await load();
-              showOnStream(r.visible !== false, r.showWith, r.showMs);
+              if (trying) tryAnim = r.show || tryAnim; else showOnStream(r.visible !== false, r.show);
               const shown = (r.hidden || []).join('|');
               const changedLook = r.expression !== expression || shown !== hidden.join('|');
               expression = r.expression;

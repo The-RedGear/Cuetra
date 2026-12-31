@@ -478,6 +478,7 @@ public static class Catalog
         (global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.StepKind, "Overlays", null),
         ("pngtuber.avatar", "PNG Tuber", null),
         ("pngtuber.visible", "PNG Tuber", null),
+        ("pngtuber.show-animation", "PNG Tuber", null),
         ("pngtuber.expression", "PNG Tuber", null),
         ("pngtuber.reset", "PNG Tuber", null),
         ("pngtuber.talk", "PNG Tuber", null),

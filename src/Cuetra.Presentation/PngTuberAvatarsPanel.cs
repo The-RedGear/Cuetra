@@ -8,7 +8,6 @@ namespace Cuetra.Presentation;
 public sealed partial class PngTuberPage
 {
     public static readonly IReadOnlyList<string> SwitchChoices = ["Cut", "Fade"];
-    public static readonly IReadOnlyList<string> ShowChoices = ["Pop", "Fade", "Cut"];
 
     PngTuberService? _seen;
     string _avatarRow = "";
@@ -157,7 +156,7 @@ public sealed partial class PngTuberPage
             _avatarRow = "";
             RaiseAvatar();
         }
-        else Raise(nameof(OnStream));   // a hotkey or a recipe may have shown or hidden it
+        else { Raise(nameof(OnStream)); LoadShow(); }   // a hotkey or a recipe may have shown or hidden it, or set how
         RebuildAvatars();
     }
 
@@ -231,33 +230,6 @@ public sealed partial class PngTuberPage
         }
     }
 
-    public string ShowHow
-    {
-        get => Avatars.ShowOf(Tuber).How switch { PngTuberAvatars.Fade => "Fade", PngTuberAvatars.Cut => "Cut", _ => "Pop" };
-        set
-        {
-            if (value is null || value == ShowHow) return;
-            Message = Avatars.SetShowWith(Tuber, value.ToLowerInvariant());
-            RaiseShow();
-        }
-    }
-
-    public bool IsShowAnimated => Avatars.ShowOf(Tuber).How != PngTuberAvatars.Cut;
-
-    public double ShowMs
-    {
-        get => Avatars.ShowOf(Tuber).Ms;
-        set
-        {
-            var ms = (int)Math.Round(Math.Clamp(value, 0, 2000) / 50) * 50;
-            if (ms == Avatars.ShowOf(Tuber).Ms) return;
-            Avatars.SetShowWith(Tuber, null, ms);
-            Raise(); Raise(nameof(ShowMsText));
-        }
-    }
-
-    public string ShowMsText => Avatars.ShowOf(Tuber).Ms.ToString(CultureInfo.InvariantCulture) + " ms";
-
     public string ShowHotkey
     {
         get => Avatars.ShowHotkeyOf(Tuber);
@@ -271,7 +243,8 @@ public sealed partial class PngTuberPage
 
     void RaiseShow()
     {
-        Raise(nameof(OnStream)); Raise(nameof(ShowHow)); Raise(nameof(IsShowAnimated)); Raise(nameof(ShowMs)); Raise(nameof(ShowMsText)); Raise(nameof(ShowHotkey));
+        Raise(nameof(OnStream)); Raise(nameof(ShowHotkey));
+        LoadShow();
     }
 
     public RelayCommand CopyAvatar { get; private set; } = null!;

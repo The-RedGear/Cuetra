@@ -81,9 +81,12 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
             new("start", "Start", ArgKind.Text, false, "How long a talking motion eases in, in ms, 0 to 2000. 0 starts at once.", ""),
             new("play", "Play", ArgKind.Text, false, "0 is sharp, 50 is even, 100 is gentle.", ""),
             new("end", "End", ArgKind.Text, false, "How long a talking motion settles when you stop, in ms, 0 to 2000.", "")]),
-        new("pngtuber.visible", "PNG Tuber", "Show or hide PNG Tuber", "Shows or hides an avatar on stream: its browser sources pop, fade or cut it in or out, as it is set on the page, and it stays that way after a restart. Sets %pngAvatarShown%.", [
+        new("pngtuber.visible", "PNG Tuber", "Show or hide PNG Tuber", "Shows or hides an avatar on stream with its show and hide animation from the page, and it stays that way after a restart. Sets %pngAvatarShown%.", [
             new("do", "Do", ArgKind.Choice, Default: "toggle", Choices: new[] { "show", "hide", "toggle" }),
-            new("with", "With", ArgKind.Choice, Default: "as set", Choices: new[] { "as set", "pop", "fade", "cut" }, Help: "Pop, fade or cut changes how this avatar shows and hides from now on. As set keeps it.")]),
+            new("with", "With", ArgKind.Text, false, "As set uses the avatar's animation. Or pieces for this time only, like slide below, spin 180, fade, 500 ms, bouncy. Pop, fade and cut work too. Variables work.", "as set")]),
+        new("pngtuber.show-animation", "PNG Tuber", "Set PNG Tuber show animation", "Saves how an avatar shows and hides: pieces that play together, like slide below, spin 180, fade, 500 ms, bouncy. Sets %pngShowAnimation%.", [
+            new("show", "Show with", ArgKind.Text, true, "Pieces: fade, grow, slide (below, top, left, right), spin (clockwise, counterclockwise), squish (tall, wide), blur, flip (across, over), each with a number. A time like 500 ms and a feel (even, smooth, snappy, bouncy) can go in too. Cut for none. Variables work.", "slide below, fade"),
+            new("hide", "Hide with", ArgKind.Text, false, "Empty plays the show pieces backwards. Or its own pieces, like spin 360, grow 0. Variables work.", "")]),
         new("pngtuber.blink", "PNG Tuber", "Blink PNG Tuber", "Blinks now, or turns blinking on or off and saves. Only parts with a Blink picture blink. Sets %pngBlink%.", [
             new("do", "Do", ArgKind.Choice, Default: "blink now", Choices: new[] { "blink now", "on", "off", "toggle" })]),
         new("pngtuber.filter-add", "PNG Tuber", "Add PNG Tuber filter", "Puts a filter on your PNG Tuber on every browser source, like a red glow for a big donation. It comes off after For, or stays until a Remove PNG Tuber filters step takes it off. It is not saved, so it is gone after a restart. Sets %pngFilters%.", [
@@ -363,16 +366,34 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
                     "toggle" => !now,
                     _ => throw new StepException($"{info.Title}: Do takes show, hide or toggle, not \"{how}\"."),
                 };
-                var with = (ctx.OptionalArg(step, "with") ?? "as set").Trim().ToLowerInvariant();
-                if (with is not ("" or "as set") && !PngTuberAvatars.ShowWiths.Contains(with))
-                    throw new StepException($"{info.Title}: With takes as set, pop, fade or cut, not \"{with}\".");
-                if (ctx.Simulated) ToolSteps.Say(ctx, $"Would {(want ? "show" : "hide")} {t.Avatar.Name} on stream (simulated).");
-                else
+                var with = (ctx.OptionalArg(step, "with") ?? "as set").Trim();
+                PngShowAnimation? once = null;
+                if (with.Length > 0 && !with.Equals("as set", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (with is not ("" or "as set")) all.SetShowWith(t, with);
-                    all.SetVisible(t, want, "recipe");
+                    var (parsed, problem) = PngShowAnimation.Parse(with, all.ShowAnimationOf(t));
+                    once = parsed ?? throw new StepException($"{info.Title}: With: {problem}");
+                    // Pieces said for showing: hiding plays them backwards.
                 }
+                if (ctx.Simulated) ToolSteps.Say(ctx, $"Would {(want ? "show" : "hide")} {t.Avatar.Name} on stream{(once is null ? "" : " with " + once.Text())} (simulated).");
+                else all.SetVisible(t, want, "recipe", once);
                 ctx.Vars["pngAvatarShown"] = want;
+                break;
+            }
+            case "pngtuber.show-animation":
+            {
+                var (show, problem) = PngShowAnimation.Parse(ctx.OptionalArg(step, "show"), all.ShowAnimationOf(t));
+                if (show is null) throw new StepException($"{info.Title}: Show with: {problem}");
+                var hideText = (ctx.OptionalArg(step, "hide") ?? "").Trim();
+                if (hideText.Length > 0)
+                {
+                    var (hide, hideProblem) = PngShowAnimation.Parse(hideText, show);
+                    if (hide is null) throw new StepException($"{info.Title}: Hide with: {hideProblem}");
+                    show.HideBackwards = false;
+                    show.HidePieces = hide.Pieces;
+                }
+                if (ctx.Simulated) ToolSteps.Say(ctx, $"Would set how {t.Avatar.Name} shows to {show.Text()} (simulated).");
+                else all.SetShowAnimation(t, show);
+                ctx.Vars["pngShowAnimation"] = show.Text();
                 break;
             }
             case "pngtuber.motion-tune":

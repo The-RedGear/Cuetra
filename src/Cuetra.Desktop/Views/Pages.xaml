@@ -11195,16 +11195,77 @@
                                         <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="50" LargeChange="100" Value="{Binding SwitchMs}"
                                                 AutomationProperties.Name="Fade length" ToolTip="How long the browser source takes to fade to this avatar" />
                                     </StackPanel>
-                                    <DockPanel Margin="0,10,0,6">
-                                        <ComboBox DockPanel.Dock="Right" Width="120" FontSize="14" ItemsSource="{x:Static vm:PngTuberPage.ShowChoices}" SelectedItem="{Binding ShowHow}"
-                                                  AutomationProperties.Name="Show and hide with" />
-                                        <TextBlock Text="Show and hide with" Style="{StaticResource RowText}" FontSize="13" VerticalAlignment="Center" />
-                                    </DockPanel>
-                                    <StackPanel Visibility="{Binding IsShowAnimated, Converter={StaticResource BoolToVisible}}">
-                                        <TextBlock Text="{Binding ShowMsText, StringFormat='Takes: {0}'}" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
-                                        <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="50" LargeChange="100" Value="{Binding ShowMs}"
-                                                AutomationProperties.Name="Show and hide length" ToolTip="How long it takes to pop or fade in and out" />
+                                    <!-- Show and hide: pieces that play together, like the Motion list -->
+                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,6">
+                                        <TextBlock Text="Show and hide" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding ShowCountText}" Style="{StaticResource Muted}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
                                     </StackPanel>
+                                    <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,6"
+                                            Visibility="{Binding HasNoShowPieces, Converter={StaticResource BoolToVisible}}">
+                                        <TextBlock Text="No pieces. It cuts in and out." Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" />
+                                    </Border>
+                                    <ItemsControl ItemsSource="{Binding ShowPieces}" Focusable="False" />
+                                    <Button x:Name="AddShowPieceButton" Command="{Binding AddShowPiece}" Padding="10,2" MinHeight="28" FontSize="13" HorizontalAlignment="Left" AutomationProperties.Name="Add a show piece">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                                            <TextBlock Text="Add piece" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Popup IsOpen="{Binding ShowPickerOpen, Mode=TwoWay}" StaysOpen="False" PlacementTarget="{Binding ElementName=AddShowPieceButton}" Placement="Bottom"
+                                           VerticalOffset="4" AllowsTransparency="True" views:PopupMotion.On="True">
+                                        <Border Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10" Width="290" MaxHeight="440" Padding="8" Margin="8,0,8,12">
+                                            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                                                <ItemsControl ItemsSource="{Binding ShowPickGroups}" ItemTemplate="{StaticResource AddPickGroup}" Focusable="False" />
+                                            </ScrollViewer>
+                                        </Border>
+                                    </Popup>
+                                    <Grid Margin="0,10,0,2">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="58" /><ColumnDefinition Width="*" /><ColumnDefinition Width="64" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="Time" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" />
+                                        <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="50" LargeChange="100" Value="{Binding ShowTime}"
+                                                VerticalAlignment="Center" AutomationProperties.Name="Show and hide time" />
+                                        <TextBlock Grid.Column="2" Text="{Binding ShowTimeText}" Style="{StaticResource RowText}" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <DockPanel Margin="0,4,0,0">
+                                        <TextBlock DockPanel.Dock="Left" Text="Feel" Style="{StaticResource Muted}" FontSize="13" Width="58" VerticalAlignment="Center" />
+                                        <ListBox Style="{StaticResource SegmentList}" ItemsSource="{x:Static vm:PngTuberPage.ShowFeels}" SelectedItem="{Binding ShowFeel}" HorizontalAlignment="Left"
+                                                 AutomationProperties.Name="How it moves">
+                                            <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                                        </ListBox>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,10,0,0">
+                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding HideBackwards}" VerticalAlignment="Center"
+                                                  AutomationProperties.Name="Hide plays it backwards" />
+                                        <TextBlock Text="Hide plays it backwards" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <StackPanel Margin="0,8,0,0" Visibility="{Binding HasOwnHide, Converter={StaticResource BoolToVisible}}">
+                                        <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,6"
+                                                Visibility="{Binding HasNoHidePieces, Converter={StaticResource BoolToVisible}}">
+                                            <TextBlock Text="No hide pieces. It cuts out." Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" />
+                                        </Border>
+                                        <ItemsControl ItemsSource="{Binding HidePieces}" Focusable="False" />
+                                        <Button x:Name="AddHidePieceButton" Command="{Binding AddHidePiece}" Padding="10,2" MinHeight="28" FontSize="13" HorizontalAlignment="Left" AutomationProperties.Name="Add a hide piece">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                                                <TextBlock Text="Add piece" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Popup IsOpen="{Binding HidePickerOpen, Mode=TwoWay}" StaysOpen="False" PlacementTarget="{Binding ElementName=AddHidePieceButton}" Placement="Bottom"
+                                               VerticalOffset="4" AllowsTransparency="True" views:PopupMotion.On="True">
+                                            <Border Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10" Width="290" MaxHeight="440" Padding="8" Margin="8,0,8,12">
+                                                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                                                    <ItemsControl ItemsSource="{Binding ShowPickGroups}" ItemTemplate="{StaticResource AddPickGroup}" Focusable="False" />
+                                                </ScrollViewer>
+                                            </Border>
+                                        </Popup>
+                                    </StackPanel>
+                                    <Button Command="{Binding TryShow}" FontSize="13" HorizontalAlignment="Left" Margin="0,10,0,0" Padding="10,2" MinHeight="28"
+                                            ToolTip="Opens it in your browser, showing and hiding over and over as you change it here">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                                            <TextBlock Text="Try it" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                     <TextBlock Text="Show and hide hotkey" Style="{StaticResource RowText}" FontSize="13" Margin="0,10,0,4" />
                                     <TextBox Text="{Binding ShowHotkey, UpdateSourceTrigger=LostFocus}" FontSize="14" AutomationProperties.Name="Show and hide hotkey" ToolTip="{Binding HotkeyHint}" />
                                     <TextBlock Text="Like Ctrl+Alt+H. Empty for none." Style="{StaticResource RowText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
@@ -12695,6 +12756,49 @@
                     </Grid>
                     <Button Style="{StaticResource LinkButton}" Content="Reset" Command="{Binding Reset}" HorizontalAlignment="Left" Margin="0,6,0,0"
                             ToolTip="Puts these sliders back where they start" AutomationProperties.Name="{Binding Name, StringFormat=Reset {0}}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
+    <!-- One show and hide piece: a tile and summary that open to its way and amount. -->
+    <DataTemplate DataType="{x:Type vm:PngShowPieceRow}">
+        <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Margin="0,0,0,6">
+            <StackPanel>
+                <DockPanel Margin="6,6,8,6">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding Remove}" Width="24" Height="24" Margin="8,0,0,0" ToolTip="Remove"
+                            AutomationProperties.Name="{Binding Name, StringFormat=Remove {0}}">
+                        <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="10" />
+                    </Button>
+                    <Button Command="{Binding Toggle}" Cursor="Hand" AutomationProperties.Name="{Binding Name, StringFormat=Open {0}}" FocusVisualStyle="{StaticResource FocusRing}">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <DockPanel Background="Transparent">
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Chevron}" Style="{StaticResource Glyph}" FontSize="10" Width="18" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                                    <Border DockPanel.Dock="Left" Width="26" Height="26" CornerRadius="7" views:Tile.Color="{Binding Color}" Margin="2,0,10,0">
+                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </DockPanel>
+                <StackPanel Margin="32,0,12,8" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding Expanded}">
+                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Froms}" SelectedItem="{Binding From}" HorizontalAlignment="Left" Margin="0,2,0,6"
+                             Visibility="{Binding HasFrom, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{Binding Name, StringFormat=Which way {0} goes}">
+                        <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                    </ListBox>
+                    <Grid Margin="0,2">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding AmountName}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="{Binding Min}" Maximum="{Binding Max}" SmallChange="{Binding Step}" LargeChange="{Binding Step}"
+                                Value="{Binding Amount}" VerticalAlignment="Center" AutomationProperties.Name="{Binding AmountName}" />
+                        <TextBlock Grid.Column="2" Text="{Binding AmountText}" Style="{StaticResource RowText}" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
                 </StackPanel>
             </StackPanel>
         </Border>
