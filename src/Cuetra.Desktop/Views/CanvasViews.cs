@@ -64,6 +64,27 @@ public static class CanvasViews
         };
     }
 
+    /// <summary>On the canvas list: a .cuetra-canvas file dropped on it is imported, after showing what is in it.</summary>
+    public static readonly DependencyProperty ImportDropProperty = DependencyProperty.RegisterAttached(
+        "ImportDrop", typeof(bool), typeof(CanvasViews), new PropertyMetadata(false, OnImportDrop));
+    public static bool GetImportDrop(DependencyObject d) => (bool)d.GetValue(ImportDropProperty);
+    public static void SetImportDrop(DependencyObject d, bool value) => d.SetValue(ImportDropProperty, value);
+
+    static void OnImportDrop(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement f || e.NewValue is not true) return;
+        f.AllowDrop = true;
+        static string[] Shared(IDataObject data) => data.GetData(DataFormats.FileDrop) is string[] files
+            ? files.Where(x => x.EndsWith(Core.Overlays.CanvasShare.Extension, StringComparison.OrdinalIgnoreCase) && File.Exists(x)).ToArray() : [];
+        f.DragOver += (_, a) => { a.Effects = Shared(a.Data).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None; a.Handled = true; };
+        f.Drop += (_, a) =>
+        {
+            if (PageOf(f) is not { } page) return;
+            foreach (var file in Shared(a.Data)) page.ImportFile(file);
+            a.Handled = true;
+        };
+    }
+
     public static readonly DependencyProperty StageProperty = DependencyProperty.RegisterAttached(
         "Stage", typeof(bool), typeof(CanvasViews), new PropertyMetadata(false, OnStage));
     public static bool GetStage(DependencyObject d) => (bool)d.GetValue(StageProperty);

@@ -60,6 +60,12 @@ Ctrl+click (or Shift+click) layers on the stage or in the Layers list to pick se
 
 Steps and moves treat a folder like a layer: show, hide or move it by name, or key it in a move, and everything in it goes along.
 
+### Sharing a canvas or widget
+
+**Share...** on a canvas or widget card saves it as one `.cuetra-canvas` file: the canvas, the pictures, videos and sounds its layers use, the files of its project folders, and the widgets placed on it with their files. Send that file to anyone with Cuetra.
+
+**Import...** on the Canvas page (or drop the file on the page) shows what is in a file first: its size, layers, files and widgets. If it has code layers or project folders, it warns you: code runs in OBS like a web page, so only import it if you trust who sent it. An import never replaces anything. It comes in as a copy with its own name, and its widgets come in as new widgets. Steps, recipes, variables and keys are never in the file, and a PNG Tuber widget shows the avatar on show instead of the one it had.
+
 ### Moves: animating layers
 
 The timeline under the stage animates layers. Press New move (or click any diamond in the inspector, which makes a move for you), then:

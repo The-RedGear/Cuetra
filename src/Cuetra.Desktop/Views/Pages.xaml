@@ -6234,6 +6234,20 @@
         <TextBlock Text="{Binding Message}" Style="{StaticResource RowText}" FontSize="13.5" TextWrapping="Wrap" />
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type vm:CanvasImportDialog}">
+        <StackPanel MaxWidth="460">
+            <TextBlock Text="{Binding Summary}" Style="{StaticResource RowText}" FontSize="13.5" TextWrapping="Wrap" />
+            <Border Background="{DynamicResource RowBrush}" CornerRadius="8" Padding="10,8" Margin="0,12,0,0"
+                    Visibility="{Binding CodeWarning, Converter={StaticResource NullToCollapsed}}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="{DynamicResource WarnBrush}" Margin="0,1,8,0" />
+                    <TextBlock Text="{Binding CodeWarning}" Foreground="{DynamicResource TextBrush}" FontSize="13" TextWrapping="Wrap" />
+                </DockPanel>
+            </Border>
+            <TextBlock Text="{Binding Note}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,0" />
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:UnsavedChangesDialog}">
         <TextBlock Text="{Binding Message}" Style="{StaticResource RowText}" FontSize="13.5" TextWrapping="Wrap" />
     </DataTemplate>
@@ -10442,9 +10456,11 @@
             </Grid.Resources>
 
             <!-- ============ The list: canvases and widgets ============ -->
-            <Grid Visibility="{Binding IsList, Converter={StaticResource BoolToVisible}}">
+            <Grid Visibility="{Binding IsList, Converter={StaticResource BoolToVisible}}" views:CanvasViews.ImportDrop="True" Background="Transparent">
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right" Content="Import..." Command="{Binding ImportCanvas}" Style="{StaticResource FlatButton}" VerticalAlignment="Top" Margin="8,0,0,0"
+                            ToolTip="Bring in a canvas or widget someone shared. Or drop the .cuetra-canvas file here." />
                     <Grid DockPanel.Dock="Right" VerticalAlignment="Top">
                         <Button Content="New canvas" Command="{Binding NewCanvas}" Style="{StaticResource PrimaryButton}"
                                 Visibility="{Binding ShowCanvases, Converter={StaticResource BoolToVisible}}" ToolTip="A new 1920 x 1080 canvas. Change its size in the editor." />
@@ -10491,6 +10507,7 @@
                                                 <Button Content="Edit" Command="{Binding Open}" Margin="0,0,6,6" ToolTip="Opens it in the editor" />
                                                 <Button Content="Copy link" Command="{Binding Copy}" Margin="0,0,6,6" ToolTip="Paste it into an OBS Browser source" />
                                                 <Button Content="Add to OBS" Command="{Binding AddToObs}" Margin="0,0,6,6" ToolTip="Puts it in an OBS scene you pick, at the canvas size" />
+                                                <Button Content="Share..." Command="{Binding Share}" Style="{StaticResource FlatButton}" Margin="0,0,2,6" ToolTip="Saves it as one file with its pictures, videos, sounds and widgets, to send to someone" />
                                                 <Button Content="Copy" Command="{Binding Duplicate}" Style="{StaticResource FlatButton}" Margin="0,0,2,6" ToolTip="Makes a copy of this canvas, its files too" />
                                                 <Button Content="Delete..." Command="{Binding Delete}" Style="{StaticResource FlatButton}" Margin="0,0,0,6" />
                                             </WrapPanel>
@@ -10531,6 +10548,7 @@
                                                     <Button Content="Edit" Command="{Binding Edit}" Margin="0,0,6,6" />
                                                     <Button Content="Copy link" Command="{Binding Copy}" Margin="0,0,6,6" ToolTip="A widget works on its own as a browser source too" />
                                                     <Button Content="Add to OBS" Command="{Binding AddToObs}" Margin="0,0,6,6" ToolTip="Puts it in an OBS scene you pick, at its size. No canvas needed." />
+                                                    <Button Content="Share..." Command="{Binding Share}" Style="{StaticResource FlatButton}" Margin="0,0,2,6" ToolTip="Saves it as one file with its pictures, videos and sounds, to send to someone" />
                                                     <Button Content="Copy" Command="{Binding Duplicate}" Style="{StaticResource FlatButton}" Margin="0,0,2,6" ToolTip="Makes a copy of this widget" />
                                                     <Button Content="Delete..." Command="{Binding Delete}" Style="{StaticResource FlatButton}" Margin="0,0,0,6" />
                                                 </WrapPanel>

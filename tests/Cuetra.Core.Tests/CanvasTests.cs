@@ -1134,4 +1134,159 @@ public class CanvasTests
             Assert.Equal((0.0, 0.0, 60.0, 60.0, 0.0, false), (g.X, g.Y, g.W, g.H, g.Rotation, g.FlipX));
         }
     }
+    // ------------------------------------------------------------------ sharing
+
+    [Fact]
+    public async Task Share_saves_a_canvas_with_its_files_and_widgets_and_import_brings_it_in_as_a_copy()
+    {
+        var (session, _, ui, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var work = Path.Combine(d.Paths.Root, "work");
+            Directory.CreateDirectory(Path.Combine(work, "site", "js"));
+            File.WriteAllBytes(Path.Combine(work, "cam.png"), [1, 2, 3, 4]);
+            File.WriteAllBytes(Path.Combine(work, "ring.png"), [9, 9]);
+            File.WriteAllBytes(Path.Combine(work, "old.png"), [7]);
+            File.WriteAllText(Path.Combine(work, "site", "index.html"), "<p>hi</p>");
+            File.WriteAllText(Path.Combine(work, "site", "js", "a.js"), "let a = 1;");
+
+            // A widget with its own picture, placed on the canvas.
+            var w = host.Widgets.New("Badge");
+            w.Type = WidgetTypes.Layers;
+            w.Avatar = "my-avatar";
+            w.Layers.Add(new CanvasLayer { Kind = CanvasKinds.Picture, Name = "ring", File = host.Widgets.AddMedia(w.Id, Path.Combine(work, "ring.png")) });
+            host.Widgets.Save(w);
+
+            var id = page.Canvas!.Id;
+            host.Canvases.AddMedia(id, Path.Combine(work, "old.png"));   // left in the folder, not on the canvas
+            var cam = host.Canvases.AddMedia(id, Path.Combine(work, "cam.png"));
+            page.Edit(c =>
+            {
+                c.Layers.Add(new CanvasLayer { Kind = CanvasKinds.Picture, Name = "cam", File = cam, W = 400, H = 300 });
+                c.Layers.Add(new CanvasLayer { Kind = CanvasKinds.Code, Name = "clock", Html = "<b>12:00</b>" });
+                c.Layers.Add(new CanvasLayer { Kind = CanvasKinds.Folder, Name = "site", Folder = Path.Combine(work, "site") });
+                c.Layers.Add(new CanvasLayer { Kind = CanvasKinds.Widget, Name = "Badge", Widget = w.Id });
+            });
+            page.Back.Execute(null);
+
+            // Share... saves one file with what the canvas uses.
+            var file = Path.Combine(work, CanvasShare.FileNameFor("Canvas 1"));
+            Assert.EndsWith("Canvas 1.cuetra-canvas", file);
+            ui.NextSavePath = file;
+            page.Canvases.Single().Share.Execute(null);
+            Assert.StartsWith("Saved Canvas 1.cuetra-canvas: 1920 x 1080 · 4 layers · 4 files", page.Message);
+            Assert.Contains("1 widget", page.Message);
+            Assert.Contains("2 code layers", page.Message);
+            using (var zip = System.IO.Compression.ZipFile.OpenRead(file))
+            {
+                var names = zip.Entries.Select(e => e.FullName).Order().ToList();
+                Assert.Contains("media/cam.png", names);
+                Assert.DoesNotContain("media/old.png", names);
+                Assert.Contains($"widgets/{w.Id}/media/ring.png", names);
+                Assert.Contains(names, n => n.EndsWith("/js/a.js") && n.StartsWith("folders/"));
+                using var r = new StreamReader(zip.GetEntry("share.json")!.Open());
+                var json = r.ReadToEnd();
+                Assert.DoesNotContain("my-avatar", json);
+            }
+
+            // Import shows what is in it and warns about the code; Cancel brings nothing in.
+            page.ImportFile(file);
+            var ask = Assert.IsType<CanvasImportDialog>(ui.Dialogs[^1]);
+            Assert.Equal("Import Canvas 1?", ask.Title);
+            Assert.Equal("Import as a copy", ask.OkText);
+            Assert.StartsWith("1920 x 1080 · 4 layers · 4 files (", ask.Summary);
+            Assert.EndsWith("· 1 widget", ask.Summary);
+            Assert.StartsWith("It has 2 code layers.", ask.CodeWarning);
+            Assert.Contains("never in the file", ask.Note);
+            Assert.Single(host.Canvases.All);
+
+            // Import as a copy: a new canvas with its own name and a new widget; nothing already there changes.
+            ui.Answers.Enqueue(x => x.Ok.Execute(null));
+            page.ImportFile(file);
+            Assert.Equal(2, host.Canvases.All.Count);
+            Assert.Equal(2, host.Widgets.All.Count);
+            Assert.Equal("Imported Canvas 1 2 as a copy, with 1 new widget.", page.Message);
+            var copy = host.Canvases.All.Single(c => c.Id != id);
+            Assert.Equal("Canvas 1 2", copy.Name);
+            Assert.Equal(new byte[] { 1, 2, 3, 4 }, File.ReadAllBytes(host.Canvases.MediaFile(copy.Id, "media/cam.png")!));
+            Assert.False(File.Exists(Path.Combine(host.Canvases.MediaFolderOf(copy.Id), "old.png")));
+            var site = copy.Layers.Single(l => l.Kind == CanvasKinds.Folder).Folder!;
+            Assert.StartsWith(host.Canvases.FolderOf(copy.Id), site);
+            Assert.Equal("let a = 1;", File.ReadAllText(Path.Combine(site, "js", "a.js")));
+            var newWidget = host.Widgets.All.Single(x => x.Id != w.Id);
+            Assert.Equal("Badge 2", newWidget.Name);
+            Assert.Null(newWidget.Avatar);
+            Assert.Equal(newWidget.Id, copy.Layers.Single(l => l.Kind == CanvasKinds.Widget).Widget);
+            Assert.Equal(new byte[] { 9, 9 }, File.ReadAllBytes(host.Widgets.MediaFile(newWidget.Id, "media/ring.png")!));
+            Assert.Equal(w.Id, host.Canvases.Find(id)!.Layers.Single(l => l.Kind == CanvasKinds.Widget).Widget);
+
+            // A widget shares on its own and comes back as a widget.
+            var wfile = Path.Combine(work, "badge.cuetra-canvas");
+            ui.NextSavePath = wfile;
+            page.Widgets.Single(x => x.Widget.Id == w.Id).Share.Execute(null);
+            ui.Answers.Enqueue(x => x.Ok.Execute(null));
+            page.ImportFile(wfile);
+            Assert.Equal("Widget · 1920 x 1080 · 1 layer · 1 file (1 KB)", ((CanvasImportDialog)ui.Dialogs[^1]).Summary);
+            Assert.Equal(3, host.Widgets.All.Count);
+            Assert.True(page.ShowWidgets);
+        }
+    }
+
+    [Fact]
+    public async Task A_damaged_or_hostile_canvas_file_is_refused_and_never_writes_outside_its_folder()
+    {
+        var (session, _, ui, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var work = Path.Combine(d.Paths.Root, "work");
+            Directory.CreateDirectory(work);
+
+            var junk = Path.Combine(work, "junk.cuetra-canvas");
+            File.WriteAllText(junk, "not a zip");
+            page.ImportFile(junk);
+            Assert.Equal("junk.cuetra-canvas is not a Cuetra canvas file, or it is damaged.", page.Message);
+
+            string Zip(string name, Action<System.IO.Compression.ZipArchive> fill)
+            {
+                var path = Path.Combine(work, name);
+                using var zip = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create);
+                fill(zip);
+                return path;
+            }
+            void Entry(System.IO.Compression.ZipArchive zip, string name, string text)
+            {
+                using var w = new StreamWriter(zip.CreateEntry(name).Open());
+                w.Write(text);
+            }
+
+            page.ImportFile(Zip("empty.cuetra-canvas", z => Entry(z, "readme.txt", "hi")));
+            Assert.Equal("This is not a Cuetra canvas file: it has no share.json.", page.Message);
+
+            page.ImportFile(Zip("new.cuetra-canvas", z => Entry(z, "share.json", "{\"format\":\"cuetra-canvas\",\"version\":9,\"kind\":\"canvas\",\"canvas\":{\"name\":\"X\"}}")));
+            Assert.Equal("This canvas file was made by a newer Cuetra. Update Cuetra to import it.", page.Message);
+
+            // Names that try to climb out of the folder are skipped; the rest comes in.
+            var bad = Zip("bad.cuetra-canvas", z =>
+            {
+                Entry(z, "share.json", "{\"format\":\"cuetra-canvas\",\"version\":1,\"kind\":\"canvas\",\"canvas\":{\"name\":\"Odd\",\"width\":1280,\"height\":720,"
+                    + "\"layers\":[{\"id\":\"f\",\"kind\":\"folder\",\"name\":\"site\",\"folder\":\"C:\\\\Windows\"},{\"id\":\"w\",\"kind\":\"widget\",\"widget\":\"gone\"}]}}");
+                Entry(z, "media/../../evil.txt", "x");
+                Entry(z, "media/ok.png", "png");
+                Entry(z, "folders/f/../../../evil2.txt", "x");
+                Entry(z, "folders/f/index.html", "<p>ok</p>");
+            });
+            ui.Answers.Enqueue(x => x.Ok.Execute(null));
+            page.ImportFile(bad);
+            var odd = host.Canvases.All.Single(c => c.Name == "Odd");
+            Assert.Equal((1280, 720), (odd.Width, odd.Height));
+            Assert.True(File.Exists(Path.Combine(host.Canvases.MediaFolderOf(odd.Id), "ok.png")));
+            Assert.Empty(Directory.GetFiles(d.Paths.Root, "evil*.txt", SearchOption.AllDirectories));
+            Assert.Empty(Directory.GetFiles(work, "evil*.txt", SearchOption.AllDirectories));
+            var folder = odd.Layers.Single(l => l.Kind == CanvasKinds.Folder).Folder!;
+            Assert.StartsWith(host.Canvases.FolderOf(odd.Id), folder);
+            Assert.Null(odd.Layers.Single(l => l.Kind == CanvasKinds.Widget).Widget);
+        }
+    }
 }

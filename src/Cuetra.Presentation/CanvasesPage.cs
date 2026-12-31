@@ -95,6 +95,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
 
     string UrlOf(string id) => UrlOf(_store, id);
     internal CanvasStore WidgetStore => _widgetStore;
+    internal CanvasStore CanvasStoreOf => _canvasStore;
     string UrlOf(CanvasStore store, string id) => _s.Host.Overlay.Url.TrimEnd('/') + "/" + store.Route + "/" + id;
 
     // ------------------------------------------------------------------ the list
@@ -519,6 +520,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     /// <summary>A picture, GIF, video or sound, from a picker or dropped on the stage. Copied into the canvas.</summary>
     public void AddFile(string path, double? x = null, double? y = null)
     {
+        if (path.EndsWith(CanvasShare.Extension, StringComparison.OrdinalIgnoreCase)) { ImportFile(path); return; }
         if (_canvas is null) return;
         if (CanvasKinds.ForFile(path) is not { } kind) { Message = $"{Path.GetFileName(path)} is not a picture, GIF, video or sound Cuetra can show."; return; }
         Try(() =>
@@ -941,6 +943,7 @@ public sealed class CanvasCard
         AddToObs = new RelayCommand(() => page.AddToObsFor(canvas));
         Duplicate = new RelayCommand(() => page.DuplicateCanvas(canvas));
         Delete = new RelayCommand(() => page.DeleteCanvas(canvas));
+        Share = new RelayCommand(() => page.Share(page.CanvasStoreOf, canvas));
     }
 
     public CanvasFile Canvas { get; }
@@ -952,6 +955,7 @@ public sealed class CanvasCard
     public RelayCommand AddToObs { get; }
     public RelayCommand Duplicate { get; }
     public RelayCommand Delete { get; }
+    public RelayCommand Share { get; }
 }
 
 /// <summary>A layer in the list: its name (rename in place), what it is, and the eye and the lock.</summary>

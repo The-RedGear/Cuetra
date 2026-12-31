@@ -322,6 +322,7 @@ public sealed class WidgetCard
         Duplicate = new RelayCommand(() => page.DuplicateWidget(widget));
         Delete = new RelayCommand(() => page.DeleteWidget(widget));
         Place = new RelayCommand(() => page.PlaceWidget(widget));
+        Share = new RelayCommand(() => page.Share(page.WidgetStore, widget));
     }
 
     public CanvasFile Widget { get; }
@@ -344,6 +345,7 @@ public sealed class WidgetCard
     public RelayCommand Duplicate { get; }
     public RelayCommand Delete { get; }
     public RelayCommand Place { get; }
+    public RelayCommand Share { get; }
 
     static string Look(CanvasFile w)
     {
