@@ -7,6 +7,10 @@ Every update, newest first. The next update's section is filled in as work lands
 Not released yet.
 
 - Global variable triggers (created, updated, deleted, and viewer variable updated) now have a Which variable box, so a recipe can react to one variable instead of every one.
+- Recipes, folders and categories: right-click and pick Copy icon and color, then Paste icon and color on another to give it the same look.
+- Add trigger no longer lists triggers that do not work live yet (the ones marked simulate only). They come back by themselves as each one starts working. A recipe that already has one still opens and says so.
+- Mod triggers, like Spotify's Song changed, now show their own name and the mod's name instead of "Not in Cuetra's list", and no longer list viewer variables like %user% when no viewer sets them off.
+- The Spotify logo, and any mod's own icon, now shows next to its steps and triggers in the Add menus.
 
 ## 0.1.0-alpha.44
 

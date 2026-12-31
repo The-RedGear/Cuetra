@@ -158,6 +158,34 @@ public class IconColorPickerTests
     }
 
     [Fact]
+    public async Task Copy_icon_and_color_from_one_recipe_and_paste_it_on_another_folder_or_category()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = shell.Recipes;
+            RecipeRow Row(string id) => page.Rows.OfType<RecipeRow>().Single(r => r.Id == id);
+            var other = page.Rows.OfType<RecipeRow>().First(r => r.Id != "hydrate").Id;
+
+            // Nothing to copy from a recipe without a look, and nothing to paste before a copy.
+            Assert.False(Row("hydrate").BuildMenu().Find("Copy icon and color")!.Command!.CanExecute(null));
+            Assert.False(Row(other).BuildMenu().Find("Paste icon and color")!.Command!.CanExecute(null));
+
+            ui.Answers.Enqueue(dlg => { var l = (LookDialog)dlg; l.PickIcon.Execute("heart"); l.PickColor.Execute("#2EC4C4"); dlg.Ok.Execute(null); });
+            Row("hydrate").BuildMenu().Find("Icon and color...")!.Command!.Execute(null);
+            Row("hydrate").BuildMenu().Find("Copy icon and color")!.Command!.Execute(null);
+            Row(other).BuildMenu().Find("Paste icon and color")!.Command!.Execute(null);
+            var saved = session.Host.Store.LoadAll().Recipes.Single(r => r.Id == other);
+            Assert.Equal(("heart", "#2EC4C4"), (saved.Icon, saved.Color));
+
+            // The same copy pastes on a category.
+            var header = page.Rows.OfType<RecipeGroupRow>().First(h => h.Key.Length > 0);
+            page.GroupMenu(header).Find("Paste icon and color")!.Command!.Execute(null);
+            Assert.Equal("#2EC4C4", page.Rows.OfType<RecipeGroupRow>().Single(h => h.Key == header.Key).Color);
+        }
+    }
+
+    [Fact]
     public async Task A_category_keeps_its_usual_tag_after_clear_and_a_reward_keeps_an_icon()
     {
         var (session, shell, ui, d) = await PresentationTests.Open();

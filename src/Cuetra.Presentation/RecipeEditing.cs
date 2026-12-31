@@ -25,7 +25,7 @@ public sealed class TriggerItem : IHasMenu
         Category = info?.Group is { } g ? $"{info.Category} > {g}" : info?.Category ?? "Core";
         Type = info?.Title ?? trigger.Type ?? d.Kind;
         Live = info?.Live ?? true;
-        if (!Live) Criteria = Criteria.Length == 0 ? "simulate only for now" : "simulate only for now, " + Criteria;
+        if (!Live) Criteria = Criteria.Length == 0 ? "does not work live yet" : "does not work live yet, " + Criteria;
     }
 
     public Trigger Trigger { get; }
@@ -371,7 +371,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         }
     }
 
-    public IReadOnlyList<TriggerSearchHit> TriggerMatches => _triggerSearch.Trim().Length == 0 ? Array.Empty<TriggerSearchHit>() : TriggerSearchHit.For(Catalog.SearchTriggers(_triggerSearch).Take(12).ToList());
+    public IReadOnlyList<TriggerSearchHit> TriggerMatches => _triggerSearch.Trim().Length == 0 ? Array.Empty<TriggerSearchHit>() : TriggerSearchHit.For(Catalog.SearchTriggers(_triggerSearch).Where(t => t.Live).Take(12).ToList());
     /// <summary>The results list is showing. Clicking away hides it and leaves the typed words in the box.</summary>
     public bool HasTriggerMatches => _triggerSearchOpen && TriggerMatches.Count > 0;
 
@@ -515,7 +515,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     /// Add > Twitch > Moderation > Timeout viewer: a search box, the last steps added, then one submenu
     /// per area and, in the bigger areas, one per group. Catalog.Places decides the layout.
     /// </summary>
-    MenuEntry[] StepAddMenu(Action<StepInfo> pick)
+    internal MenuEntry[] StepAddMenu(Action<StepInfo> pick)
     {
         void Pick(StepInfo s) => pick(s);
         MenuEntry Item(StepInfo s) => MenuEntry.Do(s.Title, () => Pick(s));
@@ -541,7 +541,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         foreach (var area in Catalog.AllSteps.Where(s => !_s.Apps.HidesStep(s.Kind)).GroupBy(s => s.Category).Where(a => a.Key switch { "YouTube" => _s.Platforms.IsOn("youtube"), "Kick" => _s.Platforms.IsOn("kick"), _ => true }))
         {
             var loose = area.Where(s => s.Group is null).Select(Item);
-            var groups = area.Where(s => s.Group is not null).GroupBy(s => s.Group!).Select(g => MenuEntry.Sub(g.Key, null, g.Select(Item).ToArray()));
+            var groups = area.Where(s => s.Group is not null).GroupBy(s => s.Group!).Select(g => ModGroup(area.Key, g.Key, null, g.Select(Item).ToArray()) ?? MenuEntry.Sub(g.Key, null, g.Select(Item).ToArray()));
             areas.Add(MenuEntry.Area(area.Key, AreaGlyph(area.Key), area.Key, loose.Concat(groups).ToArray()));
         }
         AddInGroups(menu, areas, _s.StepMenu);
@@ -593,24 +593,23 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
 
     /// <summary>
     /// Laid out like the step Add menu: a search box, the last triggers added, then one submenu per area
-    /// (Twitch > Raid > Raid Start). Triggers Cuetra does not receive live yet say so, so nobody counts on
-    /// one firing during a show.
+    /// (Twitch > Raid > Raid Start). Triggers Cuetra does not receive live yet are left out.
     /// </summary>
-    MenuEntry[] TriggerAddMenu(Action<TriggerInfo> pick)
+    internal MenuEntry[] TriggerAddMenu(Action<TriggerInfo> pick)
     {
         void Pick(TriggerInfo t) { RecentTriggers.Used(t.Id); pick(t); }
-        string Title(TriggerInfo t) => t.Live ? t.Title : t.Title + "  (simulate only)";
+        string Title(TriggerInfo t) => t.Title;
         MenuEntry Item(TriggerInfo t) => MenuEntry.Do(Title(t), () => Pick(t));
 
         var menu = new List<MenuEntry>
         {
             MenuEntry.Search("Search triggers", text =>
             {
-                var hits = TriggerSearchHit.For(Catalog.SearchTriggers(text).Where(t => !_s.Platforms.Hides(t.Category) && !_s.Apps.Hides(t.Category)).Take(12).ToList(), Title).Select(t => MenuEntry.Do(t.Label, () => Pick(t.Info))).ToArray();
+                var hits = TriggerSearchHit.For(Catalog.SearchTriggers(text).Where(t => t.Live && !_s.Platforms.Hides(t.Category) && !_s.Apps.Hides(t.Category)).Take(12).ToList(), Title).Select(t => MenuEntry.Do(t.Label, () => Pick(t.Info))).ToArray();
                 return hits.Length > 0 ? hits : new[] { MenuEntry.Label("No triggers match. Try fewer words.") };
             }),
         };
-        var recent = RecentTriggers.Kinds.Select(id => Catalog.AllTriggers.FirstOrDefault(t => t.Id == id)).OfType<TriggerInfo>().Where(t => !_s.Platforms.Hides(t.Category) && !_s.Apps.Hides(t.Category)).ToList();
+        var recent = RecentTriggers.Kinds.Select(id => Catalog.AllTriggers.FirstOrDefault(t => t.Id == id)).OfType<TriggerInfo>().Where(t => t.Live && !_s.Platforms.Hides(t.Category) && !_s.Apps.Hides(t.Category)).ToList();
         if (recent.Count > 0)
         {
             menu.Add(MenuEntry.Separator);
@@ -618,16 +617,25 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             menu.AddRange(recent.Select(t => MenuEntry.Do($"{Title(t)}   {t.Category}", () => Pick(t))));
         }
         var areas = new List<MenuEntry>();
-        foreach (var area in Catalog.AllTriggers.Where(t => !_s.Platforms.Hides(t.Category) && !_s.Apps.Hides(t.Category)).GroupBy(t => t.Category))
+        // Triggers Cuetra does not receive live yet are not offered: they come back here once they work.
+        foreach (var area in Catalog.AllTriggers.Where(t => t.Live && !_s.Platforms.Hides(t.Category) && !_s.Apps.Hides(t.Category)).GroupBy(t => t.Category))
         {
             var loose = area.Where(t => t.Group is null).Select(Item);
             // Groups that are services (Ko-fi, Streamlabs, Wave Link) carry their name as a logo too.
             var groups = area.Where(t => t.Group is not null).GroupBy(t => t.Group!)
-                .Select(g => MenuEntry.Area(g.Key, null, g.Key, g.OrderBy(t => !t.Live).Select(Item).ToArray()));
+                .Select(g => ModGroup(area.Key, g.Key, null, g.OrderBy(t => !t.Live).Select(Item).ToArray()) ?? MenuEntry.Area(g.Key, null, g.Key, g.OrderBy(t => !t.Live).Select(Item).ToArray()));
             areas.Add(MenuEntry.Area(area.Key, TriggerAreaGlyph(area.Key), area.Key, loose.Concat(groups).ToArray()));
         }
         AddInGroups(menu, areas, _s.TriggerMenu);
         return menu.ToArray();
+    }
+
+    /// <summary>Under Modded, a mod's steps and triggers sit under its own logo, as on its page in the left bar. Null for anything else, or a mod without an icon.</summary>
+    MenuEntry? ModGroup(string area, string group, string? glyph, MenuEntry[] items)
+    {
+        if (area != Core.Mods.ModHost.Area) return null;
+        var mod = _s.Host.Mods.Mods.FirstOrDefault(m => m.Manifest is { } man && string.Equals(man.Name, group, StringComparison.OrdinalIgnoreCase));
+        return mod?.Manifest?.Icon is { } icon ? MenuEntry.Pictured(group, new IconImage("mod:" + mod.Id, glyph, icon.Shapes), icon.Color, items) : null;
     }
 
     public static string? TriggerAreaGlyph(string area) => area switch
@@ -914,6 +922,9 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
 
     /// <summary>The step editor as Edit opens it, with every list filled in. For checks and audits.</summary>
     public StepEditorDialog EditorFor(Step step) => NewStepEditor(Catalog.Step(step.Kind), step, isNew: false, showWeight: false);
+
+    /// <summary>The trigger editor as Add opens it for a new trigger of this kind, with every list filled in. For audits.</summary>
+    public TriggerEditorDialog TriggerEditorFor(TriggerInfo info) => new(info.Create(), info, Choices(), isNew: true) { Variables = Panel(), Names = NamesFor };
 
     StepEditorDialog NewStepEditor(StepInfo? info, Step step, bool isNew, bool showWeight)
     {
@@ -1885,12 +1896,17 @@ public sealed class TriggerEditorDialog : DialogViewModel
     /// Every event, named as the catalogue names it ("Raid Cancelled"), with the areas that send it
     /// ("OBS Studio, Meld Studio"). Sorted by area, then name, with the catch-all Any event last.
     /// </summary>
-    static readonly EventChoice[] EventChoiceList = Catalog.Triggers
+    static readonly EventChoice[] BuiltInChoices = Choose(Catalog.Triggers.Where(t => t.Live));
+
+    /// <summary>Cuetra's own events, then the ones mods add, under the mod's name ("Song changed", Spotify).</summary>
+    static EventChoice[] EventChoiceList => Catalog.ModTriggers.Count == 0 ? BuiltInChoices : Choose(Catalog.AllTriggers.Where(t => t.Live));
+
+    static EventChoice[] Choose(IEnumerable<TriggerInfo> triggers) => triggers
         .Where(t => t.Kind == TriggerKind.Event && t.Type is not null)
         .GroupBy(t => t.Type!, StringComparer.OrdinalIgnoreCase)
         .Select(g =>
         {
-            var areas = g.Select(t => Area(t.Category)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var areas = g.Select(t => t.Via == "mod" && t.Group is { Length: > 0 } mod ? mod : Area(t.Category)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var label = g.Select(t => Plain(t.Title, Area(t.Category))).OrderBy(l => l.Length).First();
             return new EventChoice(g.Key, label, string.Join(", ", areas));
         })
@@ -1913,7 +1929,9 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public IReadOnlyList<EventChoice> EventChoices =>
         _type.Trim().Length == 0 || EventChoiceList.Any(c => string.Equals(c.Type, _type.Trim(), StringComparison.OrdinalIgnoreCase))
             ? EventChoiceList
-            : EventChoiceList.Prepend(new EventChoice(_type.Trim(), _type.Trim(), "Not in Cuetra's list")).ToArray();
+            : EventChoiceList.Prepend(Catalog.AllTriggers.FirstOrDefault(t => string.Equals(t.Type, _type.Trim(), StringComparison.OrdinalIgnoreCase)) is { Live: false } later
+                ? new EventChoice(_type.Trim(), later.Title, "Does not work live yet")
+                : new EventChoice(_type.Trim(), _type.Trim(), "Not in Cuetra's list")).ToArray();
 
     public EventChoice? SelectedEvent
     {
@@ -2349,7 +2367,7 @@ public sealed class ScenarioDialog : DialogViewModel, IRowMenus
     public override double Width => 540;
 
     /// <summary>Which kind of trigger the scenario fires, shown as "Twitch > Raid".</summary>
-    public IReadOnlyList<TriggerInfo> TriggerChoices => Catalog.AllTriggers;
+    public IReadOnlyList<TriggerInfo> TriggerChoices => Catalog.AllTriggers.Where(t => t.Live || t.Id == _trigger).ToList();
     public TriggerInfo? TriggerChoice
     {
         get => Catalog.AllTriggers.FirstOrDefault(t => t.Id == _trigger);

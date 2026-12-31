@@ -83,10 +83,10 @@
     }
   ],
   "triggers": [
-    { "id": "voucher-given", "title": "Voucher given", "description": "A viewer got a voucher.", "variables": ["voucherItem", "voucherCount", "voucherTotal"] },
-    { "id": "voucher-voided", "title": "Voucher voided", "description": "A voucher was not given because the viewer holds the most allowed.", "variables": ["voucherItem", "voucherTotal"] },
-    { "id": "voucher-used", "title": "Voucher used", "description": "A viewer used a voucher.", "variables": ["voucherItem", "voucherLeft"] },
-    { "id": "discount-given", "title": "Discount coupon given", "description": "A viewer got a discount coupon.", "variables": ["discountItem", "discountPercent", "discountMinutes"] }
+    { "id": "voucher-given", "viewer": true, "title": "Voucher given", "description": "A viewer got a voucher.", "variables": ["voucherItem", "voucherCount", "voucherTotal"] },
+    { "id": "voucher-voided", "viewer": true, "title": "Voucher voided", "description": "A voucher was not given because the viewer holds the most allowed.", "variables": ["voucherItem", "voucherTotal"] },
+    { "id": "voucher-used", "viewer": true, "title": "Voucher used", "description": "A viewer used a voucher.", "variables": ["voucherItem", "voucherLeft"] },
+    { "id": "discount-given", "viewer": true, "title": "Discount coupon given", "description": "A viewer got a discount coupon.", "variables": ["discountItem", "discountPercent", "discountMinutes"] }
   ],
   "pages": [
     { "id": "vouchers", "title": "Vouchers", "description": "Who holds vouchers, and give or take them back." },

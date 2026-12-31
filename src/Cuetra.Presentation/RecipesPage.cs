@@ -418,6 +418,8 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
         list.AddRange(new[]
         {
             MenuEntry.Look(folder.Image, folder.Color, () => EditFolderLook(folder)),
+            CopyLook(EnsureFolder(folder.Group, folder.Name).Icon, folder.Color),
+            PasteLook(folder.Name, (icon, color) => { var f = EnsureFolder(folder.Group, folder.Name); (f.Icon, f.Color) = (icon, color); TrySaveGroups(); Rebuild(); }),
             MenuEntry.Sub("Move to category", Glyphs.Category, _groups.Select(g => MenuEntry.Check(g.Name, string.Equals(g.Name, folder.Group, StringComparison.OrdinalIgnoreCase), () => MoveFolderToGroup(folder, g.Name)))
                 .Append(MenuEntry.Separator)
                 .Append(MenuEntry.Do("New category...", () => { if (NewGroup() is { } n) MoveFolderToGroup(folder, n); }, Glyphs.Add))
@@ -496,6 +498,8 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
             MenuEntry.Keyed("Add recipe...", () => AddRecipe(row.Group, row.Folder), Glyphs.Add, true, Shortcuts.Keys(EditKey.New)),
             MenuEntry.Keyed("Edit...", () => EditRecipe(row), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
             MenuEntry.Look(row.Image, row.Color, () => EditRecipeLook(row)),
+            CopyLook(row.Recipe.Icon, row.Recipe.Color),
+            PasteLook(row.Name, (icon, color) => Change(row, r => (r.Icon, r.Color) = (icon, color))),
         }.Concat(Edits.Lines(EditsFor("recipes")!, row, _ui, rename: true, delete: "Delete...")).Concat(new[]
         {
             MenuEntry.Separator,
@@ -540,6 +544,8 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
             list.AddRange(Edits.Lines(EditsFor("recipes")!, header, _ui, rename: true, delete: "Delete category"));
             list.Add(MenuEntry.Separator);
             list.Add(MenuEntry.Look(header.Image, header.Color, () => EditGroupLook(header.Key)));
+            list.Add(CopyLook(EnsureGroup(header.Key).Icon, header.Color));
+            list.Add(PasteLook(header.Key, (icon, color) => { var g = EnsureGroup(header.Key); (g.Icon, g.Color) = (icon, color); TrySaveGroups(); Rebuild(); }));
             list.AddRange(OnOff(rows, on => SetGroupEnabled(header.Key, on)));
             list.Add(MenuEntry.Do("Export...", () => ExportRequested?.Invoke(rows.Select(r => r.Id).ToList()), Glyphs.Export));
         }
@@ -800,6 +806,22 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
         catch (Exception ex) { LastResult = ex.Message; }
         finally { if (reload) _s.Host.ReloadRecipes(); }
     }
+
+    /// <summary>An icon and color copied from a recipe, folder or category, ready to paste on another. Kept until Cuetra closes.</summary>
+    (string? Icon, string? Color)? _copiedLook;
+
+    MenuEntry CopyLook(string? icon, string? color) => MenuEntry.Do("Copy icon and color", () =>
+    {
+        _copiedLook = (icon, color);
+        LastResult = "Copied the icon and color. Right-click another recipe, folder or category and pick Paste icon and color.";
+    }, Glyphs.Copy, !string.IsNullOrWhiteSpace(icon) || !string.IsNullOrWhiteSpace(color));
+
+    MenuEntry PasteLook(string name, Action<string?, string?> paste) => MenuEntry.Do("Paste icon and color", () =>
+    {
+        if (_copiedLook is not { } look) return;
+        paste(look.Icon, look.Color);
+        LastResult = $"Pasted the icon and color on {name}.";
+    }, EditGlyphs.Paste, _copiedLook is not null);
 
     /// <summary>Icon and color for one recipe, from its right-click menu. No icon and no color are both fine.</summary>
     internal void EditRecipeLook(RecipeRow row)

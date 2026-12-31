@@ -189,7 +189,7 @@ public sealed class VariablesPanel : ObservableObject
         foreach (var name in where.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
         {
             if (!seen.Add(name)) continue;
-            var setBy = Catalog.Triggers.Where(t => t.AllVariables.Contains(name, StringComparer.OrdinalIgnoreCase)).ToList();
+            var setBy = Catalog.Triggers.Where(t => t.Live && t.AllVariables.Contains(name, StringComparer.OrdinalIgnoreCase)).ToList();
             _all.Add(Entry(name, "other", where, null, builtIns, setBy));
         }
     }
@@ -223,7 +223,7 @@ public sealed class VariablesPanel : ObservableObject
     static Dictionary<string, List<string>> PlatformsByName()
     {
         var map = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var t in Catalog.Triggers)
+        foreach (var t in Catalog.Triggers.Where(t => t.Live))
             foreach (var n in t.AllVariables)
             {
                 if (!map.TryGetValue(n, out var list)) map[n] = list = new List<string>();

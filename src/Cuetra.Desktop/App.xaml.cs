@@ -189,6 +189,12 @@ public partial class App : Application
             await Views.DialogFrameAudit.RunAsync(shell, _session, _services, framesAudit);
             return;
         }
+        // --ui-audit-editors folder: every trigger and step editor, checked and grouped by layout, with pictures. --ui-audit-light for the light theme.
+        if (ArgValue(e.Args, "--ui-audit-editors") is { } editorsAudit)
+        {
+            await Views.EditorAudit.RunAsync(shell, editorsAudit, e.Args.Contains("--ui-audit-light"));
+            return;
+        }
         // --ui-audit-triggers folder: the Trigger viewer window with sample recipes, both themes. Connects to nothing.
         if (ArgValue(e.Args, "--ui-audit-triggers") is { } triggerAudit)
         {

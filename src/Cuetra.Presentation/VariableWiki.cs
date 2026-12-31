@@ -112,7 +112,7 @@ public static class VariableWiki
     static readonly Regex SetsPart = new(@"Sets\s+([^.]*)", RegexOptions.Compiled);
     static readonly Regex Var = new(@"%([A-Za-z][\w.]*)%", RegexOptions.Compiled);
 
-    public static IReadOnlyList<WikiEntry> Build() => Build(Catalog.AllTriggers, Catalog.AllSteps);
+    public static IReadOnlyList<WikiEntry> Build() => Build(Catalog.AllTriggers.Where(t => t.Live).ToList(), Catalog.AllSteps);
 
     internal static IReadOnlyList<WikiEntry> Build(IReadOnlyList<TriggerInfo> triggers, IReadOnlyList<StepInfo> steps)
     {

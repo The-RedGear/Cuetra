@@ -452,6 +452,27 @@ public class ModTests
     }
 
     [Fact]
+    public void Mod_triggers_give_viewer_variables_only_when_a_viewer_sets_them_off_and_the_editor_names_them()
+    {
+        var m = ModManifest.Parse((System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(
+            "{\"id\":\"tunes\",\"name\":\"Tunes\",\"triggers\":[" +
+            "{\"id\":\"song-changed\",\"title\":\"Song changed\",\"variables\":[\"track\"]}," +
+            "{\"id\":\"song-requested\",\"title\":\"Song requested\",\"viewer\":true,\"variables\":[\"track\"]}]}")!, "tunes");
+        var infos = m.TriggerInfos();
+        Assert.Empty(infos.Single(t => t.Type == "song-changed").Shared!);
+        Assert.Equal(["TwitchUser"], infos.Single(t => t.Type == "song-requested").Shared!);
+
+        Catalog.SetModEntries("tunes-test", [], infos);
+        try
+        {
+            var t = infos[0].Create();
+            var editor = new Cuetra.Presentation.TriggerEditorDialog(t, Catalog.TriggerFor(t), new Cuetra.Presentation.EditorChoices([], [], []), isNew: true);
+            Assert.Equal(("Song changed", "Tunes"), (editor.SelectedEvent!.Label, editor.SelectedEvent.Where));
+        }
+        finally { Catalog.RemoveModEntries("tunes-test"); }
+    }
+
+    [Fact]
     public void Tick_is_whole_seconds_from_1_to_an_hour()
     {
         static ModManifest Parse(string json) => ModManifest.Parse((System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(json)!, "x");

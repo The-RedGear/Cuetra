@@ -38,7 +38,7 @@ public class MenuTidyTests
             Assert.Contains(triggers, m => m.Header == "AI");
             foreach (var area in triggers)
                 Assert.False(string.IsNullOrWhiteSpace(area.Glyph), $"{area.Header} in Add trigger has no icon");
-            Assert.Equal("Ko-fi", triggers.Single(m => m.Header == "Integrations").Children!.Single(m => m.Header == "Ko-fi").Logo);
+            Assert.Equal("Streamlabs", triggers.Single(m => m.Header == "Integrations").Children!.Single(m => m.Header == "Streamlabs").Logo);
         }
     }
 

@@ -105,6 +105,10 @@ public sealed class MenuEntry
     public static MenuEntry Quick(string header, Action action, IconImage icon, string? color) =>
         new(header, new RelayCommand(action), icon.Glyph) { Image = icon, ImageColor = color };
 
+    /// <summary>A submenu drawn with its own icon in its color, like a mod's logo on its steps and triggers.</summary>
+    public static MenuEntry Pictured(string header, IconImage image, string? color, params MenuEntry[] children) =>
+        new(header, null, image.Glyph, null, children) { Image = image, ImageColor = color };
+
     /// <summary>The line's picture when it is an icon rather than a glyph, for imported icons.</summary>
     public IconImage? Image { get; private init; }
     public string? ImageColor { get; private init; }

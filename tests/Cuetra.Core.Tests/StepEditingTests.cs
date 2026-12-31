@@ -214,17 +214,17 @@ public class StepEditingTests
             Assert.NotNull(menu.Find("Twitch")!.Glyph);
             Assert.NotNull(menu.Find("OBS Studio")!.Glyph);
 
-            var hit = menu[0].Find!("raid start").First();
+            var hit = menu[0].Find!("raid send").First();
             Assert.Contains("Raid", hit.Header);
             Assert.DoesNotContain(" > ", hit.Header);
             hit.Command!.Execute(null);
-            Assert.Contains(session.Host.Runtime.Find("hello")!.Triggers, t => t.Type == "raid.start");
+            Assert.Contains(session.Host.Runtime.Find("hello")!.Triggers, t => t.Type == "raid.send");
 
             // Added once, it is under Recent the next time, and still there after a restart.
             Assert.NotNull(Add().Find("Recent"));
-            Assert.Contains(Add(), m => m.Header.StartsWith("Raid Start") && m.Header.EndsWith("Twitch"));
-            var raidStart = Catalog.Triggers.First(t => t.Type == "raid.start").Id;
-            Assert.Contains(raidStart, File.ReadAllText(Path.Combine(session.Host.Paths.Root, "recent-triggers.json")));
+            Assert.Contains(Add(), m => m.Header.StartsWith("Raid Send") && m.Header.EndsWith("Twitch"));
+            var raidSend = Catalog.Triggers.First(t => t.Type == "raid.send").Id;
+            Assert.Contains(raidSend, File.ReadAllText(Path.Combine(session.Host.Paths.Root, "recent-triggers.json")));
             Assert.Empty(menu[0].Find!("zzqqxx").Where(m => m.Command?.CanExecute(null) == true));
         }
     }
@@ -251,9 +251,11 @@ public class StepEditingTests
                 Assert.Equal("*", e.EventChoices.Last().Type);
                 Assert.DoesNotContain(e.EventChoices, c => c.Label.Contains('.') || c.Label.Contains('-'));
 
-                e.SelectedEvent = e.EventChoices.Single(c => c.Type == "raid.cancelled");
-                Assert.Equal("raid.cancelled", e.Type);
-                Assert.Equal("Raid Cancelled", e.SelectedEvent!.Label);
+                e.SelectedEvent = e.EventChoices.Single(c => c.Type == "raid.send");
+                Assert.Equal("raid.send", e.Type);
+                Assert.Equal("Raid Send", e.SelectedEvent!.Label);
+                // Raid Cancelled does not work live yet, so it is not offered.
+                Assert.DoesNotContain(e.EventChoices, c => c.Type == "raid.cancelled");
                 // A type written by hand that Cuetra does not list is kept, named by its code.
                 e.Type = "my.custom-thing";
                 Assert.Equal("Not in Cuetra's list", e.SelectedEvent!.Where);

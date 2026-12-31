@@ -40,7 +40,8 @@ public sealed record ModStepSetting(string Name, string Label, string Type, bool
 public sealed record ModStepDef(string Id, string Title, string Description, IReadOnlyList<ModStepSetting> Settings);
 
 /// <summary>A trigger a mod adds. Recipes listen for source mod.&lt;mod id&gt; and this id as the type.</summary>
-public sealed record ModTriggerDef(string Id, string Title, string Description, IReadOnlyList<string> Variables);
+/// <summary>A trigger a mod adds. Viewer: a viewer sets it off, so it also gives %user%, %isMod% and the rest, and Who can use it applies.</summary>
+public sealed record ModTriggerDef(string Id, string Title, string Description, IReadOnlyList<string> Variables, bool Viewer = false);
 
 /// <summary>A page a mod adds to the left bar: under Modded, or the place it asks for.</summary>
 public sealed record ModPageDef(string Id, string Title, string? Description)
@@ -200,7 +201,8 @@ public sealed record ModManifest(
             var tid = Text(t, "id", "a trigger");
             if (!PartPattern.IsMatch(tid)) throw new ModProblem($"the trigger id \"{tid}\" can only have small letters, digits and dashes.");
             if (triggers.Any(x => x.Id == tid)) throw new ModProblem($"two triggers are called \"{tid}\".");
-            triggers.Add(new ModTriggerDef(tid, Text(t, "title", $"the trigger \"{tid}\""), Text(t, "description", "", required: false), Strings(t, "variables")));
+            triggers.Add(new ModTriggerDef(tid, Text(t, "title", $"the trigger \"{tid}\""), Text(t, "description", "", required: false), Strings(t, "variables"),
+                t["viewer"] is JsonValue vv && vv.TryGetValue<bool>(out var viewer) && viewer));
         }
 
         var pages = new List<ModPageDef>();
@@ -273,7 +275,7 @@ public sealed record ModManifest(
     public IReadOnlyList<TriggerInfo> TriggerInfos() => Triggers.Select(t => new TriggerInfo($"{Source}:{t.Id}", ModHost.Area, t.Title,
         (t.Description.Length > 0 ? t.Description + " " : "") + $"From the mod {Name}.", TriggerKind.Event, t.Id, Source)
     {
-        Group = Name, Via = "mod", Variables = t.Variables, Shared = new[] { "TwitchUser" },
+        Group = Name, Via = "mod", Variables = t.Variables, Shared = t.Viewer ? new[] { "TwitchUser" } : Array.Empty<string>(),
     }).ToList();
 }
 

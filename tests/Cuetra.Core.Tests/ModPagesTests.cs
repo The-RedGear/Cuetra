@@ -313,6 +313,15 @@ public class ModPagesTests
         // A mod without an icon keeps the page glyph.
         Assert.False(shell.Find("Plain page").HasLogo);
 
+        // Under Add > Modded, its steps and triggers sit under the same logo, in its color.
+        static IEnumerable<MenuEntry> All(IEnumerable<MenuEntry> menu) => menu.SelectMany(e => All(e.Children ?? []).Prepend(e));
+        foreach (var add in new[] { shell.Recipes.StepAddMenu(_ => { }), shell.Recipes.TriggerAddMenu(_ => { }) })
+        {
+            var line = All(add).First(e => e.Header == "Spotify" && e.Children is { Count: > 0 });
+            Assert.NotNull(line.Image!.Custom);
+            Assert.Equal("#1ED760", line.ImageColor);
+        }
+
         // The Mods page row shows the same logo; a mod without one keeps the puzzle piece.
         var rows = new ModsPage(session.Host, new FakeShell()).Mods;
         var row = rows.Single(r => r.Info.Id == "spotify");

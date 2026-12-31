@@ -90,7 +90,7 @@ UserData/Mods/
     }
   ],
   "triggers": [
-    { "id": "voucher-given", "title": "Voucher given", "description": "A viewer got a voucher.", "variables": ["voucherItem"] }
+    { "id": "voucher-given", "title": "Voucher given", "description": "A viewer got a voucher.", "viewer": true, "variables": ["voucherItem"] }
   ],
   "pages": [
     { "id": "vouchers", "title": "Vouchers", "description": "Who holds vouchers.", "place": "Rewards", "words": "coupons free items" }
@@ -111,7 +111,7 @@ UserData/Mods/
 | `tick` | Optional. Calls `OnTick()` every this many seconds (1 to 3600), so the mod can check on something outside Cuetra, like a music player or a web service, and fire its triggers |
 | `steps` | Its steps. In recipe files their kind is `mod.<mod id>.<step id>`, like `mod.vouchers.give` |
 | `steps[].settings` | Boxes in the step editor. `type` is `text` (the default), `longtext`, `number`, `switch` or `choice`. Values may hold `%variables%`, filled in before your code gets them |
-| `triggers` | Its triggers. In recipe files: source `mod.<mod id>`, type the trigger's id. `variables` lists what the trigger gives a recipe |
+| `triggers` | Its triggers. In recipe files: source `mod.<mod id>`, type the trigger's id. `variables` lists what the trigger gives a recipe. Add `"viewer": true` when a viewer sets it off (fired with `viewer`): then it also gives `%user%`, `%isMod%` and the rest, and its editor shows Who can use it. Leave it out for things no viewer does, like a song change |
 | `pages` | Its pages in the left bar |
 | `pages[].place` | Optional. The place in the left bar it goes in, like `"Overlays"` or `"Rewards"`: any place that lists pages, not Home, Live or Connections. Empty, or a place Cuetra does not have, puts it under Modded (the second also writes a line to Activity). The streamer can move it with Show in |
 | `pages[].words` | Optional. More words the search bar finds the page by, like `"music song player"` |
