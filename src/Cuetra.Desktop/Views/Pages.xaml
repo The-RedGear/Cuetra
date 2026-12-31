@@ -10529,10 +10529,31 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- Timeline: moves, the playhead and keys -->
-                    <Border Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5" Style="{StaticResource Panel}" Padding="12,8" Margin="0,10,0,0">
+                    <StackPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5">
+                    <!-- Test: test events run your recipes, simulated, and the stage shows the canvas live -->
+                    <Border Style="{StaticResource Panel}" Padding="12,6" Margin="0,10,0,0">
                         <DockPanel>
-                            <DockPanel DockPanel.Dock="Top" LastChildFill="False">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding UsedBy}" Style="{StaticResource CanvasLabel}" MaxWidth="320" TextTrimming="CharacterEllipsis" ToolTip="{Binding UsedBy}" Margin="8,0,0,0" />
+                            <WrapPanel>
+                                <TextBlock Text="Test" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <CheckBox Style="{StaticResource Chip}" Content="Live" IsChecked="{Binding LiveView}" VerticalAlignment="Center" Margin="0,2,8,2"
+                                          ToolTip="Shows the canvas as OBS does, with what recipes changed. Esc goes back to editing." />
+                                <ItemsControl ItemsSource="{Binding TestButtons}" Focusable="False">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Content="{Binding Title}" Command="{Binding Run}" ToolTip="{Binding Tip}" Margin="0,2,6,2" Padding="10,3" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Command="{Binding ResetLive}" ToolTip="Reset: back as saved, changes from recipes gone" Margin="2,2,0,2" />
+                            </WrapPanel>
+                        </DockPanel>
+                    </Border>
+                    <!-- Timeline: moves, the playhead and keys -->
+                    <Border Style="{StaticResource Panel}" Padding="12,8" Margin="0,8,0,0" IsEnabled="{Binding Editable}">
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Top">
                                 <CheckBox DockPanel.Dock="Left" Style="{StaticResource Chip}" Content="Timeline" IsChecked="{Binding TimelineOpen}" Margin="0,0,8,0" VerticalAlignment="Center"
                                           ToolTip="Show or hide the timeline" />
                                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Visibility="{Binding HasMove, Converter={StaticResource BoolToVisible}}">
@@ -10560,16 +10581,18 @@
                                              AutomationProperties.Name="Move length in seconds" ToolTip="How long the move is, in seconds" />
                                     <TextBlock Text="s" Style="{StaticResource CanvasLabel}" Margin="4,0,8,0" />
                                     <CheckBox Style="{StaticResource Chip}" Content="Loop" IsChecked="{Binding MoveLoop}" VerticalAlignment="Center" ToolTip="Plays over and over. Off, it plays once and holds its last keys." />
+                                    <CheckBox Style="{StaticResource Chip}" Content="On open" IsChecked="{Binding MoveOnOpen}" VerticalAlignment="Center" Margin="6,0,0,0"
+                                              ToolTip="Plays when the browser source opens. Off, it waits for a Play canvas move step in a recipe." />
                                     <Button Style="{StaticResource IconButton}" Content="&#xE74D;" Command="{Binding DeleteMove}" ToolTip="Delete this move" Margin="4,0,0,0" />
                                 </StackPanel>
                                 <Button DockPanel.Dock="Left" Content="New move" Command="{Binding NewMove}" Margin="8,0,0,0" ToolTip="A new animation: set keys for place, size, turn and opacity over time" />
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding HasPickedKey, Converter={StaticResource BoolToVisible}}">
+                                <StackPanel Orientation="Horizontal" Margin="16,0,0,0" Visibility="{Binding HasPickedKey, Converter={StaticResource BoolToVisible}}">
                                     <TextBlock Text="{Binding PickedKeyText}" Style="{StaticResource CanvasLabel}" Margin="0,0,8,0" MaxWidth="200" TextTrimming="CharacterEllipsis" />
                                     <ComboBox ItemsSource="{Binding EaseTitles}" SelectedIndex="{Binding KeyEaseIndex}" Width="110" VerticalAlignment="Center" AutomationProperties.Name="Ease into this key"
                                               ToolTip="How the move gets into this key from the one before" />
                                     <Button Style="{StaticResource IconButton}" Content="&#xE74D;" Command="{Binding DeleteKey}" ToolTip="Delete the key (Delete)" Margin="2,0,0,0" />
                                 </StackPanel>
-                            </DockPanel>
+                            </WrapPanel>
                             <Grid Margin="0,8,0,0" Visibility="{Binding TimelineOpen, Converter={StaticResource BoolToVisible}}">
                                 <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Visibility="{Binding HasMove, Converter={StaticResource InverseBoolToVisible}}"
                                            Text="Make a move to animate layers. Then click a diamond next to X, Y, size, turn or opacity to set a key, move the playhead, and change the layer." />
@@ -10662,6 +10685,7 @@
                             </Grid>
                         </DockPanel>
                     </Border>
+                    </StackPanel>
 
                     <!-- Tools -->
                     <Border Style="{StaticResource Panel}" Padding="4,6" VerticalAlignment="Top">
@@ -10904,7 +10928,7 @@
                                         </Style>
                                     </Grid.Style>
                                     <views:CanvasWeb />
-                                    <Viewbox Stretch="Fill">
+                                    <Viewbox Stretch="Fill" Visibility="{Binding Editable, Converter={StaticResource BoolToVisible}}">
                                         <Canvas Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}" Background="Transparent" ClipToBounds="False"
                                                 views:CanvasViews.Stage="True" Cursor="{Binding StageCursor}"
                                                 AutomationProperties.Name="Stage. Drag to move, handles to size, the dot above to turn, arrow keys to nudge">
@@ -10961,7 +10985,7 @@
                     </DockPanel>
 
                     <!-- Inspector -->
-                    <Border Grid.Column="6" Style="{StaticResource Panel}" Padding="14,12">
+                    <Border Grid.Column="6" Style="{StaticResource Panel}" Padding="14,12" IsEnabled="{Binding Editable}">
                         <Grid>
                             <TextBlock Text="Pick a layer on the stage or in the list to change it." Style="{StaticResource Muted}"
                                        Visibility="{Binding HasSelection, Converter={StaticResource InverseBoolToVisible}}" />

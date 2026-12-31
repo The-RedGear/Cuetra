@@ -33,6 +33,8 @@ public static class PracticeSteps
         // A face or a moving mouth for a moment, like an alert
         "pngtuber.expression", "pngtuber.reset", "pngtuber.next", "pngtuber.talk", "pngtuber.part-show", "pngtuber.move-play", "pngtuber.move-stop", "pngtuber.blink",
         "pngtuber.filter-add",
+        // What a canvas shows on stream; nothing is saved
+        "canvas.show", "canvas.place", "canvas.text", "canvas.play", "canvas.stop", "canvas.reset",
     };
 
     static readonly HashSet<string> Silent = new(StringComparer.OrdinalIgnoreCase)

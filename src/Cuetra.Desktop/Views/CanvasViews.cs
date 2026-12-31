@@ -242,7 +242,8 @@ public sealed class CanvasWeb : Border
 
     async void Push()
     {
-        if (!_ready || _web?.CoreWebView2 is null || _vm is null || _vm.StageJson.Length == 0) return;
+        // Live shows the canvas as OBS does, so the editor's own picture is not pushed over it.
+        if (!_ready || _web?.CoreWebView2 is null || _vm is null || _vm.StageJson.Length == 0 || _vm.LiveView) return;
         try { await _web.ExecuteScriptAsync("window.cuetraCanvas && (cuetraCanvas.apply(" + _vm.StageJson + "), cuetraCanvas.seek(" + _vm.StageSeek + "))"); }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
     }
@@ -250,7 +251,7 @@ public sealed class CanvasWeb : Border
     /// <summary>The open move at the playhead: sent on every scrub and every frame while it plays.</summary>
     async void Seek()
     {
-        if (!_ready || _web?.CoreWebView2 is null || _vm is null) return;
+        if (!_ready || _web?.CoreWebView2 is null || _vm is null || _vm.LiveView) return;
         try { await _web.ExecuteScriptAsync("window.cuetraCanvas && cuetraCanvas.seek(" + _vm.StageSeek + ")"); }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
     }

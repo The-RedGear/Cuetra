@@ -39,6 +39,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         _ui = ui;
         _store.Changed += id => _ui.Post(() => { if (id is null || _canvas is null) RefreshList(); });
 
+        MakeTestButtons();
         NewCanvas = new RelayCommand(() => Try(() => Open(_store.New(NextName()).Id)));
         Back = new RelayCommand(Close);
         CopyUrl = new RelayCommand(() => { if (_canvas is not null) { _ui.CopyText(UrlOf(_canvas.Id)); Message = "Copied. In OBS, add a Browser source and paste it as the URL."; } });
@@ -140,9 +141,10 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
             SetTime(m.Length * 0.4);
             RefreshTimeline();
         });
+        yield return ("editor live", () => { if (!IsEditing) Open(id); LiveView = true; });
     }
 
-    public void EndAudit() => Close();
+    public void EndAudit() { LiveView = false; Close(); }
 
     internal void Open(string id)
     {
@@ -153,6 +155,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         _undo.Clear(); _redo.Clear(); _mergeKey = null;
         StopPlaying();
         _moveId = c.Moves.FirstOrDefault()?.Id;
+        _liveView = false;
         _time = 0;
         _pickedKey = null;
         _tool = "select";
@@ -208,7 +211,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     public RelayCommand RedoCommand { get; }
     public string Url => _canvas is null ? "" : UrlOf(_canvas.Id);
     /// <summary>What the stage loads: the real browser source, told it is being edited.</summary>
-    public string StageUrl => _canvas is null ? "" : UrlOf(_canvas.Id) + "?edit=1";
+    public string StageUrl => _canvas is null ? "" : UrlOf(_canvas.Id) + (_liveView ? "" : "?edit=1");
     public string SizeText => _canvas is null ? "" : $"{_canvas.Width} x {_canvas.Height}";
     public double CanvasWidth => _canvas?.Width ?? 1920;
     public double CanvasHeight => _canvas?.Height ?? 1080;
@@ -252,7 +255,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     void RaiseAll()
     {
         foreach (var n in new[] { nameof(Title), nameof(Subtitle), nameof(IsEditing), nameof(IsList), nameof(Canvas), nameof(Url), nameof(StageUrl), nameof(SizeText),
-            nameof(CanvasWidth), nameof(CanvasHeight), nameof(CanvasName), nameof(CanvasSize), nameof(Tool), nameof(CanUndo), nameof(CanRedo) })
+            nameof(CanvasWidth), nameof(CanvasHeight), nameof(CanvasName), nameof(CanvasSize), nameof(Tool), nameof(CanUndo), nameof(CanRedo), nameof(LiveView), nameof(Editable), nameof(UsedBy) })
             Raise(n);
         foreach (var t in Tools) t.Refresh();
         RefreshLayers();
@@ -649,6 +652,13 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     public bool Key(string key, bool ctrl, bool shift, bool alt)
     {
         if (_canvas is null) return false;
+        // Live is for looking: Esc goes back to editing, zoom still works, nothing else changes the canvas.
+        if (_liveView && !(ctrl && key is "D0" or "NumPad0" or "D1" or "NumPad1" or "OemPlus" or "Add" or "OemMinus" or "Subtract"))
+        {
+            if (key != "Escape") return false;
+            LiveView = false;
+            return true;
+        }
         if (ctrl)
         {
             switch (key)

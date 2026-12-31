@@ -35,8 +35,12 @@ public static class CanvasPage
           const made = new Map();
           let rev = null, size = {w: 1920, h: 1080};
           const base = new Map();
-          let moves = [], movesKey = '', lanesOf = new Map(), started = performance.now(), running = false;
-          let seekMove = null, seekT = 0;
+          let moves = [], movesKey = '', lanesOf = new Map(), started = performance.now(), running = false, resets = 0;
+          let seekMove = null, seekT = 0, ver = -1;
+          // Moves a step played: when each started here, and whether it loops this time.
+          const plays = new Map();
+          // A step's animated change per layer: from where it showed to its new place, and the last pose shown.
+          const tweens = new Map(), shown = new Map();
 
           const EASE = {
             linear: f => f,
@@ -68,44 +72,78 @@ public static class CanvasPage
 
           function local(m, t) { return m.loop ? ((t % m.len) + m.len) % m.len : Math.min(Math.max(t, 0), m.len); }
 
-          // Where every move puts one layer now: in the editor, the move it shows at its playhead; on stream, every move.
-          function poseOf(l, t) {
+          // How far into a move it is now, or null when it is not playing: played by a step, or playing since the page opened.
+          function moveTime(m, now) {
+            const pl = plays.get(m.id);
+            if (pl) return local({len: m.len, loop: pl.loop === null || pl.loop === undefined ? m.loop : pl.loop}, (now - pl.start) / 1000);
+            if (m.auto) return local(m, (now - started) / 1000);
+            return null;
+          }
+
+          // Where every move puts one layer now: in the editor, the move it shows at its playhead; on stream, every move playing.
+          function poseOf(l, now) {
             const p = {x: l.x, y: l.y, w: l.w, h: l.h, rot: l.rot, op: l.op};
+            const tw = tweens.get(l.id);
+            if (tw) {
+              const f = Math.min(1, (now - tw.start) / 1000 / tw.dur), e = (EASE[tw.ease] || EASE.smooth)(f);
+              for (const k of ['x', 'y', 'w', 'h', 'rot', 'op']) p[k] = tw.from[k] + (p[k] - tw.from[k]) * e;
+              if (f >= 1) tweens.delete(l.id);
+            }
             for (const [m, lane] of lanesOf.get(l.id) || []) {
-              if (editing && m.id !== seekMove) continue;
-              p[lane.p] = laneValue(lane.k, editing ? seekT : local(m, t));
+              if (editing) { if (m.id === seekMove) p[lane.p] = laneValue(lane.k, seekT); continue; }
+              const t = moveTime(m, now);
+              if (t !== null) p[lane.p] = laneValue(lane.k, t);
             }
             p.w = Math.max(1, p.w); p.h = Math.max(1, p.h); p.op = Math.min(1, Math.max(0, p.op));
             return p;
           }
 
           function place(el, l, p) {
+            shown.set(l.id, p);
             const s = el.style;
             s.left = p.x + 'px'; s.top = p.y + 'px'; s.width = p.w + 'px'; s.height = p.h + 'px';
             s.transform = 'rotate(' + p.rot + 'deg) scale(' + (l.fx ? -1 : 1) + ',' + (l.fy ? -1 : 1) + ')';
             s.opacity = p.op;
           }
 
-          function poseAll(t) { for (const [id, m] of made) { const l = base.get(id); if (l) place(m.el, l, poseOf(l, t)); } }
+          function poseAll(now) { for (const [id, m] of made) { const l = base.get(id); if (l) place(m.el, l, poseOf(l, now)); } }
+
+          // Still moving: a step's animation, a looping move, or a move not at its end yet.
+          function busy(now) {
+            if (tweens.size) return true;
+            return moves.some(m => {
+              const pl = plays.get(m.id);
+              if (pl) return (pl.loop ?? m.loop) || (now - pl.start) / 1000 < m.len;
+              return m.auto && (m.loop || (now - started) / 1000 < m.len);
+            });
+          }
 
           function frame() {
-            const t = (performance.now() - started) / 1000;
-            poseAll(t);
-            if (!editing && moves.some(m => m.loop || t < m.len)) requestAnimationFrame(frame);
+            const now = performance.now();
+            poseAll(now);
+            if (!editing && busy(now)) requestAnimationFrame(frame);
             else running = false;
           }
 
           function play() { if (!running && !editing) { running = true; requestAnimationFrame(frame); } }
 
-          function takeMoves(list) {
+          function takeMoves(list, played, resetCount) {
             moves = list || [];
+            if ((resetCount || 0) !== resets) { resets = resetCount || 0; movesKey = ''; plays.clear(); tweens.clear(); }
+            const now = performance.now(), keepPlays = new Set();
+            for (const p of played || []) {
+              keepPlays.add(p.m);
+              const was = plays.get(p.m);
+              if (!was || was.at !== p.at) plays.set(p.m, {at: p.at, start: now - p.ago * 1000, loop: p.loop});
+            }
+            for (const k of [...plays.keys()]) if (!keepPlays.has(k)) plays.delete(k);
             lanesOf = new Map();
             for (const m of moves) for (const lane of m.lanes) {
               if (!lane.k || !lane.k.length) continue;
               if (!lanesOf.has(lane.l)) lanesOf.set(lane.l, []);
               lanesOf.get(lane.l).push([m, lane]);
             }
-            const key = JSON.stringify(moves);
+            const key = JSON.stringify(moves.map(m => [m.id, m.len, m.loop, m.lanes]));
             if (key !== movesKey) { movesKey = key; started = performance.now(); }
           }
 
@@ -152,7 +190,13 @@ public static class CanvasPage
 
           function style(el, l) {
             const s = el.style;
-            place(el, l, poseOf(l, (performance.now() - started) / 1000));
+            // A step's animated change starts from wherever the layer shows now.
+            if (l.tw && !editing) {
+              const was = tweens.get(l.id), from = shown.get(l.id);
+              if (from && (!was || was.seq !== l.tw[0]) && el.dataset.tw !== String(l.tw[0])) tweens.set(l.id, {seq: l.tw[0], dur: l.tw[1], ease: l.tw[2], from, start: performance.now()});
+              el.dataset.tw = String(l.tw[0]);
+            }
+            place(el, l, poseOf(l, performance.now()));
             s.mixBlendMode = l.blend;
             s.display = l.hidden ? 'none' : '';
             const c = el.firstChild;
@@ -184,7 +228,7 @@ public static class CanvasPage
             if (!data || !data.layers) return;
             size = {w: data.w, h: data.h};
             fit();
-            takeMoves(data.moves);
+            takeMoves(data.moves, data.plays, data.resets);
             base.clear();
             for (const l of data.layers) base.set(l.id, l);
             const css = [...new Set(data.layers.map(l => l.fontCss).filter(Boolean))].join('\n');
@@ -214,7 +258,7 @@ public static class CanvasPage
           function seek(s) {
             seekMove = s && s.m || null;
             seekT = s && +s.t || 0;
-            poseAll(0);
+            poseAll(performance.now());
           }
 
           window.cuetraCanvas = {
@@ -222,12 +266,15 @@ public static class CanvasPage
             seek: s => seek(typeof s === 'string' ? JSON.parse(s) : s)
           };
 
+          // Waits at /live until something changes, so a step shows at once. If that fails, it asks again in a moment.
           async function ask() {
+            let wait = 0;
             try {
-              const r = await fetch('/canvas/' + id + '.json', {cache: 'no-store'});
-              if (r.ok) { const d = await r.json(); if (d.rev !== rev) { rev = d.rev; apply(d); } }
-            } catch (e) {}
-            setTimeout(ask, 500);
+              const r = await fetch('/canvas/' + id + '/live?after=' + ver, {cache: 'no-store'});
+              if (r.ok) { const d = await r.json(); ver = d.ver; if (d.rev !== rev) { rev = d.rev; apply(d); } }
+              else wait = 1000;
+            } catch (e) { wait = 1000; }
+            setTimeout(ask, wait);
           }
           fit();
           if (!editing) {

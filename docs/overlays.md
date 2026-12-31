@@ -31,6 +31,14 @@ The timeline under the stage animates layers. Press New move (or click any diamo
 
 Every move plays when the browser source opens: once, then it holds its last keys, or over and over with Loop. Space plays and stops, Home and End jump to the start and end, comma and period step one frame (Shift for the last or next key), K keys the picked layer's place.
 
+### Driving a canvas from recipes
+
+Six steps in a recipe's Add menu, under Overlays, change a canvas on stream: Show or hide canvas layer, Move canvas layer (at once, or eased over a few seconds), Set canvas text, Play canvas move, Stop canvas move and Reset canvas. Name the canvas, layer and move as they are in the editor. A follower alert could be: Set canvas text Latest follower to `%user%`, then Play canvas move Slide in.
+
+These changes show on stream at once but are never saved, so Reset canvas or a restart puts the canvas back as you made it. Turn off On open on a move that should wait for a step instead of playing when the browser source opens.
+
+To try it without going live, use the Test bar under the stage: Follow, Sub, Raid and the rest run your recipes simulated (nothing reaches chat), and the stage switches to Live to show what OBS shows. Press Esc or turn Live off to edit again.
+
 Keys in the editor: V select, T text, U shape, Delete, Esc, Ctrl+Z and Ctrl+Y, Ctrl+J duplicate, Ctrl+C and Ctrl+V (also into another canvas), arrows nudge (Shift for 10 px), Ctrl+] and Ctrl+[ up and down (Shift for top and bottom), Shift+H and Shift+V flip, Ctrl+, hide, Ctrl+/ lock, Ctrl+0 fit, Ctrl+1 100%, Ctrl+wheel zoom. While dragging, Shift keeps the shape (or one line, or 15° turns) and Alt sizes from the middle.
 
 ## Where pages go

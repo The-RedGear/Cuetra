@@ -379,7 +379,7 @@ public sealed partial class CanvasesPage
         }
         foreach (var n in new[]
         {
-            nameof(OpenMove), nameof(HasMove), nameof(HasNoMoves), nameof(MoveNames), nameof(MoveIndex), nameof(MoveName), nameof(MoveLength), nameof(MoveLoop),
+            nameof(OpenMove), nameof(HasMove), nameof(HasNoMoves), nameof(MoveNames), nameof(MoveIndex), nameof(MoveName), nameof(MoveLength), nameof(MoveLoop), nameof(MoveOnOpen),
             nameof(Time), nameof(TimeText), nameof(PlayheadLeft), nameof(StageSeek), nameof(HasPickedKey), nameof(PickedKeyText), nameof(KeyEaseIndex), nameof(Playing),
         })
             Raise(n);

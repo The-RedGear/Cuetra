@@ -476,6 +476,12 @@ public static class Catalog
         ("sound.keyword", "Sound", null),
         ("overlay.send", "Overlays", null),
         (global::Cuetra.Core.Recipes.Steps.WebSocketBroadcastStep.StepKind, "Overlays", null),
+        ("canvas.show", "Overlays", null),
+        ("canvas.place", "Overlays", null),
+        ("canvas.text", "Overlays", null),
+        ("canvas.play", "Overlays", null),
+        ("canvas.stop", "Overlays", null),
+        ("canvas.reset", "Overlays", null),
         ("pngtuber.avatar", "PNG Tuber", null),
         ("pngtuber.visible", "PNG Tuber", null),
         ("pngtuber.show-animation", "PNG Tuber", null),
@@ -1085,6 +1091,7 @@ public static class Catalog
      .Concat(global::Cuetra.Core.Recipes.Steps.QuoteStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.CreditsStep.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.PngTuberSteps.Definitions)
+     .Concat(global::Cuetra.Core.Recipes.Steps.CanvasSteps.Definitions)
      .Concat(global::Cuetra.Core.Recipes.Steps.WatcherStep.Definitions)
      .Concat([global::Cuetra.Core.Recipes.Steps.ProcessWatcherStep.Definition])
      .Concat(global::Cuetra.Core.Recipes.Steps.CustomWebSocketSteps.Definitions)

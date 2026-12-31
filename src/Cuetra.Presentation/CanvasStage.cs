@@ -123,6 +123,7 @@ public sealed partial class CanvasesPage
     public bool StagePress(double x, double y)
     {
         if (_canvas is null) return false;
+        if (_liveView) { Message = "Live shows what OBS shows. Turn Live off to change the canvas."; return false; }
         _grab = Grab.None;
         _press = (x, y);
         _moved = false;

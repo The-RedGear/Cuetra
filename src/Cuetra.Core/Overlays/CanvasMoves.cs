@@ -11,6 +11,8 @@ public sealed class CanvasMove
     /// <summary>Seconds.</summary>
     public double Length { get; set; } = 3;
     public bool Loop { get; set; }
+    /// <summary>Plays when the browser source opens. Off, it waits for a Play canvas move step.</summary>
+    public bool OnOpen { get; set; } = true;
     public List<CanvasLane> Lanes { get; set; } = new();
 
     public CanvasLane? LaneOf(string layer, string prop) =>

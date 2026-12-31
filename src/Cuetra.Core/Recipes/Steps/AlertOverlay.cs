@@ -352,6 +352,16 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
                 (status, type, body) = Text("200 OK", "application/json", await live(after, timeout.Token).ConfigureAwait(false));
                 extra = "Access-Control-Allow-Origin: *\r\n";
             }
+            else if (Canvases is { } canvasStore && CanvasLiveTarget(target) is { } liveCanvas)
+            {
+                // A canvas browser source waits here until a step or the editor changes something.
+                timeout.CancelAfter(30000);
+                var ver = await canvasStore.Live.WaitAsync(liveCanvas.After, TimeSpan.FromSeconds(10), timeout.Token).ConfigureAwait(false);
+                (status, type, body) = canvasStore.Json(liveCanvas.Id) is { } json
+                    ? Text("200 OK", "application/json", json.Insert(1, $"\"ver\":{ver},"))
+                    : Text("404 Not Found", "application/json", "{\"missing\":true}");
+                extra = "Access-Control-Allow-Origin: *\r\n";
+            }
             else if (Dock is { } dock && (target == "/dock" || target.StartsWith("/dock/", StringComparison.Ordinal) || target.StartsWith("/dock?", StringComparison.Ordinal)))
             {
                 // The dock sends messages and runs recipes: a longer wait, a body, and no reading from other pages.
@@ -498,6 +508,18 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
 
     /// <summary>The canvases made on Overlays > Canvases, each one browser source at /canvas/{id}.</summary>
     public CanvasStore? Canvases { get; set; }
+
+    /// <summary>/canvas/{id}/live?after=N: the canvas once it changes after version N.</summary>
+    static (string Id, long After)? CanvasLiveTarget(string target)
+    {
+        if (!target.StartsWith("/canvas/", StringComparison.Ordinal)) return null;
+        var q = target.IndexOf('?');
+        var path = q < 0 ? target : target[..q];
+        if (!path.EndsWith("/live", StringComparison.Ordinal)) return null;
+        var id = path[8..^5];
+        if (id.Length == 0 || id.Contains('/')) return null;
+        return (id, long.TryParse(QueryValue(q < 0 ? "" : target[(q + 1)..], "after"), out var a) ? a : -1);
+    }
 
     /// <summary>/canvas/{id}, its .json, its media, a code layer's page, and a project folder layer's files.</summary>
     static (string Status, string Type, byte[] Body)? CanvasRoute(CanvasStore canvases, string rest)

@@ -155,6 +155,24 @@ public sealed class CanvasStore
     /// <summary>UserData/Canvases.</summary>
     public string Folder => _folder;
 
+    /// <summary>What recipe steps changed while Cuetra runs, on top of the saved canvases.</summary>
+    public CanvasLive Live { get; } = new();
+
+    /// <summary>A canvas by its name (any case) or its id.</summary>
+    public CanvasFile? FindByName(string nameOrId)
+    {
+        var key = nameOrId.Trim();
+        lock (_gate)
+            return (_canvases.TryGetValue(key, out var byId) ? byId : _canvases.Values.FirstOrDefault(c => c.Name.Equals(key, StringComparison.OrdinalIgnoreCase)))?.Copy();
+    }
+
+    /// <summary>Every canvas's name, for a message saying which there are.</summary>
+    public string Names()
+    {
+        var names = All.Select(c => c.Name).ToList();
+        return names.Count == 0 ? "none yet" : string.Join(", ", names);
+    }
+
     /// <summary>Something about a canvas changed: its id, or null for the list.</summary>
     public event Action<string?>? Changed;
 
@@ -276,6 +294,7 @@ public sealed class CanvasStore
             _canvases[c.Id] = c;
         }
         Changed?.Invoke(renamed ? null : c.Id);
+        Live.Bump();
         return null;
     }
 
@@ -304,6 +323,8 @@ public sealed class CanvasStore
     {
         CanvasFile? c;
         lock (_gate) { if (!_canvases.Remove(id, out c)) return null; _broken.Remove(id); }
+        Live.Forget(id);
+        Live.Bump();
         string? into = null;
         var dir = FolderOf(id);
         if (Directory.Exists(dir))
@@ -399,14 +420,27 @@ public sealed class CanvasStore
     public string Json(CanvasFile c, bool editing = false)
     {
         var missing = new List<string>();
-        var layers = c.Layers.Select(l => Payload(c.Id, l, missing, editing)).ToList();
+        // On stream, what steps changed sits on top; the editor shows the canvas as it is saved.
+        var live = editing ? (Layers: new Dictionary<string, CanvasLiveLayer>(), Plays: new List<CanvasPlay>(), Stopped: new HashSet<string>(), Resets: 0L) : Live.Snapshot(c.Id);
+        var layers = c.Layers.Select(l =>
+        {
+            if (!live.Layers.TryGetValue(l.Id, out var change)) return Payload(c.Id, l, missing, editing, null);
+            var shown = l.Copy();
+            change.ApplyTo(shown);
+            return Payload(c.Id, shown, missing, editing, change);
+        }).ToList();
         var moves = c.Moves.Select(m => new
         {
-            id = m.Id, len = Math.Round(m.Length, 3), loop = m.Loop,
+            id = m.Id, len = Math.Round(m.Length, 3), loop = m.Loop, auto = m.OnOpen && !live.Stopped.Contains(m.Id),
             lanes = m.Lanes.Select(l => new { l = l.Layer, p = l.Prop, k = l.Keys.Select(k => new object[] { Math.Round(k.T, 3), Math.Round(k.V, 3), k.Ease }) }),
         });
-        var body = JsonSerializer.Serialize(new { w = c.Width, h = c.Height, layers, moves });
-        var rev = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body)))[..12];
+        // A played move says how long ago it started; the page counts on from there. Its number tells the page it is a new play.
+        var now = Live.Now();
+        var plays = live.Plays.Where(p => c.Moves.Any(m => m.Id == p.Move))
+            .Select(p => new { m = p.Move, at = p.Started.ToUnixTimeMilliseconds(), ago = Math.Round((now - p.Started).TotalSeconds, 3), loop = p.Loop });
+        var body = JsonSerializer.Serialize(new { w = c.Width, h = c.Height, layers, moves, plays, resets = live.Resets });
+        // The rev leaves out how long ago moves started, which changes every time it is asked.
+        var rev = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { c.Width, c.Height, layers, moves, plays = live.Plays, live.Resets }))))[..12];
         if (missing.Count > 0 && !editing) WarnMissing(c, missing);   // the editor shows it under the text box instead
         return body.Insert(1, $"\"rev\":\"{rev}\",");
     }
@@ -424,7 +458,7 @@ public sealed class CanvasStore
         _activity.Warn(Category, $"Canvas {c.Name}: unknown variable(s) {string.Join(", ", missing.Distinct().Select(m => $"%{m}%"))} in a text layer. Set it with a Set variable step, or change the text.");
     }
 
-    object Payload(string canvas, CanvasLayer l, List<string> missing, bool editing)
+    object Payload(string canvas, CanvasLayer l, List<string> missing, bool editing, CanvasLiveLayer? change)
     {
         string? src = l.Kind switch
         {
@@ -454,6 +488,8 @@ public sealed class CanvasStore
             text, font = l.Font, fontCss = OverlayFonts.FaceCss(l.Font), size = Math.Round(l.Size, 2), color = l.Color, bold = l.Bold, italic = l.Italic, align = l.Align, shadow = l.Shadow,
             shape = l.Shape, fill = l.Fill, corner = Math.Round(l.Corner, 2), border = l.Border, borderWidth = Math.Round(l.BorderWidth, 2),
             name = editing ? l.Name : null,
+            // A step's animated change: the page eases from where the layer is to here, once per number.
+            tw = change is { Seconds: > 0 } ? new object[] { change.Seq, Math.Round(change.Seconds, 3), change.Ease } : null,
         };
     }
 
