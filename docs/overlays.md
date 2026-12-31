@@ -20,6 +20,8 @@ The easiest way: connect OBS on Connections > OBS Studio, then press Add to OBS 
 
 After that you never have to copy links again. Every time Cuetra connects to OBS, and a few seconds after this PC's network changes, it looks through OBS for browser sources showing a Cuetra page, in any scene and under any name, and fixes any link that points at an old address or port. It knows its own links by Cuetra's port on this PC or a home network address, and by a mark on the sources it added, so a link you renamed or moved still counts. Links to other sites are never touched. Activity says what it changed.
 
+**Closing and opening Cuetra needs nothing from you either.** An open browser source notices that Cuetra restarted and reloads itself, so it shows today's chat, settings and credits. The first time Cuetra connects to each OBS after it starts, it also reloads its browser sources there, on this PC or another one, because a page that loaded while Cuetra was closed stays blank otherwise. If port 18764 is still busy when Cuetra starts, like while the last Cuetra is still closing, Cuetra waits a few seconds for it. Only when it stays busy does Cuetra use another port, say so in Activity, and point the browser sources in OBS at it.
+
 It picks the address from where OBS is. OBS on this PC gets `127.0.0.1`. OBS on another PC gets this PC's address on the network the two share, and Cuetra turns on OBS on another PC by itself. So moving between one PC and two, or to a new network, needs nothing from you: change the OBS connection's address and Cuetra fixes the links when it connects.
 
 ## OBS on another PC

@@ -17,7 +17,7 @@ public class ObsTests
     public async Task IdentifiesPublishesAndReconnects()
     {
         using var temp = new TempUserData();
-        await using var host = new ShowHost(temp.Paths);
+        await using var host = new ShowHost(temp.Paths, ownPorts: true);
         var port = TestPorts.Free();
         using var listener = new HttpListener();
         listener.Prefixes.Add($"http://127.0.0.1:{port}/");

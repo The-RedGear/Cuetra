@@ -132,23 +132,49 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         Interlocked.Exchange(ref _lastPoll, Environment.TickCount64);
         lock (_gate)
         {
-            if (after < 0) return $"{{\"seq\":{_seq},\"events\":[]}}";
-            return $"{{\"seq\":{_seq},\"events\":[{string.Join(",", _events.Where(e => e.Seq > after).Select(e => e.Json))}]}}";
+            if (after < 0) return $"{{\"seq\":{_seq},\"boot\":\"{Boot}\",\"events\":[]}}";
+            return $"{{\"seq\":{_seq},\"boot\":\"{Boot}\",\"events\":[{string.Join(",", _events.Where(e => e.Seq > after).Select(e => e.Json))}]}}";
         }
     }
 
-    public AlertOverlay(int port = 18764)
+    /// <summary>The port browser sources use when it is free.</summary>
+    public const int UsualPort = 18764;
+
+    /// <summary>
+    /// Serves browser sources on <paramref name="port"/> (0 takes any free port, as tests do). When the port is
+    /// busy, like while the last Cuetra is still closing, it tries again for up to <paramref name="waitForPort"/>
+    /// before taking another one, which <see cref="FellBackFrom"/> then names.
+    /// </summary>
+    public AlertOverlay(int port = 0, TimeSpan waitForPort = default)
     {
-        listener = new(IPAddress.Loopback, port);
-        try { listener.Start(); }
-        catch (SocketException) when (port != 0)
+        var until = Environment.TickCount64 + (long)waitForPort.TotalMilliseconds;
+        while (true)
         {
-            listener = new(IPAddress.Loopback, 0);
-            listener.Start();
+            listener = new(IPAddress.Loopback, port);
+            try { listener.Start(); break; }
+            catch (SocketException) when (port != 0)
+            {
+                if (Environment.TickCount64 < until) { Thread.Sleep(250); continue; }
+                listener = new(IPAddress.Loopback, 0);
+                listener.Start();
+                FellBackFrom = port;
+                break;
+            }
         }
         Port = ((IPEndPoint)listener.LocalEndpoint).Port;
         _ = Accept(listener, stop.Token);
     }
+
+    /// <summary>The port Cuetra wanted but found busy, so browser sources use <see cref="Port"/> instead. Null when it got it.</summary>
+    public int? FellBackFrom { get; }
+
+    /// <summary>Different every time Cuetra starts, so an open page can tell Cuetra restarted and reload itself.</summary>
+    public string Boot { get; } = Guid.NewGuid().ToString("N")[..12];
+
+    readonly HashSet<string> _refreshed = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>True the first time it is asked about this OBS since Cuetra started: its browser sources may have loaded while Cuetra was closed.</summary>
+    public bool FirstTimeSinceStart(string obs) { lock (_refreshed) return _refreshed.Add(obs); }
 
     /// <summary>The port browser sources use, like 18764.</summary>
     public int Port { get; }
@@ -525,7 +551,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
     const string Script = """
         (function(){
           const handlers = {}, any = [];
-          let after = -1;
+          let after = -1, boot = null;
           window.Cuetra = {
             on(name, fn) { (handlers[name] = handlers[name] || []).push(fn); },
             onAny(fn) { any.push(fn); }
@@ -539,7 +565,10 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
           async function poll() {
             try {
               const r = await (await fetch('/events?after=' + after, { cache: 'no-store' })).json();
-              if (r.seq < after) { after = r.seq; return; }   // Cuetra restarted: count again from its number
+              // Cuetra restarted: load the page again, so it starts from Cuetra's chat, settings and data as they are now.
+              if (boot && r.boot && r.boot !== boot) { location.reload(); return; }
+              boot = r.boot || boot;
+              if (r.seq < after) { after = r.seq; return; }
               if (after >= 0) for (const e of r.events) deliver(e);
               after = r.seq;
             } catch (x) { } finally { setTimeout(poll, 150); }

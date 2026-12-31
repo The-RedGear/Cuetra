@@ -40,7 +40,8 @@ public partial class App : Application
         try
         {
             var show = ShowLocation.Open(ArgValue(e.Args, "--userdata"));
-            host = new ShowHost(show.Paths);
+            // UI audits take any free ports, so they never hold the ones the streamer's own Cuetra needs.
+            host = new ShowHost(show.Paths, ownPorts: e.Args.Any(a => a.StartsWith("--ui-audit", StringComparison.Ordinal)));
             show.Report(host.Activity);
         }
         catch (Exception ex)

@@ -17,7 +17,7 @@ public class ConnectionsTests
     public async Task OldSingleSettingsBecomeTheFirstConnection()
     {
         using var temp = new TempUserData();
-        await using var host = new ShowHost(temp.Paths);
+        await using var host = new ShowHost(temp.Paths, ownPorts: true);
         File.WriteAllText(Path.Combine(temp.Paths.Connections, "obs.json"), """{ "host": "192.168.1.20", "port": 4460, "enabled": true }""");
         File.WriteAllText(Path.Combine(temp.Paths.Connections, "slobs.json"), "true");
         File.WriteAllText(Path.Combine(temp.Paths.Connections, "meld.json"), "false");
@@ -43,7 +43,7 @@ public class ConnectionsTests
     public async Task StepsPickTheNamedDefaultOrForcedConnection()
     {
         using var temp = new TempUserData();
-        await using var host = new ShowHost(temp.Paths);
+        await using var host = new ShowHost(temp.Paths, ownPorts: true);
         await using var obs = new ObsSettings(host);
         var cancel = CancellationToken.None;
 
@@ -93,7 +93,7 @@ public class ConnectionsTests
     public async Task TwoMeldConnectionsRunAtOnceAndStepsGoToTheOneTheyName()
     {
         using var temp = new TempUserData();
-        await using var host = new ShowHost(temp.Paths);
+        await using var host = new ShowHost(temp.Paths, ownPorts: true);
         using var limit = new CancellationTokenSource(15000);
         var ct = limit.Token;
         var events = Channel.CreateUnbounded<ShowEvent>();
@@ -139,7 +139,7 @@ public class ConnectionsTests
     public async Task StreamlabsOnAnotherPcConnectsWithItsToken()
     {
         using var temp = new TempUserData();
-        await using var host = new ShowHost(temp.Paths);
+        await using var host = new ShowHost(temp.Paths, ownPorts: true);
         using var limit = new CancellationTokenSource(15000);
         var ct = limit.Token;
         int port = TestPorts.Free();

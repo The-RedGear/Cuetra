@@ -75,7 +75,7 @@ public class StreamlabsPipeTests
 {
     static async Task<(ShowHost host, StreamlabsSettings page, Channel<ShowEvent> events)> Start(TempUserData temp, string pipe, CancellationToken ct)
     {
-        var host = new ShowHost(temp.Paths);
+        var host = new ShowHost(temp.Paths, ownPorts: true);
         var events = Channel.CreateUnbounded<ShowEvent>();
         host.Bus.Subscribe("pipe", (e, t) => e.Source == "slobs" ? events.Writer.WriteAsync(e, t).AsTask() : Task.CompletedTask);
         var page = new StreamlabsSettings(host, pipe);

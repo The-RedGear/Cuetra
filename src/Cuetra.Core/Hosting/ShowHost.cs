@@ -23,11 +23,20 @@ public sealed class ShowHost : IAsyncDisposable
     readonly IDisposable _runtimeSubscription;
     readonly IDisposable _historySubscription;
 
-    public ShowHost(UserDataPaths paths, TimeProvider? time = null, bool writeLogFiles = true, Tools.IMidiBackend? midi = null)
+    /// <param name="ownPorts">
+    /// Take any free ports instead of the usual ones (18764 for browser sources, 18765 for webhooks). Tests and UI
+    /// audits do, so they never hold the ports while the streamer's own Cuetra restarts. Tests (no log files) always do.
+    /// </param>
+    public ShowHost(UserDataPaths paths, TimeProvider? time = null, bool writeLogFiles = true, Tools.IMidiBackend? midi = null, bool ownPorts = false)
     {
+        var usualPorts = writeLogFiles && !ownPorts;
         Paths = paths.EnsureCreated();
         Time = time ?? TimeProvider.System;
         Activity = new ActivityLog(writeLogFiles ? Paths.Logs : null);
+        // Waits a few seconds for the port, which the last Cuetra may still hold while it closes.
+        Overlay = usualPorts ? new AlertOverlay(AlertOverlay.UsualPort, TimeSpan.FromSeconds(6)) : new AlertOverlay(0);
+        if (Overlay.FellBackFrom is { } wanted)
+            Activity.Warn("overlay", $"Port {wanted} is in use, so browser sources are on port {Overlay.Port} for now. Cuetra points the ones in OBS at it when OBS connects; links copied elsewhere need the new port. Close whatever uses port {wanted} (another Cuetra?) and restart Cuetra.");
         BackupRestore.Finish(Paths, Activity);   // before anything reads the show
         Bus = new EventBus(Activity);
         Points = new PointsLedger(Paths.Currencies, Activity);   // refuses a second Cuetra on this show, before that one touches chat logs
@@ -40,7 +49,7 @@ public sealed class ShowHost : IAsyncDisposable
         Discord = new Tools.DiscordWebhooks(Paths, Secrets, Activity);
         Webhooks = new Tools.WebhookInbox(Paths, Secrets, Bus, Activity, time);
         // Tests (no log files) take any free port, so many hosts can run at once.
-        WebhookServer = new global::Cuetra.Core.Tools.WebhookServer(Webhooks, Activity, writeLogFiles ? global::Cuetra.Core.Tools.WebhookServer.DefaultPort : 0);
+        WebhookServer = new global::Cuetra.Core.Tools.WebhookServer(Webhooks, Activity, usualPorts ? global::Cuetra.Core.Tools.WebhookServer.DefaultPort : 0);
         Tunnel = new global::Cuetra.Core.Tools.WebhookTunnel(Webhooks, Activity);
         if (writeLogFiles && Webhooks.StartTunnel) Tunnel.Start(WebhookServer.Port);
         Groups = new ViewerGroups(Paths.Groups, Activity);
@@ -413,7 +422,7 @@ public sealed class ShowHost : IAsyncDisposable
     public PlatformControl Kick { get; } = new();
     /// <summary>The AI reply step's Claude connection, settings and default personality.</summary>
     public Ai.AiReplies Replies { get; }
-    public AlertOverlay Overlay { get; } = new();
+    public AlertOverlay Overlay { get; }
     /// <summary>Windows Firewall, to say when it turns OBS on another PC away. Set by the desktop app; null in tests and elsewhere.</summary>
     public INetworkGate? Gate { get; set; }
     /// <summary>Which theme each built-in overlay wears, and the themes you saved.</summary>

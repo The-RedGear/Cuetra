@@ -60,7 +60,7 @@ public class PlatformStatusTests
     public async Task Obs_wrong_password_says_so_and_a_bad_port_is_refused_before_connecting()
     {
         using var temp = new TempUserData();
-        await using var host = new ShowHost(temp.Paths);
+        await using var host = new ShowHost(temp.Paths, ownPorts: true);
         int port = TestPorts.Free();
         using var listener = new HttpListener();
         listener.Prefixes.Add($"http://127.0.0.1:{port}/");

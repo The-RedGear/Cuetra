@@ -18,6 +18,7 @@ public class ObsBrowserSourcesTests
         public readonly Dictionary<string, Dictionary<string, object>> Inputs = new(StringComparer.Ordinal);
         public readonly List<(string Scene, string Name)> Placed = [];
         public readonly List<string> Asked = [];
+        public readonly List<string> Reloaded = [];
 
         public void Browser(string name, string url, bool marked = false)
         {
@@ -36,6 +37,7 @@ public class ObsBrowserSourcesTests
                 "GetInputSettings" => new { inputSettings = Inputs[d.GetProperty("inputName").GetString()!] },
                 "SetInputSettings" => Set(d),
                 "CreateInput" => Create(d),
+                "PressInputPropertiesButton" => Reload(d),
                 _ => throw new InvalidOperationException("Not asked for: " + type),
             };
             return Task.FromResult(JsonSerializer.SerializeToElement(answer));
@@ -45,6 +47,13 @@ public class ObsBrowserSourcesTests
         {
             var s = Inputs[d.GetProperty("inputName").GetString()!];
             foreach (var p in d.GetProperty("inputSettings").EnumerateObject()) s[p.Name] = p.Value.ValueKind == JsonValueKind.True ? true : p.Value.ToString();
+            return new { };
+        }
+
+        object Reload(JsonElement d)
+        {
+            Assert.Equal("refreshnocache", d.GetProperty("propertyName").GetString());
+            Reloaded.Add(d.GetProperty("inputName").GetString()!);
             return new { };
         }
 
@@ -254,5 +263,68 @@ public class ObsBrowserSourcesTests
         Assert.Null(problem);
         Assert.False(askedToOpen);
         Assert.False(overlay.OtherPcs);
+    }
+
+    [Fact]
+    public async Task The_first_check_after_Cuetra_starts_reloads_its_browser_sources_and_later_ones_do_not()
+    {
+        using var data = new TempUserData();
+        await using var host = new ShowHost(data.Paths, writeLogFiles: false);
+        var obs = new PretendObs();
+        obs.Browser("Chat", $"http://127.0.0.1:{host.Overlay.Port}/chat");                // right link, but it may have loaded while Cuetra was closed
+        obs.Browser("Avatar", "http://127.0.0.1:18764/pngtuber?avatar=cozy");              // old port: gets a new link, which reloads by itself
+        obs.Browser("Site", "https://example.com/alerts");                                 // not Cuetra's: never touched
+
+        var first = await ObsBrowserSources.KeepAsync(host, "127.0.0.1", "Main", obs.Ask, CancellationToken.None);
+        Assert.NotNull(first);
+        Assert.Equal(["Chat"], obs.Reloaded);
+        Assert.Contains(host.Activity.Snapshot(), e => e.Message.Contains("Main: reloaded 1 browser source"));
+
+        // OBS reconnecting while Cuetra runs: its pages were fine, so nothing reloads.
+        await ObsBrowserSources.KeepAsync(host, "127.0.0.1", "Main", obs.Ask, CancellationToken.None);
+        Assert.Single(obs.Reloaded);
+        // A second OBS (another PC) gets its first reload too: both sources, Avatar's link being right by now.
+        await ObsBrowserSources.KeepAsync(host, "127.0.0.1", "Second", obs.Ask, CancellationToken.None);
+        Assert.Equal(["Chat", "Chat", "Avatar"], obs.Reloaded);
+    }
+
+    [Fact]
+    public void Browser_sources_wait_for_their_port_while_the_last_Cuetra_closes_and_say_when_they_had_to_move()
+    {
+        var blocker = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        blocker.Start();
+        var port = ((IPEndPoint)blocker.LocalEndpoint).Port;
+        try
+        {
+            using (var moved = new Cuetra.Core.Recipes.Steps.AlertOverlay(port, TimeSpan.FromMilliseconds(600)))
+            {
+                Assert.Equal(port, moved.FellBackFrom);
+                Assert.NotEqual(port, moved.Port);
+            }
+            // The old Cuetra lets go of the port a moment later: the new one gets it.
+            _ = Task.Delay(400).ContinueWith(_ => blocker.Stop());
+            using var waited = new Cuetra.Core.Recipes.Steps.AlertOverlay(port, TimeSpan.FromSeconds(5));
+            Assert.Equal(port, waited.Port);
+            Assert.Null(waited.FellBackFrom);
+        }
+        finally { blocker.Stop(); }
+    }
+
+    [Fact]
+    public async Task Pages_know_when_Cuetra_restarted_and_tests_never_take_the_usual_ports()
+    {
+        using var a = new Cuetra.Core.Recipes.Steps.AlertOverlay();
+        using var b = new Cuetra.Core.Recipes.Steps.AlertOverlay();
+        Assert.NotEqual(a.Boot, b.Boot);
+        Assert.Contains($"\"boot\":\"{a.Boot}\"", a.EventsAfter(-1));
+        Assert.Contains($"\"boot\":\"{a.Boot}\"", a.EventsAfter(0));
+        var script = System.Text.Encoding.UTF8.GetString(a.Route("GET /cuetra.js HTTP/1.1").Body);
+        Assert.Contains("r.boot !== boot", script);
+        Assert.Contains("location.reload()", script);
+
+        using var data = new TempUserData();
+        await using var host = new ShowHost(data.Paths, ownPorts: true);
+        Assert.NotEqual(Cuetra.Core.Recipes.Steps.AlertOverlay.UsualPort, host.Overlay.Port);
+        Assert.NotEqual(Cuetra.Core.Tools.WebhookServer.DefaultPort, host.WebhookServer.Port);
     }
 }

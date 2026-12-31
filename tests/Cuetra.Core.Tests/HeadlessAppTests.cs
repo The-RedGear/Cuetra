@@ -25,7 +25,7 @@ public class HeadlessAppTests
         using var temp = new TempUserData();
         using var limit = new CancellationTokenSource(15000);
         var ct = limit.Token;
-        await using var host = new ShowHost(temp.Paths);
+        await using var host = new ShowHost(temp.Paths, ownPorts: true);
         var events = Events(host, "slobs");
         var pipe = Guid.NewGuid().ToString();
         using var server = new NamedPipeServerStream(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
@@ -62,7 +62,7 @@ public class HeadlessAppTests
         using var temp = new TempUserData();
         using var limit = new CancellationTokenSource(15000);
         var ct = limit.Token;
-        await using var host = new ShowHost(temp.Paths);
+        await using var host = new ShowHost(temp.Paths, ownPorts: true);
         var events = Events(host, "meld");
         var port = TestPorts.Free();
         using var server = new HttpListener();
@@ -87,7 +87,7 @@ public class HeadlessAppTests
     public async Task The_runner_finds_the_connections_the_desktop_app_saved()
     {
         using var temp = new TempUserData();
-        await using var host = new ShowHost(temp.Paths);
+        await using var host = new ShowHost(temp.Paths, ownPorts: true);
         Assert.Null(StreamAppClient.StreamlabsFromSaved(host));
         Assert.Null(StreamAppClient.MeldFromSaved(host));
 

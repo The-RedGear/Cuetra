@@ -56,7 +56,7 @@ public class MeldTests
     public async Task LocalChannelReinitializesAndReportsTransitions()
     {
         using var temp = new TempUserData();
-        await using var host = new ShowHost(temp.Paths);
+        await using var host = new ShowHost(temp.Paths, ownPorts: true);
         int port = TestPorts.Free();
         using var server = new HttpListener();
         server.Prefixes.Add($"http://127.0.0.1:{port}/");
@@ -109,7 +109,7 @@ public class MeldTests
     public async Task SceneChangesEventsAndSceneLayerAndTrackSteps()
     {
         using var temp = new TempUserData();
-        await using var host = new ShowHost(temp.Paths);
+        await using var host = new ShowHost(temp.Paths, ownPorts: true);
         int port = TestPorts.Free();
         using var server = new HttpListener();
         server.Prefixes.Add($"http://127.0.0.1:{port}/");

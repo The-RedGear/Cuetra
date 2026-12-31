@@ -24,7 +24,7 @@ public sealed record ObsLinkCheck(int Found, IReadOnlyList<string> Fixed, string
 public static class ObsBrowserSources
 {
     /// <summary>The port Cuetra's browser sources use when it is free. Links on it are Cuetra's even after Cuetra had to use another.</summary>
-    public const int UsualPort = 18764;
+    public const int UsualPort = AlertOverlay.UsualPort;
 
     /// <summary>The setting Cuetra puts on a browser source it adds, so it knows the source as its own whatever the link says.</summary>
     public const string Mark = "cuetra";
@@ -120,17 +120,31 @@ public static class ObsBrowserSources
     /// Puts every Cuetra browser source in OBS on <paramref name="address"/>: the ones still on an old address
     /// or port get the new one, the rest are left alone. Says in Activity what changed.
     /// </summary>
-    public static async Task<ObsLinkCheck> FixAsync(ObsAsk ask, string address, int port, ActivityLog? activity, string obsName, CancellationToken ct)
+    /// <param name="refresh">Also reload the ones whose link was already right, like when Cuetra just started: a page that loaded while Cuetra was closed stays blank until it reloads.</param>
+    public static async Task<ObsLinkCheck> FixAsync(ObsAsk ask, string address, int port, ActivityLog? activity, string obsName, CancellationToken ct, bool refresh = false)
     {
         var sources = await FindAsync(ask, port, ct).ConfigureAwait(false);
         var fixedNames = new List<string>();
+        var reloaded = 0;
         foreach (var s in sources)
         {
             var want = Moved(s.Url, address, port);
-            if (string.Equals(want, new Uri(s.Url.Trim()).ToString(), StringComparison.Ordinal)) continue;
+            if (string.Equals(want, new Uri(s.Url.Trim()).ToString(), StringComparison.Ordinal))
+            {
+                // A new link reloads by itself; the rest reload here.
+                if (refresh)
+                    try { await ask("PressInputPropertiesButton", new { inputName = s.Name, propertyName = "refreshnocache" }, ct).ConfigureAwait(false); reloaded++; }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        activity?.Warn("overlay", $"{obsName}: could not reload {s.Name} ({e.Message}). If it is blank, right-click it in OBS and pick Refresh.");
+                    }
+                continue;
+            }
             await ask("SetInputSettings", new { inputName = s.Name, inputSettings = new Dictionary<string, object> { ["url"] = want, [Mark] = true }, overlay = true }, ct).ConfigureAwait(false);
             fixedNames.Add(s.Name);
         }
+        if (reloaded > 0)
+            activity?.Info("overlay", $"{obsName}: reloaded {Count(reloaded)}, so any that loaded while Cuetra was closed show again.");
         if (fixedNames.Count > 0)
             activity?.Info("overlay", $"{obsName}: pointed {Count(fixedNames.Count)} at {address}:{port} so they keep working ({string.Join(", ", fixedNames)}).");
         return new ObsLinkCheck(sources.Count, fixedNames, address);
@@ -170,6 +184,8 @@ public static class ObsBrowserSources
     /// </summary>
     public static async Task<ObsLinkCheck?> KeepAsync(Hosting.ShowHost host, string obsHost, string obsName, ObsAsk ask, CancellationToken ct)
     {
+        // The first time since Cuetra started, reload Cuetra's browser sources too: any that loaded while Cuetra was closed are blank.
+        var refresh = host.Overlay.FirstTimeSinceStart(obsName);
         var (address, problem) = Prepare(obsHost, host.Overlay,
             on => Hosting.OverlayServerSettings.Set(host.Paths.Connections, host.Overlay, host.Activity, on, host.Gate));
         if (address is null)
@@ -177,7 +193,7 @@ public static class ObsBrowserSources
             host.Activity.Warn("overlay", $"{obsName}: {problem}");
             return null;
         }
-        try { return await FixAsync(ask, address, host.Overlay.Port, host.Activity, obsName, ct).ConfigureAwait(false); }
+        try { return await FixAsync(ask, address, host.Overlay.Port, host.Activity, obsName, ct, refresh).ConfigureAwait(false); }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             host.Activity.Warn("overlay", $"{obsName}: Cuetra could not check its browser sources in OBS ({e.Message}). Links already in OBS were left as they are.");
