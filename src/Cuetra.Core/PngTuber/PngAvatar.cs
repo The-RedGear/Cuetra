@@ -267,6 +267,37 @@ public sealed class PngPartMotion
     public int Strength { get; set; } = 40;
     /// <summary>1 is normal, 0.25 to 3.</summary>
     public double Speed { get; set; } = 1;
+    /// <summary>Each motion's own settings, on top of Strength and Speed. A motion with none uses the defaults.</summary>
+    public List<PngMotionTune> Tunes { get; set; } = new();
+
+    /// <summary>The settings for one motion, like "squash": its own, or the defaults.</summary>
+    public PngMotionTune Tune(string kind) =>
+        Tunes.FirstOrDefault(t => string.Equals(t.Kind, kind, StringComparison.OrdinalIgnoreCase)) ?? new PngMotionTune { Kind = kind.ToLowerInvariant() };
+
+    /// <summary>The settings for one motion, made and kept so they can be changed.</summary>
+    public PngMotionTune TuneToChange(string kind)
+    {
+        var tune = Tunes.FirstOrDefault(t => string.Equals(t.Kind, kind, StringComparison.OrdinalIgnoreCase));
+        if (tune is null) Tunes.Add(tune = new PngMotionTune { Kind = kind.ToLowerInvariant() });
+        return tune;
+    }
+}
+
+/// <summary>One motion's own settings: how strong and fast it is, and how it eases in, plays and eases out.</summary>
+public sealed class PngMotionTune
+{
+    public const int MostStrength = 300, MostEaseMs = 2000;
+    public string Kind { get; set; } = "";
+    /// <summary>Percent of the part's strength, 0 to 300.</summary>
+    public int Strength { get; set; } = 100;
+    /// <summary>Times the part's speed, 0.25 to 3.</summary>
+    public double Speed { get; set; } = 1;
+    /// <summary>Start: how long a talking motion takes to ease in when you start talking, in ms. 0 starts at once.</summary>
+    public int InMs { get; set; } = 150;
+    /// <summary>Play: 0 is sharp and snappy, 50 is a plain wave, 100 is gentle and lingers near rest.</summary>
+    public int Play { get; set; } = 50;
+    /// <summary>End: how long a talking motion takes to settle when you stop talking, in ms. 0 stops at once.</summary>
+    public int OutMs { get; set; } = 200;
 }
 
 /// <summary>A keyframed move: each lane moves one part, from its own place, over time.</summary>

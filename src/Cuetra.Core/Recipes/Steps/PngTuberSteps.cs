@@ -73,6 +73,14 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
             new("talk", "While talking", ArgKind.Text, false, "none, bounce, shake, squash, tilt or hop. Several with commas, like squash, tilt.", ""),
             new("strength", "Strength", ArgKind.Text, false, "Percent, 0 to 200. Start with + or - to change it.", ""),
             new("speed", "Speed", ArgKind.Text, false, "1 is normal, 0.25 to 3.", "")]),
+        new("pngtuber.motion-tune", "PNG Tuber", "Adjust PNG Tuber motion", "Changes one motion's own settings, like how strong Squash is or how gently Tilt starts, and saves. Empty boxes stay as they are. Sets %pngMotionStrength%, %pngMotionSpeed%, %pngMotionStart%, %pngMotionPlay% and %pngMotionEnd%.", [
+            new("part", "Part", ArgKind.Text, false, "Like Hair. Empty: the whole avatar in Simple, the top part in Parts.", ""),
+            new("motion", "Motion", ArgKind.Choice, true, "Breathe, float, sway, bounce, shake, squash, tilt or hop.", "squash", ["breathe", "float", "sway", "bounce", "shake", "squash", "tilt", "hop"]),
+            new("strength", "Strength", ArgKind.Text, false, "Percent of the part's strength, 0 to 300. Start with + or - to change it.", ""),
+            new("speed", "Speed", ArgKind.Text, false, "Times the part's speed, 0.25 to 3.", ""),
+            new("start", "Start", ArgKind.Text, false, "How long a talking motion eases in, in ms, 0 to 2000. 0 starts at once.", ""),
+            new("play", "Play", ArgKind.Text, false, "0 is sharp, 50 is even, 100 is gentle.", ""),
+            new("end", "End", ArgKind.Text, false, "How long a talking motion settles when you stop, in ms, 0 to 2000.", "")]),
         new("pngtuber.blink", "PNG Tuber", "Blink PNG Tuber", "Blinks now, or turns blinking on or off and saves. Only parts with a Blink picture blink. Sets %pngBlink%.", [
             new("do", "Do", ArgKind.Choice, Default: "blink now", Choices: new[] { "blink now", "on", "off", "toggle" })]),
         new("pngtuber.filter-add", "PNG Tuber", "Add PNG Tuber filter", "Puts a filter on your PNG Tuber on every browser source, like a red glow for a big donation. It comes off after For, or stays until a Remove PNG Tuber filters step takes it off. It is not saved, so it is gone after a restart. Sets %pngFilters%.", [
@@ -339,6 +347,35 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
                 else { (m.Idle, m.Talk, m.Strength, m.Speed) = (ni, nt, ns, np); t.Save(); }
                 ctx.Vars["pngIdleMotion"] = ni;
                 ctx.Vars["pngTalkMotion"] = nt;
+                break;
+            }
+            case "pngtuber.motion-tune":
+            {
+                var name = (ctx.OptionalArg(step, "part") ?? "").Trim();
+                var part = name.Length == 0 ? t.Avatar.Main() : Part(t, name);
+                var kind = (ctx.OptionalArg(step, "motion") ?? "").Trim().ToLowerInvariant();
+                if (!PngAnimate.IdleKinds.Contains(kind) && !PngAnimate.TalkKinds.Contains(kind) || kind == "none")
+                    throw new StepException($"{info.Title}: Motion takes breathe, float, sway, bounce, shake, squash, tilt or hop, not \"{kind}\".");
+                string Box(string n) => (ctx.OptionalArg(step, n) ?? "").Trim();
+                var now = part.Motion.Tune(kind);
+                double Pick(string box, double was, string label, double low, double high) => Box(box) is { Length: > 0 } v ? Number(v, was, label, low, high) : was;
+                var strength = (int)Math.Round(Pick("strength", now.Strength, "Strength", 0, PngMotionTune.MostStrength));
+                var speed = Math.Round(Pick("speed", now.Speed, "Speed", 0.25, 3), 2);
+                var start = (int)Math.Round(Pick("start", now.InMs, "Start", 0, PngMotionTune.MostEaseMs));
+                var play = (int)Math.Round(Pick("play", now.Play, "Play", 0, 100));
+                var end = (int)Math.Round(Pick("end", now.OutMs, "End", 0, PngMotionTune.MostEaseMs));
+                if (ctx.Simulated) ToolSteps.Say(ctx, $"Would set {part.Name}'s {kind} to {strength}% at {speed:0.##}x, start {start} ms, play {play}, end {end} ms (simulated).");
+                else
+                {
+                    var tune = part.Motion.TuneToChange(kind);
+                    (tune.Strength, tune.Speed, tune.InMs, tune.Play, tune.OutMs) = (strength, speed, start, play, end);
+                    t.Save();
+                }
+                ctx.Vars["pngMotionStrength"] = strength;
+                ctx.Vars["pngMotionSpeed"] = speed;
+                ctx.Vars["pngMotionStart"] = start;
+                ctx.Vars["pngMotionPlay"] = play;
+                ctx.Vars["pngMotionEnd"] = end;
                 break;
             }
             case "pngtuber.blink":

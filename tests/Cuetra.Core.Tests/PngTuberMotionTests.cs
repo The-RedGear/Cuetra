@@ -80,17 +80,17 @@ public class PngTuberMotionTests
         var nod = new PngMove { Length = 1, Lanes = { new PngLane { Part = "head", Keys = { new PngKey { T = 0, X = 0 }, new PngKey { T = 0.1, X = 60, Ease = "linear" } } } } };
         var springs = new Dictionary<string, PngSpring>();
 
-        PngAnimate.Poses(a, 0, 0, 1e9, nod, 0, springs, 0);
-        var poses = PngAnimate.Poses(a, 0.05, 0, 1e9, nod, 0.05, springs, 0.05);
+        PngAnimate.Poses(a, 0, PngTalk.Quiet, nod, 0, springs, 0);
+        var poses = PngAnimate.Poses(a, 0.05, PngTalk.Quiet, nod, 0.05, springs, 0.05);
         Assert.True(poses["head"].Dx > 0);
         Assert.True(poses["hair"].Dx < 0, "the hair is left behind when the head moves right");
 
         // Held still for a while, it comes back to its own place.
-        for (var t = 0.1; t < 4; t += 1 / 30.0) poses = PngAnimate.Poses(a, t, 0, 1e9, nod, 0.1, springs, 1 / 30.0);
+        for (var t = 0.1; t < 4; t += 1 / 30.0) poses = PngAnimate.Poses(a, t, PngTalk.Quiet, nod, 0.1, springs, 1 / 30.0);
         Assert.True(!poses.ContainsKey("hair") || Math.Abs(poses["hair"].Dx) < 0.5);
 
         // The part being dragged on the stage stays still.
-        Assert.False(PngAnimate.Poses(a, 0.05, 0, 1e9, nod, 0.05, null, 0, skip: "head").ContainsKey("head"));
+        Assert.False(PngAnimate.Poses(a, 0.05, PngTalk.Quiet, nod, 0.05, null, 0, skip: "head").ContainsKey("head"));
 
         // Poses carry into the place math, children with their group.
         var moved = PngPlace.Pivot(a, hair, new Dictionary<string, PngPose> { ["head"] = new(Dx: 60) });

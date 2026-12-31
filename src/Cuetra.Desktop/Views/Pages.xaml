@@ -10903,6 +10903,7 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </Border>
+                                <TextBlock Text="All motions" Style="{StaticResource RowTitle}" Margin="0,2,0,6" />
                                 <DockPanel Margin="0,0,0,4">
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding StrengthText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
                                     <TextBlock Text="Strength" Style="{StaticResource RowText}" FontSize="13" />
@@ -10915,6 +10916,53 @@
                                 </DockPanel>
                                 <Slider Style="{StaticResource ValueSlider}" Minimum="0.25" Maximum="3" SmallChange="0.05" LargeChange="0.25" Value="{Binding MotionSpeed}"
                                         AutomationProperties.Name="Motion speed" />
+
+                                <!-- Each motion's own settings, on top of the ones above -->
+                                <StackPanel Margin="0,14,0,0" Visibility="{Binding HasTuneKinds, Converter={StaticResource BoolToVisible}}">
+                                    <DockPanel Margin="0,0,0,6">
+                                        <Button DockPanel.Dock="Right" Command="{Binding ResetTune}" Style="{StaticResource FlatButton}" Content="Reset" FontSize="13"
+                                                ToolTip="Put this motion back to its starting settings" />
+                                        <TextBlock Text="Adjust" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding TuneKinds}" SelectedItem="{Binding TuneKind}" HorizontalAlignment="Left"
+                                             Margin="0,0,0,10" AutomationProperties.Name="Motion to adjust">
+                                        <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                                    </ListBox>
+                                    <DockPanel Margin="0,0,0,4">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding TuneStrengthText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Text="Strength" Style="{StaticResource RowText}" FontSize="13" />
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="300" SmallChange="5" LargeChange="25" Value="{Binding TuneStrength}"
+                                            AutomationProperties.Name="This motion's strength" Margin="0,0,0,10" />
+                                    <DockPanel Margin="0,0,0,4">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding TuneSpeedText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Text="Speed" Style="{StaticResource RowText}" FontSize="13" />
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource ValueSlider}" Minimum="0.25" Maximum="3" SmallChange="0.05" LargeChange="0.25" Value="{Binding TuneSpeed}"
+                                            AutomationProperties.Name="This motion's speed" Margin="0,0,0,10" />
+                                    <StackPanel Visibility="{Binding TuneIsTalk, Converter={StaticResource BoolToVisible}}">
+                                        <DockPanel Margin="0,0,0,4">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding TuneInText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                            <TextBlock Text="Start" Style="{StaticResource RowText}" FontSize="13" ToolTip="How long it takes to ease in when you start talking" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="10" LargeChange="100" Value="{Binding TuneIn}"
+                                                AutomationProperties.Name="Ease in when talking starts" Margin="0,0,0,10" />
+                                    </StackPanel>
+                                    <DockPanel Margin="0,0,0,4">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding TunePlayText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Text="Play" Style="{StaticResource RowText}" FontSize="13" ToolTip="Sharp snaps to each end, Gentle lingers near rest" />
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding TunePlay}"
+                                            AutomationProperties.Name="How smoothly it plays" Margin="0,0,0,10" />
+                                    <StackPanel Visibility="{Binding TuneIsTalk, Converter={StaticResource BoolToVisible}}">
+                                        <DockPanel Margin="0,0,0,4">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding TuneOutText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                            <TextBlock Text="End" Style="{StaticResource RowText}" FontSize="13" ToolTip="How long it takes to settle when you stop talking" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="10" LargeChange="100" Value="{Binding TuneOut}"
+                                                AutomationProperties.Name="Ease out when talking stops" />
+                                    </StackPanel>
+                                </StackPanel>
                                 <StackPanel Margin="0,12,0,0" Visibility="{Binding CanSpring, Converter={StaticResource BoolToVisible}}">
                                     <DockPanel>
                                         <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Springy}" VerticalAlignment="Center" AutomationProperties.Name="Springy" />

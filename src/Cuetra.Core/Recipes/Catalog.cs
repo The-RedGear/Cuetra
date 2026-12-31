@@ -494,6 +494,7 @@ public static class Catalog
         ("pngtuber.move-play", "PNG Tuber", null),
         ("pngtuber.move-stop", "PNG Tuber", null),
         ("pngtuber.motion", "PNG Tuber", null),
+        ("pngtuber.motion-tune", "PNG Tuber", null),
         ("pngtuber.blink", "PNG Tuber", null),
         ("pngtuber.filter-add", "PNG Tuber", null),
         ("pngtuber.filter-remove", "PNG Tuber", null),

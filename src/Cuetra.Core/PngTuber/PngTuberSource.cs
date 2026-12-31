@@ -31,7 +31,7 @@ public static class PngTuberSource
           const canvas = document.getElementById('canvas'), av = document.getElementById('av'), help = document.getElementById('help');
           let avatar = null, rev = null, v = -1, talking = false, expression = null, hidden = [];
           let blinking = false, nextBlink = 0, blinkSeq = null, move = null, moveSeq = null, moveLoop = false, moveStart = 0;
-          let talk = 0, talkStart = -1e9, last = 0, els = [];
+          let talkStart = -1e9, talkStop = -1e9, last = 0, els = [];
           // Filters: what each target (the whole avatar is '', a part is its id) shows, and its fade.
           let fx = {}, filtersSeen = null;
           const NEUTRAL = { shift: 0, saturation: 100, brightness: 100, contrast: 100, grayscale: 0, sepia: 0, invert: 0, blur: 0, glow: 0, outline: 0, shadow: 0, seethrough: 0 };
@@ -141,22 +141,39 @@ public static class PngTuberSource
           }
           const add = (a, b) => ({ dx: a.dx + b.dx, dy: a.dy + b.dy, turn: a.turn + b.turn, sx: a.sx * b.sx, sy: a.sy * b.sy });
           const none = () => ({ dx: 0, dy: 0, turn: 0, sx: 1, sy: 1 });
-          function motion(m, t, talk, since) {
+          // A wave from -1 to 1 shaped by Play: below 50 it snaps to the ends, above 50 it lingers near rest.
+          const wave = (x, play) => { const p = Math.pow(2.5, (Math.min(Math.max(play, 0), 100) - 50) / 50); return Math.sign(x) * Math.pow(Math.abs(x), p); };
+          const smooth = f => { f = Math.min(Math.max(f, 0), 1); return f * f * (3 - 2 * f); };
+          // How much of a talking motion shows, easing in over its Start time and out over its End time.
+          function level(tune, sinceStart, sinceStop) {
+            const up = s => tune.inMs <= 0 ? 1 : smooth(s * 1000 / tune.inMs);
+            if (talking) return up(sinceStart);
+            const reached = sinceStart >= sinceStop ? up(sinceStart - sinceStop) : 0;
+            return tune.outMs <= 0 ? 0 : reached * (1 - smooth(sinceStop * 1000 / tune.outMs));
+          }
+          function motion(m, t, sinceStart, sinceStop) {
             const q = none();
             if (!m) return q;
-            const s = Math.min(Math.max(m.strength, 0), 200) / 100, sp = Math.min(Math.max(m.speed || 1, .25), 3), w = 2 * Math.PI * t * sp;
-            // Several motions at once add up, like "squash, tilt".
+            const strength = Math.min(Math.max(m.strength, 0), 200) / 100, speed = Math.min(Math.max(m.speed || 1, .25), 3);
+            // Several motions at once add up, like "squash, tilt", each with its own settings.
             const kinds = x => (x || '').split(',').map(k => k.trim().toLowerCase()).filter(k => k && k !== 'none');
-            const idle = kinds(m.idle), talks = kinds(m.talk);
-            if (idle.includes('breathe')) { const f = (1 + Math.sin(w / 3.2)) / 2; q.sx *= 1 + .012 * s * f; q.sy *= 1 + .035 * s * f; }
-            if (idle.includes('float')) q.dy += -14 * s * Math.sin(w / 3);
-            if (idle.includes('sway')) q.turn += 5 * s * Math.sin(w / 3.4);
-            const a = Math.min(Math.max(talk, 0), 1);
-            if (talks.includes('bounce')) q.dy += -18 * s * a * Math.abs(Math.sin(w * 2.2));
-            if (talks.includes('shake')) q.dx += 5 * s * a * Math.sin(w * 11);
-            if (talks.includes('squash')) { const k = s * a * Math.abs(Math.sin(w * 2.2)); q.sx *= 1 + .05 * k; q.sy *= 1 - .07 * k; }
-            if (talks.includes('tilt')) q.turn += 6 * s * a * Math.sin(w * 1.6);
-            if (talks.includes('hop') && since >= 0 && since < .26 / sp) q.dy += -30 * s * Math.sin(Math.PI * since * sp / .26);
+            const tuneOf = k => (m.tunes || []).find(u => u.kind === k) || { strength: 100, speed: 1, inMs: 150, play: 50, outMs: 200 };
+            for (const k of kinds(m.idle)) {
+              const u = tuneOf(k), s = strength * Math.min(Math.max(u.strength, 0), 300) / 100;
+              const w = 2 * Math.PI * t * speed * Math.min(Math.max(u.speed || 1, .25), 3), W = x => wave(Math.sin(x), u.play);
+              if (k === 'breathe') { const f = (1 + W(w / 3.2)) / 2; q.sx *= 1 + .012 * s * f; q.sy *= 1 + .035 * s * f; }
+              if (k === 'float') q.dy += -14 * s * W(w / 3);
+              if (k === 'sway') q.turn += 5 * s * W(w / 3.4);
+            }
+            for (const k of kinds(m.talk)) {
+              const u = tuneOf(k), s = strength * Math.min(Math.max(u.strength, 0), 300) / 100, sp = speed * Math.min(Math.max(u.speed || 1, .25), 3);
+              const w = 2 * Math.PI * t * sp, W = x => wave(Math.sin(x), u.play), a = level(u, sinceStart, sinceStop);
+              if (k === 'bounce') q.dy += -18 * s * a * Math.abs(W(w * 2.2));
+              if (k === 'shake') q.dx += 5 * s * a * W(w * 11);
+              if (k === 'squash') { const n = s * a * Math.abs(W(w * 2.2)); q.sx *= 1 + .05 * n; q.sy *= 1 - .07 * n; }
+              if (k === 'tilt') q.turn += 6 * s * a * W(w * 1.6);
+              if (k === 'hop' && talking && sinceStart >= 0 && sinceStart < .26 / sp) q.dy += -30 * s * Math.sin(Math.PI * sinceStart * sp / .26);
+            }
             return q;
           }
           function ease(e, f) {
@@ -202,7 +219,6 @@ public static class PngTuberSource
             fadeFilters(ms);
             const now = ms / 1000, dt = last ? now - last : 0;
             last = now;
-            talk += ((talking ? 1 : 0) - talk) * Math.min(1, dt * 12);
             const b = avatar.blink || {};
             if (b.on && hasBlink && !blinking && now >= nextBlink) {
               if (nextBlink) { blinking = true; show(); setTimeout(() => { blinking = false; show(); }, b.shut || 120); }
@@ -217,7 +233,7 @@ public static class PngTuberSource
             const walk = (list, world) => {
               for (const el of list) {
                 const p = el.cuePart;
-                let q = add(motion(p.motion, now, talk, now - talkStart), move ? key(p.id, mt) : none());
+                let q = add(motion(p.motion, now, now - talkStart, now - talkStop), move ? key(p.id, mt) : none());
                 if (p.springy) {
                   const pt = world.transformPoint(new DOMPoint(p.x + q.dx, p.y + q.dy));
                   q = add(q, spring(el, p, dt, pt.x, pt.y));
@@ -292,7 +308,7 @@ public static class PngTuberSource
               const changedLook = r.expression !== expression || shown !== hidden.join('|');
               expression = r.expression;
               hidden = r.hidden || [];
-              if (r.talking !== talking) { talking = r.talking; show(); if (talking) talkStart = performance.now() / 1000; }
+              if (r.talking !== talking) { talking = r.talking; show(); if (talking) talkStart = performance.now() / 1000; else talkStop = performance.now() / 1000; }
               else if (changedLook) show();
               // A move started, stopped, or the same one again; a step asked for a blink.
               if (r.moveSeq !== moveSeq || !r.move) {

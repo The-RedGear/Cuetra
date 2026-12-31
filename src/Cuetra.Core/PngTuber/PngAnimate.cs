@@ -9,6 +9,25 @@ public readonly record struct PngPose(double Dx = 0, double Dy = 0, double Turn 
 }
 
 /// <summary>
+/// Talking right now: whether, seconds since it last started and seconds since it last stopped. A motion
+/// eases in from the start and out from the stop at its own pace.
+/// </summary>
+public readonly record struct PngTalk(bool On, double SinceStart, double SinceStop)
+{
+    public static readonly PngTalk Quiet = new(false, double.MaxValue, double.MaxValue);
+
+    /// <summary>How much of a talking motion shows, 0 to 1, for its Start and End times.</summary>
+    public double Level(int inMs, int outMs)
+    {
+        double Up(double s) => inMs <= 0 ? 1 : PngAnimate.Ease("smooth", s * 1000 / inMs);
+        if (On) return Up(SinceStart);
+        // Easing out from wherever it had got to when talking stopped.
+        var reached = SinceStart >= SinceStop ? Up(SinceStart - SinceStop) : 0;
+        return outMs <= 0 ? 0 : reached * (1 - PngAnimate.Ease("smooth", SinceStop * 1000 / outMs));
+    }
+}
+
+/// <summary>
 /// How PNG Tuber parts move: idle and talking motions, keyframed moves and springy parts. The browser
 /// source (<see cref="PngTuberSource"/>) does the same sums in its script, so the stage and OBS agree.
 /// </summary>
@@ -24,32 +43,58 @@ public static class PngAnimate
     /// A part's motion at <paramref name="t"/> seconds. <paramref name="talk"/> runs from 0 (quiet) to 1
     /// (talking), easing in and out; <paramref name="sinceTalk"/> is seconds since talking started, for the hop.
     /// </summary>
-    public static PngPose Motion(PngPartMotion m, double t, double talk, double sinceTalk = double.MaxValue)
+    public static PngPose Motion(PngPartMotion m, double t, double talk, double sinceTalk = double.MaxValue) =>
+        Motion(m, t, _ => Math.Clamp(talk, 0, 1), sinceTalk);
+
+    /// <summary>A part's motion at <paramref name="t"/> seconds, each talking motion easing in and out at its own pace.</summary>
+    public static PngPose Motion(PngPartMotion m, double t, PngTalk talk) =>
+        Motion(m, t, tune => talk.Level(tune.InMs, tune.OutMs), talk.On ? talk.SinceStart : double.MaxValue);
+
+    /// <summary>A wave from -1 to 1 shaped by Play: below 50 it snaps to the ends, above 50 it lingers near rest.</summary>
+    public static double Wave(double sine, int play)
     {
-        var s = Math.Clamp(m.Strength, 0, 200) / 100.0;
-        var sp = Math.Clamp(m.Speed, 0.25, 3);
-        var w = 2 * Math.PI * t * sp;
+        var p = Math.Pow(2.5, (Math.Clamp(play, 0, 100) - 50) / 50.0);
+        return Math.Sign(sine) * Math.Pow(Math.Abs(sine), p);
+    }
+
+    static PngPose Motion(PngPartMotion m, double t, Func<PngMotionTune, double> level, double sinceTalk)
+    {
+        var strength = Math.Clamp(m.Strength, 0, 200) / 100.0;
+        var speed = Math.Clamp(m.Speed, 0.25, 3);
         var q = PngPose.None;
-        // Several motions at once add up, like squash and tilt together.
+        // Several motions at once add up, like squash and tilt together, each with its own settings.
         foreach (var kind in PngPartMotion.Kinds(m.Idle))
+        {
+            var tune = m.Tune(kind);
+            var s = strength * Math.Clamp(tune.Strength, 0, PngMotionTune.MostStrength) / 100.0;
+            var w = 2 * Math.PI * t * speed * Math.Clamp(tune.Speed, 0.25, 3);
+            double W(double x) => Wave(Math.Sin(x), tune.Play);
             q += kind switch
             {
-                "breathe" => Breathe(s, (1 + Math.Sin(w / 3.2)) / 2),
-                "float" => new PngPose(Dy: -14 * s * Math.Sin(w / 3)),
-                "sway" => new PngPose(Turn: 5 * s * Math.Sin(w / 3.4)),
+                "breathe" => Breathe(s, (1 + W(w / 3.2)) / 2),
+                "float" => new PngPose(Dy: -14 * s * W(w / 3)),
+                "sway" => new PngPose(Turn: 5 * s * W(w / 3.4)),
                 _ => PngPose.None,
             };
-        var a = Math.Clamp(talk, 0, 1);
+        }
         foreach (var kind in PngPartMotion.Kinds(m.Talk))
+        {
+            var tune = m.Tune(kind);
+            var s = strength * Math.Clamp(tune.Strength, 0, PngMotionTune.MostStrength) / 100.0;
+            var sp = speed * Math.Clamp(tune.Speed, 0.25, 3);
+            var w = 2 * Math.PI * t * sp;
+            var a = kind == "hop" ? 1 : level(tune);
+            double W(double x) => Wave(Math.Sin(x), tune.Play);
             q += kind switch
             {
-                "bounce" => new PngPose(Dy: -18 * s * a * Math.Abs(Math.Sin(w * 2.2))),
-                "shake" => new PngPose(Dx: 5 * s * a * Math.Sin(w * 11)),
-                "squash" => Squash(s * a * Math.Abs(Math.Sin(w * 2.2))),
-                "tilt" => new PngPose(Turn: 6 * s * a * Math.Sin(w * 1.6)),
+                "bounce" => new PngPose(Dy: -18 * s * a * Math.Abs(W(w * 2.2))),
+                "shake" => new PngPose(Dx: 5 * s * a * W(w * 11)),
+                "squash" => Squash(s * a * Math.Abs(W(w * 2.2))),
+                "tilt" => new PngPose(Turn: 6 * s * a * W(w * 1.6)),
                 "hop" when sinceTalk >= 0 && sinceTalk < HopSeconds / sp => new PngPose(Dy: -30 * s * Math.Sin(Math.PI * sinceTalk * sp / HopSeconds)),
                 _ => PngPose.None,
             };
+        }
         return q;
     }
 
@@ -98,14 +143,14 @@ public static class PngAnimate
     /// their state between calls in <paramref name="springs"/>. <paramref name="skip"/> stays still, for the
     /// part being dragged on the stage.
     /// </summary>
-    public static Dictionary<string, PngPose> Poses(PngAvatar a, double t, double talk, double sinceTalk, PngMove? move, double moveT,
+    public static Dictionary<string, PngPose> Poses(PngAvatar a, double t, PngTalk talk, PngMove? move, double moveT,
         Dictionary<string, PngSpring>? springs, double dt, bool motion = true, string? skip = null)
     {
         var poses = new Dictionary<string, PngPose>(StringComparer.OrdinalIgnoreCase);
         foreach (var (p, parent, _) in a.AllParts())
         {
             if (string.Equals(p.Id, skip, StringComparison.OrdinalIgnoreCase)) continue;
-            var q = motion ? Motion(p.Motion, t, talk, sinceTalk) : PngPose.None;
+            var q = motion ? Motion(p.Motion, t, talk) : PngPose.None;
             if (move is not null) q += Key(move, p.Id, moveT);
             if (p.Springy && parent is not null && springs is not null)
             {

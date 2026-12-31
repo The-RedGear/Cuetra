@@ -1158,7 +1158,11 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
             id = p.Id, name = p.Name, x = p.X, y = p.Y, scale = p.Scale, rotation = p.Rotation,
             group = p.IsGroup, pictureX = p.PictureX, pictureY = p.PictureY, flipX = p.FlipX, flipY = p.FlipY,
             missing = p.Missing, onlyIn = p.OnlyIn,
-            motion = new { idle = p.Motion.Idle, talk = p.Motion.Talk, strength = p.Motion.Strength, speed = p.Motion.Speed },
+            motion = new
+            {
+                idle = p.Motion.Idle, talk = p.Motion.Talk, strength = p.Motion.Strength, speed = p.Motion.Speed,
+                tunes = p.Motion.Tunes.Select(t => new { kind = t.Kind, strength = t.Strength, speed = t.Speed, inMs = t.InMs, play = t.Play, outMs = t.OutMs }),
+            },
             springy = p.Springy, wobble = p.Wobble,
             variants = p.Variants.Where(v => v.File.Length > 0).Select(v => new { id = v.Id, expression = v.Expression, when = v.When, url = "/pngtuber/files/" + Uri.EscapeDataString(v.File) + "?r=" + rev, width = v.Width, height = v.Height }),
             parts = p.Parts.Select(PartData),
