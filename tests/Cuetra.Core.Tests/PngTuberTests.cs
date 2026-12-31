@@ -184,6 +184,8 @@ public class PngTuberTests
     {
         using var d = new TempUserData();
         var fired = new List<(string Type, Dictionary<string, object?> Data)>();
+        // The tuber publishes from its own timer thread, so read a copy taken under the same lock.
+        List<(string Type, Dictionary<string, object?> Data)> Fired() { lock (fired) return fired.ToList(); }
         using var tuber = new PngTuberService(d.Paths.PngTuber, new ActivityLog(), watch: false)
         {
             Publish = (type, data) => { lock (fired) fired.Add((type, data)); return Task.CompletedTask; },
@@ -204,16 +206,16 @@ public class PngTuberTests
         Assert.Equal(happy.Id, tuber.Expression);
         Assert.Contains($"\"expression\":\"{happy.Id}\"", tuber.LiveJson());
         Assert.Null(tuber.SetExpression("Grumpy"));
-        var change = Assert.Single(fired, f => f.Type == PngTuberService.ExpressionType);
+        var change = Assert.Single(Fired(), f => f.Type == PngTuberService.ExpressionType);
         Assert.Equal(("Happy", "Normal", "test"), ((string)change.Data["pngExpression"]!, (string)change.Data["pngExpressionBefore"]!, (string)change.Data["pngExpressionBy"]!));
 
         tuber.SetExpression(happy.Id, backAfterSeconds: 1);
         await Until(() => tuber.Expression == "default", "going back to the first expression after a second");
-        Assert.Equal("time", (string)fired.Last(f => f.Type == PngTuberService.ExpressionType).Data["pngExpressionBy"]!);
+        Assert.Equal("time", (string)Fired().Last(f => f.Type == PngTuberService.ExpressionType).Data["pngExpressionBy"]!);
 
         tuber.TalkFor(50);
-        Assert.Contains(fired, f => f.Type == PngTuberService.StartedTalkingType && (string)f.Data["pngTalkingFrom"]! == "test");
-        await Until(() => fired.Any(f => f.Type == PngTuberService.StoppedTalkingType), "the mouth to shut");
+        Assert.Contains(Fired(), f => f.Type == PngTuberService.StartedTalkingType && (string)f.Data["pngTalkingFrom"]! == "test");
+        await Until(() => Fired().Any(f => f.Type == PngTuberService.StoppedTalkingType), "the mouth to shut");
 
         // The browser source gets each expression and which pictures belong to it.
         var data = JsonSerializer.Serialize(tuber.Data());
