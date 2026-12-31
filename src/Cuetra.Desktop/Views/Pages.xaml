@@ -5408,7 +5408,7 @@
                                 </DockPanel>
                                 <TextBlock Text="{Binding Settings.OverlayThemeNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
                                            Visibility="{Binding Settings.OverlayThemeNote, Converter={StaticResource NullToCollapsed}}" />
-                                <TextBlock Text="Colors and fonts come from a theme on Overlays &gt; Themes." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0" />
+                                <TextBlock Text="Colors and fonts come from a theme on Overlays &gt; Widgets, under Themes." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0" />
                             </StackPanel>
                             <StackPanel Visibility="{Binding IsMotion, Converter={StaticResource BoolToVisible}}">
                                 <TextBlock Text="Motion" Style="{StaticResource PanelTitle}" />
@@ -7905,7 +7905,7 @@
         </StackPanel>
     </DataTemplate>
 
-    <!-- ===================== Overlays > Workspace ===================== -->
+    <!-- ===================== Overlays > Canvas (Your own pages) ===================== -->
 
     <DataTemplate DataType="{x:Type vm:OverlayRow}">
         <Grid Height="40" Margin="8,0,8,0" Background="Transparent">
@@ -10061,7 +10061,7 @@
         </ScrollViewer>
     </DataTemplate>
 
-    <!-- ===================== Overlays > Themes ===================== -->
+    <!-- ===================== Overlays > Widgets (Themes tab) ===================== -->
     <!-- Pick, adjust and one overlay at a time on the left, live preview on the right. -->
     <DataTemplate DataType="{x:Type vm:OverlayThemesPage}">
         <DockPanel Margin="24,18,24,18">
@@ -10719,7 +10719,7 @@
             </Grid>
             </Grid>
 
-            <!-- ============ Test and console for one of your own pages (once Overlays > Workspace) ============ -->
+            <!-- ============ Test and console for one of your own pages (once the Workspace page) ============ -->
             <DockPanel Visibility="{Binding IsWorkspaceOpen, Converter={StaticResource BoolToVisible}}">
                 <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Padding="8,6" Margin="0,0,0,2">
                     <DockPanel>
@@ -11890,7 +11890,7 @@
                                     <Slider Style="{StaticResource ValueSlider}" Minimum="16" Maximum="96" SmallChange="1" LargeChange="4" IsSnapToTickEnabled="True" TickFrequency="1"
                                             Value="{Binding RollSize, Delay=150}" VerticalAlignment="Center" AutomationProperties.Name="Name size" />
                                 </DockPanel>
-                                <TextBlock Text="Colors and fonts come from a theme on Overlays &gt; Themes." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0" />
+                                <TextBlock Text="Colors and fonts come from a theme on Overlays &gt; Widgets, under Themes." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0" />
                             </StackPanel>
                             <StackPanel Visibility="{Binding IsMotion, Converter={StaticResource BoolToVisible}}">
                                 <TextBlock Text="Motion" Style="{StaticResource PanelTitle}" />

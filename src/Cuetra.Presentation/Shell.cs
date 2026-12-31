@@ -519,7 +519,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         Canvases = new CanvasesPage(session, ui);
         var canvasesNode = new NavNode("Canvas", Glyphs.Layers, Canvases);
         // Overlays are made in the canvas builder. Widgets is the same page's widget side; your own pages
-        // (once Overlays > Workspace) are listed on Canvas and open on a canvas of their own.
+        // (once the Workspace page) are listed on Canvas and open on a canvas of their own.
         var widgetsNode = new NavNode("Widgets", Glyphs.Widgets, Canvases);
         Canvases.Workspace = Overlays;
         Canvases.AreaChanged = widgets => ui.Post(() =>
@@ -1118,7 +1118,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
     /// <summary>Viewers > Leaderboard, with each viewer's full profile.</summary>
     public LeaderboardPage Leaderboard { get; private set; } = null!;
     public RewardsPage Rewards { get; private set; } = null!;
-    /// <summary>Overlays > Workspace: preview and test overlay pages.</summary>
+    /// <summary>Overlays > Canvas (Your own pages): preview and test overlay pages.</summary>
     public OverlaysWorkspace Overlays { get; private set; } = null!;
 
     /// <summary>Overlays > Canvas: the overlay editor.</summary>

@@ -72,7 +72,7 @@ public sealed record CanvasSize(string Label, int Width, int Height)
 }
 
 /// <summary>
-/// Overlays > Workspace. Every overlay page in one list (pages in UserData/Overlays, plus any opened from
+/// Overlays > Canvas (Your own pages). Every overlay page in one list (pages in UserData/Overlays, plus any opened from
 /// elsewhere, like a Gearworks folder), a live preview at the OBS canvas size, test buttons that send
 /// pretend events and data only to the preview, and a console with the page's own output and every
 /// message between it and Cuetra. The desktop app shows the preview in a browser control and passes
@@ -679,7 +679,7 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
 
 /// <summary>
 /// The overlay HTML preview in its own window, so it can sit on another monitor at a larger size.
-/// It follows the page open on Overlays > Workspace: tests, Live and Reload on save still drive it.
+/// It follows the page open on Overlays > Canvas (Your own pages): tests, Live and Reload on save still drive it.
 /// </summary>
 public sealed class OverlayPreviewWindow : PageViewModel
 {

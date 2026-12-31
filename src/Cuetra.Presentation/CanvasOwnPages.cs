@@ -4,7 +4,7 @@ using Cuetra.Core.Overlays;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Your own pages on the Canvas page: the HTML overlay pages that were on Overlays > Workspace. The canvas builder
+/// Your own pages on the Canvas page: the HTML overlay pages that were on Overlays > Canvas (Your own pages). The canvas builder
 /// is where overlays are made, so opening one puts it on a canvas of its own as a full-size project folder layer,
 /// where layers, moves, widgets and Add to OBS work as for any canvas. The old workspace view, with its test
 /// buttons and console, still opens from the card for pages that need it.

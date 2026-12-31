@@ -7,7 +7,7 @@ using Microsoft.Web.WebView2.Wpf;
 namespace Cuetra.Desktop.Views;
 
 /// <summary>
-/// The live preview on Overlays > Themes: the real overlay pages in WebView2 (Chromium, like OBS
+/// The live preview on Overlays > Widgets (Themes tab): the real overlay pages in WebView2 (Chromium, like OBS
 /// browser sources). Glue only: it opens <see cref="OverlayThemesPage.PreviewAddress"/>, and that
 /// page follows the theme by itself. The browser stops when you leave the page.
 /// </summary>

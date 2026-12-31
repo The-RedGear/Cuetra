@@ -25,7 +25,7 @@ public sealed class OverlayEntry
 }
 
 /// <summary>
-/// The list behind Overlays > Workspace, saved in UserData/Overlays/_overlays.json. Every .html page
+/// The list behind Overlays > Canvas (Your own pages), saved in UserData/Overlays/_overlays.json. Every .html page
 /// in UserData/Overlays is on it, plus pages opened from anywhere else. Opening a page never changes
 /// it: only New writes a file, and only inside UserData/Overlays.
 /// </summary>

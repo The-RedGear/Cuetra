@@ -12,7 +12,7 @@ using Microsoft.Web.WebView2.Wpf;
 namespace Cuetra.Desktop.Views;
 
 /// <summary>
-/// The live preview on Overlays > Workspace: the page in WebView2 (Chromium, like OBS browser
+/// The live preview on Overlays > Canvas (Your own pages): the page in WebView2 (Chromium, like OBS browser
 /// sources), sized to the canvas and scaled to fit, over a checkerboard so transparent parts show.
 /// Glue only: what to open and everything about the console lives in <see cref="OverlaysWorkspace"/>.
 /// </summary>
@@ -76,7 +76,7 @@ public sealed class OverlayPreview : Border
         else vm.DevToolsRequested += OpenDevTools;
         vm.PropertyChanged += OnVmChanged;
         if (IsPopout)
-            _empty.Text = "Open an HTML page on Overlays > Workspace to preview it here.";
+            _empty.Text = "Open an HTML page on Overlays > Canvas (Your own pages) to preview it here.";
         if (vm.HasPage || vm.PreviewPoppedOut) Show();
     }
 
@@ -94,7 +94,7 @@ public sealed class OverlayPreview : Border
         {
             _empty.Text = vm.PreviewPoppedOut && !IsPopout
                 ? "This page is open in its own window. Tests and the console still work here."
-                : IsPopout ? "Open an HTML page on Overlays > Workspace to preview it here."
+                : IsPopout ? "Open an HTML page on Overlays > Canvas (Your own pages) to preview it here."
                 : "Pick an HTML page from the list. It runs here at your OBS canvas size. Pop out opens it in its own window.";
             _empty.Visibility = vm.HasPage && IsLivePreview ? Visibility.Collapsed : Visibility.Visible;
             if (_web?.CoreWebView2 is { } idle) idle.Navigate("about:blank");

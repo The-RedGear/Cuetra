@@ -4,7 +4,7 @@ using Cuetra.Core.Overlays;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Overlays > Themes: how the overlays Cuetra serves to OBS look. Picking a card or moving a slider
+/// Overlays > Widgets (Themes tab): how the overlays Cuetra serves to OBS look. Picking a card or moving a slider
 /// only changes the preview. Overlays on stream change with Use on all overlays, with a choice for one
 /// overlay, or when changes to a theme they wear are saved.
 /// </summary>

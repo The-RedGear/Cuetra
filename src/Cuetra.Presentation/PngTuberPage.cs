@@ -460,7 +460,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
     /// <summary>Says when Windows still turns other PCs away, with a button to let them in.</summary>
     public OtherPcsGate OtherPcsGate { get; }
 
-    /// <summary>Other PCs on your network can load browser sources, the same switch as on Overlays > Workspace.</summary>
+    /// <summary>Other PCs on your network can load browser sources, the same switch as on Overlays > Canvas (Your own pages).</summary>
     public bool OtherPcs
     {
         get => _s.Host.Overlay.OtherPcs;
@@ -515,7 +515,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         Avatars.PageOpen = true;
         _open = true;
         if (_changedWhileClosed) { _changedWhileClosed = false; OnChanged(); }
-        Raise(nameof(OtherPcs)); Raise(nameof(Url)); Raise(nameof(PinnedUrl)); Raise(nameof(JsonUrl));   // switched on Overlays > Workspace
+        Raise(nameof(OtherPcs)); Raise(nameof(Url)); Raise(nameof(PinnedUrl)); Raise(nameof(JsonUrl));   // switched on Overlays > Canvas (Your own pages)
         OtherPcsGate.Refresh();
         RefreshMics();
         _ticker ??= _ui.Every(TimeSpan.FromMilliseconds(250), Tick);
