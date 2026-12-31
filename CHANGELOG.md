@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.41
 
-Not released yet.
+Released 31 December 2026.
 
 - Canvases: an overlay editor with layers, its own sidebar icon and a right-click menu.
 - Canvases: moves, with a keyframe timeline and easing.
