@@ -84,7 +84,9 @@ public partial class SpotifyMod
         if (has) media.Progress(now!.ProgressMs, now.LengthMs, now.Playing, "seek");
 
         var repeat = now?.Repeat ?? "off";
-        var liked = has && full && now!.Uri.Length > 0 && Cached("liked " + now.Uri, TimeSpan.FromSeconds(30), () => Liked(now.Uri));
+        // A song from the PC cannot be liked, so it gets no heart.
+        var local = has && IsLocal(now!.Uri);
+        var liked = has && full && !local && now!.Uri.Length > 0 && Cached("liked " + now.Uri, TimeSpan.FromSeconds(30), () => Liked(now.Uri));
         var controls = new List<Button>
         {
             new("shuffle", now?.Shuffle == true ? "Shuffle is on" : "Shuffle is off", Icon: "shuffle", Active: now?.Shuffle == true),
@@ -93,7 +95,7 @@ public partial class SpotifyMod
             new("next", "Next song", Icon: "next"),
             new("repeat", repeat switch { "song" => "Repeating this song", "all" => "Repeating all", _ => "Repeat is off" }, Icon: repeat == "song" ? "repeat-one" : "repeat", Active: repeat != "off"),
         };
-        if (has && full) controls.Add(new Button("like", liked ? "In your Liked Songs" : "Add to Liked Songs", Icon: liked ? "heart-filled" : "heart", Active: liked));
+        if (has && full && !local) controls.Add(new Button("like", liked ? "In your Liked Songs" : "Add to Liked Songs", Icon: liked ? "heart-filled" : "heart", Active: liked));
         media.Controls(controls.ToArray());
 
         if (now?.Volume is { } volume) media.With(new Slider("volume", "Volume", volume, Icon: volume == 0 ? "mute" : "volume"));
@@ -227,6 +229,7 @@ public partial class SpotifyMod
             case "like":
             {
                 var now = Playing("like");
+                if (IsLocal(now.Uri)) return $"{now.Track} is a file from your PC, and Spotify cannot like files from your PC.";
                 var like = !Liked(now.Uri);
                 _spotify.Call(like ? HttpMethod.Put : HttpMethod.Delete, SpotifyClient.Query("/me/library", ("uris", now.Uri)));
                 Forget("liked " + now.Uri);

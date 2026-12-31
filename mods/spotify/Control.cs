@@ -239,6 +239,7 @@ public partial class SpotifyMod
     {
         Need("user-library-modify");
         var song = SongOrCurrent(step.Setting("song"));
+        NotForLocal(song, "like");
         var action = step.Setting("action", "Like");
         var like = action switch { "Like" => true, "Unlike" => false, _ => !Liked(song.Uri) };
         step.Set("spotifyLikedTrack", song.Name);
@@ -254,8 +255,18 @@ public partial class SpotifyMod
         step.Set("spotifyLiked", Liked(song.Uri));
     }
 
+    /// <summary>A song from the streamer's own PC, played in Spotify. Spotify can play it but cannot like, queue or add it anywhere.</summary>
+    internal static bool IsLocal(string uri) => uri.StartsWith("spotify:local:", StringComparison.Ordinal);
+
+    /// <summary>Stops a step that Spotify cannot do with a song from the PC, with a message saying so.</summary>
+    static void NotForLocal(Item song, string toDo)
+    {
+        if (IsLocal(song.Uri)) throw new ModFailed($"{song.Name} is a file from your PC, and Spotify cannot {toDo} files from your PC. Play a song from Spotify and try again.");
+    }
+
     bool Liked(string uri)
     {
+        if (IsLocal(uri)) return false;
         Need("user-library-read");
         return _spotify.CallAny(Get, SpotifyClient.Query("/me/library/contains", ("uris", uri))) is JArray a && (bool?)a.FirstOrDefault() == true;
     }
@@ -303,6 +314,7 @@ public partial class SpotifyMod
         Need("playlist-modify-private");
         var playlist = MyPlaylist(step.Setting("playlist"));
         var song = SongOrCurrent(step.Setting("song"));
+        if (add) NotForLocal(song, "add to a playlist");
         step.Set("spotifyPlaylistName", playlist.Name);
         step.Set("spotifyPlaylistUrl", playlist.Url);
         step.Set("spotifyChangedTrack", song.Name);

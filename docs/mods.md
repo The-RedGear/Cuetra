@@ -271,6 +271,7 @@ page.Search("words", "search", hint: "Search songs", choice: new Choice("kind", 
 page.Choose(new Choice("quality", "Quality", new[] { "High", "Low" }));
 ```
 
+- A list shows its first 25 rows and a Show more button for the next 25, so send every row: Cuetra only builds what is shown. A refresh keeps the rows that were opened. Pictures (`image:`) load in the background.
 - A button with an `Icon` is drawn as that icon, with its label as the tooltip. The icons: play, pause, next, previous, shuffle, repeat, repeat-one, heart, heart-filled, add, queue, volume, mute, search, device, link, remove, refresh, music, list, history, star, settings, account. `Active: true` lights it up.
 - Dragging the progress bar calls `OnButton` with the seek id and the milliseconds as `Arg`. Letting go of a slider sends its value as `Arg`, picking in a drop-down sends the choice, and picking a tab sends the tab's id. A search sends its words in `Value(name)` and the drop-down beside it in `Value(its id)`.
 - The progress bar moves by itself while `running` is true. A refresh never pulls back a slider being moved, and keeps what was typed in a search or form.

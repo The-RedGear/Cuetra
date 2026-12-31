@@ -138,6 +138,10 @@ Every problem is a line in Activity under **mods**, saying what to do:
 - "Another program is using port 47812": something else on your PC uses the sign-in port. Close it, or restart your PC, then sign in again.
 - When the regular check fails (no internet, say), Activity says so once, and again when it works.
 
+## Songs from your PC
+
+Spotify plays local files (songs from your PC), but it cannot like them, add them to a playlist or say whether they are liked. While one plays, the Spotify page shows it with no heart, and Like song and Add to playlist stop with a message saying why.
+
 ## Not built yet
 
 - Recommendations and radio: Spotify no longer offers them to new apps.

@@ -325,6 +325,46 @@ public sealed class SpotifyModTests : IDisposable
         await buttons.Single(b => b.Label == label).Command.ExecuteAsync();
 
     [Fact]
+    public async Task Many_playlists_show_the_first_25_and_a_Show_more_button()
+    {
+        if (OlderRunner) return;
+        using var d = new TempUserData();
+        await using var host = await Start(d);
+        _spotify.MorePlaylists = 40;
+        var def = host.Mods.Find("spotify")!.Manifest!.Pages.Single();
+        var view = new ModPageView(host, new PresentationTests.FakeShell(), "spotify", def);
+        await view.LoadAsync();
+        Assert.False(view.IsProblem, view.Message);
+        // Liked Songs, the usual two and 40 more: every row is sent, 25 are built until Show more.
+        var list = Assert.Single(view.Blocks.OfType<ModListView>());
+        Assert.Equal(43, list.Items.Count);
+        Assert.Equal(25, list.Shown.Count);
+        Assert.Equal("Show the last 18", list.MoreText);
+        list.ShowMore.Execute(null);
+        Assert.Equal(43, list.Shown.Count);
+    }
+
+    [Fact]
+    public async Task A_song_from_the_PC_draws_the_page_with_no_heart_and_like_steps_say_why()
+    {
+        if (OlderRunner) return;
+        using var d = new TempUserData();
+        await using var host = await Start(d);
+        _spotify.PlayingLocal = true;
+        var def = host.Mods.Find("spotify")!.Manifest!.Pages.Single();
+        var view = new ModPageView(host, new PresentationTests.FakeShell(), "spotify", def);
+        await view.LoadAsync();
+        // Spotify refuses to say if a file from the PC is liked: the page still draws, with no heart.
+        Assert.False(view.IsProblem, view.Message);
+        var media = Assert.Single(view.Blocks.OfType<ModMediaView>());
+        Assert.Equal("Steam Gardens", media.Name);
+        Assert.DoesNotContain(media.Controls, c => c.Label.Contains("Liked"));
+        Assert.Contains("file from your PC", await Fails(host, "like", new()));
+        Assert.Contains("file from your PC", await Fails(host, "playlist-add", new() { ["playlist"] = "stream" }));
+        Assert.Equal(false, (await Do(host, "is-liked", new()))["spotifyLiked"]);
+    }
+
+    [Fact]
     public async Task The_Spotify_page_shows_what_plays_with_cover_progress_controls_volume_device_and_tabs()
     {
         if (OlderRunner) return;   // an older Cuetra draws the plain page
@@ -722,6 +762,14 @@ public sealed class SpotifyModTests : IDisposable
         public volatile string Repeat = "off", Device = "d1", Context = "spotify:playlist:p1";
         public long Progress = 65000;
         public HashSet<string> Liked { get; } = new();
+        /// <summary>More playlists after the usual two, like a streamer with many.</summary>
+        public int MorePlaylists;
+        /// <summary>A song from the streamer's PC is playing: Spotify sends no id and refuses to say if it is liked.</summary>
+        public bool PlayingLocal;
+        const string LocalJson = """
+            {"id":null,"uri":"spotify:local:Koji+Kondo:Super+Mario+Odyssey:Steam+Gardens:224","type":"track","is_local":true,"name":"Steam Gardens","duration_ms":224000,
+             "artists":[{"name":"Koji Kondo","uri":null}],"album":{"name":"Super Mario Odyssey","uri":null,"images":[]},"external_urls":{} }
+            """;
         public string GrantScope = "user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-modify-private playlist-modify-public user-library-read user-library-modify user-follow-read user-follow-modify user-read-recently-played user-top-read";
         static readonly (string Id, string Name, string Type)[] DeviceList = { ("d1", "Desk PC", "Computer"), ("d2", "Bo's Phone", "Smartphone") };
 
@@ -736,7 +784,7 @@ public sealed class SpotifyModTests : IDisposable
                 """;
         }
 
-        static string PlaylistJson(string id, string name) =>
+        string PlaylistJson(string id, string name) =>
             $$"""{"id":"{{id}}","uri":"spotify:playlist:{{id}}","type":"playlist","name":"{{name}}","images":[{"url":"https://i.scdn.co/image/{{id}}"}],"external_urls":{"spotify":"https://open.spotify.com/playlist/{{id}}"},"items":{"total":12} }""";
         public List<string> Commands { get; } = new();
 
@@ -817,7 +865,7 @@ public sealed class SpotifyModTests : IDisposable
                              "shuffle_state":{{(Shuffle ? "true" : "false")}},"repeat_state":"{{Repeat}}",
                              "context":{"type":"{{Context.Split(':')[1]}}","uri":"{{Context}}","external_urls":{"spotify":"https://open.spotify.com/{{Context.Split(':')[1]}}/{{Context.Split(':')[2]}}"} },
                              "device":{"id":"{{device.Id}}","name":"{{device.Name}}","type":"{{device.Type}}","volume_percent":{{Volume}}},
-                             "item":{{TrackJson(_song)}}
+                             "item":{{(PlayingLocal ? LocalJson : TrackJson(_song))}}
                             }
                             """, null);
                     case ("GET", "/v1/me/player/devices"):
@@ -825,7 +873,8 @@ public sealed class SpotifyModTests : IDisposable
                     case ("GET", "/v1/me/player/queue"):
                         return (200, "{\"currently_playing\":" + TrackJson(_song) + ",\"queue\":[" + TrackJson((_song + 1) % _songs.Length) + "," + TrackJson(_song) + "]}", null);
                     case ("GET", "/v1/me/playlists"):
-                        return (200, "{\"items\":[" + PlaylistJson("p1", "Stream vibes") + "," + PlaylistJson("p2", "Chill") + "],\"next\":null}", null);
+                        return (200, "{\"items\":[" + PlaylistJson("p1", "Stream vibes") + "," + PlaylistJson("p2", "Chill")
+                            + string.Concat(Enumerable.Range(1, MorePlaylists).Select(n => "," + PlaylistJson("m" + n, "Mix " + n))) + "],\"next\":null}", null);
                     case ("GET", "/v1/playlists/p1"):
                         return (200, PlaylistJson("p1", "Stream vibes"), null);
                     case ("GET", "/v1/albums/a9"):
@@ -847,6 +896,8 @@ public sealed class SpotifyModTests : IDisposable
                         Commands.Add($"search {type} {query["q"]} {query["limit"]}");
                         return (200, "{\"" + type + "s\":{\"items\":[" + items + "]}}", null);
                     }
+                    case ("GET", "/v1/me/library/contains") when query["uris"]!.StartsWith("spotify:local:"):
+                        return (400, "{\"error\":{\"status\":400,\"message\":\"Invalid Spotify URI: " + query["uris"] + "\"}}", null);
                     case ("GET", "/v1/me/library/contains"):
                         return (200, "[" + (Liked.Contains(query["uris"]!) ? "true" : "false") + "]", null);
                     case ("PUT", "/v1/me/library"):

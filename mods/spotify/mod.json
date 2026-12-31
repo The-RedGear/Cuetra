@@ -2,7 +2,7 @@
   // Spotify: copy this folder into UserData/Mods to use it, then open Modded > Spotify.
   "id": "spotify",
   "name": "Spotify",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "RedGear",
   "description": "Full control of your Spotify from recipes: play any playlist, album, artist or song, the queue, volume, shuffle, repeat, devices, likes and playlists, with triggers when the song, volume or device changes. Sign in once on Modded > Spotify. Controlling playback needs Spotify Premium.",
   "api": 1,

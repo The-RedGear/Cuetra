@@ -1,61 +1,93 @@
-using System.Globalization;
-using System.Windows.Data;
+using System.IO;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace Cuetra.Desktop.Views;
 
 /// <summary>
-/// A picture from a web address, like an album cover on a mod page, decoded at the size it is shown
-/// (the parameter, in px, doubled for sharp screens) instead of its full size, and kept so a list that
-/// redraws reuses it instead of downloading and decoding it again. Downloads run in the background.
+/// A picture from a web address on an Image, like an album cover on a mod page:
+/// <c>views:WebPicture.Address="{Binding Image}" views:WebPicture.Size="40"</c>.
+/// It downloads and decodes in the background, at twice the size shown (sharp on high-DPI screens)
+/// instead of its full size, so a page with many covers never holds up the window. Pictures are kept,
+/// so a list that redraws shows them at once.
 /// </summary>
-public sealed class WebPictureConverter : IValueConverter
+public static class WebPicture
 {
-    const int MostKept = 400;
-    static readonly Dictionary<string, BitmapImage> Kept = new(StringComparer.Ordinal);
-    static readonly LinkedList<string> Order = new();
+    public static readonly DependencyProperty AddressProperty = DependencyProperty.RegisterAttached(
+        "Address", typeof(string), typeof(WebPicture), new PropertyMetadata(null, (d, _) => Load(d)));
+    public static readonly DependencyProperty SizeProperty = DependencyProperty.RegisterAttached(
+        "Size", typeof(int), typeof(WebPicture), new PropertyMetadata(0, (d, _) => Load(d)));
 
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    public static string? GetAddress(DependencyObject o) => (string?)o.GetValue(AddressProperty);
+    public static void SetAddress(DependencyObject o, string? value) => o.SetValue(AddressProperty, value);
+    public static int GetSize(DependencyObject o) => (int)o.GetValue(SizeProperty);
+    public static void SetSize(DependencyObject o, int value) => o.SetValue(SizeProperty, value);
+
+    const int MostKept = 400;
+    static readonly HttpClient Web = new() { Timeout = TimeSpan.FromSeconds(20) };
+    // Touched on the window's thread only.
+    static readonly Dictionary<string, ImageSource> Kept = new(StringComparer.Ordinal);
+    static readonly LinkedList<string> Order = new();
+    static readonly Dictionary<string, Task<ImageSource?>> Loading = new(StringComparer.Ordinal);
+
+    static async void Load(DependencyObject d)
     {
-        if (value is not string address || !Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return null;
-        var size = parameter is string p && int.TryParse(p, NumberStyles.Integer, CultureInfo.InvariantCulture, out var px) && px > 0 ? px * 2 : 0;
-        var key = size + "|" + address;
+        if (d is not Image image) return;
+        var address = GetAddress(image);
+        image.Source = null;
+        if (address is null || !Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return;
+        var px = GetSize(image) * 2;
+        var key = px + "|" + address;
         if (Kept.TryGetValue(key, out var kept))
         {
             Order.Remove(key);
             Order.AddFirst(key);
-            return kept;
+            image.Source = kept;
+            return;
         }
-        try
+        if (!Loading.TryGetValue(key, out var task))
         {
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.UriSource = uri;
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            if (size > 0) image.DecodePixelWidth = size;
-            image.EndInit();
-            // A picture that fails to download is dropped, so the next draw tries again.
-            image.DownloadFailed += (_, _) => Forget(key);
-            image.DecodeFailed += (_, _) => Forget(key);
-            Kept[key] = image;
+            task = Task.Run(() => Fetch(uri, px));
+            Loading[key] = task;
+        }
+        var picture = await task;
+        Loading.Remove(key);
+        // A picture that could not be loaded is not kept, so the next draw tries again.
+        if (picture is null) return;
+        if (!Kept.ContainsKey(key))
+        {
+            Kept[key] = picture;
             Order.AddFirst(key);
             while (Order.Count > MostKept)
             {
                 Kept.Remove(Order.Last!.Value);
                 Order.RemoveLast();
             }
-            return image;
         }
-        catch (Exception e) when (e is NotSupportedException or System.IO.IOException or UriFormatException or ArgumentException)
+        // The row may show another address by now (a list that changed while this loaded).
+        if (GetAddress(image) == address && GetSize(image) * 2 == px) image.Source = picture;
+    }
+
+    static async Task<ImageSource?> Fetch(Uri uri, int px)
+    {
+        try
+        {
+            var bytes = await Web.GetByteArrayAsync(uri);
+            var picture = new BitmapImage();
+            picture.BeginInit();
+            picture.CacheOption = BitmapCacheOption.OnLoad;
+            picture.StreamSource = new MemoryStream(bytes);
+            if (px > 0) picture.DecodePixelWidth = px;
+            picture.EndInit();
+            picture.Freeze();   // decoded here, usable on the window's thread
+            return picture;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or NotSupportedException or IOException or FileFormatException or ArgumentException or InvalidOperationException)
         {
             return null;
         }
     }
-
-    static void Forget(string key)
-    {
-        if (Kept.Remove(key)) Order.Remove(key);
-    }
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 }

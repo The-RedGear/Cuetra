@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Cuetra.Core.Mods;
+using Cuetra.Presentation;
 
 namespace Cuetra.Core.Tests;
 
@@ -69,5 +70,34 @@ public class ModPageBlocksTests
     public void Every_icon_a_mod_may_use_has_a_picture()
     {
         foreach (var name in ModIcons.Names) Assert.NotNull(Cuetra.Presentation.ModIconGlyphs.For(name));
+    }
+
+    [Fact]
+    public void A_long_list_shows_its_first_rows_and_more_on_each_press_and_a_refresh_keeps_them_open()
+    {
+        static ModListBlock Block(int count, string prefix = "Mix ") =>
+            new("Playlists", Enumerable.Range(1, count).Select(n => new ModItem(prefix + n, null, null, null, Array.Empty<ModButton>(), false)).ToList(), "None yet.");
+        static IReadOnlyList<ModItemView> Rows(ModListBlock b) => b.Items.Select(i => new ModItemView(i.Name, i.Subtitle, i.Detail, i.Image, Array.Empty<ModButtonView>(), i.Current)).ToList();
+
+        var list = new ModListView("Playlists", Rows(Block(60)), "None yet.", Rows);
+        Assert.Equal(25, list.Shown.Count);
+        Assert.True(list.HasMore);
+        Assert.Equal("Show 25 more of 35", list.MoreText);
+        list.ShowMore.Execute(null);
+        Assert.Equal(50, list.Shown.Count);
+        Assert.Equal("Show the last 10", list.MoreText);
+
+        // A refresh with new rows keeps 50 open.
+        Assert.True(list.Update(Block(70, "List ")));
+        Assert.Equal(50, list.Shown.Count);
+        Assert.Equal("List 1", list.Shown[0].Name);
+        list.ShowMore.Execute(null);
+        Assert.Equal(70, list.Shown.Count);
+        Assert.False(list.HasMore);
+
+        // A short list shows every row and no button.
+        var small = new ModListView(null, Rows(Block(3)), "None yet.", Rows);
+        Assert.Equal(3, small.Shown.Count);
+        Assert.False(small.HasMore);
     }
 }

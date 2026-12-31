@@ -18822,15 +18822,12 @@
     </DataTemplate>
 
     <!-- A mod's picture: rounded, with a music note while it loads or when there is none -->
-    <!-- Mod page pictures: decoded at the size shown and kept, so redrawn lists stay quick -->
-    <views:WebPictureConverter x:Key="WebPicture" />
-
     <DataTemplate x:Key="ModPicture40">
         <Grid Width="40" Height="40">
             <Border CornerRadius="6" Background="{DynamicResource RowBrush}">
                 <TextBlock Text="&#xE8D6;" Style="{StaticResource Glyph}" FontSize="15" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
             </Border>
-            <Image Source="{Binding Image, Converter={StaticResource WebPicture}, ConverterParameter=40}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
+            <Image views:WebPicture.Size="40" views:WebPicture.Address="{Binding Image}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
                    Visibility="{Binding HasImage, Converter={StaticResource BoolToVisible}}">
                 <Image.Clip><RectangleGeometry Rect="0,0,40,40" RadiusX="6" RadiusY="6" /></Image.Clip>
             </Image>
@@ -18979,7 +18976,7 @@
                             <Border CornerRadius="10" Background="{DynamicResource RowBrush}">
                                 <TextBlock Text="&#xE8D6;" Style="{StaticResource Glyph}" FontSize="40" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
                             </Border>
-                            <Image Source="{Binding Image, Converter={StaticResource WebPicture}, ConverterParameter=148}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
+                            <Image views:WebPicture.Size="148" views:WebPicture.Address="{Binding Image}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
                                    Visibility="{Binding HasImage, Converter={StaticResource BoolToVisible}}">
                                 <Image.Clip><RectangleGeometry Rect="0,0,148,148" RadiusX="10" RadiusY="10" /></Image.Clip>
                             </Image>
@@ -19042,7 +19039,7 @@
             <Border Style="{StaticResource Panel}" Padding="12,6">
                 <StackPanel>
                     <TextBlock Text="{Binding Empty}" Style="{StaticResource RowText}" FontSize="13" Margin="4,8" TextWrapping="Wrap" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />
-                    <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                    <ItemsControl ItemsSource="{Binding Shown}" Focusable="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border x:Name="Row" CornerRadius="6" Padding="4,5" Background="Transparent">
@@ -19081,6 +19078,8 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <Button Style="{StaticResource LinkButton}" Content="{Binding MoreText}" Command="{Binding ShowMore}" HorizontalAlignment="Left" Margin="4,8,0,6"
+                            Visibility="{Binding HasMore, Converter={StaticResource BoolToVisible}}" />
                 </StackPanel>
             </Border>
         </StackPanel>

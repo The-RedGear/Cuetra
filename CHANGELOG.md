@@ -2,6 +2,13 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.43
+
+Not released yet.
+
+- Mod pages open much faster, like the Spotify page: long lists show their first 25 rows with a Show more button, and album and playlist pictures load in the background at the size they show, so the window never waits for them.
+- Spotify mod 1.1.1: the Spotify page no longer breaks while a song from your PC (a local file) is playing. It shows the song with no heart, and Like song and Add to playlist say Spotify cannot do that with files from your PC.
+
 ## 0.1.0-alpha.42
 
 Released 31 December 2026.

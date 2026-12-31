@@ -426,11 +426,14 @@ public sealed class ModPageView : PageViewModel, IPageMenu
         }
     }
 
+    internal IReadOnlyList<ModItemView> Items(ModListBlock l) =>
+        l.Items.Select(i => new ModItemView(i.Name, i.Subtitle, i.Detail, i.Image, i.Buttons.Select(Button).ToList(), i.Current)).ToList();
+
     object Block(ModBlock b) => b switch
     {
         ModMediaBlock m => new ModMediaView(m, this),
         ModTabsBlock t => new ModTabsView(t, this),
-        ModListBlock l => new ModListView(l.Title, l.Items.Select(i => new ModItemView(i.Name, i.Subtitle, i.Detail, i.Image, i.Buttons.Select(Button).ToList(), i.Current)).ToList(), l.Empty),
+        ModListBlock l => new ModListView(l.Title, Items(l), l.Empty, Items),
         ModSearchBlock sb => new ModSearchView(sb, this),
         ModChoiceBlock c => new ModChoiceView(c.Title, c.Choice, this, sends: true),
         ModTextBlock t => new ModTextView(t.Title, t.Text),
@@ -851,10 +854,51 @@ public sealed record ModItemView(string Name, string? Subtitle, string? Detail, 
     public override string ToString() => Name;
 }
 
-public sealed record ModListView(string? Title, IReadOnlyList<ModItemView> Items, string Empty)
+/// <summary>
+/// A list on a mod page. A long one shows its first rows and a Show more button, because every row costs the
+/// window time to build (and to describe to screen readers), and a streamer with 200 playlists should not wait
+/// for all of them. What a refresh brings keeps how many rows are open.
+/// </summary>
+public sealed class ModListView : ObservableObject, ILiveBlock
 {
+    /// <summary>Rows shown at first, and added by each Show more.</summary>
+    public const int Step = 25;
+    readonly Func<ModListBlock, IReadOnlyList<ModItemView>>? _items;
+    int _open = Step;
+
+    public ModListView(string? title, IReadOnlyList<ModItemView> items, string empty, Func<ModListBlock, IReadOnlyList<ModItemView>>? itemsOf = null)
+    {
+        Title = title;
+        Items = items;
+        Empty = empty;
+        _items = itemsOf;
+        ShowMore = new RelayCommand(() => { _open += Step; RaiseRows(); });
+    }
+
+    public string? Title { get; }
+    public string Empty { get; }
     public bool HasTitle => Title is { Length: > 0 };
+    /// <summary>Every row the mod sent.</summary>
+    public IReadOnlyList<ModItemView> Items { get; private set; }
     public bool IsEmpty => Items.Count == 0;
+    /// <summary>The rows on screen.</summary>
+    public IReadOnlyList<ModItemView> Shown => Items.Count <= _open ? Items : Items.Take(_open).ToList();
+    public bool HasMore => Items.Count > _open;
+    public string MoreText => Items.Count - _open <= Step ? $"Show the last {Items.Count - _open}" : $"Show {Step} more of {Items.Count - _open}";
+    public RelayCommand ShowMore { get; }
+
+    void RaiseRows()
+    {
+        Raise(nameof(Items)); Raise(nameof(IsEmpty)); Raise(nameof(Shown)); Raise(nameof(HasMore)); Raise(nameof(MoreText));
+    }
+
+    public bool Update(ModBlock block)
+    {
+        if (_items is null || block is not ModListBlock l || l.Title != Title || l.Empty != Empty) return false;
+        Items = _items(l);
+        RaiseRows();
+        return true;
+    }
 }
 
 /// <summary>A search box on a mod page. What was typed stays through refreshes; Enter or the button sends it.</summary>
