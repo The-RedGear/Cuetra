@@ -6,6 +6,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 Not released yet.
 
+- PNG Tuber: the page menu has Delete this avatar..., so an avatar can be deleted without digging through the Avatar panel.
 - Step settings: typing in a dropdown that already has a pick, like a Scene, now replaces the pick and shows only the names that match.
 - OBS steps: once a scene is picked, like in Source visibility, the Source list shows only what is in that scene.
 - OBS filter steps: with a %variable% source, the Filter box now says to type the filter's name, instead of saying the source has no filters.

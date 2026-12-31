@@ -500,6 +500,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         MenuEntry.Do("Add an avatar", () => AddAvatar.Execute(null), Glyphs.Add),
         MenuEntry.Do("Open a pack", () => OpenPack.Execute(null), Glyphs.Folder),
         MenuEntry.Do("Export this avatar as a pack", () => ExportPack.Execute(null), Glyphs.Copy),
+        MenuEntry.Do("Delete this avatar...", () => { if (DeleteAvatar.CanExecute(null)) DeleteAvatar.Execute(null); else Message = $"{Tuber.Avatar.Name} is your only avatar, so it stays. Add another first."; }, Glyphs.Delete),
         MenuEntry.Do(Tuber.Avatar.IsParts ? "Switch to Simple" : "Switch to Parts", () => (Tuber.Avatar.IsParts ? UseSimple : UseParts).Execute(null), Glyphs.Puzzle),
         MenuEntry.Separator,
         MenuEntry.Do("Copy the data address for your own page", () => CopyJsonUrl.Execute(null), Glyphs.Copy),

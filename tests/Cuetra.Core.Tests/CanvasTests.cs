@@ -1289,4 +1289,36 @@ public class CanvasTests
             Assert.Null(odd.Layers.Single(l => l.Kind == CanvasKinds.Widget).Widget);
         }
     }
+    [Fact]
+    public async Task New_canvas_opens_the_editor_after_coming_back_from_the_png_tuber()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = shell.Canvases;
+            page.OpenPngTuber();
+            Assert.True(page.IsEditorOpen);
+            page.Back.Execute(null);
+            Assert.True(page.IsList);
+            page.ShowCanvases = true;
+            Assert.True(page.HasNone);
+            page.NewCanvas.Execute(null);
+            Assert.Null(page.Message);
+            Assert.True(page.IsEditing);
+            Assert.False(page.IsList);
+            Assert.False(page.IsWidget);
+            page.CanvasName = "TEST";
+            page.Back.Execute(null);
+            Assert.True(page.IsList);
+            Assert.False(page.HasNone);
+            Assert.Equal("TEST", Assert.Single(page.Canvases).Name);
+            // Going to the PNG Tuber and back again keeps the list right.
+            page.Canvases[0].Open.Execute(null);
+            page.OpenPngTuber();
+            page.Back.Execute(null);
+            page.ShowCanvases = true;
+            Assert.False(page.HasNone);
+            Assert.Single(page.Canvases);
+        }
+    }
 }

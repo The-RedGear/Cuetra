@@ -427,6 +427,15 @@ public class PngTuberAvatarsTests
             page.DeleteAvatar.Execute(null);
             Assert.Equal(2, all.Count);
             Assert.Equal(2, page.AvatarTiles.Count);
+
+            // The page menu deletes too; the last avatar stays, and it says why.
+            var delete = ((IPageMenu)page).PageMenu().Single(m => m.Header == "Delete this avatar...");
+            ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
+            delete.Command!.Execute(null);
+            Assert.Equal(1, all.Count);
+            ((IPageMenu)page).PageMenu().Single(m => m.Header == "Delete this avatar...").Command!.Execute(null);
+            Assert.Equal(1, all.Count);
+            Assert.Contains("is your only avatar", page.Message);
         }
     }
 
