@@ -193,7 +193,7 @@ public class PresentationTests
             Assert.IsType<RewardsModesPage>(shell.Find("Modes").Page);
             Assert.IsType<RewardsTagsPage>(shell.Find("Tags").Page);
             Assert.Equal(new[] { "Spam filter", "Word filter" }, Pages("Moderation"));
-            Assert.Equal(new[] { "Workspace", "Themes", "Chat overlay", "Credits", "PNG Tuber" }, Pages("Overlays"));
+            Assert.Equal(new[] { "Canvases", "Workspace", "Themes", "Chat overlay", "Credits", "PNG Tuber" }, Pages("Overlays"));
             Assert.Equal(new[] { "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "StreamElements", "Streamlabs tips", "Discord", "Lumia and IFTTT", "VTube Studio", "Voice services", "AI services", "AI apps" }, Pages("Connections"));
             Assert.Equal(new[] { "Webhooks", "WebSocket server", "HTTP server", "UDP server", "Custom WebSockets", "Console" }, Pages("Dev tools"));
             Assert.Equal(new[] { "Settings", "Chat settings", "About" }, Pages("Settings"));

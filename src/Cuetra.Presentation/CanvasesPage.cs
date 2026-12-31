@@ -11,7 +11,7 @@ namespace Cuetra.Presentation;
 /// handles over it) and the inspector. Every change is saved as you make it, and browser sources showing
 /// the canvas follow within half a second.
 /// </summary>
-public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
+public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews, IPageMenu
 {
     readonly CanvasStore _store;
     readonly IShellServices _ui;
@@ -104,6 +104,21 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         foreach (var c in _store.All) Canvases.Add(new CanvasCard(this, c, UrlOf(c.Id)));
         Raise(nameof(HasNone));
     }
+
+    public IReadOnlyList<MenuEntry> PageMenu() => IsEditing
+        ? new[]
+        {
+            MenuEntry.Do("Copy the browser source address", () => CopyUrl.Execute(null), Glyphs.Copy),
+            MenuEntry.Do("Open in your browser", () => OpenInBrowser.Execute(null), Glyphs.Globe),
+            MenuEntry.Do("Open this canvas's files", () => _ui.OpenFolder(_store.FolderOf(Canvas!.Id)), Glyphs.Folder),
+            MenuEntry.Separator,
+            MenuEntry.Do("Back to all canvases", () => Back.Execute(null), Glyphs.List),
+        }
+        : new[]
+        {
+            MenuEntry.Do("New canvas", () => NewCanvas.Execute(null), Glyphs.Add),
+            MenuEntry.Do("Open the canvases folder", () => _ui.OpenFolder(_store.Folder), Glyphs.Folder),
+        };
 
     /// <summary>For the UI audit: the editor with each kind of layer picked, on the first canvas.</summary>
     public IEnumerable<(string Name, Action Show)> AuditViews()

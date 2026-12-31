@@ -369,6 +369,7 @@ public static class Glyphs
     public const string Broadcast = "\uE95A";
     public const string Monitor = "\uE7F4";
     public const string Gamepad = "\uE7FC";
+    public const string Layers = "\uE81E";      // stacked layers: Canvases, the overlay editor
     public const string Lightbulb = "\uE82F";
     public const string Network = "\uF22C";
     public const string Sliders = "\uE9E9";
@@ -516,7 +517,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         Overlays = new OverlaysWorkspace(session, ui);
         var overlayNode = new NavNode("Workspace", Glyphs.Overlay, Overlays);
         Canvases = new CanvasesPage(session, ui);
-        var canvasesNode = new NavNode("Canvases", Glyphs.Overlay, Canvases);
+        var canvasesNode = new NavNode("Canvases", Glyphs.Layers, Canvases);
         var overlayThemesNode = new NavNode("Themes", Glyphs.Color, new OverlayThemesPage(session, ui));
         var firstWordsNode = new NavNode("First Words", Glyphs.Smile, FirstWords);
         var quotesNode = new NavNode("Quotes", Glyphs.Quote, new QuotesPage(session, ui));
