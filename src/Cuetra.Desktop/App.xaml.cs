@@ -152,6 +152,12 @@ public partial class App : Application
             await Views.UiAudit.LooksAsync(shell, _session, _services, looksAudit);
             return;
         }
+        // --ui-audit-speed folder: times how long each page takes to open, twice. With --ui-audit-page, only those pages.
+        if (ArgValue(e.Args, "--ui-audit-speed") is { } speedAudit)
+        {
+            await Views.SpeedAudit.RunAsync(shell, speedAudit, ArgValue(e.Args, "--ui-audit-page"));
+            return;
+        }
         // --ui-audit-glide folder: clicks sidebar pages with motion on and checks the chosen mark on every frame.
         if (ArgValue(e.Args, "--ui-audit-glide") is { } glideAudit)
         {

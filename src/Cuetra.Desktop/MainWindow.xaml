@@ -563,7 +563,7 @@
                     </Button>
                 </Border>
 
-                <ContentControl Grid.Row="1" Content="{Binding Current}" Focusable="False" views:PageTransition.Enabled="True" views:RowMenu.Page="True" />
+                <views:PageHost Grid.Row="1" Content="{Binding Current}" views:PageTransition.Enabled="True" views:RowMenu.Page="True" />
 
                 <!-- The speech player, like Yaploq's. Always on the Voice pages; elsewhere only while something is said, waiting or paused. -->
                 <Border Grid.Row="2" DataContext="{Binding Player}" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"

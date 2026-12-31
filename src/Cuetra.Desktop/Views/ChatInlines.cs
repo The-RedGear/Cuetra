@@ -80,6 +80,10 @@ public static class ChatInlines
     static readonly DependencyProperty ThemedProperty = DependencyProperty.RegisterAttached(
         "Themed", typeof(bool), typeof(ChatInlines), new PropertyMetadata(false));
 
+    /// <summary>The theme a line was drawn for, so a kept page that comes back after a theme switch redraws it.</summary>
+    static readonly DependencyProperty DrawnDarkProperty = DependencyProperty.RegisterAttached(
+        "DrawnDark", typeof(bool?), typeof(ChatInlines), new PropertyMetadata(null));
+
     /// <summary>
     /// A text color from a hex value, made readable on the current theme: views:ChatInlines.Readable="#4CC38A".
     /// Used for highlight tags, whose color you pick on Chat settings.
@@ -143,7 +147,11 @@ public static class ChatInlines
         {
             // Name colors are fitted to the page color, so a theme switch redraws the line.
             Action redraw = () => { if (GetLine(block) is { } l) Build(block, l); };
-            block.Loaded += (_, _) => App.ThemeChanged += redraw;
+            block.Loaded += (_, _) =>
+            {
+                App.ThemeChanged += redraw;
+                if (block.GetValue(DrawnDarkProperty) is bool dark && dark != App.IsDark) redraw();
+            };
             block.Unloaded += (_, _) => App.ThemeChanged -= redraw;
             if (block.IsLoaded) App.ThemeChanged += redraw;
             block.SetValue(ThemedProperty, true);
@@ -155,6 +163,7 @@ public static class ChatInlines
 
     static void Build(TextBlock block, ChatLine line)
     {
+        block.SetValue(DrawnDarkProperty, App.IsDark);
         AnimatedImage.Enabled = line.Look.AnimateEmotes;
         block.Inlines.Clear();
         var card = GetWhen(block);

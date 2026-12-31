@@ -10313,7 +10313,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </Border>
-            <ContentControl Content="{Binding Current}" Focusable="False" views:PageTransition.Enabled="True" views:RowMenu.Page="True" />
+            <views:PageHost Content="{Binding Current}" views:PageTransition.Enabled="True" views:RowMenu.Page="True" />
         </DockPanel>
     </DataTemplate>
 
@@ -18740,12 +18740,15 @@
     </DataTemplate>
 
     <!-- A mod's picture: rounded, with a music note while it loads or when there is none -->
+    <!-- Mod page pictures: decoded at the size shown and kept, so redrawn lists stay quick -->
+    <views:WebPictureConverter x:Key="WebPicture" />
+
     <DataTemplate x:Key="ModPicture40">
         <Grid Width="40" Height="40">
             <Border CornerRadius="6" Background="{DynamicResource RowBrush}">
                 <TextBlock Text="&#xE8D6;" Style="{StaticResource Glyph}" FontSize="15" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
             </Border>
-            <Image Source="{Binding Image, TargetNullValue={x:Null}}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
+            <Image Source="{Binding Image, Converter={StaticResource WebPicture}, ConverterParameter=40}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
                    Visibility="{Binding HasImage, Converter={StaticResource BoolToVisible}}">
                 <Image.Clip><RectangleGeometry Rect="0,0,40,40" RadiusX="6" RadiusY="6" /></Image.Clip>
             </Image>
@@ -18894,7 +18897,7 @@
                             <Border CornerRadius="10" Background="{DynamicResource RowBrush}">
                                 <TextBlock Text="&#xE8D6;" Style="{StaticResource Glyph}" FontSize="40" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
                             </Border>
-                            <Image Source="{Binding Image, TargetNullValue={x:Null}}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
+                            <Image Source="{Binding Image, Converter={StaticResource WebPicture}, ConverterParameter=148}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
                                    Visibility="{Binding HasImage, Converter={StaticResource BoolToVisible}}">
                                 <Image.Clip><RectangleGeometry Rect="0,0,148,148" RadiusX="10" RadiusY="10" /></Image.Clip>
                             </Image>

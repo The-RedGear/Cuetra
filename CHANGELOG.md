@@ -6,6 +6,8 @@ Every update, newest first. The next update's section is filled in as work lands
 
 Not released yet.
 
+- Pages open faster: the last 12 pages you opened are kept ready, so clicking back to one is up to 10 times quicker, and it keeps your scroll place.
+- Mod pages with pictures, like the Spotify page, are quicker: album and playlist pictures load at the size they show and are kept, so lists that change no longer download every picture again.
 - PNG Tuber: the page menu has Delete this avatar..., so an avatar can be deleted without digging through the Avatar panel.
 - Step settings: typing in a dropdown that already has a pick, like a Scene, now replaces the pick and shows only the names that match.
 - OBS steps: once a scene is picked, like in Source visibility, the Source list shows only what is in that scene.
