@@ -18,7 +18,8 @@ public sealed partial class PngTuberPage
     PngPart? _picked;
     readonly HashSet<string> _stageHidden = new(StringComparer.OrdinalIgnoreCase);
     Grab _grab;
-    (double X, double Y) _from;
+    (double X, double Y) _from, _press;
+    (double X, double Y)? _pressPivot;
     double _startScale, _startTurn, _startDistance, _startAngle;
     double _zoom = 1;
     bool _customCanvas;
@@ -217,17 +218,43 @@ public sealed partial class PngTuberPage
     public string PartName
     {
         get => Part.Name;
-        set
-        {
-            var name = (value ?? "").Trim();
-            if (name.Length == 0 || name == Part.Name) return;
-            if (Tuber.Avatar.FindPart(name) is { } other && other != Part) { Message = $"There is already a part called {name}."; Raise(); return; }
-            Part.Name = name;
-            Tuber.Save();
-            RebuildParts();
-            RaisePart();
-        }
+        set { RenamePart(Part, value); Raise(); }
     }
+
+    /// <summary>Renames a part and saves. A name another part has, or an empty one, keeps the old name.</summary>
+    public bool RenamePart(PngPart part, string? value)
+    {
+        var name = (value ?? "").Trim();
+        if (name.Length == 0 || name == part.Name) return false;
+        if (Tuber.Avatar.FindPart(name) is { } other && other != part) { Message = $"There is already a part called {name}."; return false; }
+        part.Name = name;
+        Tuber.Save();
+        RebuildParts();
+        RaisePart();
+        return true;
+    }
+
+    string? _renaming;
+
+    /// <summary>Double-click or F2 on a part in the list: its name turns into a box right there.</summary>
+    public void StartRename(PngPart part)
+    {
+        if (!PngAvatar.Within(part, part) || Tuber.Avatar.FindPart(part.Id) != part) return;
+        _picked = part;
+        _renaming = part.Id;
+        RebuildParts();
+        RaisePart();
+    }
+
+    /// <summary>Enter or leaving the box keeps the new name (null: Esc, keep the old one).</summary>
+    public void FinishRename(PngPart part, string? name)
+    {
+        if (_renaming != part.Id) return;
+        _renaming = null;
+        if (name is null || !RenamePart(part, name)) RebuildParts();
+    }
+
+    internal bool IsRenaming(PngPart part) => _renaming == part.Id;
 
     /// <summary>"Use Normal's": what the part shows in an expression with no pictures of its own.</summary>
     public string UseFirstText => $"Use {Tuber.Avatar.Default().Name}'s";
@@ -261,7 +288,7 @@ public sealed partial class PngTuberPage
     public double Turn
     {
         get => Math.Round(Part.Rotation);
-        set { Part.Rotation = Math.Round(Math.Clamp(value, -180, 180), 1); RaisePlace(); SaveSoon(); }
+        set { Part.Rotation = Math.Round(Math.Clamp(value, -180, 180), 1); RaisePlace(); Raise(nameof(SimpleMotion)); SaveSoon(); }
     }
 
     public string TurnText => Math.Round(Part.Rotation).ToString(CultureInfo.InvariantCulture) + "°";
@@ -269,13 +296,13 @@ public sealed partial class PngTuberPage
     public bool FlipX
     {
         get => Part.FlipX;
-        set { Part.FlipX = value; Tuber.Save(); Raise(); RefreshStage(); }
+        set { Part.FlipX = value; Tuber.Save(); Raise(); Raise(nameof(SimpleMotion)); RefreshStage(); }
     }
 
     public bool FlipY
     {
         get => Part.FlipY;
-        set { Part.FlipY = value; Tuber.Save(); Raise(); RefreshStage(); }
+        set { Part.FlipY = value; Tuber.Save(); Raise(); Raise(nameof(SimpleMotion)); RefreshStage(); }
     }
 
     /// <summary>"Nothing", then every part this one could move with: not itself, nor a part inside it.</summary>
@@ -442,7 +469,7 @@ public sealed partial class PngTuberPage
     public double StageZoom
     {
         get => _zoom;
-        set { if (Math.Abs(value - _zoom) < 0.001 || value <= 0) return; _zoom = value; Raise(); Raise(nameof(StageLine)); RefreshStage(); }
+        set { if (Math.Abs(value - _zoom) < 0.001 || value <= 0) return; _zoom = value; Raise(); Raise(nameof(StageLine)); Raise(nameof(GridLine)); RefreshStage(); }
     }
 
     public double StageLine => 1.5 * _zoom;
@@ -563,6 +590,8 @@ public sealed partial class PngTuberPage
     {
         _grab = Grab.None;
         _from = (x, y);
+        _press = (x, y);
+        _pressPivot = null;
         if (!IsParts) { _grab = Grab.Move; BeginKeyEdit(); return true; }
         var a = Tuber.Avatar;
         var pivot = PngPlace.Pivot(a, Part, _poses);
@@ -606,6 +635,14 @@ public sealed partial class PngTuberPage
         var a = Tuber.Avatar;
         switch (_grab)
         {
+            case Grab.Move when Snap:
+            {
+                // The turning point lands on the grid: where the drag would put it, rounded.
+                _pressPivot ??= PivotNow();
+                var (px, py) = PivotNow();
+                MovePart(SnapTo(_pressPivot.Value.X + x - _press.X) - px, SnapTo(_pressPivot.Value.Y + y - _press.Y) - py);
+                break;
+            }
             case Grab.Move:
                 MovePart(x - _from.X, y - _from.Y);
                 break;
@@ -620,6 +657,7 @@ public sealed partial class PngTuberPage
             case Grab.Turn:
             {
                 var turn = _startTurn + Angle(PngPlace.Pivot(a, Part, _poses), (x, y)) - _startAngle;
+                if (Snap) turn = Math.Round(turn / 15) * 15;
                 turn = ((turn + 180) % 360 + 360) % 360 - 180;
                 Part.Rotation = Math.Round(turn, 1);
                 _dirty = true;
@@ -652,12 +690,22 @@ public sealed class PngPartRow
         var count = part.Library().Count();
         PictureTag = !part.IsGroup && count > 1 ? count.ToString(CultureInfo.InvariantCulture) : "";
         Pick = new RelayCommand(() => page.PickPart(part));
+        IsRenaming = page.IsRenaming(part);
+        Rename = new RelayCommand(() => page.StartRename(part));
+        _page = page;
         ToggleEye = new RelayCommand(() => page.ToggleStageHidden(part));
         MoveUp = new RelayCommand(() => page.NudgePart(part, up: true));
         MoveDown = new RelayCommand(() => page.NudgePart(part, up: false));
     }
 
     public PngPart Part { get; }
+    readonly PngTuberPage _page;
+    /// <summary>The name shows as a box to type a new one in.</summary>
+    public bool IsRenaming { get; }
+    /// <summary>Puts the name box over the name: past the indent and the picture.</summary>
+    public string RenameMargin => $"{6 + Indent + 36},0,40,0";
+    public RelayCommand Rename { get; }
+    public void FinishRename(string? name) => _page.FinishRename(Part, name);
     public string Name => Part.Name;
     public bool IsGroup => Part.IsGroup;
     public double Indent { get; }

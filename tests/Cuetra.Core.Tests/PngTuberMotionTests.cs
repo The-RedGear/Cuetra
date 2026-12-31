@@ -213,7 +213,7 @@ public class PngTuberMotionTests
         Assert.True(r.Success, r.Error);
         Assert.Same(nod, t.PlayingMove);
         var m = t.Avatar.Main().Motion;
-        Assert.Equal(("sway", "hop", 50, 1.5), (m.Idle, m.Talk, m.Strength, m.Speed));   // the hop setting is the talk motion now
+        Assert.Equal(("sway", "squash, hop", 50, 1.5), (m.Idle, m.Talk, m.Strength, m.Speed));   // the Hop setting adds hop beside the other talking motions
         Assert.False(t.Avatar.Blink.On);
         Assert.Equal(6, t.Avatar.Blink.EverySeconds);
         var log = string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));

@@ -109,14 +109,26 @@ public sealed partial class PngTuberPage
         Raise(nameof(IdleChoices)); Raise(nameof(TalkChoices));
     }
 
-    internal string MotionOf(bool idle) => idle ? Part.Motion.Idle : Part.Motion.Talk;
+    internal bool HasMotion(bool idle, string kind)
+    {
+        var list = idle ? Part.Motion.Idle : Part.Motion.Talk;
+        return kind == "none" ? PngPartMotion.Kinds(list).Count == 0 : PngPartMotion.Has(list, kind);
+    }
 
-    internal void SetMotion(bool idle, string kind)
+    /// <summary>Ticks a motion on or off: several can run at once. None takes them all off.</summary>
+    internal void SetMotion(bool idle, string kind, bool on)
     {
         var m = Part.Motion;
-        if ((idle ? m.Idle : m.Talk) == kind) return;
-        if (idle) m.Idle = kind; else m.Talk = kind;
+        var order = idle ? PngAnimate.IdleKinds : PngAnimate.TalkKinds;
+        var kinds = PngPartMotion.Kinds(idle ? m.Idle : m.Talk).ToList();
+        if (kind == "none") { if (!on) return; kinds.Clear(); }
+        else if (on) kinds.Add(kind);
+        else kinds.Remove(kind);
+        var list = PngPartMotion.Join(kinds, order);
+        if (list == (idle ? m.Idle : m.Talk)) { RebuildMotionChoices(); return; }
+        if (idle) m.Idle = list; else m.Talk = list;
         Tuber.Save();
+        RebuildMotionChoices();
         RebuildParts();
     }
 
@@ -399,11 +411,21 @@ public sealed partial class PngTuberPage
     // ------------------------------------------------------------------ the moving stage
 
     /// <summary>The whole avatar's motion in Simple, around the picture's middle.</summary>
-    public Affine SimpleMotion => !IsParts && _poses.TryGetValue(Tuber.Avatar.Main().Id, out var q)
-        ? Affine.Size(q.Sx, q.Sy) * Affine.Turn(q.Turn) * Affine.Move(q.Dx, q.Dy)
-        : Affine.Identity;
+    public Affine SimpleMotion
+    {
+        get
+        {
+            if (IsParts) return Affine.Identity;
+            // Its own flip and turn first, as the browser source does, then the motion.
+            var main = Tuber.Avatar.Main();
+            var flip = Affine.Size(main.FlipX ? -1 : 1, main.FlipY ? -1 : 1);
+            return _poses.TryGetValue(main.Id, out var q)
+                ? flip * Affine.Size(q.Sx, q.Sy) * Affine.Turn(main.Rotation + q.Turn) * Affine.Move(q.Dx, q.Dy)
+                : flip * Affine.Turn(main.Rotation);
+        }
+    }
 
-    void StartFrames() => _frames ??= _ui.Every(TimeSpan.FromMilliseconds(33), () => Animate(Environment.TickCount64 / 1000.0));
+    void StartFrames() => _frames ??= _ui.Every(TimeSpan.FromMilliseconds(FrameMs), () => Animate(Environment.TickCount64 / 1000.0));
 
     void StopFrames()
     {
@@ -456,7 +478,7 @@ public sealed partial class PngTuberPage
         var blinkChanged = blinked != Blinking;
 
         if (_grab != Grab.None && !force) { if (blinkChanged) RefreshStage(); return; }
-        var moving = move is not null || (_motionPreview && Tuber.Avatar.AllParts().Any(x => x.Part.Springy || x.Part.Motion.Idle != "none" || x.Part.Motion.Talk != "none"));
+        var moving = move is not null || (_motionPreview && Tuber.Avatar.AllParts().Any(x => x.Part.Springy || PngPartMotion.Kinds(x.Part.Motion.Idle).Count > 0 || PngPartMotion.Kinds(x.Part.Motion.Talk).Count > 0));
         if (!moving && !_hadPoses && !blinkChanged && !force) return;
         _poses = PngAnimate.Poses(Tuber.Avatar, now, _talk, now - _talkStart, move, t, _springs, dt, _motionPreview, _keyPart?.Id);
         _hadPoses = _poses.Count > 0;
@@ -467,8 +489,8 @@ public sealed partial class PngTuberPage
     /// <summary>A short tag for the parts list: what the part does.</summary>
     internal string MotionTag(PngPart p) =>
         p.Springy ? "Springy"
-        : p.Motion.Idle != "none" ? Capital(p.Motion.Idle)
-        : p.Motion.Talk != "none" ? Capital(p.Motion.Talk)
+        : PngPartMotion.Kinds(p.Motion.Idle) is { Count: > 0 } idle ? string.Join(", ", idle.Select(Capital))
+        : PngPartMotion.Kinds(p.Motion.Talk) is { Count: > 0 } talk ? string.Join(", ", talk.Select(Capital))
         : Tuber.Avatar.Moves.Any(m => m.LaneOf(p.Id) is { Keys.Count: > 0 }) ? "Move"
         : p.Variants.Any(v => v.When == PngTuberService.Blink) ? "Blinks"
         : "";
@@ -484,8 +506,8 @@ public sealed class PngMotionChoice(PngTuberPage page, string kind, bool idle)
     public string Group => idle ? "PngIdle" : "PngTalk";
     public bool IsChecked
     {
-        get => page.MotionOf(idle) == Kind;
-        set { if (value) page.SetMotion(idle, Kind); }
+        get => page.HasMotion(idle, Kind);
+        set => page.SetMotion(idle, Kind, value);
     }
 }
 

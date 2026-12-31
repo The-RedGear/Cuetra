@@ -245,8 +245,24 @@ public sealed class PngBlink
 /// <summary>A part's motion: idle (none, breathe, float, sway) and talking (none, bounce, shake, squash, tilt, hop).</summary>
 public sealed class PngPartMotion
 {
+    /// <summary>The idle motions, comma separated, like "float, sway". "none" or empty for none.</summary>
     public string Idle { get; set; } = "none";
+    /// <summary>The talking motions, comma separated, like "squash, tilt". "none" or empty for none.</summary>
     public string Talk { get; set; } = "none";
+
+    /// <summary>The motions in a list like "squash, tilt", without "none".</summary>
+    public static IReadOnlyList<string> Kinds(string? list) => (list ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(k => k.ToLowerInvariant()).Where(k => k != "none").Distinct().ToList();
+
+    /// <summary>Motions back into a list, in the order <paramref name="order"/> gives them. "none" when there are none.</summary>
+    public static string Join(IEnumerable<string> kinds, IReadOnlyList<string> order)
+    {
+        var set = kinds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var list = order.Where(set.Contains).ToList();
+        return list.Count == 0 ? "none" : string.Join(", ", list);
+    }
+
+    public static bool Has(string? list, string kind) => Kinds(list).Contains(kind, StringComparer.OrdinalIgnoreCase);
     /// <summary>Percent, 0 to 200.</summary>
     public int Strength { get; set; } = 40;
     /// <summary>1 is normal, 0.25 to 3.</summary>

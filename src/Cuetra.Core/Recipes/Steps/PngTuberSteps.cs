@@ -69,8 +69,8 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
         new("pngtuber.move-stop", "PNG Tuber", "Stop PNG Tuber move", "Stops the move playing now, if any. Sets %pngMove% to the one it stopped.", []),
         new("pngtuber.motion", "PNG Tuber", "Set PNG Tuber motion", "Changes how a part moves while idle or while talking, and saves. Empty boxes stay as they are. Sets %pngIdleMotion% and %pngTalkMotion%.", [
             new("part", "Part", ArgKind.Text, false, "Like Hair. Empty: the whole avatar in Simple, the top part in Parts.", ""),
-            new("idle", "While idle", ArgKind.Text, false, "none, breathe, float or sway. Variables work.", ""),
-            new("talk", "While talking", ArgKind.Text, false, "none, bounce, shake, squash, tilt or hop.", ""),
+            new("idle", "While idle", ArgKind.Text, false, "none, breathe, float or sway. Several with commas, like float, sway. Variables work.", ""),
+            new("talk", "While talking", ArgKind.Text, false, "none, bounce, shake, squash, tilt or hop. Several with commas, like squash, tilt.", ""),
             new("strength", "Strength", ArgKind.Text, false, "Percent, 0 to 200. Start with + or - to change it.", ""),
             new("speed", "Speed", ArgKind.Text, false, "1 is normal, 0.25 to 3.", "")]),
         new("pngtuber.blink", "PNG Tuber", "Blink PNG Tuber", "Blinks now, or turns blinking on or off and saves. Only parts with a Blink picture blink. Sets %pngBlink%.", [
@@ -322,8 +322,14 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
                 var part = name.Length == 0 ? t.Avatar.Main() : Part(t, name);
                 string Box(string n) => (ctx.OptionalArg(step, n) ?? "").Trim().ToLowerInvariant();
                 var (idle, talk, strength, speed) = (Box("idle"), Box("talk"), Box("strength"), Box("speed"));
-                if (idle.Length > 0 && !PngAnimate.IdleKinds.Contains(idle)) throw new StepException($"{info.Title}: While idle takes {string.Join(", ", PngAnimate.IdleKinds)}, not \"{idle}\".");
-                if (talk.Length > 0 && !PngAnimate.TalkKinds.Contains(talk)) throw new StepException($"{info.Title}: While talking takes {string.Join(", ", PngAnimate.TalkKinds)}, not \"{talk}\".");
+                string Check(string box, string[] kinds, string label)
+                {
+                    if (box.Length == 0) return "";
+                    var bad = PngPartMotion.Kinds(box).FirstOrDefault(k => !kinds.Contains(k));
+                    if (bad is not null) throw new StepException($"{info.Title}: {label} takes {string.Join(", ", kinds)}, not \"{bad}\".");
+                    return PngPartMotion.Join(PngPartMotion.Kinds(box), kinds);
+                }
+                (idle, talk) = (Check(idle, PngAnimate.IdleKinds, "While idle"), Check(talk, PngAnimate.TalkKinds, "While talking"));
                 var m = part.Motion;
                 var ni = idle.Length > 0 ? idle : m.Idle;
                 var nt = talk.Length > 0 ? talk : m.Talk;
@@ -551,8 +557,9 @@ internal sealed class PngTuberSteps(StepInfo info, PngTuberAvatars? tubers, Voic
             }
             // Hop is the top part's talk motion now; hop height is its strength (30 pixels at 100%).
             case "hop":
-                if (Switch(value, part.Motion.Talk == "hop", "Hop")) part.Motion.Talk = "hop";
-                else if (part.Motion.Talk == "hop") part.Motion.Talk = "none";
+                var talks = PngPartMotion.Kinds(part.Motion.Talk).Where(k => k != "hop").ToList();
+                if (Switch(value, PngPartMotion.Has(part.Motion.Talk, "hop"), "Hop")) talks.Add("hop");
+                part.Motion.Talk = PngPartMotion.Join(talks, PngAnimate.TalkKinds);
                 break;
             case "hop height": part.Motion.Strength = (int)Math.Round(Number(value, part.Motion.Strength * 0.3, "Hop height", 0, 60) / 0.3); break;
             case "blink": a.Blink.On = Switch(value, a.Blink.On, "Blink"); break;

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -38,6 +39,35 @@ public static class PngTuberViews
     static readonly DependencyProperty PressProperty = DependencyProperty.RegisterAttached(
         "Press", typeof(Point?), typeof(PngTuberViews), new PropertyMetadata(null));
 
+    /// <summary>The name box of a part being renamed: takes the focus with the name selected, Enter keeps it, Esc puts the old one back.</summary>
+    public static readonly DependencyProperty RenameBoxProperty = DependencyProperty.RegisterAttached(
+        "RenameBox", typeof(bool), typeof(PngTuberViews), new PropertyMetadata(false, OnRenameBox));
+    public static bool GetRenameBox(DependencyObject d) => (bool)d.GetValue(RenameBoxProperty);
+    public static void SetRenameBox(DependencyObject d, bool value) => d.SetValue(RenameBoxProperty, value);
+
+    static void OnRenameBox(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not TextBox box || e.NewValue is not true) return;
+        var done = false;
+        void Finish(string? name)
+        {
+            if (done || box.DataContext is not PngPartRow row) return;
+            done = true;
+            row.FinishRename(name);
+        }
+        box.Loaded += (_, _) =>
+        {
+            if (box.DataContext is not PngPartRow { IsRenaming: true }) return;
+            box.Dispatcher.BeginInvoke(() => { box.Focus(); Keyboard.Focus(box); box.SelectAll(); }, System.Windows.Threading.DispatcherPriority.Input);
+        };
+        box.KeyDown += (_, a) =>
+        {
+            if (a.Key == Key.Enter) { Finish(box.Text); a.Handled = true; }
+            else if (a.Key == Key.Escape) { Finish(null); a.Handled = true; }
+        };
+        box.LostKeyboardFocus += (_, _) => { if (box.IsVisible) Finish(box.Text); };
+    }
+
     /// <summary>The page above an element whose DataContext is a row or a picture, not the page.</summary>
     static PngTuberPage? PageAbove(DependencyObject d)
     {
@@ -59,7 +89,16 @@ public static class PngTuberViews
     {
         if (d is not FrameworkElement f || e.NewValue is not true) return;
         f.AllowDrop = true;
-        f.PreviewMouseLeftButtonDown += (_, a) => f.SetValue(PressProperty, a.GetPosition(f));
+        f.PreviewMouseLeftButtonDown += (_, a) =>
+        {
+            f.SetValue(PressProperty, a.GetPosition(f));
+            if (a.ClickCount == 2 && f.DataContext is PngPartRow { IsRenaming: false } row && a.OriginalSource is not TextBox)
+            {
+                f.SetValue(PressProperty, null);
+                row.Rename.Execute(null);
+                a.Handled = true;
+            }
+        };
         f.PreviewMouseLeftButtonUp += (_, _) => f.SetValue(PressProperty, null);
         f.PreviewMouseMove += (_, a) =>
         {
@@ -120,6 +159,28 @@ public static class PngTuberViews
     public static readonly DependencyProperty StageProperty = DependencyProperty.RegisterAttached(
         "Stage", typeof(bool), typeof(PngTuberViews), new PropertyMetadata(false, OnStage));
     public static bool GetStage(DependencyObject d) => (bool)d.GetValue(StageProperty);
+
+    /// <summary>On the page's root: its keys (undo, flip, turn, snap...) go to the page, never while you type in a box.</summary>
+    public static readonly DependencyProperty KeysProperty = DependencyProperty.RegisterAttached(
+        "Keys", typeof(bool), typeof(PngTuberViews), new PropertyMetadata(false, OnKeys));
+    public static bool GetKeys(DependencyObject d) => (bool)d.GetValue(KeysProperty);
+    public static void SetKeys(DependencyObject d, bool value) => d.SetValue(KeysProperty, value);
+
+    static void OnKeys(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement f || e.NewValue is not true) return;
+        f.KeyDown += (s, a) =>
+        {
+            if (a.Handled || PageOf(f) is not { } page) return;
+            var focused = Keyboard.FocusedElement as DependencyObject;
+            if (focused is not null && EditKeysHost.IsTyping(focused)) return;
+            var key = a.Key == Key.System ? a.SystemKey : a.Key;
+            var mods = Keyboard.Modifiers;
+            var onStage = focused is not null && GetStage(focused);
+            if (page.Key(key.ToString(), mods.HasFlag(ModifierKeys.Control), mods.HasFlag(ModifierKeys.Shift), mods.HasFlag(ModifierKeys.Alt), onStage))
+                a.Handled = true;
+        };
+    }
     public static void SetStage(DependencyObject d, bool value) => d.SetValue(StageProperty, value);
 
     /// <summary>
@@ -252,15 +313,7 @@ public static class PngTuberViews
             PageOf(f)?.ResizePart(a.Delta > 0 ? 1.05 : 1 / 1.05);
             a.Handled = true;
         };
-        f.KeyDown += (s, a) =>
-        {
-            var step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
-            var (dx, dy) = a.Key switch { Key.Left => (-step, 0), Key.Right => (step, 0), Key.Up => (0, -step), Key.Down => (0, step), _ => (0, 0) };
-            if (dx == 0 && dy == 0 || PageOf(f) is not { } page) return;
-            page.MovePart(dx, dy);
-            page.EndMove();
-            a.Handled = true;
-        };
+        // The arrow keys reach the page through its Keys handler, which knows the stage has focus.
     }
 
     // ------------------------------------------------------------------ drop

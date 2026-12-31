@@ -145,15 +145,18 @@ public static class PngTuberSource
             const q = none();
             if (!m) return q;
             const s = Math.min(Math.max(m.strength, 0), 200) / 100, sp = Math.min(Math.max(m.speed || 1, .25), 3), w = 2 * Math.PI * t * sp;
-            if (m.idle === 'breathe') { const f = (1 + Math.sin(w / 3.2)) / 2; q.sx *= 1 + .012 * s * f; q.sy *= 1 + .035 * s * f; }
-            else if (m.idle === 'float') q.dy += -14 * s * Math.sin(w / 3);
-            else if (m.idle === 'sway') q.turn += 5 * s * Math.sin(w / 3.4);
+            // Several motions at once add up, like "squash, tilt".
+            const kinds = x => (x || '').split(',').map(k => k.trim().toLowerCase()).filter(k => k && k !== 'none');
+            const idle = kinds(m.idle), talks = kinds(m.talk);
+            if (idle.includes('breathe')) { const f = (1 + Math.sin(w / 3.2)) / 2; q.sx *= 1 + .012 * s * f; q.sy *= 1 + .035 * s * f; }
+            if (idle.includes('float')) q.dy += -14 * s * Math.sin(w / 3);
+            if (idle.includes('sway')) q.turn += 5 * s * Math.sin(w / 3.4);
             const a = Math.min(Math.max(talk, 0), 1);
-            if (m.talk === 'bounce') q.dy += -18 * s * a * Math.abs(Math.sin(w * 2.2));
-            else if (m.talk === 'shake') q.dx += 5 * s * a * Math.sin(w * 11);
-            else if (m.talk === 'squash') { const k = s * a * Math.abs(Math.sin(w * 2.2)); q.sx *= 1 + .05 * k; q.sy *= 1 - .07 * k; }
-            else if (m.talk === 'tilt') q.turn += 6 * s * a * Math.sin(w * 1.6);
-            else if (m.talk === 'hop' && since >= 0 && since < .26 / sp) q.dy += -30 * s * Math.sin(Math.PI * since * sp / .26);
+            if (talks.includes('bounce')) q.dy += -18 * s * a * Math.abs(Math.sin(w * 2.2));
+            if (talks.includes('shake')) q.dx += 5 * s * a * Math.sin(w * 11);
+            if (talks.includes('squash')) { const k = s * a * Math.abs(Math.sin(w * 2.2)); q.sx *= 1 + .05 * k; q.sy *= 1 - .07 * k; }
+            if (talks.includes('tilt')) q.turn += 6 * s * a * Math.sin(w * 1.6);
+            if (talks.includes('hop') && since >= 0 && since < .26 / sp) q.dy += -30 * s * Math.sin(Math.PI * since * sp / .26);
             return q;
           }
           function ease(e, f) {

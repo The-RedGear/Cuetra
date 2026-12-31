@@ -439,6 +439,11 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
 
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
+        MenuEntry.Keyed("Undo", Undo, EditGlyphs.Undo, Tuber.CanUndo, "Ctrl+Z"),
+        MenuEntry.Keyed("Redo", Redo, EditGlyphs.Redo, Tuber.CanRedo, "Ctrl+Y"),
+        MenuEntry.Check("Snap to grid", Snap, () => Snap = !Snap),
+        MenuEntry.Sub("Keyboard shortcuts", Glyphs.Keypad, Keys.Select(k => MenuEntry.Do($"{k.Keys}: {k.What}", () => { }, null, false)).ToArray()),
+        MenuEntry.Separator,
         MenuEntry.Do("Copy the browser source address", () => CopyUrl.Execute(null), Glyphs.Copy),
         MenuEntry.Do("Open it in your browser", () => OpenPreview.Execute(null), Glyphs.Globe),
         MenuEntry.Do("Test talk", () => TestTalk.Execute(null), Glyphs.Play),

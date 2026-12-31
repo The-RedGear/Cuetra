@@ -165,7 +165,7 @@ public static class HelpTopics
         ["CreditsPage"] = T("Credits", "Everyone who followed, subbed, cheered, raided or chatted this stream, ready to roll at the end.", null,
             "Copy the credits address into an OBS Browser source.",
             "Credits clear when you go live, or press Clear."),
-        ["PngTuberPage"] = T("PNG Tuber", "Your avatar on stream. It shows the Talking picture while you talk, and while Cuetra's voices speak.", "The mic only listens while this page is open or the avatar is in OBS. Turn on Sound effects to make sounds move the mouth too.",
+        ["PngTuberPage"] = T("PNG Tuber", "Your avatar on stream. It shows the Talking picture while you talk, and while Cuetra's voices speak.", "Keys: Ctrl+Z undo, Ctrl+Y redo, H and V flip, [ and ] turn, + and - size, G snap to grid, C center, T test talk. All of them are in the page menu. Click a panel's title to fold it.",
             "Add a Quiet and a Talking picture.",
             "Talk, and drag the line on the meter until the mouth moves only when you speak.",
             "Copy the address into an OBS Browser source."),

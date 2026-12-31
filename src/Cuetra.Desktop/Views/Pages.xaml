@@ -9951,7 +9951,7 @@
 
     <!-- Overlays > PNG Tuber: what it hears on the left, pictures on top, the avatar in the middle, settings on the right -->
     <DataTemplate DataType="{x:Type vm:PngTuberPage}">
-        <Grid Margin="24,18,24,16" TextElement.FontSize="13">
+        <Grid Margin="24,18,24,16" TextElement.FontSize="13" views:PngTuberViews.Keys="True">
             <Grid.Resources>
                 <views:FilePictureConverter x:Key="FilePicture" />
                 <views:StarsConverter x:Key="Stars" />
@@ -10237,6 +10237,7 @@
                                         <Grid Height="40" Margin="0,0,0,2" views:PngTuberViews.PartRow="True" ToolTip="{Binding Tip}">
                                             <Grid.ContextMenu>
                                                 <ContextMenu>
+                                                    <MenuItem Header="Rename" InputGestureText="F2" Command="{Binding Rename}" />
                                                     <MenuItem Header="Move up" Command="{Binding MoveUp}" />
                                                     <MenuItem Header="Move down" Command="{Binding MoveDown}" />
                                                 </ContextMenu>
@@ -10304,6 +10305,10 @@
                                                     </TextBlock.Style>
                                                 </TextBlock>
                                             </Button>
+                                            <!-- Renaming: the name turns into a box in place -->
+                                            <TextBox Text="{Binding Name, Mode=OneTime}" FontSize="14" VerticalAlignment="Center" Margin="{Binding RenameMargin}"
+                                                     views:PngTuberViews.RenameBox="True" AutomationProperties.Name="New name for the part"
+                                                     Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisible}}" />
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -10410,6 +10415,20 @@
                                         views:PngTuberViews.Stage="True" Cursor="SizeAll"
                                         AutomationProperties.Name="Stage. Drag to move, scroll to resize, arrow keys to nudge">
                                     <Rectangle Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}" Stroke="#66FFFFFF" StrokeThickness="{Binding StageLine}" StrokeDashArray="4 4" IsHitTestVisible="False" />
+                                    <!-- Snap to grid: the grid, only on the stage -->
+                                    <Rectangle Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}" IsHitTestVisible="False" Visibility="{Binding Snap, Converter={StaticResource BoolToVisible}}">
+                                        <Rectangle.Fill>
+                                            <DrawingBrush TileMode="Tile" ViewportUnits="Absolute" Viewport="{Binding GridTile}" Stretch="Fill">
+                                                <DrawingBrush.Drawing>
+                                                    <GeometryDrawing Geometry="M0,0 H1 M0,0 V1">
+                                                        <GeometryDrawing.Pen>
+                                                            <Pen Brush="#55FFFFFF" Thickness="{Binding GridLine}" />
+                                                        </GeometryDrawing.Pen>
+                                                    </GeometryDrawing>
+                                                </DrawingBrush.Drawing>
+                                            </DrawingBrush>
+                                        </Rectangle.Fill>
+                                    </Rectangle>
                                     <!-- The whole avatar's filters around everything on it; each part's own around its picture -->
                                     <views:PngFilterHost Filters="{Binding StageFilters}" IsHitTestVisible="False">
                                     <Canvas Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}">
@@ -10621,7 +10640,7 @@
                         <!-- The avatar on show -->
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                             <StackPanel>
-                                <TextBlock Text="{Binding AvatarTitle}" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding AvatarTitle}" Style="{StaticResource PanelTitle}" views:PanelFold.Key="avatar" Margin="0,0,0,10" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="Name" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
                                 <TextBox Text="{Binding AvatarName, UpdateSourceTrigger=LostFocus}" FontSize="14" Margin="0,0,0,10" AutomationProperties.Name="Avatar name" />
                                 <TextBlock Text="Hotkey" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
@@ -10648,7 +10667,7 @@
                         <!-- Packs: one avatar in one file -->
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                             <StackPanel>
-                                <TextBlock Text="Packs" Style="{StaticResource PanelTitle}" />
+                                <TextBlock Text="Packs" Style="{StaticResource PanelTitle}" views:PanelFold.Key="packs" />
                                 <TextBlock Text="A pack is one file with an avatar, its pictures, expressions and moves. Share yours, or open one someone made." Style="{StaticResource RowText}"
                                            FontSize="12" TextWrapping="Wrap" Margin="0,4,0,10" />
                                 <Button Command="{Binding OpenPack}" Content="Open a pack" FontSize="13" HorizontalAlignment="Left" ToolTip="Pick a .cuetrapng file" />
@@ -10686,7 +10705,7 @@
                                             ToolTip="Make a copy, like a second eye" AutomationProperties.Name="Copy part">
                                         <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource IconFont}" FontSize="13" />
                                     </Button>
-                                    <TextBlock Text="{Binding PartTitle}" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding PartTitle}" Style="{StaticResource PanelTitle}" views:PanelFold.Key="part" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                                 <TextBlock Text="Name" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
                                 <TextBox Text="{Binding PartName, UpdateSourceTrigger=LostFocus}" FontSize="14" Margin="0,0,0,10" AutomationProperties.Name="Part name" />
@@ -10703,7 +10722,7 @@
 
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8" Visibility="{Binding PartHasPictures, Converter={StaticResource BoolToVisible}}">
                             <StackPanel>
-                                <TextBlock Text="{Binding SlotsTitle}" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding SlotsTitle}" Style="{StaticResource PanelTitle}" views:PanelFold.Key="pictures" Margin="0,0,0,10" TextTrimming="CharacterEllipsis" />
                                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PngSlots}" HorizontalAlignment="Left" />
                                 <TextBlock Text="This part's pictures" Style="{StaticResource RowTitle}" Margin="0,14,0,6" />
                                 <ItemsControl ItemsSource="{Binding PartPictures}" Focusable="False">
@@ -10752,7 +10771,7 @@
 
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                             <StackPanel>
-                                <TextBlock Text="Place" Style="{StaticResource PanelTitle}" />
+                                <TextBlock Text="Place" Style="{StaticResource PanelTitle}" views:PanelFold.Key="place" />
                                 <TextBlock Text="On the stage: drag to move, corners resize, the top dot turns it. Alt+drag the ring to move the turning point."
                                            Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,10" />
                                 <Grid Margin="0,0,0,10">
@@ -10791,7 +10810,7 @@
 
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                             <StackPanel>
-                                <TextBlock Text="Shows" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
+                                <TextBlock Text="Shows" Style="{StaticResource PanelTitle}" views:PanelFold.Key="shows" Margin="0,0,0,10" />
                                 <RadioButton Content="Always" GroupName="PngShows" IsChecked="{Binding ShowsAlways}" FontSize="13" MinHeight="24" Margin="0,0,0,4" />
                                 <RadioButton Content="Only in some expressions" GroupName="PngShows" IsChecked="{Binding ShowsInSome}" FontSize="13" MinHeight="24" />
                                 <ItemsControl ItemsSource="{Binding ShowChecks}" Focusable="False" Margin="0,8,0,0" Visibility="{Binding ShowsInSome, Converter={StaticResource BoolToVisible}}">
@@ -10816,7 +10835,7 @@
                                             ToolTip="Delete this move" AutomationProperties.Name="Delete move">
                                         <TextBlock Text="&#xE74D;" FontFamily="{StaticResource IconFont}" FontSize="13" />
                                     </Button>
-                                    <TextBlock Text="Move" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                                    <TextBlock Text="Move" Style="{StaticResource PanelTitle}" views:PanelFold.Key="move" VerticalAlignment="Center" />
                                 </DockPanel>
                                 <TextBlock Text="Name" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
                                 <TextBox Text="{Binding MoveName, UpdateSourceTrigger=LostFocus}" FontSize="14" Margin="0,0,0,10" AutomationProperties.Name="Move name" />
@@ -10855,14 +10874,14 @@
                         <!-- How the picked part, or the whole avatar, moves -->
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                             <StackPanel>
-                                <TextBlock Text="{Binding MotionTitle}" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding MotionTitle}" Style="{StaticResource PanelTitle}" views:PanelFold.Key="motion" Margin="0,0,0,10" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="While idle" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,6" />
                                 <Border HorizontalAlignment="Left" Padding="4,4,0,0" CornerRadius="8" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Margin="0,0,0,10">
                                     <ItemsControl ItemsSource="{Binding IdleChoices}" Focusable="False">
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <RadioButton Style="{StaticResource Segment}" Content="{Binding Name}" GroupName="{Binding Group}" IsChecked="{Binding IsChecked}" FontSize="13" Margin="0,0,4,4" />
+                                                <CheckBox Style="{StaticResource Chip}" Content="{Binding Name}" IsChecked="{Binding IsChecked}" FontSize="13" Margin="0,0,6,6" />
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -10873,7 +10892,7 @@
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <RadioButton Style="{StaticResource Segment}" Content="{Binding Name}" GroupName="{Binding Group}" IsChecked="{Binding IsChecked}" FontSize="13" Margin="0,0,4,4" />
+                                                <CheckBox Style="{StaticResource Chip}" Content="{Binding Name}" IsChecked="{Binding IsChecked}" FontSize="13" Margin="0,0,6,6" />
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -10912,7 +10931,7 @@
                         <!-- Filters: on the whole avatar or the picked part, in every expression or the one picked above -->
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                             <StackPanel>
-                                <TextBlock Text="Filters" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
+                                <TextBlock Text="Filters" Style="{StaticResource PanelTitle}" views:PanelFold.Key="filters" Margin="0,0,0,10" />
                                 <StackPanel Margin="0,0,0,10" Visibility="{Binding ShowFilterOn, Converter={StaticResource BoolToVisible}}">
                                     <TextBlock Text="On" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,6" />
                                     <WrapPanel>
@@ -10997,7 +11016,7 @@
 
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                             <StackPanel>
-                                <TextBlock Text="Fade between" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
+                                <TextBlock Text="Fade between" Style="{StaticResource PanelTitle}" views:PanelFold.Key="fade" Margin="0,0,0,10" />
                                 <DockPanel Margin="0,0,0,4">
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding FadeText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
                                     <TextBlock Text="When the expression changes" Style="{StaticResource RowText}" FontSize="13" />
@@ -11012,7 +11031,7 @@
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,10">
                                     <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding BlinkOn}" VerticalAlignment="Center" AutomationProperties.Name="Blink" />
-                                    <TextBlock Text="Blink" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                                    <TextBlock Text="Blink" Style="{StaticResource PanelTitle}" views:PanelFold.Key="blink" VerticalAlignment="Center" />
                                 </DockPanel>
                                 <StackPanel IsEnabled="{Binding BlinkOn}">
                                     <DockPanel Margin="0,0,0,4">
@@ -11034,7 +11053,7 @@
 
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                             <StackPanel>
-                                <TextBlock Text="Voice" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
+                                <TextBlock Text="Voice" Style="{StaticResource PanelTitle}" views:PanelFold.Key="voice" Margin="0,0,0,10" />
                                 <TextBlock Text="Mic" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
                                 <ComboBox FontSize="14" ItemsSource="{Binding Mics}" SelectedItem="{Binding SelectedMic}" IsEnabled="{Binding HasMic}" AutomationProperties.Name="Mic" Margin="0,0,0,12" />
                                 <DockPanel Margin="0,0,0,4">
@@ -11113,13 +11132,23 @@
 
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8" Visibility="{Binding IsSimple, Converter={StaticResource BoolToVisible}}">
                             <StackPanel>
-                                <TextBlock Text="Size and place" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
+                                <TextBlock Text="Size and place" Style="{StaticResource PanelTitle}" views:PanelFold.Key="size" Margin="0,0,0,10" />
                                 <DockPanel Margin="0,0,0,4">
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding SizePercent, StringFormat='{}{0}%'}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
                                     <TextBlock Text="Size" Style="{StaticResource RowText}" FontSize="13" />
                                 </DockPanel>
                                 <Slider Style="{StaticResource ValueSlider}" Minimum="5" Maximum="300" SmallChange="1" LargeChange="10" Value="{Binding SizePercent}"
                                         AutomationProperties.Name="Size" Margin="0,0,0,10" />
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding TurnText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock Text="Turn" Style="{StaticResource RowText}" FontSize="13" />
+                                </DockPanel>
+                                <Slider Style="{StaticResource ValueSlider}" Minimum="-180" Maximum="180" SmallChange="1" LargeChange="15" Value="{Binding Turn}"
+                                        AutomationProperties.Name="Avatar turn" Margin="0,0,0,10" />
+                                <WrapPanel Margin="0,0,0,4">
+                                    <CheckBox Style="{StaticResource Chip}" Content="Flip sideways" IsChecked="{Binding FlipX}" FontSize="13" Margin="0,0,12,6" ToolTip="H" />
+                                    <CheckBox Style="{StaticResource Chip}" Content="Upside down" IsChecked="{Binding FlipY}" FontSize="13" Margin="0,0,0,6" ToolTip="V" />
+                                </WrapPanel>
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Command="{Binding CenterPart}" Content="Center" FontSize="14" />
                                     <TextBlock Text="Drag on the stage to move. Scroll to resize." Style="{StaticResource RowText}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -11129,7 +11158,24 @@
 
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                             <StackPanel>
-                                <TextBlock Text="Canvas" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
+                                <TextBlock Text="Stage" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" views:PanelFold.Key="stage" />
+                                <DockPanel Margin="0,0,0,10">
+                                    <ComboBox DockPanel.Dock="Right" Width="130" FontSize="14" ItemsSource="{Binding FrameRateChoices}" SelectedItem="{Binding FrameRate}"
+                                              AutomationProperties.Name="Frame rate" ToolTip="How often the avatar is drawn, in OBS and here. Lower is lighter on OBS and looks more hand drawn." />
+                                    <TextBlock Text="Frame rate" Style="{StaticResource RowText}" FontSize="13" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <DockPanel>
+                                    <ComboBox DockPanel.Dock="Right" Width="80" FontSize="14" ItemsSource="{Binding GridSizes}" SelectedItem="{Binding GridSize}"
+                                              AutomationProperties.Name="Grid size in pixels" IsEnabled="{Binding Snap}" />
+                                    <CheckBox Style="{StaticResource Chip}" Content="Snap to grid" IsChecked="{Binding Snap}" FontSize="13" HorizontalAlignment="Left"
+                                              ToolTip="Moves land on the grid and turns go in 15 degree steps. G turns it on and off." />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Canvas" Style="{StaticResource PanelTitle}" views:PanelFold.Key="canvas" Margin="0,0,0,10" />
                                 <ComboBox FontSize="14" ItemsSource="{Binding CanvasChoices}" SelectedItem="{Binding CanvasChoice}" AutomationProperties.Name="Canvas size" />
                                 <Grid Margin="0,8,0,0" Visibility="{Binding IsCustomCanvas, Converter={StaticResource BoolToVisible}}">
                                     <Grid.ColumnDefinitions>
@@ -11146,7 +11192,7 @@
 
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                             <StackPanel>
-                                <TextBlock Text="Use it anywhere" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
+                                <TextBlock Text="Use it anywhere" Style="{StaticResource PanelTitle}" views:PanelFold.Key="use" Margin="0,0,0,10" />
                                 <TextBox FontSize="14" IsReadOnly="True" Text="{Binding Url, Mode=OneWay}" AutomationProperties.Name="PNG Tuber browser source address" Margin="0,0,0,8" />
                                 <WrapPanel>
                                     <Button Command="{Binding OpenPreview}" Content="Preview" FontSize="14" Margin="0,0,8,8" ToolTip="Opens the avatar in your browser" />

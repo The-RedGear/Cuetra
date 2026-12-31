@@ -29,24 +29,28 @@ public static class PngAnimate
         var s = Math.Clamp(m.Strength, 0, 200) / 100.0;
         var sp = Math.Clamp(m.Speed, 0.25, 3);
         var w = 2 * Math.PI * t * sp;
-        var idle = m.Idle switch
-        {
-            "breathe" => Breathe(s, (1 + Math.Sin(w / 3.2)) / 2),
-            "float" => new PngPose(Dy: -14 * s * Math.Sin(w / 3)),
-            "sway" => new PngPose(Turn: 5 * s * Math.Sin(w / 3.4)),
-            _ => PngPose.None,
-        };
+        var q = PngPose.None;
+        // Several motions at once add up, like squash and tilt together.
+        foreach (var kind in PngPartMotion.Kinds(m.Idle))
+            q += kind switch
+            {
+                "breathe" => Breathe(s, (1 + Math.Sin(w / 3.2)) / 2),
+                "float" => new PngPose(Dy: -14 * s * Math.Sin(w / 3)),
+                "sway" => new PngPose(Turn: 5 * s * Math.Sin(w / 3.4)),
+                _ => PngPose.None,
+            };
         var a = Math.Clamp(talk, 0, 1);
-        var talking = m.Talk switch
-        {
-            "bounce" => new PngPose(Dy: -18 * s * a * Math.Abs(Math.Sin(w * 2.2))),
-            "shake" => new PngPose(Dx: 5 * s * a * Math.Sin(w * 11)),
-            "squash" => Squash(s * a * Math.Abs(Math.Sin(w * 2.2))),
-            "tilt" => new PngPose(Turn: 6 * s * a * Math.Sin(w * 1.6)),
-            "hop" when sinceTalk >= 0 && sinceTalk < HopSeconds / sp => new PngPose(Dy: -30 * s * Math.Sin(Math.PI * sinceTalk * sp / HopSeconds)),
-            _ => PngPose.None,
-        };
-        return idle + talking;
+        foreach (var kind in PngPartMotion.Kinds(m.Talk))
+            q += kind switch
+            {
+                "bounce" => new PngPose(Dy: -18 * s * a * Math.Abs(Math.Sin(w * 2.2))),
+                "shake" => new PngPose(Dx: 5 * s * a * Math.Sin(w * 11)),
+                "squash" => Squash(s * a * Math.Abs(Math.Sin(w * 2.2))),
+                "tilt" => new PngPose(Turn: 6 * s * a * Math.Sin(w * 1.6)),
+                "hop" when sinceTalk >= 0 && sinceTalk < HopSeconds / sp => new PngPose(Dy: -30 * s * Math.Sin(Math.PI * sinceTalk * sp / HopSeconds)),
+                _ => PngPose.None,
+            };
+        return q;
     }
 
     static PngPose Breathe(double s, double f) => new(Sx: 1 + 0.012 * s * f, Sy: 1 + 0.035 * s * f);

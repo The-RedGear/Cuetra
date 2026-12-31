@@ -467,7 +467,7 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
             "pngHasPicture" => a.AllParts().Any(x => x.Part.Variants.Any(v => v.File.Length > 0)),
             "pngVoices" => a.Voice.Voices,
             "pngSounds" => a.Voice.Sounds,
-            "pngHop" => part.Motion.Talk == "hop",
+            "pngHop" => PngPartMotion.Has(part.Motion.Talk, "hop"),
             "pngMove" => PlayingMove?.Name ?? "",
             "pngMoves" => string.Join(", ", a.Moves.Select(m => m.Name)),
             "pngBlink" => a.Blink.On,
@@ -840,6 +840,9 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
 
+    /// <summary>The next save starts a change of its own, however soon it comes. A key press is one change.</summary>
+    public void EndChange() => _lastChange = long.MinValue;
+
     /// <summary>Takes back the last saved change. False when there is nothing to take back.</summary>
     public bool Undo() => Restore(_undo, _redo);
 
@@ -854,7 +857,7 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
         if (!_restoring)
         {
             var now = _now();
-            if (_undo.Count == 0 || now - _lastChange > 250)
+            if (_undo.Count == 0 || _lastChange == long.MinValue || now - _lastChange > 250)
             {
                 _undo.Add(_savedJson);
                 if (_undo.Count > MostUndo) _undo.RemoveAt(0);
