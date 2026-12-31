@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.42
 
-Not released yet.
+Released 31 December 2026.
 
 - Pages open faster: the last 12 pages you opened are kept ready, so clicking back to one is up to 10 times quicker, and it keeps your scroll place.
 - Mod pages with pictures, like the Spotify page, are quicker: album and playlist pictures load at the size they show and are kept, so lists that change no longer download every picture again.
