@@ -34,6 +34,10 @@ public sealed class PngAvatar
     public List<PngFilterList> Filters { get; set; } = new();
     /// <summary>How long filters take to ease from one expression's to the next, in ms. 0 switches at once.</summary>
     public int FadeMs { get; set; } = 200;
+    /// <summary>Frames a second the browser source and the stage draw. 0 matches the screen, as smooth as it can.</summary>
+    public int Fps { get; set; }
+    /// <summary>The frame rates the page offers. 0 is Smooth.</summary>
+    public static readonly int[] FrameRates = [0, 60, 30, 24, 15, 12];
 
     /// <summary>The filter list for the whole avatar (part empty) or one part, in every expression (expression empty) or one. Null when there is none.</summary>
     public PngFilterList? FilterList(string part, string expression) => Filters.FirstOrDefault(l =>

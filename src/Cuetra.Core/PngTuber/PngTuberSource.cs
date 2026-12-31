@@ -74,9 +74,9 @@ public static class PngTuberSource
           // The whole avatar is filtered as one; a group covers the parts in it; a part with pictures, its own pictures.
           function targets(key) {
             if (key === '') return [av];
-            const el = els.find(e => e.part.id === key);
+            const el = els.find(e => e.cuePart.id === key);
             if (!el) return [];
-            return el.part.group ? [el] : [...el.children].filter(c => c.tagName === 'IMG');
+            return el.cuePart.group ? [el] : [...el.children].filter(c => c.tagName === 'IMG');
           }
           function paint(key, list) { const c = css(list); for (const t of targets(key)) t.style.filter = c === 'none' ? '' : c; }
           function setFilters(lists) {
@@ -113,7 +113,7 @@ public static class PngTuberSource
             const el = document.createElement('div');
             el.className = 'part';
             el.dataset.id = p.id;
-            el.part = p;
+            el.cuePart = p;   // not .part: browsers own that name (the CSS part list) and turn anything put there into text
             el.spring = { x: 0, y: 0, vx: 0, vy: 0, px: null, py: null };
             els.push(el);
             pose(el, null);
@@ -134,7 +134,7 @@ public static class PngTuberSource
           }
           // A part's place plus its pose (motion, move, spring): the same order as Cuetra's stage.
           function pose(el, q) {
-            const p = el.part;
+            const p = el.cuePart;
             q = q || { dx: 0, dy: 0, turn: 0, sx: 1, sy: 1 };
             const s = p.scale || 1;
             el.style.transform = `translate(${p.x + q.dx}px, ${p.y + q.dy}px) rotate(${(p.rotation || 0) + q.turn}deg) scale(${s * q.sx}, ${s * q.sy})`;
@@ -194,6 +194,8 @@ public static class PngTuberSource
           function frame(ms) {
             requestAnimationFrame(frame);
             if (!avatar) return;
+            // The avatar's frame rate: skip screen frames until the next one is due. 0 draws every screen frame.
+            if (avatar.fps > 0 && last && ms / 1000 - last < 1 / avatar.fps - .004) return;
             fadeFilters(ms);
             const now = ms / 1000, dt = last ? now - last : 0;
             last = now;
@@ -211,7 +213,7 @@ public static class PngTuberSource
             }
             const walk = (list, world) => {
               for (const el of list) {
-                const p = el.part;
+                const p = el.cuePart;
                 let q = add(motion(p.motion, now, talk, now - talkStart), move ? key(p.id, mt) : none());
                 if (p.springy) {
                   const pt = world.transformPoint(new DOMPoint(p.x + q.dx, p.y + q.dy));
@@ -232,7 +234,7 @@ public static class PngTuberSource
             const first = (avatar && avatar.first) || 'default';
             const now = expression || first;
             for (const el of av.querySelectorAll('.part')) {
-              const p = el.part || {};
+              const p = el.cuePart || {};
               const only = p.onlyIn || [];
               el.classList.toggle('off', hidden.includes(p.id) || (only.length > 0 && !only.includes(now)));
               const pics = [...el.children].filter(c => c.tagName === 'IMG');

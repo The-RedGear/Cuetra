@@ -369,6 +369,51 @@ public class PngTuberTests
     }
 
     [Fact]
+    public void Browser_source_keeps_part_settings_off_the_browsers_own_part_property()
+    {
+        // el.part is the browser's CSS part list: whatever is put there turns into text, so the
+        // avatar lost its place and its motion. Floating never moved in OBS because of it.
+        Assert.DoesNotMatch(@"\bel\.part\b|\be\.part\b", PngTuberSource.Html);
+        Assert.Contains("el.cuePart = p;", PngTuberSource.Html);
+        Assert.Contains("avatar.fps > 0", PngTuberSource.Html);
+    }
+
+    [Fact]
+    public void Undo_and_redo_take_back_changes_and_bring_back_a_removed_picture()
+    {
+        using var d = new TempUserData();
+        long t = 0;
+        using var tuber = new PngTuberService(d.Paths.PngTuber, new ActivityLog(), () => t, watch: false);
+        Assert.False(tuber.CanUndo);
+        t += 1000; tuber.AddPicture(PngTuberService.Quiet, Temp("me.png", Png(800, 800)));
+        t += 1000; tuber.Avatar.Main().X = 100; tuber.Save();
+        t += 100; tuber.Avatar.Main().X = 150; tuber.Save();   // a moment later: the same change
+        t += 1000; tuber.Avatar.Main().FlipX = true; tuber.Save();
+        var quiet = Path.Combine(tuber.AvatarFolder, "quiet.png");
+        t += 1000; tuber.RemovePicture(PngTuberService.Quiet);
+        Assert.False(File.Exists(quiet));
+
+        Assert.True(tuber.Undo());
+        Assert.True(File.Exists(quiet));
+        Assert.Equal("quiet.png", tuber.Avatar.Main().For("default", PngTuberService.Quiet)!.File);
+        Assert.True(tuber.Undo());
+        Assert.False(tuber.Avatar.Main().FlipX);
+        Assert.Equal(150, tuber.Avatar.Main().X);
+        Assert.True(tuber.Undo());
+        Assert.Equal(400, tuber.Avatar.Main().X);
+        Assert.True(tuber.CanRedo);
+
+        Assert.True(tuber.Redo());
+        Assert.Equal(150, tuber.Avatar.Main().X);
+        // A new change after Undo drops what Redo could put back.
+        t += 1000; tuber.Avatar.Main().Y = 10; tuber.Save();
+        Assert.False(tuber.CanRedo);
+        // Saved to disk too, so the browser source shows what Undo brought back.
+        var onDisk = Cuetra.Core.Storage.AtomicFile.ReadJson<PngAvatar>(tuber.AvatarFile)!;
+        Assert.Equal(150, onDisk.Main().X);
+    }
+
+    [Fact]
     public void Adding_pictures_copies_them_in_fits_the_first_and_survives_a_restart()
     {
         using var d = new TempUserData();

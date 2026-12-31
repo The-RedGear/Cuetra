@@ -77,6 +77,8 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
         _activity = activity;
         _now = now ?? (() => Environment.TickCount64);
         _avatar = Load();
+        _savedJson = JsonSerializer.Serialize(_avatar);
+        ClearUndoFolder();
         _hotkeys = HotkeyText();
         Apply();
         _timers = watch;
@@ -190,6 +192,7 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
     /// <summary>Writes avatar.json and tells every browser source to read it again.</summary>
     public void Save()
     {
+        Remember();
         Directory.CreateDirectory(AvatarFolder);
         AtomicFile.WriteJson(AvatarFile, _avatar);
         Apply();
@@ -801,14 +804,99 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
 
     static string Word(string when) => when == Talking ? "Talking" : "Neutral";
 
+    /// <summary>
+    /// Takes a picture nothing uses out of the avatar's folder. It waits in .undo, so Undo can bring it
+    /// back, until Cuetra starts again.
+    /// </summary>
     void TryDelete(string file)
     {
         if (file.Length == 0) return;
-        try { File.Delete(Path.Combine(AvatarFolder, file)); }
+        var from = Path.Combine(AvatarFolder, file);
+        if (!File.Exists(from)) return;
+        try
+        {
+            Directory.CreateDirectory(UndoFolder);
+            File.Move(from, Path.Combine(UndoFolder, file), overwrite: true);
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _activity.Warn(Category, $"PNG Tuber: could not delete the old picture {file} ({e.Message}). Delete it from {FolderText} when OBS lets go of it.");
+            _activity.Warn(Category, $"PNG Tuber: could not take away the old picture {file} ({e.Message}). Delete it from {FolderText} when OBS lets go of it.");
         }
+    }
+
+    // ------------------------------------------------------------------ undo
+
+    /// <summary>How many changes Undo can take back.</summary>
+    public const int MostUndo = 100;
+    readonly List<string> _undo = new(), _redo = new();
+    string _savedJson = "";
+    long _lastChange = long.MinValue;
+    bool _restoring;
+
+    string UndoFolder => Path.Combine(AvatarFolder, ".undo");
+
+    public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
+
+    /// <summary>Takes back the last saved change. False when there is nothing to take back.</summary>
+    public bool Undo() => Restore(_undo, _redo);
+
+    /// <summary>Puts back the change Undo took back. False when there is none.</summary>
+    public bool Redo() => Restore(_redo, _undo);
+
+    /// <summary>Called by Save: keeps the avatar as it was before this change. Saves a moment apart are one change.</summary>
+    void Remember()
+    {
+        var json = JsonSerializer.Serialize(_avatar);
+        if (json == _savedJson) return;
+        if (!_restoring)
+        {
+            var now = _now();
+            if (_undo.Count == 0 || now - _lastChange > 250)
+            {
+                _undo.Add(_savedJson);
+                if (_undo.Count > MostUndo) _undo.RemoveAt(0);
+            }
+            _lastChange = now;
+            _redo.Clear();
+        }
+        _savedJson = json;
+    }
+
+    bool Restore(List<string> from, List<string> to)
+    {
+        if (from.Count == 0) return false;
+        var json = from[^1];
+        from.RemoveAt(from.Count - 1);
+        to.Add(_savedJson);
+        var before = Files(_avatar);
+        _avatar = JsonSerializer.Deserialize<PngAvatar>(json) ?? new PngAvatar();
+        _avatar.Main();
+        _avatar.Default();
+        var after = Files(_avatar);
+        foreach (var f in after.Where(f => !File.Exists(Path.Combine(AvatarFolder, f)) && File.Exists(Path.Combine(UndoFolder, f))))
+        {
+            try { File.Move(Path.Combine(UndoFolder, f), Path.Combine(AvatarFolder, f)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                _activity.Warn(Category, $"PNG Tuber: could not bring back the picture {f} ({e.Message}).");
+            }
+        }
+        foreach (var f in before.Except(after, StringComparer.OrdinalIgnoreCase)) TryDelete(f);
+        _restoring = true;
+        try { Save(); }
+        finally { _restoring = false; _lastChange = long.MinValue; }
+        return true;
+    }
+
+    static HashSet<string> Files(PngAvatar a) => a.AllParts().SelectMany(x => x.Part.Library().Select(p => p.File))
+        .Where(f => f.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Pictures waiting in .undo from last time are deleted for good when Cuetra starts.</summary>
+    void ClearUndoFolder()
+    {
+        try { if (Directory.Exists(UndoFolder)) Directory.Delete(UndoFolder, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     // ------------------------------------------------------------------ hearing
@@ -1078,6 +1166,7 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
             }),
             first = a.Default().Id,
             fade = a.FadeMs,
+            fps = a.Fps,
             filters = FiltersSaved(),
             expressions = a.Expressions.Select(e => new { id = e.Id, name = e.Name }),
             // Simple shows only the first part; the others wait for parts mode.
