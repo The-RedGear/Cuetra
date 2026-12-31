@@ -307,7 +307,7 @@ public class PngTuberMotionTests
             // Motion: pick Breathe and the stage breathes; Motion off holds it still.
             page.Moves[0].Pick.Execute(null);   // close the move
             Assert.False(page.HasEditingMove);
-            page.IdleChoices.Single(c => c.Kind == "breathe").IsChecked = true;
+            page.AddMotionKind("breathe");
             Assert.Equal("breathe", main.Motion.Idle);
             page.Animate(10);
             page.Animate(10.8);

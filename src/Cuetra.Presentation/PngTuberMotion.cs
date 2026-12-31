@@ -58,7 +58,7 @@ public sealed partial class PngTuberPage
             RaiseLanes();
         }, () => _pickedKey is not null);
         RebuildMoves();
-        RebuildMotionChoices();
+        RebuildMotionRows();
     }
 
     // ------------------------------------------------------------------ blink
@@ -99,109 +99,6 @@ public sealed partial class PngTuberPage
     // ------------------------------------------------------------------ motion
 
     public string MotionTitle => IsParts ? $"Motion: {Part.Name}" : "Motion";
-    public IReadOnlyList<PngMotionChoice> IdleChoices { get; private set; } = [];
-    public IReadOnlyList<PngMotionChoice> TalkChoices { get; private set; } = [];
-
-    void RebuildMotionChoices()
-    {
-        IdleChoices = PngAnimate.IdleKinds.Select(k => new PngMotionChoice(this, k, idle: true)).ToList();
-        TalkChoices = PngAnimate.TalkKinds.Select(k => new PngMotionChoice(this, k, idle: false)).ToList();
-        Raise(nameof(IdleChoices)); Raise(nameof(TalkChoices));
-        // A new list only when the motions that are on change: a new list on every pick made the list clear its
-        // selection, which picked nothing, which made a new list, round and round until Cuetra crashed.
-        var kinds = PngPartMotion.Kinds(Part.Motion.Idle).Concat(PngPartMotion.Kinds(Part.Motion.Talk)).Select(Capital).ToList();
-        if (!kinds.SequenceEqual(_tuneKinds)) { _tuneKinds = kinds; Raise(nameof(TuneKinds)); Raise(nameof(HasTuneKinds)); }
-        RaiseTune();
-    }
-
-    // ------------------------------------------------------------------ each motion's own settings
-
-    string _tuneKind = "";
-    IReadOnlyList<string> _tuneKinds = [];
-
-    /// <summary>The motions that are on, idle ones first, to pick one to adjust. The same list until they change.</summary>
-    public IReadOnlyList<string> TuneKinds => _tuneKinds;
-
-    public bool HasTuneKinds => TuneKinds.Count > 0;
-
-    /// <summary>The motion the sliders below adjust, like Squash.</summary>
-    public string? TuneKind
-    {
-        get => TuneKinds.FirstOrDefault(k => string.Equals(k, _tuneKind, StringComparison.OrdinalIgnoreCase)) ?? TuneKinds.FirstOrDefault();
-        set
-        {
-            // The list clears its pick while it changes: that is not a pick, so keep the one there was.
-            if (value is null || string.Equals(value, _tuneKind, StringComparison.OrdinalIgnoreCase)) return;
-            _tuneKind = value;
-            RaiseTune();
-        }
-    }
-
-    string TuneKey => (TuneKind ?? "").ToLowerInvariant();
-    PngMotionTune ShownTune => Part.Motion.Tune(TuneKey);
-    /// <summary>Talking motions ease in and out; idle ones always run.</summary>
-    public bool TuneIsTalk => PngPartMotion.Has(Part.Motion.Talk, TuneKey);
-
-    void ChangeTune(Action<PngMotionTune> change)
-    {
-        if (TuneKey.Length == 0) return;
-        change(Part.Motion.TuneToChange(TuneKey));
-        RaiseTune();
-        SaveSoon();
-    }
-
-    public double TuneStrength { get => ShownTune.Strength; set => ChangeTune(t => t.Strength = (int)Math.Round(Math.Clamp(value, 0, PngMotionTune.MostStrength))); }
-    public string TuneStrengthText => $"{ShownTune.Strength}%";
-    public double TuneSpeed { get => ShownTune.Speed; set => ChangeTune(t => t.Speed = Math.Round(Math.Clamp(value, 0.25, 3), 2)); }
-    public string TuneSpeedText => ShownTune.Speed.ToString("0.##", CultureInfo.InvariantCulture) + "x";
-    public double TuneIn { get => ShownTune.InMs; set => ChangeTune(t => t.InMs = (int)Math.Round(Math.Clamp(value, 0, PngMotionTune.MostEaseMs) / 10) * 10); }
-    public string TuneInText => Ms(ShownTune.InMs);
-    public double TunePlay { get => ShownTune.Play; set => ChangeTune(t => t.Play = (int)Math.Round(Math.Clamp(value, 0, 100))); }
-    public string TunePlayText => ShownTune.Play switch { < 35 => "Sharp", > 65 => "Gentle", _ => "Even" };
-    public double TuneOut { get => ShownTune.OutMs; set => ChangeTune(t => t.OutMs = (int)Math.Round(Math.Clamp(value, 0, PngMotionTune.MostEaseMs) / 10) * 10); }
-    public string TuneOutText => Ms(ShownTune.OutMs);
-
-    static string Ms(int ms) => ms == 0 ? "At once" : ms < 1000 ? $"{ms} ms" : (ms / 1000.0).ToString("0.##", CultureInfo.InvariantCulture) + " s";
-
-    /// <summary>Puts the picked motion back to its defaults.</summary>
-    public RelayCommand ResetTune => _resetTune ??= new RelayCommand(() =>
-    {
-        if (Part.Motion.Tunes.RemoveAll(t => string.Equals(t.Kind, TuneKey, StringComparison.OrdinalIgnoreCase)) == 0) return;
-        RaiseTune();
-        SaveSoon();
-    });
-    RelayCommand? _resetTune;
-
-    void RaiseTune()
-    {
-        Raise(nameof(TuneKind)); Raise(nameof(TuneIsTalk));
-        Raise(nameof(TuneStrength)); Raise(nameof(TuneStrengthText)); Raise(nameof(TuneSpeed)); Raise(nameof(TuneSpeedText));
-        Raise(nameof(TuneIn)); Raise(nameof(TuneInText)); Raise(nameof(TunePlay)); Raise(nameof(TunePlayText)); Raise(nameof(TuneOut)); Raise(nameof(TuneOutText));
-    }
-
-    internal bool HasMotion(bool idle, string kind)
-    {
-        var list = idle ? Part.Motion.Idle : Part.Motion.Talk;
-        return kind == "none" ? PngPartMotion.Kinds(list).Count == 0 : PngPartMotion.Has(list, kind);
-    }
-
-    /// <summary>Ticks a motion on or off: several can run at once. None takes them all off.</summary>
-    internal void SetMotion(bool idle, string kind, bool on)
-    {
-        var m = Part.Motion;
-        var order = idle ? PngAnimate.IdleKinds : PngAnimate.TalkKinds;
-        var kinds = PngPartMotion.Kinds(idle ? m.Idle : m.Talk).ToList();
-        if (kind == "none") { if (!on) return; kinds.Clear(); }
-        else if (on) kinds.Add(kind);
-        else kinds.Remove(kind);
-        var list = PngPartMotion.Join(kinds, order);
-        if (list == (idle ? m.Idle : m.Talk)) { RebuildMotionChoices(); return; }
-        if (idle) m.Idle = list; else m.Talk = list;
-        Tuber.Save();
-        RebuildMotionChoices();
-        RebuildParts();
-    }
-
     public double MotionStrength
     {
         get => Part.Motion.Strength;
@@ -244,7 +141,7 @@ public sealed partial class PngTuberPage
 
     void RaiseMotion()
     {
-        RebuildMotionChoices();
+        RebuildMotionRows();
         Raise(nameof(MotionTitle)); Raise(nameof(MotionStrength)); Raise(nameof(StrengthText)); Raise(nameof(MotionSpeed)); Raise(nameof(SpeedText));
         Raise(nameof(CanSpring)); Raise(nameof(Springy)); Raise(nameof(Wobble)); Raise(nameof(WobbleText));
         Raise(nameof(BlinkFile)); Raise(nameof(BlinkHint));
@@ -567,19 +464,6 @@ public sealed partial class PngTuberPage
         : "";
 
     static string Capital(string word) => word.Length == 0 ? word : char.ToUpperInvariant(word[0]) + word[1..];
-}
-
-/// <summary>One motion on the Motion panel, like Breathe.</summary>
-public sealed class PngMotionChoice(PngTuberPage page, string kind, bool idle)
-{
-    public string Kind { get; } = kind;
-    public string Name { get; } = char.ToUpperInvariant(kind[0]) + kind[1..];
-    public string Group => idle ? "PngIdle" : "PngTalk";
-    public bool IsChecked
-    {
-        get => page.HasMotion(idle, Kind);
-        set => page.SetMotion(idle, Kind, value);
-    }
 }
 
 /// <summary>One move on the Moves strip.</summary>

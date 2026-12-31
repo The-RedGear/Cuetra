@@ -197,13 +197,13 @@ public class PngTuberEditingTests
         await using (session) using (d)
         {
             var page = new PngTuberPage(session, ui);
-            page.TalkChoices.Single(c => c.Kind == "none").IsChecked = true;   // a new avatar starts with Hop
-            page.TalkChoices.Single(c => c.Kind == "squash").IsChecked = true;
-            page.TalkChoices.Single(c => c.Kind == "tilt").IsChecked = true;
+            foreach (var row in page.MotionRows.ToList()) row.Remove.Execute(null);
+            page.AddMotionKind("tilt");
+            page.AddMotionKind("squash");
             var m = session.Host.PngTuber.Avatar.Main().Motion;
             Assert.Equal("squash, tilt", m.Talk);
-            Assert.False(page.TalkChoices.Single(c => c.Kind == "none").IsChecked);
-            page.TalkChoices.Single(c => c.Kind == "none").IsChecked = true;
+            Assert.Equal(["squash", "tilt"], page.MotionRows.Select(r => r.Kind));
+            foreach (var row in page.MotionRows.ToList()) row.Remove.Execute(null);
             Assert.Equal("none", m.Talk);
         }
 

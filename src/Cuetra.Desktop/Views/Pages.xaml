@@ -33,6 +33,47 @@
         </StackPanel>
     </DataTemplate>
 
+    <!-- One group in an Add picker (filters, motions): a title, then rows with a colored tile, a name and a few words. -->
+    <DataTemplate x:Key="AddPickGroup">
+        <StackPanel Margin="0,0,0,4">
+            <TextBlock Text="{Binding Title}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="6,6,6,4" />
+            <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Command="{Binding Pick}" Cursor="Hand" IsEnabled="{Binding CanPick}"
+                                AutomationProperties.Name="{Binding Name, StringFormat=Add {0}}" ToolTip="{Binding Blurb}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Row" CornerRadius="6" Padding="6,5" Background="Transparent">
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Left" Width="26" Height="26" CornerRadius="7" views:Tile.Color="{Binding Color}" Margin="0,0,10,0">
+                                                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock DockPanel.Dock="Right" Text="added" Style="{StaticResource Muted}" FontSize="11" VerticalAlignment="Center"
+                                                       Visibility="{Binding Used, Converter={StaticResource BoolToVisible}}" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource TextBrush}" />
+                                                <TextBlock Text="{Binding Blurb}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource RowHoverBrush}" />
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter TargetName="Row" Property="Opacity" Value="0.45" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate x:Key="PageHeader">
         <StackPanel Margin="0,0,0,14">
             <StackPanel Orientation="Horizontal">
@@ -10878,88 +10919,64 @@
                             <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
                                 <StackPanel>
                                     <TextBlock Text="{Binding MotionTitle}" Style="{StaticResource PanelTitle}" views:PanelFold.Key="motion" Margin="0,0,0,10" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="While idle" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,6" />
-                                    <Border HorizontalAlignment="Left" Padding="4,4,0,0" CornerRadius="8" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Margin="0,0,0,10">
-                                        <ItemsControl ItemsSource="{Binding IdleChoices}" Focusable="False">
-                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <CheckBox Style="{StaticResource Chip}" Content="{Binding Name}" IsChecked="{Binding IsChecked}" FontSize="13" Margin="0,0,6,6" />
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </Border>
-                                    <TextBlock Text="While talking" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,6" />
-                                    <Border HorizontalAlignment="Left" Padding="4,4,0,0" CornerRadius="8" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Margin="0,0,0,10">
-                                        <ItemsControl ItemsSource="{Binding TalkChoices}" Focusable="False">
-                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <CheckBox Style="{StaticResource Chip}" Content="{Binding Name}" IsChecked="{Binding IsChecked}" FontSize="13" Margin="0,0,6,6" />
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </Border>
-                                    <TextBlock Text="All motions" Style="{StaticResource RowTitle}" Margin="0,2,0,6" />
-                                    <DockPanel Margin="0,0,0,4">
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding StrengthText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
-                                        <TextBlock Text="Strength" Style="{StaticResource RowText}" FontSize="13" />
+                                    <!-- The part's motions, like the Filters list: a tile each that opens to its sliders. Add motion offers the rest. -->
+                                    <DockPanel Margin="0,0,0,6">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="Motions" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding MotionCountText}" Style="{StaticResource Muted}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
                                     </DockPanel>
-                                    <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="200" SmallChange="5" LargeChange="20" Value="{Binding MotionStrength}"
-                                            AutomationProperties.Name="Motion strength" Margin="0,0,0,10" />
-                                    <DockPanel Margin="0,0,0,4">
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding SpeedText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
-                                        <TextBlock Text="Speed" Style="{StaticResource RowText}" FontSize="13" />
-                                    </DockPanel>
-                                    <Slider Style="{StaticResource ValueSlider}" Minimum="0.25" Maximum="3" SmallChange="0.05" LargeChange="0.25" Value="{Binding MotionSpeed}"
-                                            AutomationProperties.Name="Motion speed" />
+                                    <Popup IsOpen="{Binding MotionPickerOpen, Mode=TwoWay}" StaysOpen="False" PlacementTarget="{Binding ElementName=AddMotionButton}" Placement="Bottom"
+                                           VerticalOffset="4" AllowsTransparency="True" views:PopupMotion.On="True">
+                                        <Border Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10" Width="310" MaxHeight="440" Padding="8" Margin="8,0,8,12">
+                                            <DockPanel>
+                                                <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Text="{Binding MotionSearch, UpdateSourceTrigger=PropertyChanged}" Tag="Search motions"
+                                                         views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Search motions" Margin="0,0,0,6" />
+                                                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                                                    <ItemsControl ItemsSource="{Binding MotionPickGroups}" ItemTemplate="{StaticResource AddPickGroup}" Focusable="False" />
+                                                </ScrollViewer>
+                                            </DockPanel>
+                                        </Border>
+                                    </Popup>
+                                    <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,6"
+                                            Visibility="{Binding HasNoMotionRows, Converter={StaticResource BoolToVisible}}">
+                                        <TextBlock Text="No motion. It stays still." Style="{StaticResource Muted}" FontSize="13" />
+                                    </Border>
+                                    <ItemsControl ItemsSource="{Binding MotionRows}" Focusable="False" />
+                                    <Button x:Name="AddMotionButton" Command="{Binding AddMotion}" Padding="10,2" MinHeight="28" FontSize="13" HorizontalAlignment="Left" AutomationProperties.Name="Add motion">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                                            <TextBlock Text="Add motion" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
 
-                                    <!-- Each motion's own settings, on top of the ones above -->
-                                    <StackPanel Margin="0,14,0,0" Visibility="{Binding HasTuneKinds, Converter={StaticResource BoolToVisible}}">
-                                        <DockPanel Margin="0,0,0,6">
-                                            <Button DockPanel.Dock="Right" Command="{Binding ResetTune}" Style="{StaticResource FlatButton}" Content="Reset" FontSize="13"
-                                                    ToolTip="Put this motion back to its starting settings" />
-                                            <TextBlock Text="Adjust" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                        </DockPanel>
-                                        <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding TuneKinds}" SelectedItem="{Binding TuneKind}" HorizontalAlignment="Left"
-                                                 Margin="0,0,0,10" AutomationProperties.Name="Motion to adjust">
-                                            <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
-                                        </ListBox>
-                                        <DockPanel Margin="0,0,0,4">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding TuneStrengthText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
-                                            <TextBlock Text="Strength" Style="{StaticResource RowText}" FontSize="13" />
-                                        </DockPanel>
-                                        <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="300" SmallChange="5" LargeChange="25" Value="{Binding TuneStrength}"
-                                                AutomationProperties.Name="This motion's strength" Margin="0,0,0,10" />
-                                        <DockPanel Margin="0,0,0,4">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding TuneSpeedText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
-                                            <TextBlock Text="Speed" Style="{StaticResource RowText}" FontSize="13" />
-                                        </DockPanel>
-                                        <Slider Style="{StaticResource ValueSlider}" Minimum="0.25" Maximum="3" SmallChange="0.05" LargeChange="0.25" Value="{Binding TuneSpeed}"
-                                                AutomationProperties.Name="This motion's speed" Margin="0,0,0,10" />
-                                        <StackPanel Visibility="{Binding TuneIsTalk, Converter={StaticResource BoolToVisible}}">
-                                            <DockPanel Margin="0,0,0,4">
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding TuneInText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
-                                                <TextBlock Text="Start" Style="{StaticResource RowText}" FontSize="13" ToolTip="How long it takes to ease in when you start talking" />
-                                            </DockPanel>
-                                            <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="10" LargeChange="100" Value="{Binding TuneIn}"
-                                                    AutomationProperties.Name="Ease in when talking starts" Margin="0,0,0,10" />
+                                    <!-- On top of each motion's own sliders -->
+                                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,10,0,0">
+                                        <StackPanel>
+                                            <Grid Margin="0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="56" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="All strength" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" ToolTip="Makes every motion on this part stronger or weaker" />
+                                                <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="0" Maximum="200" SmallChange="5" LargeChange="20" Value="{Binding MotionStrength}"
+                                                        VerticalAlignment="Center" AutomationProperties.Name="Strength of every motion" />
+                                                <TextBlock Grid.Column="2" Text="{Binding StrengthText}" Style="{StaticResource RowText}" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            </Grid>
+                                            <Grid Margin="0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="56" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="All speed" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" ToolTip="Makes every motion on this part faster or slower" />
+                                                <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="0.25" Maximum="3" SmallChange="0.05" LargeChange="0.25" Value="{Binding MotionSpeed}"
+                                                        VerticalAlignment="Center" AutomationProperties.Name="Speed of every motion" />
+                                                <TextBlock Grid.Column="2" Text="{Binding SpeedText}" Style="{StaticResource RowText}" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            </Grid>
                                         </StackPanel>
-                                        <DockPanel Margin="0,0,0,4">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding TunePlayText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
-                                            <TextBlock Text="Play" Style="{StaticResource RowText}" FontSize="13" ToolTip="Sharp snaps to each end, Gentle lingers near rest" />
-                                        </DockPanel>
-                                        <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding TunePlay}"
-                                                AutomationProperties.Name="How smoothly it plays" Margin="0,0,0,10" />
-                                        <StackPanel Visibility="{Binding TuneIsTalk, Converter={StaticResource BoolToVisible}}">
-                                            <DockPanel Margin="0,0,0,4">
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding TuneOutText}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
-                                                <TextBlock Text="End" Style="{StaticResource RowText}" FontSize="13" ToolTip="How long it takes to settle when you stop talking" />
-                                            </DockPanel>
-                                            <Slider Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="10" LargeChange="100" Value="{Binding TuneOut}"
-                                                    AutomationProperties.Name="Ease out when talking stops" />
-                                        </StackPanel>
-                                    </StackPanel>
+                                    </Border>
                                     <StackPanel Margin="0,12,0,0" Visibility="{Binding CanSpring, Converter={StaticResource BoolToVisible}}">
                                         <DockPanel>
                                             <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Springy}" VerticalAlignment="Center" AutomationProperties.Name="Springy" />
@@ -12471,49 +12488,7 @@
                         <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Tag="Search filters"
                                  views:FocusOnLoad.Enabled="True" AutomationProperties.Name="Search filters" Margin="0,0,0,6" />
                         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-                            <ItemsControl ItemsSource="{Binding PickGroups}" Focusable="False">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Margin="0,0,0,4">
-                                            <TextBlock Text="{Binding Title}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="6,6,6,4" />
-                                            <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Button Command="{Binding Pick}" Cursor="Hand" IsEnabled="{Binding CanPick}"
-                                                                AutomationProperties.Name="{Binding Name, StringFormat=Add {0}}" ToolTip="{Binding Blurb}">
-                                                            <Button.Template>
-                                                                <ControlTemplate TargetType="Button">
-                                                                    <Border x:Name="Row" CornerRadius="6" Padding="6,5" Background="Transparent">
-                                                                        <DockPanel>
-                                                                            <Border DockPanel.Dock="Left" Width="26" Height="26" CornerRadius="7" views:Tile.Color="{Binding Color}" Margin="0,0,10,0">
-                                                                                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                                            </Border>
-                                                                            <TextBlock DockPanel.Dock="Right" Text="added" Style="{StaticResource Muted}" FontSize="11" VerticalAlignment="Center"
-                                                                                       Visibility="{Binding Used, Converter={StaticResource BoolToVisible}}" />
-                                                                            <StackPanel VerticalAlignment="Center">
-                                                                                <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource TextBrush}" />
-                                                                                <TextBlock Text="{Binding Blurb}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
-                                                                            </StackPanel>
-                                                                        </DockPanel>
-                                                                    </Border>
-                                                                    <ControlTemplate.Triggers>
-                                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource RowHoverBrush}" />
-                                                                        </Trigger>
-                                                                        <Trigger Property="IsEnabled" Value="False">
-                                                                            <Setter TargetName="Row" Property="Opacity" Value="0.45" />
-                                                                        </Trigger>
-                                                                    </ControlTemplate.Triggers>
-                                                                </ControlTemplate>
-                                                            </Button.Template>
-                                                        </Button>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <ItemsControl ItemsSource="{Binding PickGroups}" ItemTemplate="{StaticResource AddPickGroup}" Focusable="False" />
                         </ScrollViewer>
                     </DockPanel>
                 </Border>
@@ -12627,6 +12602,99 @@
                                       ToolTip="Use a variable" AutomationProperties.Name="Use a variable for the weight"
                                       Visibility="{Binding WeightTakesVariable, Converter={StaticResource BoolToVisible}}" />
                     </Grid>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
+    <!-- One PNG Tuber motion: a tile and summary that open to its sliders, with on/off and remove. Like a filter row. -->
+    <DataTemplate DataType="{x:Type vm:PngMotionRow}">
+        <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Margin="0,0,0,6">
+            <StackPanel>
+                <DockPanel Margin="6,6,8,6">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding Remove}" Width="24" Height="24" Margin="8,0,0,0" ToolTip="Remove"
+                            AutomationProperties.Name="{Binding Name, StringFormat=Remove {0}}">
+                        <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="10" />
+                    </Button>
+                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center"
+                              AutomationProperties.Name="{Binding Name, StringFormat={}{0} on}" ToolTip="Off keeps it here with its settings" />
+                    <Button Command="{Binding Toggle}" Cursor="Hand" AutomationProperties.Name="{Binding Name, StringFormat=Open {0}}" FocusVisualStyle="{StaticResource FocusRing}">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <DockPanel Background="Transparent">
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Chevron}" Style="{StaticResource Glyph}" FontSize="10" Width="18" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                                    <!-- Off: only the tile fades, so the words and the switch stay easy to read. The summary says Off. -->
+                                    <Border DockPanel.Dock="Left" Width="26" Height="26" CornerRadius="7" views:Tile.Color="{Binding Color}" Margin="2,0,10,0">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Dim}" Value="True">
+                                                        <Setter Property="Opacity" Value="0.6" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Summary}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </DockPanel>
+                <StackPanel Margin="32,0,12,8" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding Expanded}">
+                    <StackPanel.Resources>
+                        <Style x:Key="MotionLabel" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                            <Setter Property="FontSize" Value="13" />
+                            <Setter Property="VerticalAlignment" Value="Center" />
+                        </Style>
+                        <Style x:Key="MotionValue" TargetType="TextBlock" BasedOn="{StaticResource RowText}">
+                            <Setter Property="HorizontalAlignment" Value="Right" />
+                            <Setter Property="VerticalAlignment" Value="Center" />
+                            <Setter Property="Grid.Column" Value="2" />
+                            <Setter Property="FontSize" Value="13" />
+                        </Style>
+                    </StackPanel.Resources>
+                    <Grid Margin="0,2">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="58" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="Strength" Style="{StaticResource MotionLabel}" />
+                        <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="0" Maximum="300" SmallChange="5" LargeChange="25" Value="{Binding Strength}"
+                                VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat={}{0} strength}" />
+                        <TextBlock Text="{Binding StrengthText}" Style="{StaticResource MotionValue}" />
+                    </Grid>
+                    <Grid Margin="0,2">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="58" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="Speed" Style="{StaticResource MotionLabel}" />
+                        <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="0.25" Maximum="3" SmallChange="0.05" LargeChange="0.25" Value="{Binding Speed}"
+                                VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat={}{0} speed}" />
+                        <TextBlock Text="{Binding SpeedText}" Style="{StaticResource MotionValue}" />
+                    </Grid>
+                    <Grid Margin="0,2" Visibility="{Binding Eases, Converter={StaticResource BoolToVisible}}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="58" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="Start" Style="{StaticResource MotionLabel}" ToolTip="How long it takes to ease in when you start talking" />
+                        <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="10" LargeChange="100" Value="{Binding In}"
+                                VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat={}{0} ease in}" />
+                        <TextBlock Text="{Binding InText}" Style="{StaticResource MotionValue}" />
+                    </Grid>
+                    <Grid Margin="0,2">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="58" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="Play" Style="{StaticResource MotionLabel}" ToolTip="Sharp snaps to each end, Gentle lingers near rest" />
+                        <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding Play}"
+                                VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat=How smoothly {0} plays}" />
+                        <TextBlock Text="{Binding PlayText}" Style="{StaticResource MotionValue}" />
+                    </Grid>
+                    <Grid Margin="0,2" Visibility="{Binding Eases, Converter={StaticResource BoolToVisible}}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="58" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="End" Style="{StaticResource MotionLabel}" ToolTip="How long it takes to settle when you stop talking" />
+                        <Slider Grid.Column="1" Style="{StaticResource ValueSlider}" Minimum="0" Maximum="2000" SmallChange="10" LargeChange="100" Value="{Binding Out}"
+                                VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat={}{0} ease out}" />
+                        <TextBlock Text="{Binding OutText}" Style="{StaticResource MotionValue}" />
+                    </Grid>
+                    <Button Style="{StaticResource LinkButton}" Content="Reset" Command="{Binding Reset}" HorizontalAlignment="Left" Margin="0,6,0,0"
+                            ToolTip="Puts these sliders back where they start" AutomationProperties.Name="{Binding Name, StringFormat=Reset {0}}" />
                 </StackPanel>
             </StackPanel>
         </Border>

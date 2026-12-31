@@ -77,45 +77,76 @@ public class PngTuberMotionTuneTests
     }
 
     [Fact]
-    public async Task The_page_adjusts_the_picked_motion_and_the_browser_source_gets_it()
+    public async Task The_motion_list_adds_adjusts_switches_off_and_removes_and_the_browser_source_gets_it()
     {
         var (session, _, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
             var page = new PngTuberPage(session, ui);
             page.OnShown();
-            Assert.False(page.HasTuneKinds);
-            page.SetMotion(idle: true, "sway", on: true);
-            page.SetMotion(idle: false, "squash", on: true);
-            Assert.Equal(["Sway", "Squash"], page.TuneKinds);
-            Assert.Equal("Sway", page.TuneKind);
-            Assert.False(page.TuneIsTalk);   // idle motions always run, so no Start or End
+            var m = session.Host.PngTuber.Avatar.Main().Motion;
+            page.SetMotion(idle: false, "none", on: true);
+            Assert.True(page.HasNoMotionRows);
 
-            page.TuneKind = "Squash";
-            Assert.True(page.TuneIsTalk);
-            page.TuneStrength = 180;
-            page.TuneIn = 404;
-            page.TunePlay = 90;
-            page.TuneOut = 0;
-            Assert.Equal(("180%", "400 ms", "Gentle", "At once"), (page.TuneStrengthText, page.TuneInText, page.TunePlayText, page.TuneOutText));
-            var tune = session.Host.PngTuber.Avatar.Main().Motion.Tune("squash");
+            // Add motion: idle ones, then talking ones, with a colored tile each.
+            page.AddMotion.Execute(null);
+            Assert.True(page.MotionPickerOpen);
+            Assert.Equal(["While idle", "While talking"], page.MotionPickGroups.Select(g => g.Title));
+            Assert.Equal(["Breathe", "Float", "Sway"], page.MotionPickGroups[0].Items.Select(i => i.Name));
+            page.MotionPickGroups[1].Items.Single(i => i.Name == "Squash").Pick.Execute(null);
+            Assert.False(page.MotionPickerOpen);
+            page.AddMotionKind("sway");
+            Assert.Equal(["sway", "squash"], page.MotionRows.Select(r => r.Kind));   // idle first, whatever order they came in
+            Assert.Equal("sway", m.Idle);
+            Assert.Equal("squash", m.Talk);
+            Assert.True(page.MotionRows.All(r => r.Expanded));   // a new one opens to its sliders
+            Assert.False(page.MotionPickGroups[1].Items.Single(i => i.Name == "Squash").CanPick);
+            page.MotionSearch = "jump";
+            Assert.Equal("Hop", Assert.Single(Assert.Single(page.MotionPickGroups).Items).Name);
+
+            var sway = page.MotionRows[0];
+            var squash = page.MotionRows[1];
+            Assert.False(sway.Eases);   // idle motions always run, so no Start or End
+            Assert.True(squash.Eases);
+            Assert.Equal((MotionLooks.IdleColor, MotionLooks.TalkColor), (sway.Color, squash.Color));
+            squash.Strength = 180;
+            squash.In = 404;
+            squash.Play = 90;
+            squash.Out = 0;
+            Assert.Equal(("180%", "400 ms", "Gentle", "At once"), (squash.StrengthText, squash.InText, squash.PlayText, squash.OutText));
+            Assert.Equal("Talking · 180% · 1x · Gentle", squash.Summary);
+            var tune = m.Tune("squash");
             Assert.Equal((180, 400, 90, 0), (tune.Strength, tune.InMs, tune.Play, tune.OutMs));
-            Assert.Equal(100, session.Host.PngTuber.Avatar.Main().Motion.Tune("sway").Strength);
+            Assert.Equal(100, m.Tune("sway").Strength);
 
             // The browser source gets each motion's settings and does the same sums.
             var json = System.Text.Json.JsonSerializer.Serialize(session.Host.PngTuber.Data());
             Assert.Contains("\"tunes\":[{\"kind\":\"squash\",\"strength\":180,\"speed\":1,\"inMs\":400,\"play\":90,\"outMs\":0}]", json);
             Assert.Contains("function level(tune", PngTuberSource.Html);
-            Assert.Contains("const wave = ", PngTuberSource.Html);
 
-            page.ResetTune.Execute(null);
-            Assert.Equal(100, session.Host.PngTuber.Avatar.Main().Motion.Tune("squash").Strength);
+            // Off: it stops running but stays listed with its settings, and comes back as it was.
+            squash.On = false;
+            Assert.Equal("none", m.Talk);
+            Assert.Same(squash, page.MotionRows[1]);
+            Assert.True(squash.Dim);
+            Assert.StartsWith("Off · 180%", squash.Summary);
+            Assert.Equal(PngPose.None, PngAnimate.Motion(new PngPartMotion { Talk = m.Talk, Tunes = m.Tunes }, 0.3, talk: 1));
+            squash.On = true;
+            Assert.Equal("squash", m.Talk);
+            Assert.Equal(180, squash.Strength);
+            Assert.False(m.Tune("squash").Off);
+
+            squash.Reset.Execute(null);
+            Assert.Equal(100, m.Tune("squash").Strength);
+            squash.Remove.Execute(null);
+            Assert.Equal(["sway"], page.MotionRows.Select(r => r.Kind));
+            Assert.DoesNotContain(m.Tunes, t => t.Kind == "squash");
             page.OnHidden();
         }
     }
 
     [Fact]
-    public async Task Picking_a_motion_to_adjust_does_not_loop_when_the_list_clears_its_pick()
+    public async Task Dragging_a_slider_keeps_the_same_rows_so_the_list_never_rebuilds_under_you()
     {
         var (session, _, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
@@ -125,27 +156,19 @@ public class PngTuberMotionTuneTests
             page.SetMotion(idle: true, "float", on: true);
             page.SetMotion(idle: false, "squash", on: true);
             page.SetMotion(idle: false, "tilt", on: true);
+            var rows = page.MotionRows.ToList();
+            var changes = 0;
+            page.MotionRows.CollectionChanged += (_, _) => changes++;
 
-            // Like the list on screen: a new list clears its pick, which sets the pick to nothing.
-            var depth = 0;
-            page.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName != nameof(PngTuberPage.TuneKinds)) return;
-                if (++depth > 20) throw new InvalidOperationException("The motion list keeps changing: this crashed Cuetra.");
-                page.TuneKind = null;
-                depth--;
-            };
-            page.TuneKind = "Tilt";
-            Assert.Equal("Tilt", page.TuneKind);
-            page.TuneKind = "Squash";
-            Assert.Equal("Squash", page.TuneKind);
-            page.TuneStrength = 150;
+            // A list rebuilt on every change crashed Cuetra once: sliders and switches must leave the rows be.
+            rows[1].Strength = 150;
+            rows[2].Speed = 2;
+            rows[2].On = false;
+            rows[2].On = true;
+            page.MotionStrength = 80;
+            Assert.Equal(0, changes);
+            Assert.Equal(rows, page.MotionRows);
             Assert.Equal(150, session.Host.PngTuber.Avatar.Main().Motion.Tune("squash").Strength);
-
-            // Turning a motion off changes the list once and keeps the pick on one that is still on.
-            page.SetMotion(idle: false, "squash", on: false);
-            Assert.Equal(["Float", "Tilt"], page.TuneKinds);
-            Assert.Contains(page.TuneKind, page.TuneKinds);
             page.OnHidden();
         }
     }

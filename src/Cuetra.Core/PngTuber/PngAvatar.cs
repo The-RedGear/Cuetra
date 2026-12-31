@@ -298,6 +298,8 @@ public sealed class PngMotionTune
     public int Play { get; set; } = 50;
     /// <summary>End: how long a talking motion takes to settle when you stop talking, in ms. 0 stops at once.</summary>
     public int OutMs { get; set; } = 200;
+    /// <summary>Switched off on the Motion panel: it is not in Idle or Talk, so it does not run, but it stays listed with these settings.</summary>
+    public bool Off { get; set; }
 }
 
 /// <summary>A keyframed move: each lane moves one part, from its own place, over time.</summary>
