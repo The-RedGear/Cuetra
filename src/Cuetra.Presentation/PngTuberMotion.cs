@@ -26,7 +26,7 @@ public sealed partial class PngTuberPage
         RemoveBlink = new RelayCommand(() => Remove(PngTuberService.Blink), () => BlinkFile is not null);
         AddMove = new RelayCommand(() =>
         {
-            if (Tuber.AddMove() is { } m) { _editingMove = m.Id; _time = 0; Message = $"Added {m.Name}. Move the playhead, then drag a part on the stage to set a key."; }
+            if (Tuber.AddMove() is { } m) { _editingMove = m.Id; _time = 0; InspectorTab = MotionTab; Message = $"Added {m.Name}. Move the playhead, then drag a part on the stage to set a key."; }
             else Message = $"That is {PngTuberService.MostMoves} moves, the most there can be.";
             RaiseMoves();
         });
@@ -259,6 +259,7 @@ public sealed partial class PngTuberPage
     internal void PickMove(PngMove m)
     {
         _editingMove = _editingMove == m.Id ? "" : m.Id;
+        if (_editingMove.Length > 0) InspectorTab = MotionTab;   // the move's settings are on the Motion tab
         _time = 0;
         _pickedKey = null;
         RaiseMoves();
