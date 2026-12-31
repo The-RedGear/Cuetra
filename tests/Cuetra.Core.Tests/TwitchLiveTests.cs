@@ -432,6 +432,36 @@ public class CuetraTriggerTests
     }
 
     [Fact]
+    public async Task A_global_variable_trigger_can_watch_one_variable_and_the_editor_lists_them()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var deaths = On("deaths", "global-variables.global-variable-updated", Make.Step("log", ("message", "watched %global.name% is %global.newValue%")));
+        deaths.Triggers[0].EventName = "Deaths";
+        host.Runtime.Load(new[] { deaths });
+
+        host.Variables.SetGlobal("deaths", "1");
+        host.Variables.SetGlobal("wins", "1");
+        host.Variables.SetGlobal("wins", "2");
+        host.Variables.SetGlobal("deaths", "2");
+        await Task.Delay(100);
+        await host.Runtime.DrainAsync();
+        Assert.True(Make.HasActivity(host.Activity, "watched deaths is 2"));
+        Assert.False(Make.HasActivity(host.Activity, "watched wins"));
+
+        // Simulating it uses the variable it watches, so the test run matches.
+        var t = deaths.Triggers[0];
+        Assert.Equal(TriggerMatcher.Verdict.Match, TriggerMatcher.Match(t, Simulation.EventFor(t), new HashSet<string>()).Verdict);
+
+        var editor = new Cuetra.Presentation.TriggerEditorDialog(t, Catalog.TriggerFor(t), new Cuetra.Presentation.EditorChoices([], [], []), isNew: false)
+            { Names = list => list == NameList.Global ? ["deaths", "wins"] : [] };
+        Assert.True(editor.IsCustomEvent);
+        Assert.Equal("Which variable (empty for any)", editor.EventNameLabel);
+        Assert.Equal(["deaths", "wins"], editor.EventNameChoices);
+        Assert.Equal("Deaths", editor.EventName);
+    }
+
+    [Fact]
     public async Task A_recipe_that_changes_its_own_variable_does_not_loop_forever()
     {
         using var d = new TempUserData();

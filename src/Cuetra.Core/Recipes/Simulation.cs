@@ -83,6 +83,8 @@ public static class Simulation
             } };
         if (string.Equals(t.Type, Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) && t.EventName is { Length: > 0 } named && named != "*")
             ev = ev with { Data = new Dictionary<string, object?>(ev.Data) { [Steps.CustomEventStep.NameKey] = named } };
+        if (t.Type!.StartsWith(TriggerMatcher.GlobalVariablePrefix, StringComparison.OrdinalIgnoreCase) && t.EventName is { Length: > 0 } variable && variable != "*")
+            ev = ev with { Data = new Dictionary<string, object?>(ev.Data) { ["global.name"] = variable } };
         if (string.Equals(t.Type, Rewards.RewardService.RedeemedType, StringComparison.OrdinalIgnoreCase) && t.Reward is { Length: > 0 } reward && reward != "*")
             ev = ev with { Data = new Dictionary<string, object?>(ev.Data) { ["rewardId"] = reward } };
         // A subathon trigger that watches one subathon gets that one's id, so the simulated run matches it.

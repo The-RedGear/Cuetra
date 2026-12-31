@@ -7,6 +7,9 @@ internal static class TriggerMatcher
 {
     public enum Verdict { NoMatch, Match, Filtered }
 
+    /// <summary>Global Variable Created, Updated, Deleted and User Global Variable Updated.</summary>
+    public const string GlobalVariablePrefix = "global-variables.";
+
     public readonly record struct Result(Verdict Verdict, string? Reason, CommandMatching.Hit? Hit = null)
     {
         public static readonly Result No = new(Verdict.NoMatch, null);
@@ -78,6 +81,9 @@ internal static class TriggerMatcher
                 if (trigger.Type.StartsWith("processes.", StringComparison.OrdinalIgnoreCase)
                     && trigger.EventName is { Length: > 0 } program && program.Trim() != "*"
                     && Tools.ProcessWatchService.Key(program) != Tools.ProcessWatchService.Key(ev.Data.GetValueOrDefault("executable")?.ToString() ?? "")) return Result.No;
+                // Global variable triggers can watch one variable, by its name.
+                if (trigger.Type.StartsWith(GlobalVariablePrefix, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } variable && variable.Trim() != "*"
+                    && !string.Equals(variable.Trim(), ev.Data.GetValueOrDefault("global.name")?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
                 // A Reward redeemed trigger can listen for one reward (its id, or its name as Twitch shows it).
                 if (string.Equals(trigger.Type, Rewards.RewardService.RedeemedType, StringComparison.OrdinalIgnoreCase) && trigger.Reward is { Length: > 0 } reward && reward.Trim() != "*"
                     && !string.Equals(reward.Trim(), ev.Data.GetValueOrDefault("rewardId")?.ToString(), StringComparison.OrdinalIgnoreCase)

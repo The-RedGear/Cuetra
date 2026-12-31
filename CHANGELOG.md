@@ -2,6 +2,12 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.45
+
+Not released yet.
+
+- Global variable triggers (created, updated, deleted, and viewer variable updated) now have a Which variable box, so a recipe can react to one variable instead of every one.
+
 ## 0.1.0-alpha.44
 
 Released 31 December 2026.

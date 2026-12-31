@@ -2127,7 +2127,10 @@ public sealed class TriggerEditorDialog : DialogViewModel
     string _at = "";
 
     /// <summary>Custom event triggers listen for one name from Fire custom event.</summary>
-    public bool IsCustomEvent => IsEvent && (string.Equals(Type.Trim(), Cuetra.Core.Recipes.Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) || IsWebhook || IsWatcher || IsAudioLevel || IsSceneOnFor || IsWindow);
+    public bool IsCustomEvent => IsEvent && (string.Equals(Type.Trim(), Cuetra.Core.Recipes.Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) || IsWebhook || IsWatcher || IsAudioLevel || IsSceneOnFor || IsWindow || IsGlobalVariable);
+    /// <summary>Global variable triggers pick one variable by name, in the same box.</summary>
+    bool IsGlobalVariable => IsEvent && Type.Trim().StartsWith("global-variables.", StringComparison.OrdinalIgnoreCase);
+    bool IsUserGlobal => Type.Trim().Contains("user-global-variable", StringComparison.OrdinalIgnoreCase);
     bool IsWindow => IsEvent && string.Equals(Type.Trim(), Cuetra.Core.Hosting.ActiveWindow.ChangedType, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Audio level: which OBS input, louder or quieter than a level, for how long.</summary>
@@ -2145,7 +2148,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
     bool IsSocket => Type.Trim().StartsWith("websocket.client.", StringComparison.OrdinalIgnoreCase) || Type.Trim().StartsWith("websocket.custom-server.", StringComparison.OrdinalIgnoreCase);
     /// <summary>Webhook received triggers pick one webhook by name, in the same box.</summary>
     public bool IsWebhook => IsEvent && string.Equals(Type.Trim(), Cuetra.Core.Tools.WebhookInbox.ReceivedType, StringComparison.OrdinalIgnoreCase);
-    public string EventNameLabel => IsWindow ? "Which program, like obs64.exe (empty for any)"
+    public string EventNameLabel => IsGlobalVariable ? (IsUserGlobal ? "Which viewer variable (empty for any)" : "Which variable (empty for any)")
+        : IsWindow ? "Which program, like obs64.exe (empty for any)"
         : IsSceneOnFor ? "Which scene (empty for any)"
         : IsAudioLevel ? "Which audio input, by its name in OBS's audio mixer (empty for any)"
         : IsWebhook ? "Which webhook, by its name on Dev tools > Webhooks (empty for any)"
@@ -2160,7 +2164,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public Func<NameList, IReadOnlyList<string>>? Names { get; init; }
 
     /// <summary>Which list the Which box offers: webhooks, clients, servers, programs, tails, watchers or custom events.</summary>
-    internal NameList EventNameList => IsWindow ? NameList.WindowProgram
+    internal NameList EventNameList => IsGlobalVariable ? (IsUserGlobal ? NameList.ViewerVariable : NameList.Global)
+        : IsWindow ? NameList.WindowProgram
         : IsSceneOnFor ? NameList.Scene
         : IsAudioLevel ? NameList.AudioInput
         : IsWebhook ? NameList.IncomingWebhook
