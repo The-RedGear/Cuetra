@@ -120,8 +120,17 @@ public sealed class ObsClient : ObsListener, IAsyncDisposable
     public override void Ready(Func<string, Dictionary<string, string>, CancellationToken, Task> execute, string studioVersion, string websocketVersion)
     {
         _execute = execute;
+        _ = KeepLinksAsync(execute);
         Log(studioVersion.Length > 0 ? $"Connected to {_profile.Name} (OBS {studioVersion})." : $"Connected to {_profile.Name}.");
         StateChanged?.Invoke();
+    }
+
+    /// <summary>Points Cuetra's browser sources in this OBS at Cuetra's address, a moment after connecting.</summary>
+    async Task KeepLinksAsync(Func<string, Dictionary<string, string>, CancellationToken, Task> execute)
+    {
+        await Task.Delay(1500).ConfigureAwait(false);
+        if (_execute != execute) return;
+        await Cuetra.Core.Overlays.ObsBrowserSources.KeepAsync(_host, _profile.Host, _profile.Name, Cuetra.Core.Overlays.ObsBrowserSources.FromRaw(execute), CancellationToken.None).ConfigureAwait(false);
     }
 
     public override void Ended()

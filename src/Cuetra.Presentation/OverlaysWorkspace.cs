@@ -148,6 +148,12 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
         ClearConsole = new RelayCommand(() => { _all.Clear(); Lines.Clear(); Counts(); });
         CopyConsole = new RelayCommand(() => _ui.CopyText(string.Join(Environment.NewLine, Lines.Select(l => OverlayConsole.Format(l.Line)))));
         CopyAddress = new RelayCommand(p => { if ((p as OverlayRow ?? _open) is { } r) _ui.CopyText(Address(r)); });
+        AddToObs = new RelayCommand(p =>
+        {
+            if ((p as OverlayRow ?? _open) is not { } r) return;
+            var size = r == _open ? Size : new CanvasSize("", r.Entry.Width, r.Entry.Height);
+            _ui.ShowWindow(new AddToObsPage(s.Host, s.Obs, r.Name, Address(r), size.Width, size.Height), "Cuetra: Add to OBS", AddToObsPage.WindowWidth, AddToObsPage.WindowHeight);
+        });
         Open = new RelayCommand(p => { if (p is OverlayRow r) OpenPage(r); });
         PopOut = new RelayCommand(p => PopOutPage(p as OverlayRow));
         NewCategoryCommand = new RelayCommand(() => List.NewCategory());
@@ -204,6 +210,8 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
     public RelayCommand ClearConsole { get; }
     public RelayCommand CopyConsole { get; }
     public RelayCommand CopyAddress { get; }
+    /// <summary>Puts a page in an OBS scene you pick, with a link Cuetra keeps working.</summary>
+    public RelayCommand AddToObs { get; }
     public RelayCommand Open { get; }
     /// <summary>Opens the HTML preview in its own window. A row parameter opens that page first.</summary>
     public RelayCommand PopOut { get; }

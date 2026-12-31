@@ -2491,6 +2491,8 @@
                             <TextBlock Text="Browser source" Style="{StaticResource FieldLabel}" />
                             <DockPanel Margin="0,2,0,8">
                                 <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="Copy" Command="{Binding CopyTimerUrl}" />
+                                <Button DockPanel.Dock="Right" Content="Add to OBS" Command="{Binding AddToObs}" Margin="6,0,4,0"
+                                        ToolTip="Puts it in an OBS scene you pick. Cuetra keeps its link working, on one PC or two." />
                                 <TextBox Text="{Binding TimerUrl, Mode=OneWay}" IsReadOnly="True" />
                             </DockPanel>
                             <TextBlock Text="OBS Text source, Read from file" Style="{StaticResource FieldLabel}" />
@@ -3388,7 +3390,9 @@
                 <TextBlock Text="Your chat on stream. In OBS add a Browser source with this address." Style="{StaticResource CsHint}" TextWrapping="Wrap" />
                 <DockPanel Margin="0,2,0,8">
                     <Button DockPanel.Dock="Right" Content="Open" Command="{Binding OpenOverlay}" Margin="6,0,0,0" ToolTip="Open it in your browser" />
-                    <Button DockPanel.Dock="Right" Content="Copy" Command="{Binding CopyOverlayUrl}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                    <Button DockPanel.Dock="Right" Content="Copy" Command="{Binding CopyOverlayUrl}" Margin="6,0,0,0" />
+                    <Button DockPanel.Dock="Right" Content="Add to OBS" Command="{Binding AddToObs}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"
+                            ToolTip="Puts it in an OBS scene you pick. Cuetra keeps its link working, on one PC or two." />
                     <TextBox IsReadOnly="True" Text="{Binding OverlayUrl, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Chat overlay address" />
                 </DockPanel>
                 <TextBlock Text="{Binding OverlayMessage}" Style="{StaticResource CsNote}" Foreground="{DynamicResource OkBrush}" Margin="0,0,0,8"
@@ -7824,6 +7828,8 @@
                                       ToolTip="Reloads the preview when a file in the page's folder is saved" />
                             <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Live}" Content="Live" Margin="10,0,4,0" VerticalAlignment="Center"
                                       ToolTip="On: the page also gets real events and real Send to overlay steps. Off: only tests." />
+                            <Button DockPanel.Dock="Right" Command="{Binding AddToObs}" Content="Add to OBS" Padding="10,2" MinHeight="30" Margin="6,0,0,0"
+                                    IsEnabled="{Binding HasPage}" ToolTip="Puts this page in an OBS scene you pick. Cuetra keeps its link working, on one PC or two." />
                             <Button DockPanel.Dock="Right" Command="{Binding CopyAddress}" Content="Copy address" Padding="10,2" MinHeight="30" Margin="8,0,0,0"
                                     IsEnabled="{Binding HasPage}" ToolTip="Copy the address to paste into an OBS Browser Source" />
                             <TextBox Text="{Binding AddressText, Mode=OneWay}" IsReadOnly="True" MinHeight="30" VerticalContentAlignment="Center"
@@ -9927,6 +9933,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBox IsReadOnly="True" Text="{Binding Url, Mode=OneWay}" AutomationProperties.Name="Credits browser source address" Margin="0,0,10,0" />
                             <WrapPanel Grid.Column="1">
+                                <Button Command="{Binding AddToObs}" Content="Add to OBS" Margin="0,0,8,0" ToolTip="Puts it in an OBS scene you pick. Cuetra keeps its link working, on one PC or two." />
                                 <Button Command="{Binding CopyUrl}" Content="Copy" Margin="0,0,8,0" />
                                 <Button Command="{Binding OpenPreview}" Content="Preview" Margin="0,0,8,0" ToolTip="Opens the credits in your browser, rolling once" />
                                 <Button Command="{Binding Roll}" Style="{StaticResource PrimaryButton}" Content="Roll now" />
@@ -10802,6 +10809,8 @@
                                         </StackPanel>
                                     </Border>
                                     <WrapPanel>
+                                        <Button Command="{Binding AddToObs}" Content="Add to OBS" FontSize="14" Margin="0,0,8,8"
+                                                ToolTip="Puts this avatar in an OBS scene you pick. Cuetra keeps its link working, on one PC or two." />
                                         <Button Command="{Binding OpenPreview}" Content="Preview" FontSize="14" Margin="0,0,8,8" ToolTip="Opens the avatar in your browser" />
                                         <Button Command="{Binding CopyJsonUrl}" Content="Data for your page" FontSize="14" Margin="0,0,8,8" ToolTip="Copies the data address, for your own browser source" />
                                         <Button Command="{Binding CopyShownUrl}" Content="Follows the one on show" FontSize="14" Margin="0,0,8,8"
@@ -11644,6 +11653,31 @@
     </DataTemplate>
 
     <!-- The overlay HTML preview in its own window. -->
+    <!-- Add to OBS: a scene in a connected OBS, a name, and Add -->
+    <DataTemplate DataType="{x:Type vm:AddToObsPage}">
+        <StackPanel Margin="20,18,20,20">
+            <TextBlock Text="{Binding What, StringFormat=Add {0} to OBS}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="Cuetra keeps its link working, whatever scene it ends up in, on one PC or two." Style="{StaticResource Muted}" FontSize="13" Margin="0,4,0,16" TextWrapping="Wrap" />
+            <Border Style="{StaticResource Panel}" Visibility="{Binding NoObs, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="Connect OBS first, on Connections &gt; OBS Studio. Then open this again." FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
+            </Border>
+            <StackPanel Visibility="{Binding HasObs, Converter={StaticResource BoolToVisible}}">
+                <StackPanel Visibility="{Binding HasChoiceOfObs, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,12">
+                    <TextBlock Text="OBS" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
+                    <ComboBox FontSize="14" ItemsSource="{Binding Connections}" SelectedItem="{Binding Connection}" DisplayMemberPath="Name" AutomationProperties.Name="OBS connection" />
+                </StackPanel>
+                <TextBlock Text="Scene" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
+                <ComboBox FontSize="14" ItemsSource="{Binding Scenes}" SelectedItem="{Binding Scene}" AutomationProperties.Name="Scene" Margin="0,0,0,12" />
+                <TextBlock Text="Name in OBS" Style="{StaticResource RowText}" FontSize="13" Margin="0,0,0,4" />
+                <TextBox FontSize="14" Text="{Binding SourceName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Name in OBS" Margin="0,0,0,6" />
+                <TextBlock Text="{Binding SizeText, StringFormat=Size: {0}}" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,16" />
+                <Button Style="{StaticResource PrimaryButton}" Command="{Binding Add}" Content="Add to OBS" HorizontalAlignment="Left" Padding="16,4" MinHeight="32" FontSize="14" />
+            </StackPanel>
+            <TextBlock Text="{Binding Message}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,14,0,0"
+                       Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" />
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:OverlayPreviewWindow}">
         <DockPanel Margin="16,14,16,16">
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
@@ -12395,7 +12429,10 @@
                             <StackPanel Margin="0,0,0,14">
                                 <TextBlock Text="Captions" Style="{StaticResource RowTitle}" />
                                 <TextBlock Text="Browser source for OBS" Style="{StaticResource RowText}" />
-                                <Button Command="{Binding CopyCaptions}" Content="Copy link" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Command="{Binding AddToObs}" Content="Add to OBS" Margin="0,0,8,0" ToolTip="Puts it in an OBS scene you pick. Cuetra keeps its link working, on one PC or two." />
+                                    <Button Command="{Binding CopyCaptions}" Content="Copy link" />
+                                </WrapPanel>
                             </StackPanel>
                             <StackPanel>
                                 <TextBlock Text="Text files" Style="{StaticResource RowTitle}" />

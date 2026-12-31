@@ -535,6 +535,7 @@ public sealed class VoiceQueuePage : VoicePageBase, IPageMenu, IRowMenus
         MoveDown = new RelayCommand(() => { if (Selected is { } r) Queue.Move(r.Message.Id, up: false); }, () => Selected?.IsWaiting == true);
         ClearWaiting = new RelayCommand(() => { var n = Queue.ClearWaiting(); if (n == 0) Note.Info("Nothing was waiting."); else Note.Ok($"Dropped {n} waiting."); }, () => Queue.Waiting > 0);
         Toggle = new RelayCommand(p => { if (p is SpeechRow r) r.Expanded = !r.Expanded; });
+        AddToObs = AddToObsPage.Opener(host, () => Obs, ui, () => ("Captions", CaptionsUrl, 1280, 200));
         CopyCaptions = new RelayCommand(() => { ui.CopyText(CaptionsUrl); Note.Ok("Link copied. Paste it into a Browser source in OBS."); });
         CopyData = new RelayCommand(() => { ui.CopyText(DataUrl); Note.Ok("Data link copied."); });
         OpenTextFolder = new RelayCommand(() => { Directory.CreateDirectory(host.SpeechOutputs.TextFolder); ui.OpenFolder(host.SpeechOutputs.TextFolder); });
@@ -580,6 +581,9 @@ public sealed class VoiceQueuePage : VoicePageBase, IPageMenu, IRowMenus
     public RelayCommand ClearWaiting { get; }
     public RelayCommand Toggle { get; }
     public RelayCommand CopyCaptions { get; }
+    public RelayCommand AddToObs { get; }
+    /// <summary>The OBS connections, for Add to OBS.</summary>
+    public ObsSettings? Obs { get; init; }
     public RelayCommand CopyData { get; }
     public RelayCommand OpenTextFolder { get; }
 

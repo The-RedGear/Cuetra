@@ -51,6 +51,8 @@ public abstract class AppLink : ObservableObject, IConnectionPage, IAsyncDisposa
 {
     protected readonly ShowHost Host;
     readonly bool _quiet;
+    /// <summary>A quiet link (a test from a page) reports nothing and changes nothing outside itself.</summary>
+    protected bool Quiet => _quiet;
     readonly object _lock = new();
     CancellationTokenSource? _stop;
     Task _loop = Task.CompletedTask;

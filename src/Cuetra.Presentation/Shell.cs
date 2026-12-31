@@ -571,7 +571,7 @@ public sealed class ShellViewModel : ObservableObject, IListMenus
         var speakPage = new VoiceSpeakPage(session.Host, ui);
         speakPage.Starters.Attach(session.Starters);
         var voiceSpeakNode = new NavNode("Speak", Glyphs.Chat, speakPage);
-        var voiceQueueNode = new NavNode("Queue", Glyphs.List, new VoiceQueuePage(session.Host, ui));
+        var voiceQueueNode = new NavNode("Queue", Glyphs.List, new VoiceQueuePage(session.Host, ui) { Obs = session.Obs });
         var voicesPage = new VoicesPage(session.Host, ui);
         var voicesNode = new NavNode("Voices", Glyphs.Microphone, voicesPage);
         var voiceServicesPage = new VoiceServicesPage(session.Host, ui);

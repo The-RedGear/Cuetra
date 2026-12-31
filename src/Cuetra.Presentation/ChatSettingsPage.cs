@@ -326,6 +326,7 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
         };
         s.Host.Runtime.RecipesLoaded += () => ui.Post(RefreshQuick);
         s.Host.Goals.Changed += () => ui.Post(RefreshGoals);
+        AddToObs = AddToObsPage.Opener(s, ui, () => ("Chat", OverlayUrl, 400, 600));
         CopyOverlayUrl = new RelayCommand(() => { ui.CopyText(OverlayUrl); OverlayMessage = "Address copied. In OBS add a Browser source and paste it as the URL."; });
         OpenOverlay = new RelayCommand(() => ui.OpenUrl(OverlayUrl));
         s.Host.ChatOverlay.Changed += () => ui.Post(RefreshOverlayPreview);
@@ -385,6 +386,7 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
     ChatOverlaySettings O => _x.Overlay ??= new();
     public string OverlayUrl => _s.Host.Overlay.Url.TrimEnd('/') + "/chat";
     public RelayCommand CopyOverlayUrl { get; }
+    public RelayCommand AddToObs { get; }
     public RelayCommand OpenOverlay { get; }
     public string? OverlayMessage { get => _overlayMessage; private set => Set(ref _overlayMessage, value); }
     public int OverlayMax { get => O.Max; set => Change(x => x.Overlay.Max = Math.Clamp(value, 1, 50)); }

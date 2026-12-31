@@ -108,6 +108,7 @@ public sealed class SubathonViewModel : PageViewModel, IPageMenu
             Try(() => _s.Host.Timers.Reset(_id));
         });
         CopyTimerUrl = new RelayCommand(() => _ui.CopyText(TimerUrl));
+        AddToObs = AddToObsPage.Opener(s, ui, () => (Name, TimerUrl, 800, 200));
         CopyTextPath = new RelayCommand(() => _ui.CopyText(TextPath));
         OpenTextFolder = new RelayCommand(() => { Directory.CreateDirectory(_s.Host.TimerOutputs.TextFolder); _ui.OpenFolder(_s.Host.TimerOutputs.TextFolder); });
 
@@ -238,6 +239,7 @@ public sealed class SubathonViewModel : PageViewModel, IPageMenu
     public string TimerUrl => $"{Base}/timer?id={Uri.EscapeDataString(_id)}";
     public string TextPath => Path.Combine(_s.Host.TimerOutputs.TextFolder, _id + ".txt");
     public RelayCommand CopyTimerUrl { get; }
+    public RelayCommand AddToObs { get; }
     public RelayCommand CopyTextPath { get; }
     public RelayCommand OpenTextFolder { get; }
 

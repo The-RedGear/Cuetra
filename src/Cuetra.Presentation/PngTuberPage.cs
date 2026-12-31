@@ -59,6 +59,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         });
         CopyJsonUrl = new RelayCommand(() => { ui.CopyText(JsonUrl); Message = "Data address copied, for your own browser source."; });
         OpenPreview = new RelayCommand(() => ui.OpenUrl(PinnedUrl));
+        AddToObs = AddToObsPage.Opener(s, ui, () => ("PNG Tuber " + AvatarName, PinnedUrl, CanvasWidth, CanvasHeight));
         OpenFolder = new RelayCommand(() => { Directory.CreateDirectory(Tuber.AvatarFolder); ui.OpenFolder(Tuber.AvatarFolder); });
         CenterPart = new RelayCommand(() => { Part.X = CanvasWidth / 2.0; Part.Y = CanvasHeight / 2.0; RaiseStage(); Tuber.Save(); });
         AddExpression = new RelayCommand(() =>
@@ -454,6 +455,9 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
         }
     }
     public string JsonUrl => Url + ".json";
+
+    /// <summary>Puts this avatar in a scene in the connected OBS, with a link Cuetra keeps working.</summary>
+    public RelayCommand AddToObs { get; }
 
     /// <summary>"In OBS: 1 open", or nothing while no browser source shows the avatar.</summary>
     public string SourcesText => Avatars.Sources switch { 0 => "Not in OBS yet", 1 => "In OBS: 1 open", var n => $"In OBS: {n} open" };

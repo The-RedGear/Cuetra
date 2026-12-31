@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Cuetra.Core.Hosting;
+using Cuetra.Core.Overlays;
 using Cuetra.Obs;
 
 namespace Cuetra.Presentation;
@@ -45,13 +46,34 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
         await session.WatchMeters(MetersWanted);
         _session = session;
         Host.AudioLevels.WantedChanged += AudioLevelsWanted;
+        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += NetworkChanged;
         try { await session.RunAsync(stop); }
         finally
         {
+            System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= NetworkChanged;
             Host.AudioLevels.WantedChanged -= AudioLevelsWanted;
             if (ReferenceEquals(_session, session)) _session = null;
         }
     }
+
+    /// <summary>What the last check of Cuetra's browser sources in this OBS found, or null before one ran.</summary>
+    public ObsLinkCheck? LinkCheck { get => _linkCheck; private set => Set(ref _linkCheck, value); }
+    ObsLinkCheck? _linkCheck;
+    int _linkRound;
+
+    /// <summary>
+    /// Fixes Cuetra's browser sources in this OBS: when it connects, and a few seconds after this PC's network
+    /// changes, so a new address or a move between one PC and two never leaves OBS with a dead link.
+    /// </summary>
+    internal async Task KeepLinksAsync(TimeSpan wait)
+    {
+        var round = Interlocked.Increment(ref _linkRound);
+        try { await Task.Delay(wait); } catch (OperationCanceledException) { return; }
+        if (round != _linkRound || Execute is not { } execute || Quiet) return;
+        LinkCheck = await ObsBrowserSources.KeepAsync(Host, Profile.Host, Profile.Name, ObsBrowserSources.FromRaw(execute), CancellationToken.None);
+    }
+
+    void NetworkChanged(object? sender, EventArgs e) => _ = KeepLinksAsync(TimeSpan.FromSeconds(5));
 
     static AudioSource ToSource(ObsAudioInput i) => new(i.Name, i.Muted, i.VolumeDb, i.Monitor switch
     {
@@ -104,6 +126,7 @@ internal sealed class ObsLink(ShowHost host, ConnectionProfile profile, string? 
             link.Execute = execute;
             link.Version = studio.Length > 0 ? $"OBS {studio}, WebSocket {websocket}" : $"WebSocket {websocket}";
             link.Connected(studio.Length > 0 ? $"{link.Address}, OBS {studio}" : link.Address);
+            _ = link.KeepLinksAsync(TimeSpan.FromSeconds(1.5));
         }
         public override void Ended() => link.Execute = null;
         public override void Scene(string name) => link.Scene = name;

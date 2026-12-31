@@ -24,6 +24,7 @@ public sealed class CreditsPage : PageViewModel, IPageMenu
     {
         _s = s;
         _ui = ui;
+        AddToObs = AddToObsPage.Opener(s, ui, () => ("Credits", Url, 1920, 1080));
         CopyUrl = new RelayCommand(() => { ui.CopyText(Url); Message = "Address copied. In OBS add a Browser source and paste it as the URL."; });
         OpenPreview = new RelayCommand(() => ui.OpenUrl(Url + "?loop=false"));
         Roll = new RelayCommand(() => { s.Host.Overlay.RollCredits(); Message = "Rolling the credits on every browser source showing them."; });
@@ -77,6 +78,7 @@ public sealed class CreditsPage : PageViewModel, IPageMenu
     public string? Message { get => _message; private set => Set(ref _message, value); }
 
     public RelayCommand CopyUrl { get; }
+    public RelayCommand AddToObs { get; }
     public RelayCommand OpenPreview { get; }
     public RelayCommand Roll { get; }
     public RelayCommand Reset { get; }

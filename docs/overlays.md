@@ -14,13 +14,21 @@ Put files in `UserData/Overlays`. Every file there is served on this PC at the b
 
 Use the port that address shows: it is 18764 unless that port was busy when Cuetra started. Add the address to OBS as a Browser Source. Nothing outside the Overlays folder is served.
 
+## Add to OBS
+
+The easiest way: connect OBS on Connections > OBS Studio, then press Add to OBS next to a browser source (PNG Tuber, Chat, Credits, a subathon timer, Captions, or any page on Overlays > Workspace). Pick the scene, keep or change the name, and Cuetra adds the Browser source at the right size with the right link.
+
+After that you never have to copy links again. Every time Cuetra connects to OBS, and a few seconds after this PC's network changes, it looks through OBS for browser sources showing a Cuetra page, in any scene and under any name, and fixes any link that points at an old address or port. It knows its own links by Cuetra's port on this PC or a home network address, and by a mark on the sources it added, so a link you renamed or moved still counts. Links to other sites are never touched. Activity says what it changed.
+
+It picks the address from where OBS is. OBS on this PC gets `127.0.0.1`. OBS on another PC gets this PC's address on the network the two share, and Cuetra turns on OBS on another PC by itself. So moving between one PC and two, or to a new network, needs nothing from you: change the OBS connection's address and Cuetra fixes the links when it connects.
+
 ## OBS on another PC
 
 Only this PC can open browser sources until you turn on OBS on another PC (Overlays > Workspace under the list, the page menu, or Use it anywhere on the PNG Tuber page). Then every browser source, built in or your own, works from any PC on your home network, and every Copy button gives this PC's network address, like `http://192.168.1.20:18764/pngtuber`, in place of `127.0.0.1`. Copy the links again after turning it on and paste them into OBS on the other PC. It stays on next time (`Connections/overlay-server.json`).
 
 Windows Firewall can still turn the other PC away, most often because this PC's network is set to Public. Cuetra checks: when Windows blocks it, an amber note shows under the switch with a Let other PCs in button. Click it and say yes when Windows asks: Cuetra adds one firewall rule for its browser sources, for PCs on your own network only. To test from the other PC, open the copied link in its web browser first.
 
-It works whichever PC runs what: Cuetra on the gaming PC with OBS on the stream PC, the other way round, or both on one PC (leave it off). Requests must name this PC by its network address, its PC name, `127.0.0.1` or `localhost`, so a web page can not reach Cuetra through a made-up name. If your router hands this PC a new address, Cuetra's links follow it, but sources already in OBS keep the old one: reserve the address in your router, or use the PC name in the link (`http://GAMING-PC:18764/...`).
+It works whichever PC runs what: Cuetra on the gaming PC with OBS on the stream PC, the other way round, or both on one PC (leave it off). Requests must name this PC by its network address, its PC name, `127.0.0.1` or `localhost`, so a web page can not reach Cuetra through a made-up name. If your router hands this PC a new address, Cuetra's links follow it, and while Cuetra is connected to that OBS it fixes the sources already there too. Without an OBS connection, reserve the address in your router, or use the PC name in the link (`http://GAMING-PC:18764/...`).
 
 Cuetra writes `example.html` the first time it makes the folder. It shows every event it gets, which is handy for checking a recipe.
 
