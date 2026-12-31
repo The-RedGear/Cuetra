@@ -159,15 +159,35 @@ public sealed partial class CanvasesPage
         if (SettingsPage is { } p && GoToPage?.Invoke(p) != true) Message = $"{p} is not in the sidebar right now.";
     });
 
-    // ------------------------------------------------------------------ the PNG Tuber editor, in its widget
+    // ------------------------------------------------------------------ source editors, in their widgets
 
-    bool _tuberOpen;
+    bool _tuberOpen;   // a source widget's editor is open (PNG Tuber, Chat overlay, Credits, Captions)
 
-    /// <summary>The PNG Tuber editor. A PNG Tuber widget opens it here; it has no page of its own. Set by the shell.</summary>
-    public PngTuberPage? Tuber { get; set; }
+    /// <summary>
+    /// The editors of Cuetra's sources, by widget type: PNG Tuber, Chat overlay, Credits and Captions. A widget of
+    /// that type opens its editor here; they have no pages of their own. Set by the shell.
+    /// </summary>
+    public Dictionary<string, PageViewModel> Editors { get; } = new();
 
-    /// <summary>A PNG Tuber widget is open: the PNG Tuber editor shows, with the widget's bar above it.</summary>
-    public bool IsTuber => _tuberOpen;
+    /// <summary>The PNG Tuber editor, one of <see cref="Editors"/>.</summary>
+    public PngTuberPage? Tuber
+    {
+        get => Editors.GetValueOrDefault(WidgetTypes.PngTuber) as PngTuberPage;
+        set { if (value is null) Editors.Remove(WidgetTypes.PngTuber); else Editors[WidgetTypes.PngTuber] = value; }
+    }
+
+    /// <summary>The source editor showing now, under the widget's bar; null when none is.</summary>
+    public PageViewModel? Editor => _tuberOpen && _settings is { } w ? Editors.GetValueOrDefault(w.Type ?? "") : null;
+
+    /// <summary>A source widget is open: its editor shows, with the widget's bar above it.</summary>
+    public bool IsEditorOpen => _tuberOpen;
+
+    /// <summary>The open source widget is a PNG Tuber: the bar also picks its avatar.</summary>
+    public bool IsTuber => _tuberOpen && _settings?.Type == WidgetTypes.PngTuber;
+
+    /// <summary>The open source widget's icon and color, for its bar.</summary>
+    public string EditorGlyph => WidgetLooks.Of(_settings?.Type).Glyph;
+    public string EditorColor => WidgetLooks.Of(_settings?.Type).Color;
 
     void OpenTuber(CanvasFile w, string? from)
     {
@@ -177,18 +197,19 @@ public sealed partial class CanvasesPage
         PickingWidget = false;
         EditSettings(w);
         _tuberOpen = true;
-        Tuber!.EditAvatar(w.Avatar);
-        Tuber.OnShown();
+        if (w.Type == WidgetTypes.PngTuber) Tuber!.EditAvatar(w.Avatar);
+        Editor?.OnShown();
         Message = null;
         RaiseAll();
-        Raise(nameof(HasSettings));
+        foreach (var n in new[] { nameof(HasSettings), nameof(Editor), nameof(IsEditorOpen), nameof(EditorGlyph), nameof(EditorColor) }) Raise(n);
     }
 
     void CloseTuber()
     {
+        Editor?.OnHidden();
         _tuberOpen = false;
-        Tuber?.OnHidden();
         EditSettings(null);
+        Raise(nameof(Editor)); Raise(nameof(IsEditorOpen));
         if (_returnTo is { } back && _canvasStore.Find(back) is not null) { _returnTo = null; Open(back); return; }
         _returnTo = null;
         ShowWidgets = true;
@@ -197,12 +218,16 @@ public sealed partial class CanvasesPage
     }
 
     /// <summary>Opens the PNG Tuber editor: in the first PNG Tuber widget, or a new one that follows the avatar on show.</summary>
-    public void OpenPngTuber()
+    public void OpenPngTuber() => OpenSource(WidgetTypes.PngTuber);
+
+    /// <summary>Opens a source's editor, like the Chat overlay: in the first widget of that type, or a new one.</summary>
+    public void OpenSource(string type)
     {
-        var w = _widgetStore.All.FirstOrDefault(x => x.Type == WidgetTypes.PngTuber);
-        if (w is null) { MakeWidget(WidgetTypes.Of(WidgetTypes.PngTuber)); return; }
-        if (_tuberOpen && _settings?.Id == w.Id) return;
+        var w = _widgetStore.All.FirstOrDefault(x => x.Type == type);
+        if (_tuberOpen && w is not null && _settings?.Id == w.Id) return;
         if (_tuberOpen) CloseTuber();
+        else if (_canvas is not null) Close();
+        if (w is null) { MakeWidget(WidgetTypes.Of(type)); return; }
         EditWidget(w);
     }
 
@@ -211,7 +236,7 @@ public sealed partial class CanvasesPage
     internal void EditWidget(CanvasFile w, string? from = null)
     {
         if (WidgetTypes.Of(w.Type).Id == WidgetTypes.Layers) { _returnTo = from; Open(w.Id, widget: true); }
-        else if (w.Type == WidgetTypes.PngTuber && Tuber is not null) OpenTuber(w, from);
+        else if (Editors.ContainsKey(w.Type ?? "")) OpenTuber(w, from);
         else
         {
             if (from is not null) { _returnTo = null; Close(); }
@@ -334,10 +359,10 @@ public static class WidgetLooks
         [WidgetTypes.Layers] = new("\uE81E", "#FF6B3D", "Text, pictures, video, sound, code and moves. Alerts and animations.", null),
         [WidgetTypes.Page] = new("\uE774", "#C08CFF", "Any web address, like a song request page.", null),
         [WidgetTypes.PngTuber] = new("\uE76E", "#6AA9FF", "One of your avatars, or the one on show.", null),
-        ["chat"] = new("\uE8BD", "#59D18C", "", "Chat overlay"),
+        ["chat"] = new("\uE8BD", "#59D18C", "", null),
         ["alerts"] = new("\uEA8F", "#FFC95C", "", "Workspace"),
-        ["credits"] = new("\uE8FD", "#FF8FB1", "", "Credits"),
-        ["captions"] = new("\uE7F0", "#6AD3D3", "", "Captions"),
+        ["credits"] = new("\uE8FD", "#FF8FB1", "", null),
+        ["captions"] = new("\uE7F0", "#6AD3D3", "", null),
         ["timer"] = new("\uE916", "#9FB3FF", "", "Timers"),
         ["goal"] = new("\uE7C1", "#FFA36A", "", "Goals"),
         ["leaderboard"] = new("\uE8D4", "#D0D06A", "", "Leaderboard"),

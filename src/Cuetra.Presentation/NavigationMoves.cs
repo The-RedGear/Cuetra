@@ -50,8 +50,6 @@ public static class NavigationMoves
         (["Connections/UDP server"], "Dev tools/UDP server"),
         (["Connections/Custom WebSockets"], "Dev tools/Custom WebSockets"),
         (["Settings/Console"], "Dev tools/Console"),
-        // It was a card inside Chat settings, not a page.
-        (["Settings/Chat settings"], "Overlays/Chat overlay"),
     };
 
     // Integrations was a tab with cards that also showed on the Overview, so hiding it hid no page.
@@ -62,8 +60,10 @@ public static class NavigationMoves
     {
         ["Commands"] = ["Commands/Commands"],
         ["Rewards"] = ["Rewards/Rewards", "Rewards/Modes", "Rewards/Tags", "Rewards/Power Up Rewards", "Rewards/Redemptions", "Rewards/Redeem in chat"],
-        ["Overlays"] = ["Overlays/Workspace", "Overlays/Themes", "Overlays/Credits"],
+        ["Overlays"] = ["Overlays/Workspace", "Overlays/Themes"],
     };
+
+    static readonly string[] BecameWidgets = ["Overlays/Chat overlay", "Overlays/Credits", "Overlays/PNG Tuber", "Controls/Captions"];
 
     static string PlaceOf(string key) => key.Split('/')[0];
 
@@ -71,6 +71,8 @@ public static class NavigationMoves
     public static List<string> Apply(IEnumerable<string> hidden)
     {
         var before = hidden.Select(k => k.Trim()).Where(k => k.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Pages that became widgets on Overlays > Canvases: hiding them hides nothing now.
+        before.ExceptWith(BecameWidgets);
         var after = new HashSet<string>(before, StringComparer.OrdinalIgnoreCase);
         foreach (var key in Moves.SelectMany(m => m.Was).Concat(Gone))
             if (key != "Settings/Chat settings") after.Remove(key);   // that page is still there

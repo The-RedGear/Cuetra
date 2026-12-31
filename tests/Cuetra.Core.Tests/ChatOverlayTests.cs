@@ -62,8 +62,8 @@ public class ChatOverlayTests
         var (session, shell, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
-            var overlay = Assert.IsType<ChatOverlayPage>(shell.Find("Chat overlay").Page);
-            Assert.Equal("Overlays", shell.Nav.Single(n => n.Children.Any(c => c.Page == overlay)).Title);
+            var overlay = Assert.IsType<ChatOverlayPage>(shell.Canvases.Editors["chat"]);
+            Assert.DoesNotContain(shell.Nav.SelectMany(n => n.Children), c => c.Page == overlay);   // it opens in its widget
             var page = overlay.Settings;
             Assert.Same(shell.Find("Chat settings").Page, page);   // the gear in the Chat window changes the same settings
             Assert.EndsWith("/chat", page.OverlayUrl);
@@ -125,7 +125,7 @@ public class ChatOverlayTests
         var (session, shell, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
-            var page = Assert.IsType<ChatOverlayPage>(shell.Find("Chat overlay").Page);
+            var page = Assert.IsType<ChatOverlayPage>(shell.Canvases.Editors["chat"]);
             Assert.Equal("clear", page.Back);
             page.BackIndex = 1;
             Assert.Equal("green", page.Back);

@@ -40,8 +40,6 @@ public static class PageNames
         ["Canvases"] = (["Overlay editor"], "overlay editor layers scene browser source streamelements alerts pictures gif video"),
         ["Workspace"] = ([], "html browser source"),
         ["Themes"] = ([], "style skins"),
-        ["Chat overlay"] = (["Chat overlay for OBS"], "settings chat browser source"),
-        ["Credits"] = ([], "end ending"),
         ["Speak"] = ([], "tts text to speech"),
         ["Queue"] = ([], "tts skip"),
         ["Voices"] = ([], "tts"),
@@ -77,5 +75,14 @@ public static class PageNames
     /// <summary>The pages that have extra names, for the test that each one is a real page.</summary>
     public static IEnumerable<string> Titles => ByTitle.Keys;
 
-    public static (string[] Was, string Words) For(string title) => ByTitle.GetValueOrDefault(title, Nothing);
+    public static (string[] Was, string Words) For(string title) => ByTitle.GetValueOrDefault(title, WidgetSources.GetValueOrDefault(title, Nothing));
+
+    /// <summary>Editors that used to be pages and now open in their widgets on Overlays > Canvases.</summary>
+    static readonly Dictionary<string, (string[] Was, string Words)> WidgetSources = new()
+    {
+        ["Chat overlay"] = (["Chat overlay for OBS"], "settings chat browser source"),
+        ["Credits"] = ([], "end ending"),
+        ["Captions"] = ([], "subtitles speech to text transcribe controls"),
+        ["PNG Tuber"] = ([], "avatar vtuber veadotube"),
+    };
 }

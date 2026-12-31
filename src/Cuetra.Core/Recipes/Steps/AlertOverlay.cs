@@ -933,7 +933,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         """;
 
     /// <summary>
-    /// Rolling credits for a browser source: /credits. Follows Overlays > Credits; the address can
+    /// Rolling credits for a browser source: /credits. Follows the Credits widget on Overlays > Canvases; the address can
     /// override title (the first line), speed (pixels a second), size (name size in pixels), color,
     /// font, loop (true starts over at the end) and wait (true: blank until a Roll credits step).
     /// Reads the credits and settings again each time it starts.
@@ -996,7 +996,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         """;
 
     /// <summary>
-    /// Chat for a browser source: /chat. Follows Overlays > Chat overlay; the address can override
+    /// Chat for a browser source: /chat. Follows the Chat overlay widget on Overlays > Canvases; the address can override
     /// max (lines), fade (seconds, 0 never), size (pixels), bg (0 for no box) and align (left or right).
     /// </summary>
     const string ChatPage = """

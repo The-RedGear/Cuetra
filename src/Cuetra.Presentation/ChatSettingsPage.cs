@@ -917,7 +917,7 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
     }
 }
 
-/// <summary>Overlays > Chat overlay: chat on stream, as an OBS browser source. The gear in the Chat window opens the same settings.</summary>
+/// <summary>the Chat overlay widget on Overlays > Canvases: chat on stream, as an OBS browser source. The gear in the Chat window opens the same settings.</summary>
 public sealed class ChatOverlayPage(ChatSettingsViewModel settings) : PageViewModel, IPageMenu
 {
     int _back, _tab;

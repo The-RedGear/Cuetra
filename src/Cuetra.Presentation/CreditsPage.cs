@@ -4,7 +4,7 @@ using Cuetra.Core.Tools;
 
 namespace Cuetra.Presentation;
 
-/// <summary>One section on the Credits page: its title, how many, and the names as one line each.</summary>
+/// <summary>One section in the Credits widget: its title, how many, and the names as one line each.</summary>
 public sealed record CreditSectionRow(string Title, string CountText, IReadOnlyList<string> Names)
 {
     public string NamesText => string.Join(",  ", Names);
@@ -13,7 +13,7 @@ public sealed record CreditSectionRow(string Title, string CountText, IReadOnlyL
 }
 
 /// <summary>
-/// Overlays > Credits: everyone who showed up this stream, by section, the browser source address
+/// the Credits widget on Overlays > Canvases: everyone who showed up this stream, by section, the browser source address
 /// for rolling credits, Roll now, Reset, and the two switches.
 /// </summary>
 public sealed class CreditsPage : PageViewModel, IPageMenu
@@ -142,7 +142,7 @@ public sealed class CreditsPage : PageViewModel, IPageMenu
         var confirm = new ConfirmDialog("Clear the credits", $"Clear all {Book.Count} names and start counting again from now? This cannot be undone.", "Clear");
         _ui.ShowDialog(confirm);
         if (!confirm.Accepted) return;
-        Book.Reset("from the Credits page");
+        Book.Reset("from the Credits widget");
         Message = "Credits cleared. Counting again from now.";
     }
 

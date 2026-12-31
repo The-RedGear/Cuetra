@@ -60,7 +60,7 @@ public sealed class CaptionsSetup(string connections, SecretStore secrets, Func<
         try { return AtomicFile.ReadJson<CaptionSettings>(FilePath) ?? new(); }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
-            problem?.Invoke($"Connections/{CaptionSettings.FileName} could not be read ({e.Message}), so captions use the usual settings. Save them again on Controls > Captions.");
+            problem?.Invoke($"Connections/{CaptionSettings.FileName} could not be read ({e.Message}), so captions use the usual settings. Save them again in your Captions widget on Overlays > Canvases.");
             return new();
         }
     }
@@ -84,7 +84,7 @@ public sealed class CaptionsSetup(string connections, SecretStore secrets, Func<
     {
         if (s.Engine != CaptionSettings.AssemblyAi) return null;
         var key = secrets.Load(KeyName);
-        if (string.IsNullOrWhiteSpace(key)) throw new CaptionException("Captions are set to AssemblyAI, but there is no AssemblyAI key yet. Paste one on Controls > Captions.");
+        if (string.IsNullOrWhiteSpace(key)) throw new CaptionException("Captions are set to AssemblyAI, but there is no AssemblyAI key yet. Paste one in your Captions widget on Overlays > Canvases.");
         if (mic() is not { } input) throw new CaptionException("AssemblyAI captions need a microphone, and this copy of Cuetra has none (the runner can not hear you). Use the desktop app.");
         return new AssemblyAiCaptions(key, input, s.Mic, s.Model, s.Language, s.KeyTerms, AssemblyAiEndpoint);
     }
@@ -236,7 +236,7 @@ public sealed class AssemblyAiCaptions(string key, IMicInput mic, string device,
     {
         var code = (int?)status;
         if (why.Contains("Invalid API key", StringComparison.OrdinalIgnoreCase) || why.Contains("Missing Authorization", StringComparison.OrdinalIgnoreCase))
-            return new("AssemblyAI says the key is wrong. Copy it again from your AssemblyAI dashboard and paste it on Controls > Captions.");
+            return new("AssemblyAI says the key is wrong. Copy it again from your AssemblyAI dashboard and paste it in your Captions widget on Overlays > Canvases.");
         if (why.Contains("Insufficient funds", StringComparison.OrdinalIgnoreCase) || why.Contains("metronome", StringComparison.OrdinalIgnoreCase))
             return new("Your AssemblyAI account is out of credit or has no billing set up. Add credit on assemblyai.com, then turn captions on again.");
         if (why.Contains("disabled", StringComparison.OrdinalIgnoreCase))

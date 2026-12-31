@@ -75,7 +75,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         RefreshList();
     }
 
-    public override string Title => _tuberOpen ? _settings?.Name ?? "PNG Tuber" : _canvas?.Name ?? "Canvases";
+    public override string Title => _tuberOpen ? _settings?.Name ?? WidgetTypes.Title(_settings?.Type) : _canvas?.Name ?? "Canvases";
     public override string? Subtitle => _canvas is null && !_tuberOpen ? "Overlays made of layers. One link each, as many as you want." : null;
 
     public string? Message { get => _message; set => Set(ref _message, value); }
@@ -112,8 +112,8 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         RefreshWidgets();
     }
 
-    public IReadOnlyList<MenuEntry> PageMenu() => _tuberOpen && Tuber is not null
-        ? [.. Tuber.PageMenu(), MenuEntry.Separator, MenuEntry.Do("Back to widgets", () => Back.Execute(null), Glyphs.List)]
+    public IReadOnlyList<MenuEntry> PageMenu() => _tuberOpen && Editor is { } editor
+        ? [.. (editor as IPageMenu)?.PageMenu() ?? [], MenuEntry.Separator, MenuEntry.Do("Back to widgets", () => Back.Execute(null), Glyphs.List)]
         : IsEditing
         ? new[]
         {
@@ -157,8 +157,9 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
             yield return ("widget settings", () => { PickingType = false; EditSettings(page); });
         if (_widgetStore.All.FirstOrDefault(w => WidgetTypes.Of(w.Type).Id == WidgetTypes.Layers) is { } layers)
             yield return ("widget editor", () => { EditSettings(null); Open(layers.Id, widget: true); });
-        if (Tuber is not null && _widgetStore.All.FirstOrDefault(w => w.Type == WidgetTypes.PngTuber) is { } tuber)
-            yield return ("png tuber widget", () => { Close(); EditWidget(tuber); });
+        foreach (var type in Editors.Keys)
+            if (_widgetStore.All.FirstOrDefault(w => w.Type == type) is { } source)
+                yield return ($"{WidgetTypes.Title(type).ToLowerInvariant()} widget", () => { Close(); EditWidget(source); });
     }
 
     public void EndAudit() { LiveView = false; PickingType = false; EditSettings(null); Close(); ShowWidgets = false; }
@@ -210,8 +211,8 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         RaiseAll();
     }
 
-    public override void OnHidden() { StopPlaying(); _ticker?.Dispose(); _ticker = null; if (_tuberOpen) Tuber?.OnHidden(); }
-    public override void OnShown() { base.OnShown(); if (_tuberOpen) Tuber?.OnShown(); }
+    public override void OnHidden() { StopPlaying(); _ticker?.Dispose(); _ticker = null; if (_tuberOpen) Editor?.OnHidden(); }
+    public override void OnShown() { base.OnShown(); if (_tuberOpen) Editor?.OnShown(); }
 
     internal void CopyLink(CanvasFile c) { _ui.CopyText(UrlOf(c.Id)); Message = $"Copied the link to {c.Name}. In OBS, add a Browser source and paste it as the URL."; }
 

@@ -217,7 +217,7 @@ public class CaptionsPageTests
         var (session, shell, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
-            var page = Assert.IsType<Cuetra.Presentation.CaptionsPage>(shell.Find("Captions").Page);
+            var page = Assert.IsType<Cuetra.Presentation.CaptionsPage>(shell.Canvases.Editors["captions"]);
             Assert.True(page.UseWindows);
             Assert.False(page.HasKey);
 

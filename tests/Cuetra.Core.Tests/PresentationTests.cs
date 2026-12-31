@@ -189,14 +189,14 @@ public class PresentationTests
             string[] Pages(string place) => shell.Nav.Concat(shell.BottomNav).Single(n => n.Title == place).Children.Select(c => c.Title).ToArray();
             Assert.Equal(new[] { "Commands", "Quotes" }, Pages("Commands"));
             Assert.Empty(Pages("Timers"));
-            Assert.Equal(new[] { "Stream Deck", "MIDI", "Voice control", "Captions" }, Pages("Controls"));
+            Assert.Equal(new[] { "Stream Deck", "MIDI", "Voice control" }, Pages("Controls"));
             Assert.Equal(new[] { "Leaderboard", "Viewer Groups", "Watch time", "First Words" }, Pages("Viewers"));
             Assert.Equal(new[] { "Goals", "Polls", "Predictions", "Request lists", "Ads" }, Pages("Activities"));
             Assert.Equal(new[] { "Rewards", "Modes", "Tags", "Power Up Rewards", "Redemptions", "Redeem in chat", "Currencies" }, Pages("Rewards"));
             Assert.IsType<RewardsModesPage>(shell.Find("Modes").Page);
             Assert.IsType<RewardsTagsPage>(shell.Find("Tags").Page);
             Assert.Equal(new[] { "Spam filter", "Word filter" }, Pages("Moderation"));
-            Assert.Equal(new[] { "Canvases", "Workspace", "Themes", "Chat overlay", "Credits" }, Pages("Overlays"));
+            Assert.Equal(new[] { "Canvases", "Workspace", "Themes" }, Pages("Overlays"));
             Assert.Equal(new[] { "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "StreamElements", "Streamlabs tips", "Discord", "Lumia and IFTTT", "VTube Studio", "Voice services", "AI services", "AI apps" }, Pages("Connections"));
             Assert.Equal(new[] { "Webhooks", "WebSocket server", "HTTP server", "UDP server", "Custom WebSockets", "Console" }, Pages("Dev tools"));
             Assert.Equal(new[] { "Settings", "Chat settings", "About" }, Pages("Settings"));

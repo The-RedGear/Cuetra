@@ -256,9 +256,9 @@ The hype train also sends `hype-train` with `active`, `level`, `percent`, `total
 
 ## Credits on stream
 
-Overlays > Credits keeps everyone who showed up this stream. Show them any of these ways, or several at once.
+The Credits widget (on Overlays > Canvases, Widgets tab) keeps everyone who showed up this stream. Show them any of these ways, or several at once.
 
-**The ready rolling page.** Press Add to OBS or Copy browser source on the Credits page. The preview there shows the credits as OBS will, and you set the title and name size under Look, and the speed, starting over and waiting for Roll now under Motion. The address can override any of them for one browser source:
+**The ready rolling page.** Press Add to OBS or Copy browser source in the Credits widget. The preview there shows the credits as OBS will, and you set the title and name size under Look, and the speed, starting over and waiting for Roll now under Motion. The address can override any of them for one browser source:
 
 | Add | Does |
 |---|---|
@@ -269,7 +269,7 @@ Overlays > Credits keeps everyone who showed up this stream. Show them any of th
 | `&loop=false` | Roll once instead of starting over |
 | `&wait=true` | Stay blank until Roll now or a Roll credits step |
 
-**OBS Text sources.** Cuetra keeps these in `UserData/Overlays/Text`, rewritten a moment after each change (turn it off on the Credits page):
+**OBS Text sources.** Cuetra keeps these in `UserData/Overlays/Text`, rewritten a moment after each change (turn it off in the Credits widget):
 
 - `credits.txt`: every section, its title on one line and one name a line under it. Add a Scroll filter in OBS to roll it.
 - `credits-line.txt`: everything on one line, for a ticker.

@@ -264,7 +264,7 @@ public class CreditsTests
         var (session, shell, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
-            var page = Assert.IsType<CreditsPage>(shell.Find("Credits").Page);
+            var page = Assert.IsType<CreditsPage>(shell.Canvases.Editors["credits"]);
             Assert.Equal("clear", page.Back);
             page.BackIndex = 2;
             Assert.Equal("dark", page.Back);

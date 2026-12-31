@@ -25,7 +25,6 @@ public class PageNamesTests
     [InlineData("connections custom", "Custom WebSockets")]
     [InlineData("streamelements tips", "StreamElements")]
     [InlineData("settings console", "Console")]
-    [InlineData("chat overlay for", "Chat overlay")]
     [InlineData("points", "Rewards")]
     public async Task Ctrl_K_finds_a_page_by_its_old_name_and_place(string typed, string page)
     {

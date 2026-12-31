@@ -4,7 +4,7 @@ using Cuetra.Core.Voice;
 namespace Cuetra.Presentation;
 
 /// <summary>
-/// Controls > Captions: live captions of what you say. Windows speech recognition is built in; AssemblyAI is far
+/// the Captions widget on Overlays > Canvases: live captions of what you say. Windows speech recognition is built in; AssemblyAI is far
 /// more accurate, with your own key. Shows the words live, and where they go: the browser source,
 /// Overlays/Text/captions.txt and an OBS Text source.
 /// </summary>

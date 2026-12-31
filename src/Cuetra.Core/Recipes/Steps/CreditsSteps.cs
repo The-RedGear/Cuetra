@@ -8,7 +8,7 @@ internal sealed class CreditsStep(StepInfo info, CreditsService? credits, AlertO
 {
     public static readonly StepInfo[] Definitions =
     [
-        new("credits.reset", "Credits", "Reset credits", "Empties the credits and starts counting again. They also clear by themselves when you go live, unless that is turned off on the Credits page.", []),
+        new("credits.reset", "Credits", "Reset credits", "Empties the credits and starts counting again. They also clear by themselves when you go live, unless that is turned off in the Credits widget.", []),
         new("credits.add", "Credits", "Add to credits", "Puts a name in a credits section. A built-in section like Cheers adds to that one; any other name makes a section of its own, like Thanks or Artists.", [
             new("section", "Section", ArgKind.Text, true, "Like Thanks, Artists or Cheers.", "Thanks"),
             new("name", "Name", ArgKind.Text, true, null, "%user%"),

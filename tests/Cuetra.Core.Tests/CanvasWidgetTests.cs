@@ -163,12 +163,12 @@ public class CanvasWidgetTests
             Assert.True(page.ShowWidgets);
             Assert.Equal("Widget", Assert.Single(page.Widgets).Name);
 
-            // A web page widget shows its settings.
-            page.SourceTypes.Single(t => t.Type.Id == "chat").Pick.Execute(null);
+            // A source with a page of its own shows its settings, with a button to that page.
+            page.SourceTypes.Single(t => t.Type.Id == "timer").Pick.Execute(null);
             Assert.True(page.HasSettings);
-            Assert.Equal("Chat overlay", page.SettingsPage);
+            Assert.Equal("Timers", page.SettingsPage);
             page.OpenSettingsPage.Execute(null);
-            Assert.Equal("Chat overlay", went);
+            Assert.Equal("Timers", went);
             page.CloseSettings.Execute(null);
             page.OwnTypes.Single(t => t.Type.Id == WidgetTypes.Page).Pick.Execute(null);
             page.SettingsUrl = "example.com/songs";
@@ -183,9 +183,9 @@ public class CanvasWidgetTests
             page.Canvases.Single(x => x.Canvas.Id == c.Id).Open.Execute(null);
             page.AddWidget.Execute(null);
             Assert.True(page.PickingWidget);
-            page.WidgetChoices.Single(w => w.Widget.Type == "chat").Place.Execute(null);
+            page.WidgetChoices.Single(w => w.Widget.Type == "timer").Place.Execute(null);
             var layer = host.Canvases.Find(c.Id)!.Layers.Single();
-            Assert.Equal((CanvasKinds.Widget, 500.0 * 720 / 800, 720.0), (layer.Kind, layer.W, layer.H));
+            Assert.Equal((CanvasKinds.Widget, 600.0, 200.0), (layer.Kind, layer.W, layer.H));
             page.AddWidget.Execute(null);
             page.WidgetChoices.Single(w => w.Widget.Id == alertId).Place.Execute(null);
             Assert.True(page.IsWidgetLayer);
@@ -277,6 +277,53 @@ public class CanvasWidgetTests
             Assert.Contains("Changes show on 1 canvas: Gaming", page.WidgetReach);
             page.Back.Execute(null);
             Assert.Equal(c.Id, page.Canvas!.Id);
+        }
+    }
+
+    // ------------------------------------------------------------------ 4c: Chat overlay, Credits and Captions live in their widgets
+
+    [Fact]
+    public async Task Chat_overlay_Credits_and_Captions_open_in_their_widgets_and_have_no_pages()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var page = shell.Canvases;
+            foreach (var title in new[] { "Chat overlay", "Credits", "Captions" })
+                Assert.Throws<InvalidOperationException>(() => shell.Find(title));
+
+            // A new Chat overlay widget opens the chat overlay editor under the widget's bar, with no avatar picker.
+            page.NewWidget.Execute(null);
+            page.SourceTypes.Single(t => t.Type.Id == "chat").Pick.Execute(null);
+            Assert.True(page.IsEditorOpen);
+            Assert.False(page.IsTuber);
+            Assert.False(page.HasSettings);
+            Assert.IsType<ChatOverlayPage>(page.Editor);
+            Assert.Equal("Chat overlay", page.Title);
+            Assert.Equal(WidgetLooks.Of("chat").Glyph, page.EditorGlyph);
+            Assert.Contains(page.PageMenu(), m => m.Header == "Back to widgets");
+            page.Back.Execute(null);
+            Assert.True(page.IsList);
+            Assert.Null(page.Editor);
+
+            // Searching for Credits or Captions opens a widget of that type, made the first time.
+            foreach (var (words, type, editor) in new[] { ("credits", "credits", typeof(CreditsPage)), ("captions", "captions", typeof(CaptionsPage)) })
+            {
+                shell.Search.Open();
+                shell.Search.Query = words;
+                shell.Search.Run(shell.Search.Results.First(r => r.Kind == "Overlays"));
+                Assert.Same(page, shell.Current);
+                Assert.IsType(editor, page.Editor);
+                Assert.Single(host.Widgets.All, w => w.Type == type);
+            }
+
+            // Searching again opens the same widget, from another source's editor too.
+            shell.Search.Open();
+            shell.Search.Query = "chat overlay";
+            shell.Search.Run(shell.Search.Results.First(r => r.Title == "Chat overlay"));
+            Assert.IsType<ChatOverlayPage>(page.Editor);
+            Assert.Single(host.Widgets.All, w => w.Type == "chat");
         }
     }
 
