@@ -2,6 +2,12 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.42
+
+Not released yet.
+
+- Step settings: typing in a dropdown that already has a pick, like a Scene, now replaces the pick and shows only the names that match.
+
 ## 0.1.0-alpha.41
 
 Released 31 December 2026.

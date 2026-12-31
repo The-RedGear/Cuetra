@@ -113,3 +113,20 @@ public static class NameMatch
         return d[a.Length, b.Length];
     }
 }
+
+/// <summary>
+/// What a type-to-pick box does as you type: what it lists, and whether the earlier pick goes.
+/// Typing over a pick drops it, so the box keeps what you typed and the list shows only what matches.
+/// </summary>
+/// <param name="DropPick">The box has a pick and what it says now is something else.</param>
+/// <param name="Shown">The names that match, best first. Null shows the whole list.</param>
+public sealed record TypedFilter(bool DropPick, IReadOnlyList<string>? Shown)
+{
+    public static TypedFilter For(IEnumerable<string> names, string? picked, string typed)
+    {
+        var dropPick = picked is not null && !string.Equals(picked, typed, StringComparison.Ordinal);
+        var query = typed.Trim();
+        if (query.Length == 0 || !dropPick && picked is not null) return new(dropPick, null);
+        return new(dropPick, NameMatch.Rank(names, query));
+    }
+}

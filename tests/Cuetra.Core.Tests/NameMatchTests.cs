@@ -39,4 +39,37 @@ public class NameMatchTests
         Assert.Equal(new[] { "game", "capture", "2" }, NameMatch.Words("GameCapture2"));
         Assert.True(NameMatch.Score("GameCapture", "capture") > 0);
     }
+    // Bug: with a scene picked, typing in the box kept the pick, so the list never filtered and the
+    // box kept jumping back to the picked name.
+    [Fact]
+    public void Typing_over_a_pick_drops_the_pick_and_filters_the_list()
+    {
+        var typed = TypedFilter.For(Sources, picked: "Webcam", typed: "start");
+        Assert.True(typed.DropPick);
+        Assert.Equal(new[] { "Starting Soon" }, typed.Shown);
+    }
+
+    [Fact]
+    public void A_box_that_still_shows_its_pick_keeps_it_and_the_full_list()
+    {
+        var typed = TypedFilter.For(Sources, picked: "Webcam", typed: "Webcam");
+        Assert.False(typed.DropPick);
+        Assert.Null(typed.Shown);
+    }
+
+    [Fact]
+    public void Emptying_the_box_drops_the_pick_and_shows_everything()
+    {
+        var typed = TypedFilter.For(Sources, picked: "Webcam", typed: "");
+        Assert.True(typed.DropPick);
+        Assert.Null(typed.Shown);
+    }
+
+    [Fact]
+    public void Typing_with_nothing_picked_filters()
+    {
+        var typed = TypedFilter.For(Sources, picked: null, typed: "cam");
+        Assert.False(typed.DropPick);
+        Assert.Equal("Camera Overlay", typed.Shown![0]);
+    }
 }
