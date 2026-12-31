@@ -87,7 +87,7 @@ public class NavigationMovesTests
             // Polls went with Rewards, so Activities only shows Goals now.
             Assert.False(again.Find("Polls").IsShown || again.Find("Predictions").IsShown);
             Assert.True(again.Find("Goals").IsShown);
-            Assert.Equal(new[] { "Voice control" }, again.Nav.Single(n => n.Title == "Controls").Tabs.Select(t => t.Title));
+            Assert.Equal(new[] { "Voice control", "Captions" }, again.Nav.Single(n => n.Title == "Controls").Tabs.Select(t => t.Title));
             Assert.False(again.Find("Viewer voices").IsShown || again.Find("Voice services").IsShown || again.Find("StreamElements").IsShown);
 
             // A choice made after the move is left as it is.

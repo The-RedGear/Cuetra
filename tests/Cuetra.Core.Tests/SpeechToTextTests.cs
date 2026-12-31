@@ -110,8 +110,10 @@ public class SpeechToTextTests
         Assert.True(run.Success, run.Error);
         Assert.True(host.SpeechToText.CaptionsOn);
         var file = Path.Combine(d.Paths.Overlays, "Text", SpeechToText.CaptionsText);
-        await PresentationTests.Until(() => File.Exists(file) && File.ReadAllText(file).Contains("last one"));
-        Assert.Equal(["welcome in", "this is a test", "last one"], File.ReadAllLines(file));   // the last three
+        // Read like OBS does: the file can be mid-replace for a moment.
+        static string Read(string f) { try { return File.ReadAllText(f); } catch (IOException) { return ""; } }
+        await PresentationTests.Until(() => File.Exists(file) && Read(file).Contains("last one"));
+        Assert.Equal(["welcome in", "this is a test", "last one"], Read(file).Split(Environment.NewLine));   // the last three
         await PresentationTests.Until(() => Volatile.Read(ref heard) == 4);
         var json = System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /captions.json HTTP/1.1").Body);
         Assert.Contains("\"on\":true", json);
