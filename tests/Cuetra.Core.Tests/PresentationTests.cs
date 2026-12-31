@@ -71,13 +71,16 @@ public class PresentationTests
         public string? NextSavePath { get; set; }
         public string? NextOpenPath { get; set; }
         public string? Clipboard { get; set; }
-        public void ShowWindow(PageViewModel page, string title, double width, double height) => Windows.Add(title);
+        /// <summary>The page each window opened with, in order.</summary>
+        public List<PageViewModel> WindowPages { get; } = new();
+        public void ShowWindow(PageViewModel page, string title, double width, double height) { Windows.Add(title); WindowPages.Add(page); }
         /// <summary>What runs when each window closes, by title, for tests that close one.</summary>
         public Dictionary<string, Action> Closers { get; } = new();
         public bool ShowWindow(PageViewModel page, string title, double width, double height, Action closed)
         {
             if (Closers.ContainsKey(title)) return false;
             Windows.Add(title);
+            WindowPages.Add(page);
             Closers[title] = () => { Closers.Remove(title); closed(); };
             return true;
         }

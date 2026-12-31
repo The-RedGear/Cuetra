@@ -10266,6 +10266,43 @@
     </DataTemplate>
     <!-- ===================== Overlays > Credits ===================== -->
     <!-- Overlays > Credits, laid out like PNG Tuber: this stream's names on the left, the credits as they look in OBS in the middle, Look, Motion and Data on the right. -->
+    <!-- A place in a window of its own (right-click it in the left menu): its pages as tabs, the picked one under them -->
+    <DataTemplate DataType="{x:Type vm:PlaceWindowPage}">
+        <DockPanel>
+            <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,0,16,0">
+                <ItemsControl ItemsSource="{Binding Tabs}" Focusable="False" views:Glide.Scope="True">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Command="{Binding Show}" AutomationProperties.Name="{Binding Title}" Cursor="Hand">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Grid Background="Transparent" Height="42" Margin="4,0">
+                                            <TextBlock x:Name="Text" Text="{Binding Title}" FontSize="13" Margin="8,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                                            <Border x:Name="Line" Height="2" VerticalAlignment="Bottom" Background="{DynamicResource AccentBrush}" Visibility="Hidden" CornerRadius="1" views:Glide.Key="tab" />
+                                        </Grid>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Text" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                            </Trigger>
+                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                <Setter TargetName="Text" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                                <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+            <ContentControl Content="{Binding Current}" Focusable="False" views:PageTransition.Enabled="True" views:RowMenu.Page="True" />
+        </DockPanel>
+    </DataTemplate>
+
     <!-- Overlays > Canvases: the list of canvases, and the editor for one -->
     <DataTemplate DataType="{x:Type vm:CanvasesPage}">
         <Grid Margin="24,18,24,16" TextElement.FontSize="13" views:CanvasViews.Keys="True">
