@@ -950,6 +950,9 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
     /// <summary>The name of the recipe with this id, for step summaries.</summary>
     internal string? RecipeName(string id) => _s.Host.Runtime.Find(id)?.Name;
 
+    /// <summary>The recipe with this id is turned off, so a step that runs it is skipped.</summary>
+    internal bool RecipeIsOff(string id) => _s.Host.Runtime.Find(id) is { Enabled: false };
+
     /// <summary>
     /// The quiet line beside a step's name for steps without their own wording: only the values you
     /// picked, never setting names. Left out: settings at their default, the choice that decides which

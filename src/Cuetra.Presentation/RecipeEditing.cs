@@ -103,6 +103,9 @@ public sealed class StepItem : IHasMenu
     public bool HasTextColor => TextColor is not null;
     /// <summary>Off, with no turned-off color set: the line fades.</summary>
     public bool Faded => _page.StepLook.Fades(Enabled);
+
+    /// <summary>Run another recipe or Set state on a recipe that is turned off: it is skipped when the run gets here. Its name tile fades and "toggled off" shows.</summary>
+    public bool TargetOff => Step is { Kind: "run" or "state.set" } s && s.Arg("recipe") is { } id && !id.Contains('%') && _page.RecipeIsOff(id.Trim());
     /// <summary>Off, with a turned-off color set: the step's name takes the color too.</summary>
     public bool TitleColored => !IsPlaceholder && _page.StepLook.ColorsTitle(Enabled);
 

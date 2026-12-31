@@ -913,6 +913,12 @@ public sealed class RecipeRuntime : IAsyncDisposable
         if (parent.Depth >= MaxInlineDepth)
             throw new StepException($"run: recipes are nested more than {MaxInlineDepth} deep. Check for a recipe that runs itself.");
         var recipe = Find(recipeId) ?? throw new StepException($"run: no recipe with id '{recipeId}'.");
+        // A turned-off recipe does not run, from a trigger or from inside another recipe. This one carries on.
+        if (!recipe.Enabled)
+        {
+            Activity.Info("recipe", $"Skipped {recipe.Name} inside {parent.Recipe.Name}: it is turned off. Turn it on in Recipes to run it from here.", parent.RunId, simulated: parent.Simulated);
+            return;
+        }
         if (mustHaveStates && !RecipeStates.HasStates(recipe))
             throw new StepException($"Run another recipe: {recipe.Name} is a normal recipe, so it has nothing to switch to \"{does}\". Leave Switch to empty, or make it a switch or cycle recipe.");
         var child = new RunContext(parent.RunId, recipe, parent.Event, parent.Vars, parent.SimulatedRun, parent.Depth + 1, this, parent.CancellationToken, parent.SimulateLocal);

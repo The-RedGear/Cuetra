@@ -1090,6 +1090,9 @@
                 </StackPanel>
                 <TextBlock x:Name="FailText" DockPanel.Dock="Right" Text="Failed here" FontSize="12" Foreground="{DynamicResource ErrorBrush}" Margin="10,0,6,0"
                            VerticalAlignment="Center" ToolTip="{Binding FailureText}" Visibility="Collapsed" />
+                <TextBlock DockPanel.Dock="Right" Text="toggled off" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="10,0,6,0" VerticalAlignment="Center"
+                           ToolTip="That recipe is turned off, so this step skips it. Turn it on in Recipes."
+                           Visibility="{Binding TargetOff, Converter={StaticResource BoolToVisible}}" />
                 <TextBlock x:Name="SummaryText" Text="{Binding Summary}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Grid>
@@ -1103,6 +1106,10 @@
             </DataTrigger>
             <DataTrigger Binding="{Binding Faded}" Value="True">
                 <Setter TargetName="Row" Property="Opacity" Value="0.45" />
+            </DataTrigger>
+            <!-- Runs a recipe that is turned off: only the name tile fades, so "toggled off" stays readable -->
+            <DataTrigger Binding="{Binding TargetOff}" Value="True">
+                <Setter TargetName="Chip" Property="Opacity" Value="0.75" />
             </DataTrigger>
             <!-- Settings > Recipes: a Comment's color, or the color for steps that are off -->
             <DataTrigger Binding="{Binding HasTextColor}" Value="True">

@@ -634,7 +634,7 @@ public static class Catalog
             new("amount", "How long", ArgKind.Number, Help: "A number, or a %variable%. Empty or 0: no pause. Up to 24 hours.", Default: "1"),
             new("unit", "Unit", ArgKind.Choice, Default: "seconds", Choices: WaitUnits) { Segmented = true },
         }),
-        new("run", "Core", "Run another recipe", "Runs a recipe right here, with the same variables, then carries on.", new ArgSpec[]
+        new("run", "Core", "Run another recipe", "Runs a recipe right here, with the same variables, then carries on. A recipe that is turned off is skipped.", new ArgSpec[]
         {
             new("recipe", "Recipe", ArgKind.Recipe, true),
             new("to", "Switch to", ArgKind.Text, Help: "For a switch, cycle or other recipe with states: on, off, flip, next, previous or a state's name. Empty does what its triggers do."),
