@@ -185,7 +185,10 @@ public class SpeechSpamTests
             var until = DateTime.UtcNow.AddSeconds(10);
             while (LiveFile.Read(file) is not { Length: > 0 } && DateTime.UtcNow < until) await Task.Delay(10);
             Assert.Equal("beep", LiveFile.Read(file));
-            Assert.Contains("\"user\":\"beep\"", System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /voice.json HTTP/1.1").Body));
+            // The text file and voice.json are written one after the other: on a busy PC the second can be a moment behind.
+            string Voice() => System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /voice.json HTTP/1.1").Body);
+            while (!Voice().Contains("\"user\":\"beep\"") && DateTime.UtcNow < until) await Task.Delay(10);
+            Assert.Contains("\"user\":\"beep\"", Voice());
             Assert.Equal("BigDarn_Dan", m.Who);   // you still see who it was
             output.Last.Finish();
             await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
