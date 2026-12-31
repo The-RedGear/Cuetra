@@ -130,7 +130,7 @@ public class LiveCaptionsTests
         Assert.Contains("keyterms_prompt=[\"RedGear\",\"Cuetra\"]", query);   // trimmed, empty and repeated ones dropped
         Assert.All(ai.FrameSizes, n => Assert.Equal(1600, n));               // 50 ms of 16 kHz 16-bit mono
         Assert.Equal("Desk mic", mic.Opened);
-        Assert.Equal("GG, RedGear!", host.SpeechToText.Last);   // a finished line is also what was heard: Speech heard fires
+        await Until(() => host.SpeechToText.Last == "GG, RedGear!");   // a finished line is also what was heard: Speech heard fires, just after the line shows
         Assert.Equal("", host.SpeechToText.Partial);
         Assert.Equal("GG, RedGear!", File.ReadAllText(Path.Combine(data.Paths.Overlays, "Text", SpeechToText.CaptionsText)));
         await Until(() => obs.Any(o => o == ("Captions", "GG, RedGear!")));
