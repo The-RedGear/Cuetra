@@ -10,7 +10,35 @@ using Newtonsoft.Json.Linq;
 /// </summary>
 public sealed class SpotifyClient : IDisposable
 {
-    readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(8) };
+    // Each call is cut off by the time left for this request (Begin), so Cuetra's 10 second limit is never reached.
+    readonly HttpClient _http = new() { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+    long _budgetEnds = long.MaxValue;
+    long _quietUntil;
+
+    /// <summary>How long one step, check, page or button may spend talking to Spotify in all. Cuetra stops a mod at 10 seconds.</summary>
+    public static TimeSpan Budget = TimeSpan.FromSeconds(7);
+    /// <summary>The longest one call may wait.</summary>
+    public static TimeSpan OneCall = TimeSpan.FromSeconds(4);
+
+    public const string SlowDown = "Spotify asked Cuetra to slow down for a moment. It tries again on its own shortly.";
+    public const string TooSlow = "Spotify is answering slowly right now. Cuetra tries again on its own in a moment.";
+
+    /// <summary>Starts the time allowed for one request from Cuetra; disposing it ends that time again.</summary>
+    public IDisposable Begin()
+    {
+        _budgetEnds = Environment.TickCount64 + (long)Budget.TotalMilliseconds;
+        return new Ends(this);
+    }
+
+    sealed class Ends : IDisposable
+    {
+        readonly SpotifyClient _client;
+        public Ends(SpotifyClient client) => _client = client;
+        public void Dispose() => _client._budgetEnds = long.MaxValue;
+    }
+
+    /// <summary>True when this request has at least that many seconds left: optional lookups skip themselves otherwise.</summary>
+    public bool HasTime(double seconds) => _budgetEnds - Environment.TickCount64 >= seconds * 1000;
     readonly Func<SpotifySettings> _settings;
     readonly Func<string?> _loadRefresh;
     readonly Action<string?> _saveRefresh;
@@ -92,6 +120,7 @@ public sealed class SpotifyClient : IDisposable
             if (body is not null) request.Content = new StringContent(body.ToString(Newtonsoft.Json.Formatting.None), System.Text.Encoding.UTF8, "application/json");
             else if (method != HttpMethod.Get) request.Content = new StringContent("");
             var (status, text, retryAfter) = Send(request);
+            if ((int)status == 429) Quiet(retryAfter);
             if (status == HttpStatusCode.Unauthorized && attempt == 0)
             {
                 Forget();
@@ -103,7 +132,7 @@ public sealed class SpotifyClient : IDisposable
                 try { return JToken.Parse(text); }
                 catch (Newtonsoft.Json.JsonException) { return null; }
             }
-            throw new ModFailed(Explain(status, text, retryAfter));
+            throw new ModFailed(Explain(status, text, path));
         }
     }
 
@@ -136,11 +165,12 @@ public sealed class SpotifyClient : IDisposable
         {
             Content = new FormUrlEncodedContent(form),
         };
-        var (status, text, _) = Send(request);
+        var (status, text, retryAfter) = Send(request);
+        if ((int)status == 429) { Quiet(retryAfter); throw new ModFailed(SlowDown); }
         JObject? answer = null;
         try { answer = JObject.Parse(text); } catch (Newtonsoft.Json.JsonException) { }
         if (status == HttpStatusCode.OK && answer is not null) return answer;
-        var error = (string?)answer?["error"];
+        var error = (answer.Get("error") as JValue)?.ToString();
         if (error == "invalid_grant" && form["grant_type"] == "refresh_token")
         {
             _saveRefresh(null);
@@ -149,39 +179,57 @@ public sealed class SpotifyClient : IDisposable
         }
         if (error == "invalid_client")
             throw new ModFailed("Spotify does not know that Client ID. Check it on Modded > Spotify, under Change Spotify app.");
-        var said = (string?)answer?["error_description"] ?? error ?? text;
+        if (answer is null && (int)status >= 500) throw new ModFailed("Spotify is having trouble right now. Cuetra tries again on its own in a moment.");
+        // A web page instead of an answer is never shown: only Spotify's own words, or the number.
+        var said = (answer.Get("error_description") as JValue)?.ToString() ?? error ?? (answer is null ? "no answer Cuetra could read" : text);
         throw new ModFailed($"Spotify refused the sign-in ({(int)status}): {Clip(said)}");
+    }
+
+    /// <summary>After a 429, no call goes out until Spotify's wait is over, so asking again never makes it longer.</summary>
+    void Quiet(TimeSpan? retryAfter)
+    {
+        var wait = Math.Clamp(retryAfter?.TotalSeconds ?? 30, 1, 300);
+        _quietUntil = Environment.TickCount64 + (long)(wait * 1000);
     }
 
     (HttpStatusCode Status, string Text, TimeSpan? RetryAfter) Send(HttpRequestMessage request)
     {
+        if (Environment.TickCount64 < _quietUntil) throw new ModFailed(SlowDown);
+        var left = _budgetEnds == long.MaxValue ? OneCall.TotalMilliseconds : _budgetEnds - Environment.TickCount64;
+        if (left < 500) throw new ModFailed(TooSlow);
+        using var limit = new System.Threading.CancellationTokenSource(TimeSpan.FromMilliseconds(Math.Min(left, OneCall.TotalMilliseconds)));
         try
         {
-            using var response = _http.Send(request);
+            using var response = _http.Send(request, limit.Token);
             var text = new StreamReader(response.Content.ReadAsStream()).ReadToEnd();
-            return (response.StatusCode, text, response.Headers.RetryAfter?.Delta);
+            return (response.StatusCode, text, response.Headers.RetryAfter?.Delta
+                ?? (response.Headers.RetryAfter?.Date is { } at ? at - DateTimeOffset.UtcNow : null));
         }
         catch (HttpRequestException ex) { throw new ModFailed($"Could not reach Spotify. Check your internet. ({ex.Message})"); }
-        catch (TaskCanceledException) { throw new ModFailed("Spotify took too long to answer. Try again in a moment."); }
+        catch (Exception ex) when (ex is TaskCanceledException or OperationCanceledException or IOException) { throw new ModFailed(TooSlow); }
     }
 
-    static string Explain(HttpStatusCode status, string text, TimeSpan? retryAfter)
+    static string Explain(HttpStatusCode status, string text, string path)
     {
         string? reason = null, message = null;
         try
         {
             var o = JObject.Parse(text);
-            reason = (string?)o["error"]?["reason"];
-            message = (string?)o["error"]?["message"] ?? (string?)o["error"];
+            reason = (o["error"].Get("reason") as JValue)?.ToString();
+            message = (o["error"].Get("message") as JValue)?.ToString() ?? (o["error"] as JValue)?.ToString();
         }
-        catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or InvalidCastException) { }
+        catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or InvalidCastException or ArgumentException) { }
 
         if (reason == "PREMIUM_REQUIRED" || (message?.Contains("Premium", StringComparison.OrdinalIgnoreCase) ?? false))
             return "Spotify only lets Premium accounts control playback. Reading what is playing still works.";
-        if (reason == "NO_ACTIVE_DEVICE" || status == HttpStatusCode.NotFound)
+        if (reason == "NO_ACTIVE_DEVICE" || (status == HttpStatusCode.NotFound && path.StartsWith("/me/player", StringComparison.Ordinal)))
             return NoActiveDevice;
+        if (status == HttpStatusCode.NotFound)
+            return "Spotify could not find that. It may be private, gone, or one of Spotify's own mixes it does not share.";
         if ((int)status == 429)
-            return $"Spotify asked Cuetra to slow down. Try again in {(int)Math.Ceiling(retryAfter?.TotalSeconds ?? 30)} seconds.";
+            return SlowDown;
+        if ((int)status >= 500)
+            return "Spotify is having trouble right now. Cuetra tries again on its own in a moment.";
         if (status == HttpStatusCode.Unauthorized)
             return "Spotify did not accept the sign-in. Open Modded > Spotify, sign out and sign in again.";
         if (status == HttpStatusCode.Forbidden && (message?.Contains("scope", StringComparison.OrdinalIgnoreCase) ?? false))

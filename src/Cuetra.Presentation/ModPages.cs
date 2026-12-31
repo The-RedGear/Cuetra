@@ -387,6 +387,13 @@ public sealed class ModPageView : PageViewModel, IPageMenu
             _keys.Clear();
             Show(char.ToUpperInvariant(ex.Message[0]) + ex.Message[1..], true);
         }
+        catch (Exception ex)
+        {
+            // Nothing a mod sends may break the page silently: anything else is said on the page too.
+            Blocks.Clear();
+            _keys.Clear();
+            Show($"Cuetra could not draw {Title}: {ex.Message} Press Refresh to try again.", true);
+        }
         finally
         {
             _loads--;

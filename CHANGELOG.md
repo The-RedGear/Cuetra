@@ -2,6 +2,13 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.44
+
+Not released yet.
+
+- Spotify mod 1.1.2: the Spotify page no longer breaks with "Cannot access child value" while a song from your PC plays, and podcasts now show as playing. A slow or busy Spotify can no longer get the mod stopped: the page says Spotify is slow and the mod tries again on its own, and when Spotify asks Cuetra to slow down, it waits instead of asking again. Ads, empty queues and lists with hidden items no longer break anything.
+- Mod pages: if a mod sends something Cuetra cannot draw, the page now says so with a Refresh hint instead of staying stuck.
+
 ## 0.1.0-alpha.43
 
 Released 31 December 2026.

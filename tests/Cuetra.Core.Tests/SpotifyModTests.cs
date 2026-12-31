@@ -344,6 +344,103 @@ public sealed class SpotifyModTests : IDisposable
         Assert.Equal(43, list.Shown.Count);
     }
 
+    /// <summary>Opens every tab of the page and fails with the page's message if any tab could not draw.</summary>
+    static async Task EveryTabDraws(ModPageView view, string when)
+    {
+        await view.LoadAsync();
+        Assert.False(view.IsProblem, when + ": " + view.Message);
+        foreach (var id in view.Blocks.OfType<ModTabsView>().Single().Tabs.Select(t => t.Id).ToList())
+        {
+            var tabs = view.Blocks.OfType<ModTabsView>().Single();
+            tabs.Selected = tabs.Tabs.Single(t => t.Id == id);
+            await tabs.Pending!;
+            Assert.False(view.IsProblem, $"{when}, tab {id}: {view.Message}");
+        }
+    }
+
+    [Fact]
+    public async Task Real_Spotify_answers_never_break_the_page_or_the_steps()
+    {
+        if (OlderRunner) return;
+        using var d = new TempUserData();
+        await using var host = await Start(d);
+        _spotify.Messy = true;
+        var def = host.Mods.Find("spotify")!.Manifest!.Pages.Single();
+        var view = new ModPageView(host, new PresentationTests.FakeShell(), "spotify", def);
+
+        await EveryTabDraws(view, "a song, with messy lists");
+        _spotify.PlayingEpisode = true;
+        await EveryTabDraws(view, "a podcast episode");
+        Assert.Equal("Episode 12", view.Blocks.OfType<ModMediaView>().Single().Name);
+        _spotify.PlayingEpisode = false;
+        _spotify.PlayingAd = true;
+        await EveryTabDraws(view, "an ad");
+        _spotify.PlayingAd = false;
+        _spotify.PlayingLocal = true;
+        await EveryTabDraws(view, "a file from the PC");
+
+        // Every step that reads a list or what plays copes with null entries, local files and episodes.
+        foreach (var step in new[] { "now-playing", "queue-get", "devices", "playlists", "recent", "is-liked" })
+            await Do(host, step, new());
+        _spotify.PlayingAd = true;
+        _spotify.PlayingLocal = false;
+        Assert.Equal("", (await Do(host, "now-playing", new()))["spotifyTrack"]);
+        // During an ad there is no song to ask about: the step says so in words, it never breaks.
+        Assert.StartsWith("Spotify: Is song liked: Nothing is playing", await Fails(host, "is-liked", new()));
+        Assert.True(host.Mods.Find("spotify")!.Process!.IsRunning);
+    }
+
+    [Fact]
+    public async Task Spotify_saying_slow_down_or_failing_shows_a_plain_message_and_backs_off()
+    {
+        if (OlderRunner) return;
+        using var d = new TempUserData();
+        await using var host = await Start(d, tick: 1);
+        var def = host.Mods.Find("spotify")!.Manifest!.Pages.Single();
+        var view = new ModPageView(host, new PresentationTests.FakeShell(), "spotify", def);
+        await view.LoadAsync();
+        Assert.False(view.IsProblem, view.Message);
+
+        _spotify.Down = true;
+        await view.LoadAsync();
+        Assert.Contains("Spotify", view.Message ?? AllText(await Page(host)));
+        Assert.DoesNotContain("<html", view.Message ?? "");
+        Assert.DoesNotContain("Exception", view.Message ?? "");
+        _spotify.Down = false;
+
+        // A 429 asks for 30 seconds of quiet: the page and the regular check stop calling until then.
+        _spotify.Busy = true;
+        await view.LoadAsync();
+        var said = view.Message ?? AllText(await Page(host));
+        Assert.Contains("slow down", said);
+        var calls = Volatile.Read(ref _spotify.Calls);
+        for (var i = 0; i < 3; i++) await view.LoadAsync();
+        await Task.Delay(2500);
+        Assert.Equal(calls, Volatile.Read(ref _spotify.Calls));
+        Assert.True(host.Mods.Find("spotify")!.Process!.IsRunning);
+    }
+
+    [Fact]
+    public async Task A_slow_Spotify_never_gets_the_mod_stopped()
+    {
+        if (OlderRunner) return;
+        using var d = new TempUserData();
+        await using var host = await Start(d);
+        host.Mods.AnswerPatience = TimeSpan.FromSeconds(10);   // what a real Cuetra allows
+        var def = host.Mods.Find("spotify")!.Manifest!.Pages.Single();
+        var view = new ModPageView(host, new PresentationTests.FakeShell(), "spotify", def);
+        _spotify.SlowMs = 3000;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await view.LoadAsync();
+        await Do(host, "playlists", new()).ContinueWith(_ => { });
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(25), $"took {clock.Elapsed}");
+        // Slow answers make the page say so, but the mod keeps running and works again once Spotify is quick.
+        Assert.True(host.Mods.Find("spotify")!.Process!.IsRunning, "Cuetra stopped the mod");
+        _spotify.SlowMs = 0;
+        await view.LoadAsync();
+        Assert.False(view.IsProblem, view.Message);
+    }
+
     [Fact]
     public async Task A_song_from_the_PC_draws_the_page_with_no_heart_and_like_steps_say_why()
     {
@@ -766,9 +863,32 @@ public sealed class SpotifyModTests : IDisposable
         public int MorePlaylists;
         /// <summary>A song from the streamer's PC is playing: Spotify sends no id and refuses to say if it is liked.</summary>
         public bool PlayingLocal;
+        // The shape real Spotify sends for a file from the PC: nulls and empty objects where a song from Spotify has values.
         const string LocalJson = """
-            {"id":null,"uri":"spotify:local:Koji+Kondo:Super+Mario+Odyssey:Steam+Gardens:224","type":"track","is_local":true,"name":"Steam Gardens","duration_ms":224000,
-             "artists":[{"name":"Koji Kondo","uri":null}],"album":{"name":"Super Mario Odyssey","uri":null,"images":[]},"external_urls":{} }
+            {"album":{"album_type":null,"artists":[],"available_markets":[],"external_urls":{},"href":null,"id":null,"images":[],"name":"Super Mario Odyssey",
+              "release_date":null,"release_date_precision":null,"type":"album","uri":null},
+             "artists":[{"external_urls":{},"href":null,"id":null,"name":"Koji Kondo","type":"artist","uri":null}],
+             "available_markets":[],"disc_number":0,"duration_ms":224000,"explicit":false,"external_ids":{},"external_urls":{},"href":null,"id":null,
+             "is_local":true,"name":"Steam Gardens","popularity":0,"preview_url":null,"track_number":0,"type":"track",
+             "uri":"spotify:local:Koji+Kondo:Super+Mario+Odyssey:Steam+Gardens:224"}
+            """;
+        /// <summary>A podcast episode is playing: Spotify sends "show" where a song has "album" and "artists".</summary>
+        public volatile bool PlayingEpisode;
+        /// <summary>An ad is playing: Spotify sends no item at all.</summary>
+        public volatile bool PlayingAd;
+        /// <summary>Lists the way real Spotify sends them: null entries, local files, episodes, playlists with no picture.</summary>
+        public volatile bool Messy;
+        /// <summary>Spotify asks Cuetra to slow down (429) on every Web API call.</summary>
+        public volatile bool Busy;
+        /// <summary>Spotify is having trouble: a 502 with a web page instead of JSON.</summary>
+        public volatile bool Down;
+        /// <summary>Every Web API answer waits this long first.</summary>
+        public volatile int SlowMs;
+        /// <summary>How many Web API calls came in.</summary>
+        public int Calls;
+        const string EpisodeJson = """
+            {"id":"e1","uri":"spotify:episode:e1","type":"episode","name":"Episode 12","duration_ms":3600000,"external_urls":{"spotify":"https://open.spotify.com/episode/e1"},
+             "images":[{"url":"https://i.scdn.co/image/e1"}],"show":{"name":"Talk Show","uri":"spotify:show:s1","images":[]}}
             """;
         public string GrantScope = "user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-modify-private playlist-modify-public user-library-read user-library-modify user-follow-read user-follow-modify user-read-recently-played user-top-read";
         static readonly (string Id, string Name, string Type)[] DeviceList = { ("d1", "Desk PC", "Computer"), ("d2", "Bo's Phone", "Smartphone") };
@@ -805,6 +925,20 @@ public sealed class SpotifyModTests : IDisposable
         {
             var path = c.Request.Url!.AbsolutePath;
             var body = await new StreamReader(c.Request.InputStream).ReadToEndAsync();
+            if (path.StartsWith("/v1/", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref Calls);
+                if (SlowMs > 0) await Task.Delay(SlowMs);
+                if (Busy || Down)
+                {
+                    c.Response.StatusCode = Busy ? 429 : 502;
+                    if (Busy) c.Response.Headers["Retry-After"] = "30";
+                    c.Response.ContentType = Busy ? "application/json" : "text/html";
+                    await c.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(Busy ? "" : "<html><body><h1>502 Bad Gateway</h1></body></html>"));
+                    c.Response.Close();
+                    return;
+                }
+            }
             var (status, text, location) = Handle(c.Request.HttpMethod, path, c.Request.QueryString, Form(body), c.Request.Headers["Authorization"], body);
             c.Response.StatusCode = status;
             if (location is not null) c.Response.RedirectLocation = location;
@@ -859,20 +993,24 @@ public sealed class SpotifyModTests : IDisposable
                         return (200, """{"display_name":"Bo","id":"bo"}""", null);
                     case ("GET", "/v1/me/player"):
                         if (Closed || Idle) return (204, "", null);
+                        var item = PlayingAd ? "null" : PlayingEpisode ? EpisodeJson : PlayingLocal ? LocalJson : TrackJson(_song);
+                        var playingType = PlayingAd ? "ad" : PlayingEpisode ? "episode" : "track";
                         var device = DeviceList.First(d => d.Id == Device);
                         return (200, $$"""
-                            {"is_playing":{{(Playing ? "true" : "false")}},"progress_ms":{{Progress}},"currently_playing_type":"track",
+                            {"is_playing":{{(Playing ? "true" : "false")}},"progress_ms":{{(PlayingAd ? "null" : Progress)}},"currently_playing_type":"{{playingType}}",
                              "shuffle_state":{{(Shuffle ? "true" : "false")}},"repeat_state":"{{Repeat}}",
-                             "context":{"type":"{{Context.Split(':')[1]}}","uri":"{{Context}}","external_urls":{"spotify":"https://open.spotify.com/{{Context.Split(':')[1]}}/{{Context.Split(':')[2]}}"} },
+                             "context":{{(PlayingLocal || PlayingAd ? "null" : $$$"""{"type":"{{{Context.Split(':')[1]}}}","uri":"{{{Context}}}","external_urls":{"spotify":"https://open.spotify.com/{{{Context.Split(':')[1]}}}/{{{Context.Split(':')[2]}}}"} }""")}},
                              "device":{"id":"{{device.Id}}","name":"{{device.Name}}","type":"{{device.Type}}","volume_percent":{{Volume}}},
-                             "item":{{(PlayingLocal ? LocalJson : TrackJson(_song))}}
+                             "item":{{item}}
                             }
                             """, null);
                     case ("GET", "/v1/me/player/devices"):
-                        return (200, "{\"devices\":[" + string.Join(",", DeviceList.Select(d => $$"""{"id":"{{d.Id}}","name":"{{d.Name}}","type":"{{d.Type}}","is_active":{{(!Idle && d.Id == Device ? "true" : "false")}}}""")) + "]}", null);
+                        return (200, "{\"devices\":[" + (Messy ? """{"id":null,"name":"Kitchen speaker","type":"Speaker","is_active":false,"is_restricted":true,"volume_percent":null},""" : "") + string.Join(",", DeviceList.Select(d => $$"""{"id":"{{d.Id}}","name":"{{d.Name}}","type":"{{d.Type}}","is_active":{{(!Idle && d.Id == Device ? "true" : "false")}}}""")) + "]}", null);
                     case ("GET", "/v1/me/player/queue"):
+                        if (Messy) return (200, "{\"currently_playing\":null,\"queue\":[" + LocalJson + "," + EpisodeJson + ",null," + TrackJson(1) + "]}", null);
                         return (200, "{\"currently_playing\":" + TrackJson(_song) + ",\"queue\":[" + TrackJson((_song + 1) % _songs.Length) + "," + TrackJson(_song) + "]}", null);
                     case ("GET", "/v1/me/playlists"):
+                        if (Messy) return (200, """{"items":[null,{"id":"p8","uri":"spotify:playlist:p8","type":"playlist","name":"No picture","images":null,"external_urls":{},"items":{"total":0},"owner":null}],"next":null}""", null);
                         return (200, "{\"items\":[" + PlaylistJson("p1", "Stream vibes") + "," + PlaylistJson("p2", "Chill")
                             + string.Concat(Enumerable.Range(1, MorePlaylists).Select(n => "," + PlaylistJson("m" + n, "Mix " + n))) + "],\"next\":null}", null);
                     case ("GET", "/v1/playlists/p1"):
@@ -905,6 +1043,7 @@ public sealed class SpotifyModTests : IDisposable
                     case ("DELETE", "/v1/me/library"):
                         Liked.Remove(query["uris"]!); Commands.Add("unsave " + query["uris"]); return (200, "", null);
                     case ("GET", "/v1/me/player/recently-played"):
+                        if (Messy) return (200, "{\"items\":[{\"track\":null},{\"track\":" + LocalJson + "},{\"track\":" + TrackJson(0) + "}]}", null);
                         return (200, "{\"items\":[{\"track\":" + TrackJson(1) + "},{\"track\":" + TrackJson(0) + "}]}", null);
                     case ("GET", "/v1/me/top/tracks"):
                         Commands.Add("top tracks " + query["time_range"]);

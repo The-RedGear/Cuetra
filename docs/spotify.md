@@ -137,6 +137,9 @@ Every problem is a line in Activity under **mods**, saying what to do:
 - "Spotify signed Cuetra out": the sign-in ran out or was taken back on Spotify. Sign in again.
 - "Another program is using port 47812": something else on your PC uses the sign-in port. Close it, or restart your PC, then sign in again.
 - When the regular check fails (no internet, say), Activity says so once, and again when it works.
+- "Spotify is answering slowly right now" or "Spotify is having trouble right now": nothing to do. The mod gives up on a slow answer before Cuetra would stop it, and tries again on its own.
+- "Spotify asked Cuetra to slow down": the mod asks nothing more until Spotify's wait is over, then carries on by itself.
+- "Spotify could not find that": the playlist, song or album is private, gone, or one of Spotify's own mixes it does not share with apps.
 
 ## Songs from your PC
 

@@ -36,33 +36,33 @@ public sealed class NowPlaying
         if (player is null) return null;
         var item = player["item"] as JObject;
         var device = player["device"] as JObject;
-        var episode = (string?)player["currently_playing_type"] == "episode" || (string?)item?["type"] == "episode";
-        var images = (episode ? item?["images"] : item?["album"]?["images"]) as JArray;
+        var episode = (string?)player["currently_playing_type"] == "episode" || (string?)item.Get("type") == "episode";
+        var images = (episode ? item.Get("images") : item.Get("album").Get("images")) as JArray;
         return new NowPlaying
         {
-            Id = (string?)item?["id"] ?? (string?)item?["uri"] ?? "",
-            Track = (string?)item?["name"] ?? "",
+            Id = (string?)item.Get("id") ?? (string?)item.Get("uri") ?? "",
+            Track = (string?)item.Get("name") ?? "",
             Artist = episode
-                ? (string?)item?["show"]?["name"] ?? ""
-                : string.Join(", ", (item?["artists"] as JArray ?? new JArray()).Select(a => (string?)a["name"]).Where(n => !string.IsNullOrEmpty(n))),
-            Album = episode ? (string?)item?["show"]?["name"] ?? "" : (string?)item?["album"]?["name"] ?? "",
-            Url = (string?)item?["external_urls"]?["spotify"] ?? "",
+                ? (string?)item.Get("show").Get("name") ?? ""
+                : string.Join(", ", (item.Get("artists") as JArray ?? new JArray()).Select(a => (string?)a.Get("name")).Where(n => !string.IsNullOrEmpty(n))),
+            Album = episode ? (string?)item.Get("show").Get("name") ?? "" : (string?)item.Get("album").Get("name") ?? "",
+            Url = (string?)item.Get("external_urls").Get("spotify") ?? "",
             // Spotify lists the biggest picture first.
-            Cover = (string?)images?.FirstOrDefault()?["url"] ?? "",
+            Cover = (string?)images?.FirstOrDefault().Get("url") ?? "",
             ProgressMs = (long?)player["progress_ms"] ?? 0,
-            LengthMs = (long?)item?["duration_ms"] ?? 0,
+            LengthMs = (long?)item.Get("duration_ms") ?? 0,
             Playing = (bool?)player["is_playing"] ?? false,
-            Device = (string?)device?["name"] ?? "",
-            Volume = (int?)device?["volume_percent"],
-            DeviceId = (string?)device?["id"] ?? "",
-            Uri = (string?)item?["uri"] ?? "",
-            AlbumUri = episode ? (string?)item?["show"]?["uri"] ?? "" : (string?)item?["album"]?["uri"] ?? "",
-            ArtistUri = episode ? "" : (string?)(item?["artists"] as JArray)?.FirstOrDefault()?["uri"] ?? "",
+            Device = (string?)device.Get("name") ?? "",
+            Volume = (int?)device.Get("volume_percent"),
+            DeviceId = (string?)device.Get("id") ?? "",
+            Uri = (string?)item.Get("uri") ?? "",
+            AlbumUri = episode ? (string?)item.Get("show").Get("uri") ?? "" : (string?)item.Get("album").Get("uri") ?? "",
+            ArtistUri = episode ? "" : (string?)(item.Get("artists") as JArray)?.FirstOrDefault().Get("uri") ?? "",
             Shuffle = (bool?)player["shuffle_state"] ?? false,
             Repeat = (string?)player["repeat_state"] switch { "track" => "song", "context" => "all", _ => "off" },
-            ContextUri = (string?)player["context"]?["uri"] ?? "",
-            ContextType = (string?)player["context"]?["type"] ?? "",
-            ContextUrl = (string?)player["context"]?["external_urls"]?["spotify"] ?? "",
+            ContextUri = (string?)player["context"].Get("uri") ?? "",
+            ContextType = (string?)player["context"].Get("type") ?? "",
+            ContextUrl = (string?)player["context"].Get("external_urls").Get("spotify") ?? "",
         };
     }
 

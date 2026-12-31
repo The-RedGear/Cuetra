@@ -182,7 +182,7 @@ public partial class SpotifyMod
     // ------------------------------------------------------------------ devices
 
     List<JObject> Devices() =>
-        (_spotify.Call(Get, "/me/player/devices")?["devices"] as JArray ?? new JArray()).OfType<JObject>().Where(d => (bool?)d["is_restricted"] != true).ToList();
+        (_spotify.Call(Get, "/me/player/devices").Get("devices") as JArray ?? new JArray()).OfType<JObject>().Where(d => (bool?)d["is_restricted"] != true).ToList();
 
     void SwitchDevice(StepCall step)
     {
@@ -206,7 +206,7 @@ public partial class SpotifyMod
         Numbered(step, "spotifyDevice", devices.Select(d => (string?)d["name"] ?? ""));
         step.Set("spotifyDevices", string.Join(", ", devices.Select(d => (string?)d["name"])));
         step.Set("spotifyDeviceCount", devices.Count);
-        step.Set("spotifyActiveDevice", (string?)devices.FirstOrDefault(d => (bool?)d["is_active"] == true)?["name"] ?? "");
+        step.Set("spotifyActiveDevice", (string?)devices.FirstOrDefault(d => (bool?)d["is_active"] == true).Get("name") ?? "");
     }
 
     // ------------------------------------------------------------------ the queue
@@ -223,7 +223,7 @@ public partial class SpotifyMod
 
     void QueueGet(StepCall step)
     {
-        var queue = (_spotify.Call(Get, "/me/player/queue")?["queue"] as JArray ?? new JArray()).OfType<JObject>().Select(ItemFrom).ToList();
+        var queue = (_spotify.Call(Get, "/me/player/queue").Get("queue") as JArray ?? new JArray()).OfType<JObject>().Select(ItemFrom).ToList();
         var next = queue.FirstOrDefault();
         step.Set("spotifyNextTrack", next?.Name ?? "");
         step.Set("spotifyNextArtist", next?.Artist ?? "");
@@ -333,8 +333,8 @@ public partial class SpotifyMod
         step.Set("spotifyPlaylistName", name);
         if (Simulate(step, $"make the playlist {name}")) return;
         var made = _spotify.Call(Post, "/me/playlists", new JObject { ["name"] = name, ["public"] = isPublic, ["description"] = step.Setting("description") });
-        step.Set("spotifyPlaylistUrl", (string?)made?["external_urls"]?["spotify"] ?? "");
-        step.Set("spotifyPlaylistUri", (string?)made?["uri"] ?? "");
+        step.Set("spotifyPlaylistUrl", (string?)made.Get("external_urls").Get("spotify") ?? "");
+        step.Set("spotifyPlaylistUri", (string?)made.Get("uri") ?? "");
         _playlists = null;
     }
 
@@ -351,12 +351,14 @@ public partial class SpotifyMod
         for (var offset = 0; offset < 500; offset += 50)
         {
             var page = _spotify.Call(Get, SpotifyClient.Query("/me/playlists", ("limit", 50), ("offset", offset)));
-            var raw = (page?["items"] as JArray ?? new JArray()).OfType<JObject>().ToList();
+            var sent = page.Get("items") as JArray ?? new JArray();
+            var raw = sent.OfType<JObject>().ToList();
             foreach (var o in raw)
-                if ((string?)o["uri"] is { } uri && ((int?)o["items"]?["total"] ?? (int?)o["tracks"]?["total"]) is { } total) _playlistSizes[uri] = total;
+                if ((string?)o["uri"] is { } uri && ((int?)o["items"].Get("total") ?? (int?)o["tracks"].Get("total")) is { } total) _playlistSizes[uri] = total;
             var items = raw.Select(ItemFrom).ToList();
             all.AddRange(items);
-            if (items.Count < 50 || page?["next"]?.Type is null or JTokenType.Null) break;
+            // Spotify leaves null for playlists it will not show, so count what it sent, not what was kept.
+            if (sent.Count < 50 || page.Get("next")?.Type is null or JTokenType.Null) break;
         }
         _playlistsRead = Show.Now;
         return _playlists = all;
@@ -423,7 +425,7 @@ public partial class SpotifyMod
     {
         Need("user-read-recently-played");
         var count = (int)Math.Clamp(step.Number("count", 5), 1, 50);
-        var played = (_spotify.Call(Get, SpotifyClient.Query("/me/player/recently-played", ("limit", count)))?["items"] as JArray ?? new JArray())
+        var played = (_spotify.Call(Get, SpotifyClient.Query("/me/player/recently-played", ("limit", count))).Get("items") as JArray ?? new JArray())
             .OfType<JObject>().Select(o => o["track"]).OfType<JObject>().Select(ItemFrom).ToList();
         step.Set("spotifyLastTrack", played.FirstOrDefault()?.Name ?? "");
         step.Set("spotifyLastArtist", played.FirstOrDefault()?.Artist ?? "");
@@ -438,7 +440,7 @@ public partial class SpotifyMod
         var artists = step.Setting("kind", "Songs") == "Artists";
         var range = step.Setting("period", "Last 6 months") switch { "Last 4 weeks" => "short_term", "All time" => "long_term", _ => "medium_term" };
         var count = (int)Math.Clamp(step.Number("count", 5), 1, 50);
-        var top = (_spotify.Call(Get, SpotifyClient.Query(artists ? "/me/top/artists" : "/me/top/tracks", ("time_range", range), ("limit", count)))?["items"] as JArray ?? new JArray())
+        var top = (_spotify.Call(Get, SpotifyClient.Query(artists ? "/me/top/artists" : "/me/top/tracks", ("time_range", range), ("limit", count))).Get("items") as JArray ?? new JArray())
             .OfType<JObject>().Select(ItemFrom).ToList();
         step.Set("spotifyTop", string.Join(", ", top.Select(i => artists ? i.Name : Describe(i))));
         step.Set("spotifyTopCount", top.Count);
@@ -470,7 +472,7 @@ public partial class SpotifyMod
         var key = type + "s";
         var answer = _spotify.Call(Get, SpotifyClient.Query("/search", ("q", words), ("type", type), ("limit", count)));
         // Spotify sometimes lists null in place of a playlist it will not show.
-        return (answer?[key]?["items"] as JArray ?? new JArray()).OfType<JObject>().Select(ItemFrom).ToList();
+        return (answer.Get(key).Get("items") as JArray ?? new JArray()).OfType<JObject>().Select(ItemFrom).ToList();
     }
 
     /// <summary>Reads a linked item's name and details. When Spotify will not say, the link still works by itself.</summary>
@@ -490,18 +492,18 @@ public partial class SpotifyMod
     {
         var type = (string?)o["type"] ?? "";
         var artists = (o["artists"] as JArray ?? new JArray()).OfType<JObject>().ToList();
-        var images = (o["images"] as JArray ?? o["album"]?["images"] as JArray ?? new JArray());
+        var images = (o["images"] as JArray ?? o["album"].Get("images") as JArray ?? new JArray());
         return new Item(
             (string?)o["uri"] ?? "",
             type,
             (string?)o["name"] ?? "",
-            type == "episode" ? (string?)o["show"]?["name"] ?? "" : string.Join(", ", artists.Select(a => (string?)a["name"]).Where(n => !string.IsNullOrEmpty(n))),
-            (string?)o["album"]?["name"] ?? "",
-            (string?)o["external_urls"]?["spotify"] ?? "",
-            (string?)images.FirstOrDefault()?["url"] ?? "",
+            type == "episode" ? (string?)o["show"].Get("name") ?? "" : string.Join(", ", artists.Select(a => (string?)a.Get("name")).Where(n => !string.IsNullOrEmpty(n))),
+            (string?)o["album"].Get("name") ?? "",
+            (string?)o["external_urls"].Get("spotify") ?? "",
+            (string?)images.FirstOrDefault().Get("url") ?? "",
             (long?)o["duration_ms"] ?? 0,
-            (string?)o["album"]?["uri"] ?? "",
-            (string?)artists.FirstOrDefault()?["uri"] ?? "");
+            (string?)o["album"].Get("uri") ?? "",
+            (string?)artists.FirstOrDefault().Get("uri") ?? "");
     }
 
     /// <summary>The song a step names, or with nothing named, the one playing now.</summary>
@@ -527,7 +529,7 @@ public partial class SpotifyMod
     string UserId()
     {
         if (_settings.UserId is { Length: > 0 } id) return id;
-        _settings.UserId = (string?)_spotify.Call(Get, "/me")?["id"] ?? throw new ModFailed("Spotify did not say which account is signed in. Sign in again on Modded > Spotify.");
+        _settings.UserId = (string?)_spotify.Call(Get, "/me").Get("id") ?? throw new ModFailed("Spotify did not say which account is signed in. Sign in again on Modded > Spotify.");
         SaveSettings();
         return _settings.UserId;
     }
@@ -580,7 +582,8 @@ public partial class SpotifyMod
         if (parts.Length is >= 1 and <= 3 && parts.All(p => double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v >= 0))
         {
             var seconds = parts.Select(p => double.Parse(p, CultureInfo.InvariantCulture)).Aggregate(0.0, (total, p) => total * 60 + p);
-            return (long)(seconds * 1000);
+            // No song is longer than a day; a bigger number would overflow the clock.
+            return (long)(Math.Min(seconds, 24 * 3600) * 1000);
         }
         throw new ModFailed($"\"{text}\" is not a time. Write it like 1:30, or 90 for 90 seconds.");
     }

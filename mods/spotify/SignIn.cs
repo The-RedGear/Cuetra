@@ -85,7 +85,10 @@ public sealed class SignIn : IDisposable
                 using var client = await _listener.AcceptTcpClientAsync(_stop.Token);
                 using var stream = client.GetStream();
                 stream.ReadTimeout = 5000;
-                var request = ReadHead(stream);
+                string request;
+                // Browsers open spare connections that never send anything: skip those and keep waiting.
+                try { request = ReadHead(stream); }
+                catch (Exception ex) when (ex is IOException or SocketException) { continue; }
                 var target = request.Split(' ').ElementAtOrDefault(1) ?? "";
                 var question = target.IndexOf('?');
                 var path = question < 0 ? target : target[..question];

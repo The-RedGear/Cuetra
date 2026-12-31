@@ -107,8 +107,8 @@ public partial class SpotifyMod : CuetraMod
         {
             _spotify.FinishSignIn(code!, signIn.Verifier, signIn.Redirect);
             var me = _spotify.Call(HttpMethod.Get, "/me");
-            _settings.Account = (string?)me?["display_name"] is { Length: > 0 } name ? name : (string?)me?["id"] ?? "your account";
-            _settings.UserId = (string?)me?["id"];
+            _settings.Account = (string?)me.Get("display_name") is { Length: > 0 } name ? name : (string?)me.Get("id") ?? "your account";
+            _settings.UserId = (string?)me.Get("id");
             SaveSettings();
             _looked = false;
             Show.Log($"Signed in to Spotify as {_settings.Account}.");
@@ -143,12 +143,29 @@ public partial class SpotifyMod : CuetraMod
 
     // ------------------------------------------------------------------ Spotify
 
-    NowPlaying? Now() => NowPlaying.From(_spotify.Call(HttpMethod.Get, "/me/player"));
+    NowPlaying? _seen;
+    long _seenAt;
+    bool _seenFresh;
 
-    void Play() => _spotify.Call(HttpMethod.Put, "/me/player/play");
-    void Pause() => _spotify.Call(HttpMethod.Put, "/me/player/pause");
-    void Next() => _spotify.Call(HttpMethod.Post, "/me/player/next");
-    void Previous() => _spotify.Call(HttpMethod.Post, "/me/player/previous");
+    /// <summary>
+    /// What plays. Episodes need asking for, or Spotify sends nothing while a podcast plays. A look from the last
+    /// second is reused, so the regular check and the page do not both ask Spotify the same thing.
+    /// </summary>
+    NowPlaying? Now()
+    {
+        if (_seenFresh && Environment.TickCount64 - _seenAt < 1000) return _seen;
+        _seen = NowPlaying.From(_spotify.Call(HttpMethod.Get, "/me/player?additional_types=track,episode"));
+        _seenAt = Environment.TickCount64;
+        _seenFresh = true;
+        return _seen;
+    }
+
+    void Changed() => _seenFresh = false;
+
+    void Play() { Changed(); _spotify.Call(HttpMethod.Put, "/me/player/play"); }
+    void Pause() { Changed(); _spotify.Call(HttpMethod.Put, "/me/player/pause"); }
+    void Next() { Changed(); _spotify.Call(HttpMethod.Post, "/me/player/next"); }
+    void Previous() { Changed(); _spotify.Call(HttpMethod.Post, "/me/player/previous"); }
 
     /// <summary>Plays or pauses, and gives back whether it plays now.</summary>
     bool Toggle()
@@ -162,6 +179,13 @@ public partial class SpotifyMod : CuetraMod
     // ------------------------------------------------------------------ steps
 
     public override void RunStep(StepCall step)
+    {
+        using var _ = _spotify.Begin();
+        Changed();
+        RunStepNow(step);
+    }
+
+    void RunStepNow(StepCall step)
     {
         FinishSignIn();
         if (!SignedIn) throw new ModFailed(SpotifyClient.NotSignedIn);
@@ -211,7 +235,11 @@ public partial class SpotifyMod : CuetraMod
     // ------------------------------------------------------------------ every few seconds
 
 #if CUETRA_MOD_TICK
-    public override void OnTick() => Check();
+    public override void OnTick()
+    {
+        using var _ = _spotify.Begin();
+        Check();
+    }
 
     void CheckWithoutTicks() { }
 #else
@@ -287,8 +315,10 @@ public partial class SpotifyMod : CuetraMod
             : "";
         if (name.Length == 0 && now.ContextType is "playlist" or "artist")
         {
-            try { name = (string?)_spotify.Call(HttpMethod.Get, (now.ContextType == "playlist" ? "/playlists/" : "/artists/") + id)?["name"] ?? ""; }
-            catch (ModFailed) { }
+            // Only the name: a whole playlist can be hundreds of KB. A failed look is tried again later, not kept as empty.
+            if (!_spotify.HasTime(3)) return "";
+            try { name = (string?)_spotify.Call(HttpMethod.Get, (now.ContextType == "playlist" ? "/playlists/" : "/artists/") + id + "?fields=name").Get("name") ?? ""; }
+            catch (ModFailed) { return ""; }
         }
         return _contextNames[now.ContextUri] = name;
     }
@@ -309,6 +339,13 @@ public partial class SpotifyMod : CuetraMod
     // ------------------------------------------------------------------ the page
 
     public override Page GetPage(PageCall call)
+    {
+        using var _ = _spotify.Begin();
+        Changed();   // the page always shows a fresh look; only the regular check reuses one
+        return PageNow(call);
+    }
+
+    Page PageNow(PageCall call)
     {
         FinishSignIn();
         if (SignedIn) CheckWithoutTicks();
@@ -383,6 +420,13 @@ public partial class SpotifyMod : CuetraMod
     }
 
     public override string? OnButton(PageCall call)
+    {
+        using var _ = _spotify.Begin();
+        Changed();
+        return ButtonNow(call);
+    }
+
+    string? ButtonNow(PageCall call)
     {
         switch (call.Action)
         {

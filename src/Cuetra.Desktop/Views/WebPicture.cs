@@ -27,7 +27,7 @@ public static class WebPicture
     public static void SetSize(DependencyObject o, int value) => o.SetValue(SizeProperty, value);
 
     const int MostKept = 400;
-    static readonly HttpClient Web = new() { Timeout = TimeSpan.FromSeconds(20) };
+    static readonly HttpClient Web = new() { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 16 * 1024 * 1024 };
     // Touched on the window's thread only.
     static readonly Dictionary<string, ImageSource> Kept = new(StringComparer.Ordinal);
     static readonly LinkedList<string> Order = new();

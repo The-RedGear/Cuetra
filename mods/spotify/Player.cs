@@ -35,6 +35,8 @@ public partial class SpotifyMod
     {
         if (_pageCache.TryGetValue(key, out var had) && Show.Now - had.At < keep) return (T)had.Value!;
         var value = read();
+        // Songs come and go all stream: drop what is a few minutes old, so the cache never grows without end.
+        foreach (var old in _pageCache.Where(e => Show.Now - e.Value.At > TimeSpan.FromMinutes(5)).Select(e => e.Key).ToList()) _pageCache.Remove(old);
         _pageCache[key] = (Show.Now, value);
         return value;
     }
@@ -128,7 +130,7 @@ public partial class SpotifyMod
     void QueueTab(Page page)
     {
         var queue = Cached("queue " + _shown?.Id, TimeSpan.FromSeconds(10), () =>
-            (_spotify.Call(HttpMethod.Get, "/me/player/queue")?["queue"] as JArray ?? new JArray()).OfType<JObject>().Select(ItemFrom).Take(20).ToList());
+            (_spotify.Call(HttpMethod.Get, "/me/player/queue").Get("queue") as JArray ?? new JArray()).OfType<JObject>().Select(ItemFrom).Take(20).ToList());
         var list = page.List().Empty("Nothing is lined up. Add songs from Search, or with the Add to queue step.");
         foreach (var song in queue) SongRow(list, song);
     }
@@ -169,7 +171,7 @@ public partial class SpotifyMod
     {
         if (!full) { page.Paragraph("Sign in with Spotify again to see what you played here."); return; }
         var played = Cached("recent", TimeSpan.FromSeconds(30), () =>
-            (_spotify.Call(HttpMethod.Get, SpotifyClient.Query("/me/player/recently-played", ("limit", 20)))?["items"] as JArray ?? new JArray())
+            (_spotify.Call(HttpMethod.Get, SpotifyClient.Query("/me/player/recently-played", ("limit", 20))).Get("items") as JArray ?? new JArray())
                 .OfType<JObject>().Select(o => o["track"]).OfType<JObject>().Select(ItemFrom).ToList());
         var list = page.List().Empty("Nothing played yet.");
         foreach (var song in played) SongRow(list, song);
