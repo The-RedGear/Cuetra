@@ -10329,6 +10329,32 @@
                     <Setter Property="VerticalAlignment" Value="Center" />
                     <Setter Property="HorizontalAlignment" Value="Center" />
                 </Style>
+                <!-- The diamond that sets or takes away a key: hollow when the property has no keys, outlined when it has keys, filled on a key -->
+                <Style x:Key="CanvasKeyToggle" TargetType="Button" BasedOn="{StaticResource IconButton}">
+                    <Setter Property="Width" Value="24" />
+                    <Setter Property="Height" Value="24" />
+                    <Setter Property="MinWidth" Value="24" />
+                    <Setter Property="MinHeight" Value="24" />
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="Command" Value="{Binding Toggle}" />
+                    <Setter Property="ToolTip" Value="{Binding ToolTip}" />
+                    <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip}" />
+                    <Setter Property="Content" Value="{Binding}" />
+                    <Setter Property="ContentTemplate">
+                        <Setter.Value>
+                            <DataTemplate>
+                                <Path x:Name="Diamond" Data="M5,0 L10,5 L5,10 L0,5 Z" Width="10" Height="10" StrokeThickness="1.4" Stroke="{DynamicResource MutedBrush}" Fill="Transparent" />
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsKeyed}" Value="True"><Setter TargetName="Diamond" Property="Stroke" Value="{DynamicResource AccentBrush}" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding IsHere}" Value="True">
+                                        <Setter TargetName="Diamond" Property="Stroke" Value="{DynamicResource AccentBrush}" />
+                                        <Setter TargetName="Diamond" Property="Fill" Value="{DynamicResource AccentBrush}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
                 <Style x:Key="CanvasLabel" TargetType="TextBlock">
                     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                     <Setter Property="FontSize" Value="12" />
@@ -10498,6 +10524,144 @@
                         <ColumnDefinition Width="10" />
                         <ColumnDefinition Width="300" />
                     </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" MinHeight="200" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Timeline: moves, the playhead and keys -->
+                    <Border Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5" Style="{StaticResource Panel}" Padding="12,8" Margin="0,10,0,0">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" LastChildFill="False">
+                                <CheckBox DockPanel.Dock="Left" Style="{StaticResource Chip}" Content="Timeline" IsChecked="{Binding TimelineOpen}" Margin="0,0,8,0" VerticalAlignment="Center"
+                                          ToolTip="Show or hide the timeline" />
+                                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Visibility="{Binding HasMove, Converter={StaticResource BoolToVisible}}">
+                                    <Button Style="{StaticResource IconButton}" Content="&#xE892;" Command="{Binding ToStart}" ToolTip="To the start (Home)" />
+                                    <Button Command="{Binding PlayPause}" AutomationProperties.Name="Play or stop">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                                <Setter Property="Content" Value="&#xE768;" />
+                                                <Setter Property="ToolTip" Value="Play (Space)" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Playing}" Value="True">
+                                                        <Setter Property="Content" Value="&#xE769;" />
+                                                        <Setter Property="ToolTip" Value="Stop (Space)" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <TextBlock Text="{Binding TimeText}" Style="{StaticResource CanvasLabel}" Width="96" Margin="6,0,8,0" />
+                                    <ComboBox ItemsSource="{Binding MoveNames}" SelectedIndex="{Binding MoveIndex}" Width="130" VerticalAlignment="Center" AutomationProperties.Name="Move"
+                                              ToolTip="The move you see and change. Every move plays when the browser source opens." />
+                                    <TextBox Text="{Binding MoveName, UpdateSourceTrigger=LostFocus}" Width="110" Margin="6,0,0,0" MinHeight="28" VerticalContentAlignment="Center"
+                                             AutomationProperties.Name="Move name" ToolTip="The move's name" />
+                                    <TextBox Text="{Binding MoveLength, UpdateSourceTrigger=LostFocus}" Width="48" Margin="6,0,0,0" MinHeight="28" VerticalContentAlignment="Center"
+                                             AutomationProperties.Name="Move length in seconds" ToolTip="How long the move is, in seconds" />
+                                    <TextBlock Text="s" Style="{StaticResource CanvasLabel}" Margin="4,0,8,0" />
+                                    <CheckBox Style="{StaticResource Chip}" Content="Loop" IsChecked="{Binding MoveLoop}" VerticalAlignment="Center" ToolTip="Plays over and over. Off, it plays once and holds its last keys." />
+                                    <Button Style="{StaticResource IconButton}" Content="&#xE74D;" Command="{Binding DeleteMove}" ToolTip="Delete this move" Margin="4,0,0,0" />
+                                </StackPanel>
+                                <Button DockPanel.Dock="Left" Content="New move" Command="{Binding NewMove}" Margin="8,0,0,0" ToolTip="A new animation: set keys for place, size, turn and opacity over time" />
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding HasPickedKey, Converter={StaticResource BoolToVisible}}">
+                                    <TextBlock Text="{Binding PickedKeyText}" Style="{StaticResource CanvasLabel}" Margin="0,0,8,0" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                                    <ComboBox ItemsSource="{Binding EaseTitles}" SelectedIndex="{Binding KeyEaseIndex}" Width="110" VerticalAlignment="Center" AutomationProperties.Name="Ease into this key"
+                                              ToolTip="How the move gets into this key from the one before" />
+                                    <Button Style="{StaticResource IconButton}" Content="&#xE74D;" Command="{Binding DeleteKey}" ToolTip="Delete the key (Delete)" Margin="2,0,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                            <Grid Margin="0,8,0,0" Visibility="{Binding TimelineOpen, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Visibility="{Binding HasMove, Converter={StaticResource InverseBoolToVisible}}"
+                                           Text="Make a move to animate layers. Then click a diamond next to X, Y, size, turn or opacity to set a key, move the playhead, and change the layer." />
+                                <Grid Visibility="{Binding HasMove, Converter={StaticResource BoolToVisible}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="150" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="22" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <!-- The ruler: drag on it to scrub -->
+                                    <Border Grid.Column="1" Background="Transparent" Margin="6,0" views:CanvasViews.Timeline="ruler" Cursor="SizeWE" ToolTip="Drag to move the playhead">
+                                        <ItemsControl ItemsSource="{Binding Ticks}" Focusable="False" IsHitTestVisible="False">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><Canvas /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemContainerStyle>
+                                                <Style TargetType="ContentPresenter"><Setter Property="Canvas.Left" Value="{Binding Left}" /></Style>
+                                            </ItemsControl.ItemContainerStyle>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel>
+                                                        <Rectangle Width="1" Height="6" Fill="{DynamicResource LineBrush}" HorizontalAlignment="Left" />
+                                                        <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="3,0,0,0" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Border>
+                                    <ScrollViewer Grid.Row="1" Grid.ColumnSpan="2" MaxHeight="106" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                                        <ItemsControl ItemsSource="{Binding Tracks}" views:CanvasViews.Timeline="lanes">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Height="26">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="150" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <DockPanel>
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource CanvasKeyToggle}" />
+                                                            <TextBlock Text="{Binding Title}" DockPanel.Dock="Right" Style="{StaticResource CanvasLabel}" Margin="6,0,2,0" />
+                                                            <TextBlock Text="{Binding LayerName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" ToolTip="{Binding LayerName}" />
+                                                        </DockPanel>
+                                                        <!-- One row's keys: click one to pick it, drag it to move it in time -->
+                                                        <Border Grid.Column="1" Margin="6,2" CornerRadius="4" views:CanvasViews.Timeline="lane">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="{DynamicResource RowBrush}" />
+                                                                    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+                                                                    <Setter Property="BorderThickness" Value="1" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsPickedLayer}" Value="True"><Setter Property="Background" Value="{DynamicResource RowHoverBrush}" /></DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <ItemsControl ItemsSource="{Binding Keys}" Focusable="False" IsHitTestVisible="False">
+                                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><Canvas /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemContainerStyle>
+                                                                    <Style TargetType="ContentPresenter"><Setter Property="Canvas.Left" Value="{Binding Left}" /><Setter Property="Canvas.Top" Value="5" /></Style>
+                                                                </ItemsControl.ItemContainerStyle>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Path Data="M6,0 L12,6 L6,12 L0,6 Z" Width="12" Height="12" Margin="-6,0,0,0" StrokeThickness="1.4">
+                                                                            <Path.Style>
+                                                                                <Style TargetType="Path">
+                                                                                    <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
+                                                                                    <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding IsPicked}" Value="True"><Setter Property="Fill" Value="{DynamicResource TextBrush}" /></DataTrigger>
+                                                                                        <DataTrigger Binding="{Binding IsPastEnd}" Value="True"><Setter Property="Opacity" Value="0.4" /></DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </Path.Style>
+                                                                        </Path>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </Border>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <!-- The playhead, over the ruler and every row -->
+                                    <Canvas Grid.Column="1" Grid.RowSpan="2" Margin="6,0" IsHitTestVisible="False" ClipToBounds="False">
+                                        <Rectangle Canvas.Left="{Binding PlayheadLeft}" Width="2" Margin="-1,0,0,0" Fill="{DynamicResource AccentBrush}"
+                                                   Height="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=Canvas}}" />
+                                    </Canvas>
+                                </Grid>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
 
                     <!-- Tools -->
                     <Border Style="{StaticResource Panel}" Padding="4,6" VerticalAlignment="Top">
@@ -10830,12 +10994,12 @@
                                             <RowDefinition Height="34" />
                                             <RowDefinition Height="34" />
                                         </Grid.RowDefinitions>
-                                        <DockPanel><TextBlock Text="X" Style="{StaticResource CanvasLabel}" Width="22" /><TextBox Text="{Binding LayerX, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="X" /></DockPanel>
-                                        <DockPanel Grid.Column="2"><TextBlock Text="Y" Style="{StaticResource CanvasLabel}" Width="22" /><TextBox Text="{Binding LayerY, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Y" /></DockPanel>
-                                        <DockPanel Grid.Row="1"><TextBlock Text="W" Style="{StaticResource CanvasLabel}" Width="22" /><TextBox Text="{Binding LayerW, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Width" /></DockPanel>
-                                        <DockPanel Grid.Row="1" Grid.Column="2"><TextBlock Text="H" Style="{StaticResource CanvasLabel}" Width="22" /><TextBox Text="{Binding LayerH, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Height" /></DockPanel>
-                                        <DockPanel Grid.Row="2" ToolTip="Turn, in degrees"><TextBlock Text="&#xE7AD;" Style="{StaticResource Glyph}" FontSize="12" Width="22" Foreground="{DynamicResource MutedBrush}" /><TextBox Text="{Binding LayerRotation, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Turn" /></DockPanel>
-                                        <DockPanel Grid.Row="2" Grid.Column="2" ToolTip="See-through, 0 to 100"><TextBlock Text="%" Style="{StaticResource CanvasLabel}" Width="22" /><TextBox Text="{Binding LayerOpacity, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Opacity" /></DockPanel>
+                                        <DockPanel><TextBlock Text="X" Style="{StaticResource CanvasLabel}" Width="22" /><Button DockPanel.Dock="Right" Style="{StaticResource CanvasKeyToggle}" DataContext="{Binding KeyX}" Margin="2,0,0,0" /><TextBox Text="{Binding LayerX, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="X" /></DockPanel>
+                                        <DockPanel Grid.Column="2"><TextBlock Text="Y" Style="{StaticResource CanvasLabel}" Width="22" /><Button DockPanel.Dock="Right" Style="{StaticResource CanvasKeyToggle}" DataContext="{Binding KeyY}" Margin="2,0,0,0" /><TextBox Text="{Binding LayerY, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Y" /></DockPanel>
+                                        <DockPanel Grid.Row="1"><TextBlock Text="W" Style="{StaticResource CanvasLabel}" Width="22" /><Button DockPanel.Dock="Right" Style="{StaticResource CanvasKeyToggle}" DataContext="{Binding KeyW}" Margin="2,0,0,0" /><TextBox Text="{Binding LayerW, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Width" /></DockPanel>
+                                        <DockPanel Grid.Row="1" Grid.Column="2"><TextBlock Text="H" Style="{StaticResource CanvasLabel}" Width="22" /><Button DockPanel.Dock="Right" Style="{StaticResource CanvasKeyToggle}" DataContext="{Binding KeyH}" Margin="2,0,0,0" /><TextBox Text="{Binding LayerH, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Height" /></DockPanel>
+                                        <DockPanel Grid.Row="2" ToolTip="Turn, in degrees"><TextBlock Text="&#xE7AD;" Style="{StaticResource Glyph}" FontSize="12" Width="22" Foreground="{DynamicResource MutedBrush}" /><Button DockPanel.Dock="Right" Style="{StaticResource CanvasKeyToggle}" DataContext="{Binding KeyRotation}" Margin="2,0,0,0" /><TextBox Text="{Binding LayerRotation, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Turn" /></DockPanel>
+                                        <DockPanel Grid.Row="2" Grid.Column="2" ToolTip="See-through, 0 to 100"><TextBlock Text="%" Style="{StaticResource CanvasLabel}" Width="22" /><Button DockPanel.Dock="Right" Style="{StaticResource CanvasKeyToggle}" DataContext="{Binding KeyOpacity}" Margin="2,0,0,0" /><TextBox Text="{Binding LayerOpacity, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Opacity" /></DockPanel>
                                     </Grid>
                                     <WrapPanel Margin="0,4,0,0">
                                         <CheckBox Style="{StaticResource Chip}" Content="Keep shape" IsChecked="{Binding KeepRatio}" Margin="0,0,6,6" ToolTip="Sizing keeps the width and height in step. Shift while dragging does the other." />

@@ -37,6 +37,8 @@ public static class CanvasViews
             var mods = Keyboard.Modifiers;
             // Arrows and Delete belong to a list or slider that has focus, unless the stage does.
             if (focused is not null && !GetStage(focused) && key is Key.Left or Key.Right or Key.Up or Key.Down && focused is not Button) return;
+            // Space ticks a focused switch; elsewhere it plays the move.
+            if (key == Key.Space && focused is System.Windows.Controls.Primitives.ToggleButton or ComboBox) return;
             if (page.Key(key.ToString(), mods.HasFlag(ModifierKeys.Control), mods.HasFlag(ModifierKeys.Shift), mods.HasFlag(ModifierKeys.Alt)))
                 a.Handled = true;
         };
@@ -84,6 +86,50 @@ public static class CanvasViews
             foreach (var file in files.Where(File.Exists)) page.AddFile(file, at.X, at.Y);
             a.Handled = true;
         };
+    }
+
+    public static readonly DependencyProperty TimelineProperty = DependencyProperty.RegisterAttached(
+        "Timeline", typeof(string), typeof(CanvasViews), new PropertyMetadata(null, OnTimeline));
+    public static string? GetTimeline(DependencyObject d) => (string?)d.GetValue(TimelineProperty);
+    public static void SetTimeline(DependencyObject d, string? value) => d.SetValue(TimelineProperty, value);
+
+    /// <summary>
+    /// "ruler": the timeline's ruler, which scrubs and tells the page how wide the keys area is. "lanes": the
+    /// list of rows. A press on a row's keys area ("lane", its DataContext a CanvasTrack) picks a key to drag,
+    /// or moves the playhead. The list holds the mouse, not the row: picking a layer rebuilds the rows.
+    /// </summary>
+    static void OnTimeline(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement f || e.NewValue is not string kind || kind == "lane") return;
+        var ruler = kind == "ruler";
+        var offset = 0.0;
+        f.Focusable = true;
+        if (ruler)
+        {
+            f.SizeChanged += (_, _) => { if (PageOf(f) is { } page) page.TimelineWidth = f.ActualWidth; };
+            f.Loaded += (_, _) => { if (PageOf(f) is { } page && f.ActualWidth > 0) page.TimelineWidth = f.ActualWidth; };
+        }
+        f.MouseLeftButtonDown += (_, a) =>
+        {
+            if (PageOf(f) is not { } page) return;
+            CanvasTrack? track = null;
+            if (!ruler)
+            {
+                var lane = a.OriginalSource as DependencyObject;
+                while (lane is not null && !(lane is FrameworkElement fe && GetTimeline(fe) == "lane")) lane = System.Windows.Media.VisualTreeHelper.GetParent(lane);
+                if (lane is not FrameworkElement row || row.DataContext is not CanvasTrack t) return;
+                offset = row.TranslatePoint(new Point(0, 0), f).X;
+                track = t;
+            }
+            else offset = 0;
+            f.Focus();
+            page.TimelinePress(track, a.GetPosition(f).X - offset);
+            f.CaptureMouse();
+            a.Handled = true;
+        };
+        f.MouseMove += (_, a) => { if (f.IsMouseCaptured) PageOf(f)?.TimelineDrag(a.GetPosition(f).X - offset); };
+        f.MouseLeftButtonUp += (_, _) => { if (f.IsMouseCaptured) f.ReleaseMouseCapture(); };
+        f.LostMouseCapture += (_, _) => PageOf(f)?.TimelineRelease();
     }
 
     /// <summary>The margin around the stage inside its scroller, in Pages.xaml too.</summary>
@@ -175,6 +221,7 @@ public sealed class CanvasWeb : Border
         {
             case nameof(CanvasesPage.StageUrl): Load(); break;
             case nameof(CanvasesPage.StageJson): Push(); break;
+            case nameof(CanvasesPage.StageSeek): Seek(); break;
             case nameof(CanvasesPage.Reloads): if (_web?.CoreWebView2 is { } core) { _ready = false; core.Reload(); } break;
         }
     }
@@ -196,7 +243,15 @@ public sealed class CanvasWeb : Border
     async void Push()
     {
         if (!_ready || _web?.CoreWebView2 is null || _vm is null || _vm.StageJson.Length == 0) return;
-        try { await _web.ExecuteScriptAsync("window.cuetraCanvas && cuetraCanvas.apply(" + _vm.StageJson + ")"); }
+        try { await _web.ExecuteScriptAsync("window.cuetraCanvas && (cuetraCanvas.apply(" + _vm.StageJson + "), cuetraCanvas.seek(" + _vm.StageSeek + "))"); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+    }
+
+    /// <summary>The open move at the playhead: sent on every scrub and every frame while it plays.</summary>
+    async void Seek()
+    {
+        if (!_ready || _web?.CoreWebView2 is null || _vm is null) return;
+        try { await _web.ExecuteScriptAsync("window.cuetraCanvas && cuetraCanvas.seek(" + _vm.StageSeek + ")"); }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
     }
 

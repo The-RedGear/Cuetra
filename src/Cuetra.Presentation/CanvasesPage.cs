@@ -128,6 +128,18 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         yield return ("editor", () => { Open(id); Select(null); });
         foreach (var kind in new[] { CanvasKinds.Text, CanvasKinds.Shape, CanvasKinds.Picture, CanvasKinds.Code })
             yield return ($"editor {kind}", () => { if (!IsEditing) Open(id); Select(Canvas?.Layers.LastOrDefault(l => l.Kind == kind)?.Id); });
+        // The timeline: the first move, its first keyed layer picked and a key picked, the playhead partway.
+        yield return ("editor timeline", () =>
+        {
+            if (!IsEditing) Open(id);
+            if (Canvas?.Moves.FirstOrDefault() is not { } m) return;
+            OpenMoveById(m.Id);
+            var lane = m.Lanes.FirstOrDefault(x => x.Keys.Count > 0);
+            Select(lane?.Layer);
+            if (lane is not null) _pickedKey = (lane.Layer, lane.Prop, lane.Keys[^1].T);
+            SetTime(m.Length * 0.4);
+            RefreshTimeline();
+        });
     }
 
     public void EndAudit() => Close();
@@ -139,6 +151,10 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         _canvas = c;
         _selectedId = c.Layers.LastOrDefault()?.Id;
         _undo.Clear(); _redo.Clear(); _mergeKey = null;
+        StopPlaying();
+        _moveId = c.Moves.FirstOrDefault()?.Id;
+        _time = 0;
+        _pickedKey = null;
         _tool = "select";
         Message = null;
         _ticker?.Dispose();
@@ -149,6 +165,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
 
     void Close()
     {
+        StopPlaying();
         _ticker?.Dispose();
         _ticker = null;
         _canvas = null;
@@ -157,7 +174,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         RaiseAll();
     }
 
-    public override void OnHidden() { _ticker?.Dispose(); _ticker = null; }
+    public override void OnHidden() { StopPlaying(); _ticker?.Dispose(); _ticker = null; }
 
     internal void CopyLink(CanvasFile c) { _ui.CopyText(UrlOf(c.Id)); Message = $"Copied the link to {c.Name}. In OBS, add a Browser source and paste it as the URL."; }
 
@@ -239,6 +256,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
             Raise(n);
         foreach (var t in Tools) t.Refresh();
         RefreshLayers();
+        RefreshTimeline();
         RaiseInspector();
         RefreshStage();
     }
@@ -292,6 +310,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         Raise(nameof(CanUndo)); Raise(nameof(CanRedo)); Raise(nameof(SizeText)); Raise(nameof(CanvasSize));
         Raise(nameof(CanvasWidth)); Raise(nameof(CanvasHeight)); Raise(nameof(CanvasName));
         RefreshLayers();
+        RefreshTimeline();
         RaiseInspector();
         RefreshStage();
     }
@@ -328,6 +347,8 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     void KeepSelection()
     {
         if (_canvas is not null && _canvas.Layers.All(l => l.Id != _selectedId)) _selectedId = _canvas.Layers.LastOrDefault()?.Id;
+        if (_canvas is not null && _canvas.Moves.All(m => m.Id != _moveId)) { _moveId = _canvas.Moves.FirstOrDefault()?.Id; _time = Math.Min(_time, OpenMove?.Length ?? 0); }
+        if (PickedKey is null) _pickedKey = null;
     }
 
     // ------------------------------------------------------------------ layers
@@ -352,6 +373,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         _mergeKey = null;
         foreach (var r in Layers) r.IsSelected = r.Id == id;
         Raise(nameof(SelectedRow));
+        RefreshTimeline();
         RaiseInspector();
         DrawSelection();
     }
@@ -375,7 +397,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         Edit(c => { if (c.Layers.FirstOrDefault(l => l.Id == id) is { } l) change(l); }, merge is null ? null : id + ":" + merge);
 
     /// <summary>Puts a new layer on top of the picked one (or on top of everything) and picks it.</summary>
-    internal void AddLayer(CanvasLayer layer)
+    internal void AddLayer(CanvasLayer layer, Action<CanvasFile>? also = null)
     {
         if (_canvas is null) return;
         if (_canvas.Layers.Count >= CanvasStore.MostLayers) { Message = $"A canvas holds up to {CanvasStore.MostLayers} layers. Make another canvas for more."; return; }
@@ -384,6 +406,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         {
             var at = c.Layers.FindIndex(l => l.Id == _selectedId);
             c.Layers.Insert(at < 0 ? c.Layers.Count : at + 1, layer);
+            also?.Invoke(c);
         });
         Select(layer.Id);
         _tool = "select";
@@ -498,7 +521,11 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         id ??= _selectedId;
         if (id is null || LayerOf(id) is not { } l) return;
         var below = _canvas!.Layers.IndexOf(l);
-        Edit(c => c.Layers.RemoveAll(x => x.Id == id));
+        Edit(c =>
+        {
+            c.Layers.RemoveAll(x => x.Id == id);
+            foreach (var m in c.Moves) m.Lanes.RemoveAll(x => x.Layer == id);
+        });
         _selectedId = null;
         Select(_canvas.Layers.Count == 0 ? null : _canvas.Layers[Math.Clamp(below - 1, 0, _canvas.Layers.Count - 1)].Id);
         Message = $"Deleted {l.Name}. Ctrl+Z brings it back.";
@@ -513,7 +540,18 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         copy.Name = l.Name + " copy";
         copy.X += 20; copy.Y += 20;
         _selectedId = id;
-        AddLayer(copy);
+        // Its keys come too, nudged the same way, so the copy moves like the first one beside it.
+        AddLayer(copy, c =>
+        {
+            foreach (var m in c.Moves)
+                foreach (var lane in m.Lanes.Where(x => x.Layer == id).ToList())
+                {
+                    var keys = lane.Copy();
+                    keys.Layer = copy.Id;
+                    if (lane.Prop is CanvasProps.X or CanvasProps.Y) foreach (var k in keys.Keys) k.V += 20;
+                    m.Lanes.Add(keys);
+                }
+        });
     }
 
     /// <summary>Moves the picked layer up (toward the top) or down; all the way with toEnd.</summary>
@@ -603,6 +641,8 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         new("Ctrl+,", "Hide or show"), new("Ctrl+/", "Lock or unlock"),
         new("Ctrl+Z, Ctrl+Y", "Undo, redo"), new("Ctrl+0, Ctrl+1", "Fit, 100%"), new("Ctrl+ +, Ctrl+ -", "Zoom in, out"),
         new("Esc", "Pick nothing"), new("Shift while dragging", "Keep the shape, keep to a line, turn in 15° steps"),
+        new("Space", "Play or stop the move"), new(", and .", "Back or on a frame, Shift for the last or next key"),
+        new("Home, End", "To the start or end of the move"), new("K", "Key the picked layer's place here"),
     ];
 
     /// <summary>A key pressed on the editor, not while typing in a box. True when it did something.</summary>
@@ -631,8 +671,18 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         }
         switch (key)
         {
+            case "Delete" or "Back" when HasPickedKey: DeletePickedKey(); return true;
             case "Delete": case "Back": DeleteLayer(); return true;
+            case "Escape" when _pickedKey is not null: _pickedKey = null; RefreshTimeline(); return true;
             case "Escape": Select(null); return true;
+            case "Space" when HasMove: PlayPause.Execute(null); return true;
+            case "Home" when HasMove: SetTime(0); return true;
+            case "End" when HasMove: SetTime(OpenMove!.Length); return true;
+            case "OemComma" when HasMove: if (shift) JumpToKey(-1); else SetTime(_time - FrameSeconds); return true;
+            case "OemPeriod" when HasMove: if (shift) JumpToKey(1); else SetTime(_time + FrameSeconds); return true;
+            case "K" when HasMove && Selected is { } keyed:
+                foreach (var prop in new[] { CanvasProps.X, CanvasProps.Y }) if (!HasKeyAt(keyed.Id, prop, Math.Round(_time, 3))) ToggleKey(keyed.Id, prop);
+                return true;
             case "Left": Nudge(shift ? -10 : -1, 0); return true;
             case "Right": Nudge(shift ? 10 : 1, 0); return true;
             case "Up": Nudge(0, shift ? -10 : -1); return true;
@@ -651,7 +701,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     {
         if (Selected is not { } l) return;
         if (l.Locked) { Message = $"{l.Name} is locked. Ctrl+/ unlocks it."; return; }
-        EditLayer(x => { x.X += dx; x.Y += dy; }, "nudge");
+        EditPose(x => { x.X += dx; x.Y += dy; }, "nudge");
     }
 
     internal void Flip(bool across, string? id = null)

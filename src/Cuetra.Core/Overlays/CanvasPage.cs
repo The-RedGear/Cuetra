@@ -3,7 +3,9 @@ namespace Cuetra.Core.Overlays;
 /// <summary>
 /// The browser source for a canvas, at /canvas/{id}. It asks /canvas/{id}.json twice a second and
 /// redraws only what changed, so videos and your own pages keep playing while you edit. With ?edit=1
-/// it is the editor's stage: it never asks, and the editor hands it every change with cuetraCanvas.apply.
+/// it is the editor's stage: it never asks, and the editor hands it every change with cuetraCanvas.apply,
+/// and the move and moment to show with cuetraCanvas.seek. Moves play when the page opens; the curves
+/// here match <see cref="Eases"/>.
 /// </summary>
 public static class CanvasPage
 {
@@ -32,6 +34,80 @@ public static class CanvasPage
           const id = location.pathname.split('/')[2];
           const made = new Map();
           let rev = null, size = {w: 1920, h: 1080};
+          const base = new Map();
+          let moves = [], movesKey = '', lanesOf = new Map(), started = performance.now(), running = false;
+          let seekMove = null, seekT = 0;
+
+          const EASE = {
+            linear: f => f,
+            in: f => f * f * f,
+            out: f => 1 - Math.pow(1 - f, 3),
+            snap: f => f < 1 ? 0 : 1,
+            bounce: f => {
+              const n = 7.5625, d = 2.75;
+              if (f < 1 / d) return n * f * f;
+              if (f < 2 / d) { f -= 1.5 / d; return n * f * f + 0.75; }
+              if (f < 2.5 / d) { f -= 2.25 / d; return n * f * f + 0.9375; }
+              f -= 2.625 / d; return n * f * f + 0.984375;
+            },
+            back: f => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(f - 1, 3) + c1 * Math.pow(f - 1, 2); },
+            elastic: f => f === 0 || f === 1 ? f : Math.pow(2, -10 * f) * Math.sin((f * 10 - 0.75) * (2 * Math.PI / 3)) + 1,
+            smooth: f => f * f * (3 - 2 * f)
+          };
+
+          function laneValue(k, t) {
+            if (t <= k[0][0]) return k[0][1];
+            const last = k[k.length - 1];
+            if (t >= last[0]) return last[1];
+            let i = 1;
+            while (i < k.length && k[i][0] <= t) i++;
+            const a = k[i - 1], b = k[i];
+            const f = Math.min(1, Math.max(0, (t - a[0]) / Math.max(1e-6, b[0] - a[0])));
+            return a[1] + (b[1] - a[1]) * (EASE[b[2]] || EASE.smooth)(f);
+          }
+
+          function local(m, t) { return m.loop ? ((t % m.len) + m.len) % m.len : Math.min(Math.max(t, 0), m.len); }
+
+          // Where every move puts one layer now: in the editor, the move it shows at its playhead; on stream, every move.
+          function poseOf(l, t) {
+            const p = {x: l.x, y: l.y, w: l.w, h: l.h, rot: l.rot, op: l.op};
+            for (const [m, lane] of lanesOf.get(l.id) || []) {
+              if (editing && m.id !== seekMove) continue;
+              p[lane.p] = laneValue(lane.k, editing ? seekT : local(m, t));
+            }
+            p.w = Math.max(1, p.w); p.h = Math.max(1, p.h); p.op = Math.min(1, Math.max(0, p.op));
+            return p;
+          }
+
+          function place(el, l, p) {
+            const s = el.style;
+            s.left = p.x + 'px'; s.top = p.y + 'px'; s.width = p.w + 'px'; s.height = p.h + 'px';
+            s.transform = 'rotate(' + p.rot + 'deg) scale(' + (l.fx ? -1 : 1) + ',' + (l.fy ? -1 : 1) + ')';
+            s.opacity = p.op;
+          }
+
+          function poseAll(t) { for (const [id, m] of made) { const l = base.get(id); if (l) place(m.el, l, poseOf(l, t)); } }
+
+          function frame() {
+            const t = (performance.now() - started) / 1000;
+            poseAll(t);
+            if (!editing && moves.some(m => m.loop || t < m.len)) requestAnimationFrame(frame);
+            else running = false;
+          }
+
+          function play() { if (!running && !editing) { running = true; requestAnimationFrame(frame); } }
+
+          function takeMoves(list) {
+            moves = list || [];
+            lanesOf = new Map();
+            for (const m of moves) for (const lane of m.lanes) {
+              if (!lane.k || !lane.k.length) continue;
+              if (!lanesOf.has(lane.l)) lanesOf.set(lane.l, []);
+              lanesOf.get(lane.l).push([m, lane]);
+            }
+            const key = JSON.stringify(moves);
+            if (key !== movesKey) { movesKey = key; started = performance.now(); }
+          }
 
           function fit() {
             const s = Math.min(innerWidth / size.w, innerHeight / size.h) || 1;
@@ -76,9 +152,7 @@ public static class CanvasPage
 
           function style(el, l) {
             const s = el.style;
-            s.left = l.x + 'px'; s.top = l.y + 'px'; s.width = l.w + 'px'; s.height = l.h + 'px';
-            s.transform = 'rotate(' + l.rot + 'deg) scale(' + (l.fx ? -1 : 1) + ',' + (l.fy ? -1 : 1) + ')';
-            s.opacity = l.op;
+            place(el, l, poseOf(l, (performance.now() - started) / 1000));
             s.mixBlendMode = l.blend;
             s.display = l.hidden ? 'none' : '';
             const c = el.firstChild;
@@ -110,6 +184,9 @@ public static class CanvasPage
             if (!data || !data.layers) return;
             size = {w: data.w, h: data.h};
             fit();
+            takeMoves(data.moves);
+            base.clear();
+            for (const l of data.layers) base.set(l.id, l);
             const css = [...new Set(data.layers.map(l => l.fontCss).filter(Boolean))].join('\n');
             const fonts = document.getElementById('fonts');
             if (fonts.textContent !== css) fonts.textContent = css;
@@ -131,9 +208,19 @@ public static class CanvasPage
               style(m.el, l);
             });
             for (const [k, m] of made) if (!keep.has(k)) { m.el.remove(); made.delete(k); }
+            play();
           }
 
-          window.cuetraCanvas = { apply: d => apply(typeof d === 'string' ? JSON.parse(d) : d) };
+          function seek(s) {
+            seekMove = s && s.m || null;
+            seekT = s && +s.t || 0;
+            poseAll(0);
+          }
+
+          window.cuetraCanvas = {
+            apply: d => apply(typeof d === 'string' ? JSON.parse(d) : d),
+            seek: s => seek(typeof s === 'string' ? JSON.parse(s) : s)
+          };
 
           async function ask() {
             try {

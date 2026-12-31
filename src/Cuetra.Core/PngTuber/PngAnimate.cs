@@ -102,25 +102,7 @@ public static class PngAnimate
     static PngPose Squash(double q) => new(Sx: 1 + 0.05 * q, Sy: 1 - 0.07 * q);
 
     /// <summary>0 to 1 eased: smooth starts and stops gently, snap jumps at the key, bounce lands with a bounce.</summary>
-    public static double Ease(string? ease, double f)
-    {
-        f = Math.Clamp(f, 0, 1);
-        switch (ease)
-        {
-            case "linear": return f;
-            case "snap": return f < 1 ? 0 : 1;
-            case "bounce":
-            {
-                const double n = 7.5625, d = 2.75;
-                if (f < 1 / d) return n * f * f;
-                if (f < 2 / d) { f -= 1.5 / d; return n * f * f + 0.75; }
-                if (f < 2.5 / d) { f -= 2.25 / d; return n * f * f + 0.9375; }
-                f -= 2.625 / d;
-                return n * f * f + 0.984375;
-            }
-            default: return f * f * (3 - 2 * f);
-        }
-    }
+    public static double Ease(string? ease, double f) => Overlays.Eases.At(ease is "linear" or "snap" or "bounce" ? ease : Overlays.Eases.Smooth, f);
 
     /// <summary>Where a move puts a part at <paramref name="t"/> seconds: between the keys either side, eased into the later one.</summary>
     public static PngPose Key(PngMove move, string partId, double t)

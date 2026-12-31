@@ -21,6 +21,16 @@ What a canvas can hold:
 
 Files you add are copied into `UserData/Canvases/{id}/media`, so moving or deleting the file you picked never breaks the canvas. Every change saves at once and OBS shows it within half a second.
 
+### Moves: animating layers
+
+The timeline under the stage animates layers. Press New move (or click any diamond in the inspector, which makes a move for you), then:
+
+1. Click the diamond next to a property, like X or opacity, to set a key at the playhead.
+2. Move the playhead (drag on the ruler) and change the layer: drag it, size it, turn it, or type in the boxes. Properties with keys get a new key there. Properties without keys change the layer itself.
+3. Click a key to pick it. Drag it to change when it happens, pick how it eases in (Smooth, Steady, Speed up, Slow down, Jump, Bounce, Overshoot, Spring), or press Delete.
+
+Every move plays when the browser source opens: once, then it holds its last keys, or over and over with Loop. Space plays and stops, Home and End jump to the start and end, comma and period step one frame (Shift for the last or next key), K keys the picked layer's place.
+
 Keys in the editor: V select, T text, U shape, Delete, Esc, Ctrl+Z and Ctrl+Y, Ctrl+J duplicate, Ctrl+C and Ctrl+V (also into another canvas), arrows nudge (Shift for 10 px), Ctrl+] and Ctrl+[ up and down (Shift for top and bottom), Shift+H and Shift+V flip, Ctrl+, hide, Ctrl+/ lock, Ctrl+0 fit, Ctrl+1 100%, Ctrl+wheel zoom. While dragging, Shift keeps the shape (or one line, or 15° turns) and Alt sizes from the middle.
 
 ## Where pages go

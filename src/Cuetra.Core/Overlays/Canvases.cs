@@ -112,11 +112,14 @@ public sealed class CanvasFile
     public int Width { get; set; } = OverlayLibrary.DefaultWidth;
     public int Height { get; set; } = OverlayLibrary.DefaultHeight;
     public List<CanvasLayer> Layers { get; set; } = new();
+    /// <summary>Animations: keys over time for the layers' place, size, turn and opacity.</summary>
+    public List<CanvasMove> Moves { get; set; } = new();
 
     public CanvasFile Copy()
     {
         var c = (CanvasFile)MemberwiseClone();
         c.Layers = Layers.Select(l => l.Copy()).ToList();
+        c.Moves = (Moves ?? new()).Select(m => m.Copy()).ToList();
         return c;
     }
 }
@@ -230,6 +233,7 @@ public sealed class CanvasStore
             if (string.IsNullOrWhiteSpace(l.Font)) l.Font = "Poppins";
         }
         if (c.Layers.Count > MostLayers) c.Layers.RemoveRange(MostLayers, c.Layers.Count - MostLayers);
+        CanvasAnimate.Normalize(c);
     }
 
     /// <summary>Makes a new, empty canvas.</summary>
@@ -290,6 +294,7 @@ public sealed class CanvasStore
         if (Directory.Exists(media))
             foreach (var f in Directory.GetFiles(media)) System.IO.File.Copy(f, Path.Combine(MediaFolderOf(copy.Id), Path.GetFileName(f)), overwrite: false);
         copy.Layers = from.Layers.Select(l => l.Copy()).ToList();
+        copy.Moves = from.Moves.Select(m => m.Copy()).ToList();
         Save(copy);
         return copy;
     }
@@ -395,7 +400,12 @@ public sealed class CanvasStore
     {
         var missing = new List<string>();
         var layers = c.Layers.Select(l => Payload(c.Id, l, missing, editing)).ToList();
-        var body = JsonSerializer.Serialize(new { w = c.Width, h = c.Height, layers });
+        var moves = c.Moves.Select(m => new
+        {
+            id = m.Id, len = Math.Round(m.Length, 3), loop = m.Loop,
+            lanes = m.Lanes.Select(l => new { l = l.Layer, p = l.Prop, k = l.Keys.Select(k => new object[] { Math.Round(k.T, 3), Math.Round(k.V, 3), k.Ease }) }),
+        });
+        var body = JsonSerializer.Serialize(new { w = c.Width, h = c.Height, layers, moves });
         var rev = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body)))[..12];
         if (missing.Count > 0 && !editing) WarnMissing(c, missing);   // the editor shows it under the text box instead
         return body.Insert(1, $"\"rev\":\"{rev}\",");

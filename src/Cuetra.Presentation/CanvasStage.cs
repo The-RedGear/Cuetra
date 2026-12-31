@@ -84,8 +84,9 @@ public sealed partial class CanvasesPage
         string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
         var path = "";
         var handles = new List<CanvasHandle>();
-        if (Selected is { Hidden: false } l)
+        if (Selected is { Hidden: false } picked)
         {
+            var l = ShownOf(picked);
             var box = Corners(l);
             path = $"M{F(box[0].X)},{F(box[0].Y)} L{F(box[1].X)},{F(box[1].Y)} L{F(box[2].X)},{F(box[2].Y)} L{F(box[3].X)},{F(box[3].Y)} Z";
             if (!l.Locked)
@@ -110,7 +111,7 @@ public sealed partial class CanvasesPage
     }
 
     /// <summary>The little label over the picked layer: its name, size and turn.</summary>
-    public string SelectionTag => Selected is { } l
+    public string SelectionTag => Shown is { } l
         ? $"{l.Name} · {Math.Round(l.W)} x {Math.Round(l.H)}" + (Math.Abs(l.Rotation) > 0.05 ? $" · {Math.Round(l.Rotation, 1).ToString(CultureInfo.CurrentCulture)}°" : "")
         : "";
 
@@ -146,18 +147,18 @@ public sealed partial class CanvasesPage
             foreach (var h in Handles)
             {
                 if (Math.Abs(h.X - x) > HandleSize || Math.Abs(h.Y - y) > HandleSize) continue;
-                _start = picked.Copy();
+                _start = ShownOf(picked);
                 _handle = h.Kind;
                 _grab = h.Kind == "turn" ? Grab.Turn : Grab.Size;
                 return true;
             }
         }
         // The picked layer first, so a layer under others stays easy to move once picked.
-        var hit = Selected is { Locked: false, Hidden: false } s && Hits(s, x, y) ? s
-            : _canvas.Layers.AsEnumerable().Reverse().FirstOrDefault(l => !l.Hidden && !l.Locked && Hits(l, x, y));
+        var hit = Selected is { Locked: false, Hidden: false } s && Hits(ShownOf(s), x, y) ? s
+            : _canvas.Layers.AsEnumerable().Reverse().FirstOrDefault(l => !l.Hidden && !l.Locked && Hits(ShownOf(l), x, y));
         if (hit is null) { Select(null); return false; }
         Select(hit.Id);
-        _start = hit.Copy();
+        _start = ShownOf(hit);
         _grab = Grab.Move;
         return true;
     }
@@ -168,17 +169,19 @@ public sealed partial class CanvasesPage
         if (_canvas is null || _start is null || Selected is not { } l) return;
         if (!_moved && Math.Abs(x - _press.X) < 2 * _stageZoom && Math.Abs(y - _press.Y) < 2 * _stageZoom) return;
         _moved = true;
+        if (_grab != Grab.Draw) StopPlaying();
+        var pose = _grab == Grab.Draw ? l : _start.Copy();
         switch (_grab)
         {
             case Grab.Move:
             {
                 var (dx, dy) = (x - _press.X, y - _press.Y);
                 if (shift) { if (Math.Abs(dx) > Math.Abs(dy)) dy = 0; else dx = 0; }
-                l.X = _start.X + dx;
-                l.Y = _start.Y + dy;
-                if (_snap) SnapMove(l); else Guides.Clear();
-                l.X = Math.Round(l.X);
-                l.Y = Math.Round(l.Y);
+                pose.X = _start.X + dx;
+                pose.Y = _start.Y + dy;
+                if (_snap) SnapMove(pose); else Guides.Clear();
+                pose.X = Math.Round(pose.X);
+                pose.Y = Math.Round(pose.Y);
                 break;
             }
             case Grab.Turn:
@@ -186,11 +189,14 @@ public sealed partial class CanvasesPage
                 var (cx, cy) = (_start.X + _start.W / 2, _start.Y + _start.H / 2);
                 var angle = Math.Atan2(y - cy, x - cx) * 180 / Math.PI + 90;
                 if (shift) angle = Math.Round(angle / 15) * 15;
-                l.Rotation = Math.Round(((angle + 180) % 360 + 360) % 360 - 180, 1);
+                // Keeps turning the same way past 180, so a keyed turn spins rather than jumping back.
+                var was = _start.Rotation;
+                var turn = Math.Round(((angle - was + 180) % 360 + 360) % 360 - 180 + was, 1);
+                pose.Rotation = OpenMove?.LaneOf(l.Id, CanvasProps.Rotation) is null ? Math.Round(((turn + 180) % 360 + 360) % 360 - 180, 1) : turn;
                 break;
             }
             case Grab.Size:
-                Resize(l, _start, _handle, x, y, KeepRatio != shift && _handle.Length == 2, alt);
+                Resize(pose, _start, _handle, x, y, KeepRatio != shift && _handle.Length == 2, alt);
                 break;
             case Grab.Draw:
             {
@@ -204,6 +210,7 @@ public sealed partial class CanvasesPage
                 break;
             }
         }
+        if (_grab != Grab.Draw) PutPose(l, pose);
         RaiseInspector();
         RefreshStage();
     }
@@ -299,7 +306,7 @@ public sealed partial class CanvasesPage
         foreach (var o in _canvas.Layers)
         {
             if (o.Id == l.Id || o.Hidden) continue;
-            var (ol, ot, or, ob) = Bounds(o);
+            var (ol, ot, or, ob) = Bounds(ShownOf(o));
             xs.AddRange([ol, (ol + or) / 2, or]);
             ys.AddRange([ot, (ot + ob) / 2, ob]);
         }
@@ -342,13 +349,15 @@ public sealed partial class CanvasesPage
     public string LayerTint => CanvasLooks.Tint(Selected?.Kind ?? "");
     public string? LayerGlyphText => CanvasLooks.IsPath(CanvasLooks.Glyph(Selected?.Kind ?? "")) ? null : CanvasLooks.Glyph(Selected?.Kind ?? "");
     public string? LayerGlyphPath => CanvasLooks.IsPath(CanvasLooks.Glyph(Selected?.Kind ?? "")) ? CanvasLooks.Glyph(Selected?.Kind ?? "") : null;
-    public double LayerX { get => Math.Round(Num(l => l.X), 1); set => EditLayer(l => l.X = value, "x"); }
-    public double LayerY { get => Math.Round(Num(l => l.Y), 1); set => EditLayer(l => l.Y = value, "y"); }
+    double Posed(Func<CanvasLayer, double> read) => Shown is { } l ? read(l) : 0;
+
+    public double LayerX { get => Math.Round(Posed(l => l.X), 1); set => EditPose(l => l.X = value, "x"); }
+    public double LayerY { get => Math.Round(Posed(l => l.Y), 1); set => EditPose(l => l.Y = value, "y"); }
 
     public double LayerW
     {
-        get => Math.Round(Num(l => l.W), 1);
-        set => EditLayer(l =>
+        get => Math.Round(Posed(l => l.W), 1);
+        set => EditPose(l =>
         {
             var w = Math.Max(1, value);
             if (KeepRatio && l.W > 0) { var h = Math.Max(1, l.H * w / l.W); l.Y += (l.H - h) / 2; l.H = Math.Round(h, 1); }
@@ -358,8 +367,8 @@ public sealed partial class CanvasesPage
 
     public double LayerH
     {
-        get => Math.Round(Num(l => l.H), 1);
-        set => EditLayer(l =>
+        get => Math.Round(Posed(l => l.H), 1);
+        set => EditPose(l =>
         {
             var h = Math.Max(1, value);
             if (KeepRatio && l.H > 0) { var w = Math.Max(1, l.W * h / l.H); l.X += (l.W - w) / 2; l.W = Math.Round(w, 1); }
@@ -367,9 +376,10 @@ public sealed partial class CanvasesPage
         }, "h");
     }
 
-    public double LayerRotation { get => Math.Round(Num(l => l.Rotation), 1); set => EditLayer(l => l.Rotation = ((value + 180) % 360 + 360) % 360 - 180, "rotation"); }
+    /// <summary>A keyed turn may go past 180, to spin; the layer's own turn stays between -180 and 180.</summary>
+    public double LayerRotation { get => Math.Round(Posed(l => l.Rotation), 1); set { if (double.IsFinite(value)) EditPose(l => l.Rotation = value, "rotation"); } }
     /// <summary>0 to 100.</summary>
-    public double LayerOpacity { get => Math.Round(Num(l => l.Opacity) * 100); set => EditLayer(l => l.Opacity = Math.Clamp(value / 100, 0, 1), "opacity"); }
+    public double LayerOpacity { get => Math.Round(Posed(l => l.Opacity) * 100); set => EditPose(l => l.Opacity = Math.Clamp(value / 100, 0, 1), "opacity"); }
     public bool LayerFlipX { get => Selected?.FlipX == true; set => EditLayer(l => l.FlipX = value); }
     public bool LayerFlipY { get => Selected?.FlipY == true; set => EditLayer(l => l.FlipY = value); }
     public bool LayerLocked { get => Selected?.Locked == true; set => EditLayer(l => l.Locked = value); }
@@ -384,8 +394,8 @@ public sealed partial class CanvasesPage
 
     public RelayCommand FlipAcross => new(() => Flip(across: true));
     public RelayCommand FlipUpDown => new(() => Flip(across: false));
-    public RelayCommand TurnRight => new(() => EditLayer(l => l.Rotation = ((l.Rotation + 90 + 180) % 360 + 360) % 360 - 180));
-    public RelayCommand ResetTurn => new(() => EditLayer(l => l.Rotation = 0));
+    public RelayCommand TurnRight => new(() => EditPose(l => l.Rotation += 90));
+    public RelayCommand ResetTurn => new(() => EditPose(l => l.Rotation = 0));
     public RelayCommand DeleteSelected => new(() => DeleteLayer());
     public RelayCommand DuplicateSelected => new(() => DuplicateLayer());
     public RelayCommand BringForward => new(() => Arrange(1));
@@ -395,18 +405,18 @@ public sealed partial class CanvasesPage
     public RelayCommand Align => new(p =>
     {
         var where = p as string;
-        if (Selected is not { } l || _canvas is null) return;
+        if (Shown is not { } l || _canvas is null) return;
         var (bl, bt, br, bb) = Bounds(l);
         var (dx, dy) = where switch
         {
             "left" => (-bl, 0.0), "center" => (_canvas.Width / 2.0 - (bl + br) / 2, 0), "right" => (_canvas.Width - br, 0),
             "top" => (0, -bt), "middle" => (0, _canvas.Height / 2.0 - (bt + bb) / 2), "bottom" => (0, _canvas.Height - bb), _ => (0, 0),
         };
-        EditLayer(x => { x.X = Math.Round(x.X + dx, 1); x.Y = Math.Round(x.Y + dy, 1); });
+        EditPose(x => { x.X = Math.Round(x.X + dx, 1); x.Y = Math.Round(x.Y + dy, 1); });
     });
 
     /// <summary>Makes the picked layer fill the canvas, turned straight.</summary>
-    public RelayCommand FillCanvas => new(() => { if (_canvas is not null) EditLayer(l => { l.X = 0; l.Y = 0; l.W = _canvas.Width; l.H = _canvas.Height; l.Rotation = 0; }); });
+    public RelayCommand FillCanvas => new(() => { if (_canvas is not null) EditPose(l => { l.X = 0; l.Y = 0; l.W = _canvas.Width; l.H = _canvas.Height; l.Rotation = 0; }); });
 
     public bool IsText => Selected?.Kind == CanvasKinds.Text;
     public bool IsShape => Selected?.Kind == CanvasKinds.Shape;
