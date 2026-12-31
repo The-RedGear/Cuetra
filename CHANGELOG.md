@@ -2,7 +2,7 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
-## 1.0.1
+## 0.1.0-alpha.41
 
 Not released yet.
 
