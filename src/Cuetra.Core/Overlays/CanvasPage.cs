@@ -202,6 +202,17 @@ public static class CanvasPage
             s.display = l.hidden ? 'none' : '';
             const c = el.firstChild;
             if (!c) return;
+            // Crop: the picture is made bigger than the layer and moved so only the kept part shows.
+            const k = l.crop;
+            s.overflow = k ? 'hidden' : '';
+            if (k) {
+              const kw = 1 - k[0] - k[2], kh = 1 - k[1] - k[3];
+              c.style.position = 'absolute';
+              c.style.width = (100 / kw) + '%'; c.style.height = (100 / kh) + '%';
+              c.style.left = (-100 * k[0] / kw) + '%'; c.style.top = (-100 * k[1] / kh) + '%';
+            } else if (c.style.position) {
+              c.style.position = c.style.width = c.style.height = c.style.left = c.style.top = '';
+            }
             switch (l.kind) {
               case 'picture': c.style.objectFit = l.fit; break;
               case 'video': c.style.objectFit = l.fit; c.muted = l.muted; c.volume = l.volume; c.loop = l.loop; break;

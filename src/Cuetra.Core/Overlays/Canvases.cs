@@ -74,6 +74,31 @@ public sealed class CanvasLayer
     // A widget layer: the widget it shows, from the Widgets library. The widget itself says what is inside.
     public string? Widget { get; set; }
 
+    /// <summary>
+    /// Crop: how much of the picture, video or page is cut off at each edge, as a share of it (0.25 is a quarter).
+    /// Shares of the picture, not pixels, so a crop stays the same when the layer is made bigger or smaller.
+    /// </summary>
+    public double CropL { get; set; }
+    public double CropT { get; set; }
+    public double CropR { get; set; }
+    public double CropB { get; set; }
+
+    /// <summary>True when this kind of layer can be cropped and some of it is.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsCropped => CanvasKinds.Croppable(Kind) && (CropL > 0 || CropT > 0 || CropR > 0 || CropB > 0);
+
+    /// <summary>The most a crop can take: at least this share of the picture stays each way.</summary>
+    public const double CropKeeps = 0.02;
+
+    /// <summary>Puts each edge between 0 and what leaves at least <see cref="CropKeeps"/> of the picture.</summary>
+    public void ClampCrop()
+    {
+        static double C(double v) => double.IsFinite(v) ? Math.Clamp(v, 0, 1 - CropKeeps) : 0;
+        (CropL, CropT, CropR, CropB) = (C(CropL), C(CropT), C(CropR), C(CropB));
+        if (CropL + CropR > 1 - CropKeeps) CropR = 1 - CropKeeps - CropL;
+        if (CropT + CropB > 1 - CropKeeps) CropB = 1 - CropKeeps - CropT;
+    }
+
     public static string NewId() => Guid.NewGuid().ToString("n")[..8];
 
     public CanvasLayer Copy() => (CanvasLayer)MemberwiseClone();
@@ -86,6 +111,9 @@ public static class CanvasKinds
         Code = "code", Folder = "folder", Page = "page", Widget = "widget";
 
     public static readonly IReadOnlyList<string> All = [Picture, Video, Sound, Text, Shape, Code, Folder, Page, Widget];
+
+    /// <summary>Kinds that show a picture, a video or a page, which can be cropped.</summary>
+    public static bool Croppable(string kind) => kind is Picture or Video or Page or Widget or Folder;
 
     public static readonly string[] PictureFiles = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".apng", ".svg", ".bmp"];
     public static readonly string[] VideoFiles = [".mp4", ".webm", ".mov", ".m4v"];
@@ -276,6 +304,7 @@ public sealed class CanvasStore
             l.Y = double.IsFinite(l.Y) ? l.Y : 0;
             l.Rotation = double.IsFinite(l.Rotation) ? ((l.Rotation + 180) % 360 + 360) % 360 - 180 : 0;
             l.Opacity = Math.Clamp(double.IsFinite(l.Opacity) ? l.Opacity : 1, 0, 1);
+            l.ClampCrop();
             l.Volume = Math.Clamp(double.IsFinite(l.Volume) ? l.Volume : 1, 0, 1);
             l.Size = Math.Clamp(double.IsFinite(l.Size) ? l.Size : 64, 4, 1000);
             l.Corner = Math.Max(0, double.IsFinite(l.Corner) ? l.Corner : 0);
@@ -528,6 +557,8 @@ public sealed class CanvasStore
             text, font = l.Font, fontCss = OverlayFonts.FaceCss(l.Font), size = Math.Round(l.Size, 2), color = l.Color, bold = l.Bold, italic = l.Italic, align = l.Align, shadow = l.Shadow,
             shape = l.Shape, fill = l.Fill, corner = Math.Round(l.Corner, 2), border = l.Border, borderWidth = Math.Round(l.BorderWidth, 2),
             name = editing ? l.Name : null,
+            // Crop: left, top, right, bottom, as shares of the picture.
+            crop = l.IsCropped ? new[] { Math.Round(l.CropL, 4), Math.Round(l.CropT, 4), Math.Round(l.CropR, 4), Math.Round(l.CropB, 4) } : null,
             // A step's animated change: the page eases from where the layer is to here, once per number.
             tw = change is { Seconds: > 0 } ? new object[] { change.Seq, Math.Round(change.Seconds, 3), change.Ease } : null,
         };

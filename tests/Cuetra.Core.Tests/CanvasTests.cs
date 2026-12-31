@@ -543,4 +543,133 @@ public class CanvasTests
             Assert.True(page.HasNone);
         }
     }
+
+    // ------------------------------------------------------------------ crop
+
+    static CanvasLayer AddPicture(CanvasesPage page, Action<CanvasLayer>? more = null)
+    {
+        var l = new CanvasLayer { Kind = CanvasKinds.Picture, Name = "cam", Url = "https://example.com/cam.png", X = 400, Y = 200, W = 800, H = 400 };
+        more?.Invoke(l);
+        page.Edit(c => c.Layers.Add(l));
+        page.Select(l.Id);
+        return Only(page);
+    }
+
+    [Fact]
+    public async Task Cropping_a_picture_cuts_its_edges_keeps_it_in_place_and_undoes_as_one_step()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            AddPicture(page);
+            Assert.True(page.StageDoubleClick(800, 400));
+            Assert.True(page.IsCropping);
+            Assert.NotEmpty(page.CropShadePath);
+
+            // The left edge 200 pixels in is a quarter of the picture; the top edge 100 down is a quarter too.
+            var w = Handle(page, "w");
+            Assert.True(page.StagePress(w.X, w.Y));
+            page.StageDrag(w.X + 200, w.Y);
+            page.StageRelease();
+            page.CropTop = 25;
+            Assert.Equal(25, page.CropLeft);
+            Assert.Equal(400, Only(page).X);   // nothing changes until Done
+
+            Assert.True(page.Key("Return", false, false, false));
+            Assert.False(page.IsCropping);
+            Assert.Equal("", page.CropShadePath);
+            var l = Only(page);
+            Assert.Equal((600.0, 300.0, 600.0, 300.0), (l.X, l.Y, l.W, l.H));
+            Assert.Equal((0.25, 0.25, 0.0, 0.0), (l.CropL, l.CropT, l.CropR, l.CropB));
+            Assert.True(page.IsCropped);
+            Assert.Contains("\"crop\":[0.25,0.25,0,0]", session.Host.Canvases.Json(page.Canvas!));
+
+            // It is saved with the canvas.
+            var saved = session.Host.Canvases.Find(page.Canvas!.Id)!.Layers.Single();
+            Assert.Equal(0.25, saved.CropL);
+
+            // Moving the kept part inside the picture: the layer moves with it, the picture stays put.
+            page.StartCropping.Execute(null);
+            Assert.Equal(25, page.CropLeft);
+            Assert.True(page.StagePress(900, 450));
+            page.StageDrag(800, 450);   // 100 pixels left, an eighth of the picture
+            page.StageRelease();
+            Assert.Equal((12.5, 12.5), (page.CropLeft, page.CropRight));
+            Assert.True(page.Key("Escape", false, false, false));   // Esc leaves it as it was
+            Assert.Equal((600.0, 0.25), (Only(page).X, Only(page).CropL));
+
+            // A click outside the picture is Done.
+            page.StartCropping.Execute(null);
+            page.CropRight = 50;
+            Assert.False(page.StagePress(10, 10));
+            Assert.False(page.IsCropping);
+            Assert.Equal((600.0, 200.0), (Only(page).X, Only(page).W));
+
+            page.Undo();
+            Assert.Equal((600.0, 600.0, 0.0), (Only(page).X, Only(page).W, Only(page).CropR));
+            page.Undo();
+            Assert.Equal((400.0, 800.0, 0.0), (Only(page).X, Only(page).W, Only(page).CropL));
+            Assert.False(Only(page).IsCropped);
+        }
+    }
+
+    [Fact]
+    public async Task A_crop_stays_the_same_share_when_the_layer_is_resized_and_reset_brings_the_whole_picture_back()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            AddPicture(page, l => { l.Rotation = 30; l.FlipX = true; });
+            page.StartCropping.Execute(null);
+            page.CropLeft = 10;     // as you see it: a flipped picture's left is its file's right
+            page.CropBottom = 20;
+            page.CropDone.Execute(null);
+            var l = Only(page);
+            Assert.Equal((0.0, 0.1, 0.2), (l.CropL, l.CropR, l.CropB));
+            Assert.Equal((720.0, 320.0), (l.W, l.H));
+
+            // Bigger: the crop is a share of the picture, so it still cuts the same part.
+            page.LayerW = 1440;
+            Assert.Equal(0.1, Only(page).CropR);
+
+            // Reopening shows the same sides, and Reset crop puts the whole picture where it shows now.
+            page.StartCropping.Execute(null);
+            Assert.Equal((10.0, 20.0), (page.CropLeft, page.CropBottom));
+            page.CropCancel.Execute(null);
+            var before = Corners(Only(page));
+            page.ResetCrop.Execute(null);
+            l = Only(page);
+            Assert.False(l.IsCropped);
+            Assert.Equal(1600, l.W, 1);
+            Assert.Equal(800, l.H, 1);   // Keep shape made it twice as tall too
+            // Only the left and bottom were cut, so the top right corner as you see it stays where it was.
+            var after = Corners(l);
+            Assert.Equal(before[1].X, after[1].X, 1);
+            Assert.Equal(before[1].Y, after[1].Y, 1);
+        }
+    }
+
+    static (double X, double Y)[] Corners(CanvasLayer l) => CanvasesPage.Corners(l);
+
+    [Fact]
+    public async Task Only_pictures_videos_pages_and_widgets_crop_and_a_bad_crop_in_a_file_is_put_right()
+    {
+        var (session, _, _, d, page) = await Editor();
+        await using (session) using (d)
+        {
+            page.AddText.Execute(null);
+            Assert.False(page.CanCrop);
+            Assert.False(page.StageDoubleClick(960, 540));
+            Assert.False(page.IsCropping);
+            Assert.DoesNotContain("\"crop\":[", session.Host.Canvases.Json(page.Canvas!));
+
+            var c = session.Host.Canvases.New("Odd");
+            c.Layers.Add(new CanvasLayer { Kind = CanvasKinds.Video, CropL = 0.8, CropR = 0.8, CropT = double.NaN, CropB = -1 });
+            session.Host.Canvases.Save(c);
+            var back = session.Host.Canvases.Find(c.Id)!.Layers.Single();
+            Assert.True(back.CropL + back.CropR <= 1 - CanvasLayer.CropKeeps + 1e-9);
+            Assert.Equal((0.0, 0.0), (back.CropT, back.CropB));
+            Assert.Contains("l.crop", CanvasPage.Html);
+        }
+    }
 }

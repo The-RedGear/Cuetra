@@ -11,7 +11,7 @@ namespace Cuetra.Presentation;
 /// </summary>
 public sealed partial class CanvasesPage
 {
-    enum Grab { None, Move, Size, Turn, Draw }
+    enum Grab { None, Move, Size, Turn, Draw, Crop }
 
     Grab _grab;
     string _handle = "";
@@ -44,7 +44,7 @@ public sealed partial class CanvasesPage
     void RefreshStage()
     {
         if (Handles is null) return;   // while the page is being made
-        StageJson = _canvas is null ? "" : _store.Json(_canvas, editing: true);
+        StageJson = _canvas is null ? "" : _store.Json(IsCropping ? CropView(_canvas) : _canvas, editing: true);
         DrawSelection();
     }
 
@@ -84,7 +84,8 @@ public sealed partial class CanvasesPage
         string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
         var path = "";
         var handles = new List<CanvasHandle>();
-        if (Selected is { Hidden: false } picked)
+        if (DrawCrop(handles, ref path)) { }
+        else if (Selected is { Hidden: false } picked)
         {
             var l = ShownOf(picked);
             var box = Corners(l);
@@ -127,6 +128,7 @@ public sealed partial class CanvasesPage
         _grab = Grab.None;
         _press = (x, y);
         _moved = false;
+        if (IsCropping) return CropPress(x, y);
         _before = _canvas.Copy();
         if (_tool == "text")
         {
@@ -167,6 +169,7 @@ public sealed partial class CanvasesPage
     /// <summary>The mouse moved with the button down. Shift keeps the shape, keeps a move on a line, and turns in 15° steps.</summary>
     public void StageDrag(double x, double y, bool shift = false, bool alt = false)
     {
+        if (_grab == Grab.Crop) { CropDrag(x, y); return; }
         if (_canvas is null || _start is null || Selected is not { } l) return;
         if (!_moved && Math.Abs(x - _press.X) < 2 * _stageZoom && Math.Abs(y - _press.Y) < 2 * _stageZoom) return;
         _moved = true;
@@ -222,7 +225,7 @@ public sealed partial class CanvasesPage
         var grab = _grab;
         _grab = Grab.None;
         Guides.Clear();
-        if (_canvas is null || grab == Grab.None) return;
+        if (_canvas is null || grab is Grab.None or Grab.Crop) return;
         if (grab == Grab.Draw)
         {
             // A click with no drag makes a shape of the usual size.
@@ -341,6 +344,7 @@ public sealed partial class CanvasesPage
         })
             Raise(n);
         TextColor?.Refresh(); FillColor?.Refresh(); BorderColor?.Refresh();
+        RaiseCrop();
     }
 
     double Num(Func<CanvasLayer, double> read) => Selected is { } l ? read(l) : 0;

@@ -11229,6 +11229,7 @@
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
+                                            <Path Data="{Binding CropShadePath, Converter={StaticResource CanvasPath}}" Fill="#A6000000" IsHitTestVisible="False" />
                                             <Path Data="{Binding SelectionPath, Converter={StaticResource CanvasPath}}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="{Binding StageLine}" IsHitTestVisible="False" />
                                             <ItemsControl ItemsSource="{Binding Handles}" Focusable="False" IsHitTestVisible="False">
                                                 <ItemsControl.ItemsPanel>
@@ -11316,7 +11317,37 @@
                                         <Button Content="Flip up" Command="{Binding FlipUpDown}" Margin="0,0,6,6" ToolTip="Flip up and down (Shift+V)" />
                                         <Button Content="Turn 90°" Command="{Binding TurnRight}" Margin="0,0,6,6" />
                                         <Button Content="Fill canvas" Command="{Binding FillCanvas}" Margin="0,0,6,6" ToolTip="Covers the whole canvas, turned straight" />
+                                        <Button Content="Crop" Command="{Binding StartCropping}" Margin="0,0,6,6" ToolTip="Cut off the edges. Double-click the layer on the stage does the same."
+                                                Visibility="{Binding ShowCropButton, Converter={StaticResource BoolToVisible}}" />
+                                        <Button Content="Reset crop" Command="{Binding ResetCrop}" Style="{StaticResource FlatButton}" Margin="0,0,6,6" ToolTip="The whole picture again"
+                                                Visibility="{Binding IsCropped, Converter={StaticResource BoolToVisible}}" />
                                     </WrapPanel>
+                                    <Border Visibility="{Binding IsCropping, Converter={StaticResource BoolToVisible}}" Margin="0,4,0,4" Padding="10" CornerRadius="8"
+                                            BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}" Background="{DynamicResource RowBrush}">
+                                        <StackPanel>
+                                            <TextBlock Text="Crop" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition />
+                                                    <ColumnDefinition Width="8" />
+                                                    <ColumnDefinition />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="34" />
+                                                    <RowDefinition Height="34" />
+                                                </Grid.RowDefinitions>
+                                                <DockPanel><TextBlock Text="Left" Style="{StaticResource CanvasLabel}" Width="48" /><TextBox Text="{Binding CropLeft, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Crop left, percent" /></DockPanel>
+                                                <DockPanel Grid.Column="2"><TextBlock Text="Right" Style="{StaticResource CanvasLabel}" Width="48" /><TextBox Text="{Binding CropRight, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Crop right, percent" /></DockPanel>
+                                                <DockPanel Grid.Row="1"><TextBlock Text="Top" Style="{StaticResource CanvasLabel}" Width="48" /><TextBox Text="{Binding CropTop, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Crop top, percent" /></DockPanel>
+                                                <DockPanel Grid.Row="1" Grid.Column="2"><TextBlock Text="Bottom" Style="{StaticResource CanvasLabel}" Width="48" /><TextBox Text="{Binding CropBottom, UpdateSourceTrigger=PropertyChanged, Delay=250}" MinHeight="28" AutomationProperties.Name="Crop bottom, percent" /></DockPanel>
+                                            </Grid>
+                                            <TextBlock Text="Percent of the picture cut off at each edge." Style="{StaticResource CanvasLabel}" TextWrapping="Wrap" Margin="0,2,0,8" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Content="Done" Command="{Binding CropDone}" Style="{StaticResource PrimaryButton}" Margin="0,0,6,0" ToolTip="Enter" />
+                                                <Button Content="Cancel" Command="{Binding CropCancel}" ToolTip="Esc" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
                                     <DockPanel Margin="0,4,0,0">
                                         <TextBlock Text="Blend" Style="{StaticResource CanvasLabel}" Width="66" />
                                         <ComboBox ItemsSource="{Binding BlendTitles}" SelectedIndex="{Binding BlendIndex}" MinHeight="28" AutomationProperties.Name="Blend"

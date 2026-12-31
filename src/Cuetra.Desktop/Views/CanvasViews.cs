@@ -58,6 +58,7 @@ public static class CanvasViews
         {
             f.Focus();
             var at = a.GetPosition(f);
+            if (a.ClickCount == 2 && PageOf(f)?.StageDoubleClick(at.X, at.Y) == true) { a.Handled = true; return; }
             if (PageOf(f)?.StagePress(at.X, at.Y) == true) f.CaptureMouse();
             a.Handled = true;
         };

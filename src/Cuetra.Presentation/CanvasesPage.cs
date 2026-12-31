@@ -140,9 +140,17 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         yield return ("editor", () => { Open(id); Select(null); });
         foreach (var kind in new[] { CanvasKinds.Text, CanvasKinds.Shape, CanvasKinds.Picture, CanvasKinds.Code })
             yield return ($"editor {kind}", () => { if (!IsEditing) Open(id); Select(Canvas?.Layers.LastOrDefault(l => l.Kind == kind)?.Id); });
+        // Cropping the picture: a quarter off the left, the inspector's crop box open.
+        yield return ("editor crop", () =>
+        {
+            if (!IsEditing) Open(id);
+            Select(Canvas?.Layers.LastOrDefault(l => l.Kind == CanvasKinds.Picture)?.Id);
+            if (StartCrop()) CropLeft = 25;
+        });
         // The timeline: the first move, its first keyed layer picked and a key picked, the playhead partway.
         yield return ("editor timeline", () =>
         {
+            CancelCrop();   // the crop view only looks: nothing it did is kept
             if (!IsEditing) Open(id);
             if (Canvas?.Moves.FirstOrDefault() is not { } m) return;
             OpenMoveById(m.Id);
@@ -172,6 +180,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
 
     internal void Open(string id, bool widget = false)
     {
+        if (IsCropping) EndCrop();
         var store = widget ? _widgetStore : _canvasStore;
         if (!widget) _returnTo = null;
         if (store.Find(id) is not { } c) { Message = $"That {store.Noun} is not there any more."; RefreshList(); return; }
@@ -197,6 +206,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
 
     void Close()
     {
+        if (IsCropping) EndCrop();
         if (_tuberOpen) { CloseTuber(); return; }
         if (_dataOpen) { CloseData(); return; }
         // A widget opened from a canvas goes back to that canvas.
@@ -365,6 +375,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
 
     public void Undo()
     {
+        if (IsCropping) { CancelCrop(); return; }
         if (_canvas is null || _undo.Count == 0) { Message = "Nothing to undo."; return; }
         _redo.Add(_canvas.Copy());
         _canvas = _undo[^1];
@@ -414,6 +425,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     internal void Select(string? id)
     {
         if (id == _selectedId) return;
+        if (IsCropping) FinishCrop();
         _selectedId = id;
         _mergeKey = null;
         foreach (var r in Layers) r.IsSelected = r.Id == id;
@@ -710,6 +722,13 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     public bool Key(string key, bool ctrl, bool shift, bool alt)
     {
         if (_canvas is null) return false;
+        // Cropping: Enter is Done, Esc and Ctrl+Z cancel, zoom still works, nothing else changes the layer meanwhile.
+        if (IsCropping && !(ctrl && key is "D0" or "NumPad0" or "D1" or "NumPad1" or "OemPlus" or "Add" or "OemMinus" or "Subtract"))
+        {
+            if (key is "Return" or "Enter") FinishCrop();
+            else if (key == "Escape" || ctrl && key == "Z") CancelCrop();
+            return true;
+        }
         // Live is for looking: Esc goes back to editing, zoom still works, nothing else changes the canvas.
         if (_liveView && !(ctrl && key is "D0" or "NumPad0" or "D1" or "NumPad1" or "OemPlus" or "Add" or "OemMinus" or "Subtract"))
         {

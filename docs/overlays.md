@@ -22,6 +22,12 @@ What a canvas can hold:
 
 Files you add are copied into `UserData/Canvases/{id}/media`, so moving or deleting the file you picked never breaks the canvas. Every change saves at once and OBS shows it within half a second.
 
+### Crop
+
+Double-click a picture, video, widget, folder or web page layer on the stage, or press **Crop** in the inspector. The whole picture shows, with the part that gets cut off dimmed. Drag an edge or a corner to cut, or drag inside to move the kept part. The inspector shows how much of each edge is cut, in percent, and you can type there too. Enter or **Done** keeps it, Esc or **Cancel** leaves it as it was, and a click outside the picture is Done.
+
+The picture stays where it is on the canvas: the layer becomes the part you kept. A crop is a share of the picture, so making the layer bigger or smaller later keeps the same part. **Reset crop** brings the whole picture back. A crop is one step to undo.
+
 ### Moves: animating layers
 
 The timeline under the stage animates layers. Press New move (or click any diamond in the inspector, which makes a move for you), then:
