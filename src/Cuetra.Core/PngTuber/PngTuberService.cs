@@ -28,6 +28,8 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
     const int TestTalkMs = 1500;
     /// <summary>A voice or sound louder than this moves the mouth. Read from the clip itself, before the volume, so it does not depend on the mic.</summary>
     public const double ClipTalkAtDb = -40;
+    /// <summary>A voice or sound opens the mouth within this many dB of its own loudest moment.</summary>
+    public const double VoiceGapDb = 15;
     const int StepMs = 20;
 
     readonly ActivityLog _activity;
@@ -935,6 +937,8 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
         public readonly string Look = look;
         public readonly long Started = started;
         public double[]? Levels;   // null until worked out, off the queue's thread
+        /// <summary>The mouth opens at this level: some way under the clip's loudest, so it shuts in the soft gaps between words.</summary>
+        public double OpenAt = ClipTalkAtDb;
         public long PausedAt = -1, PausedFor;
         public bool Done;
     }
@@ -954,7 +958,12 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
             _clips.Add(clip);
             if (_timers) _clipTimer ??= new Timer(_ => Tick(), null, StepMs, StepMs);
         }
-        _ = Task.Run(() => { var levels = MicLevel.Envelope(audio, StepMs); lock (_gate) clip.Levels = levels; });
+        _ = Task.Run(() =>
+        {
+            var levels = MicLevel.Envelope(audio, StepMs);
+            var loudest = levels.Length > 0 ? levels.Max() : MicLevel.Silence;
+            lock (_gate) { clip.OpenAt = Math.Max(ClipTalkAtDb, loudest - VoiceGapDb); clip.Levels = levels; }
+        });
         _ = playback.Finished.ContinueWith(_ => { lock (_gate) clip.Done = true; }, TaskScheduler.Default);
         return new WatchedPlayback(playback, this, clip);
     }
@@ -966,17 +975,17 @@ public sealed partial class PngTuberService : IPlaybackWatcher, IDisposable
         lock (_gate)
         {
             var now = _now();
-            var loudest = MicLevel.Silence;
+            var open = false;
             foreach (var c in _clips)
             {
                 if (c.Done || c.PausedAt >= 0 || !c.Mouth || c.Levels is not { } levels) continue;   // paused: the mouth shuts
                 var at = now - c.Started - c.PausedFor;
                 var i = (int)(at / StepMs);
                 if (i < 0 || i >= levels.Length) continue;
-                if (levels[i] > loudest) { loudest = levels[i]; if (loudest > ClipTalkAtDb) _clipFrom = c.Sound ? "sound" : "voice"; }
+                if (levels[i] >= c.OpenAt && !open) { open = true; _clipFrom = c.Sound ? "sound" : "voice"; }
             }
             _clips.RemoveAll(c => c.Done || (c.Levels is { } l && c.PausedAt < 0 && now - c.Started - c.PausedFor >= (long)l.Length * StepMs));
-            changed = _clipTalk.Hear(loudest, now);
+            changed = _clipTalk.Hear(open ? 0 : MicLevel.Silence, now);
             // A voice with its own look shows it from its first moment to its last, pauses too.
             var look = _clips.FirstOrDefault(c => !c.Done && c.Look.Length > 0)?.Look ?? "";
             if (look != _clipExpression) { _clipExpression = look; changed = true; }

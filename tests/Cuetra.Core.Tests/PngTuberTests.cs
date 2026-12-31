@@ -53,13 +53,14 @@ public class PngTuberTests
     static short[] Tone(short amplitude) => Enumerable.Range(0, 320).Select(i => i % 2 == 0 ? amplitude : (short)-amplitude).ToArray();
 
     /// <summary>16 kHz mono: loud for <paramref name="loudMs"/>, then silent for <paramref name="quietMs"/>.</summary>
-    static SpeechAudio Clip(int loudMs, int quietMs)
+    static SpeechAudio Clip(int loudMs, int quietMs, short quiet = 0)
     {
         var samples = (loudMs + quietMs) * 16;
         var pcm = new byte[samples * 2];
-        for (var i = 0; i < loudMs * 16; i++)
+        for (var i = 0; i < samples; i++)
         {
-            var v = (short)(i % 2 == 0 ? 16000 : -16000);
+            var a = i < loudMs * 16 ? (short)16000 : quiet;
+            var v = (short)(i % 2 == 0 ? a : -a);
             pcm[i * 2] = (byte)v; pcm[i * 2 + 1] = (byte)(v >> 8);
         }
         return new SpeechAudio(pcm, 16000, 1, 16);
@@ -118,6 +119,20 @@ public class PngTuberTests
         w2.Stop();
         Assert.True(second.Stopped);
         now += 200; tuber.Tick();
+        Assert.False(tuber.IsTalking);
+    }
+
+    [Fact]
+    public async Task A_voice_shuts_the_mouth_in_its_soft_gaps_not_only_in_silence()
+    {
+        // Speech is rarely silent between words, only softer: about 24 dB under the loud part here,
+        // still well over -40 dB. The mouth follows the voice's own loudness, so it shuts there.
+        using var d = new TempUserData();
+        long now = 1000;
+        using var tuber = new PngTuberService(d.Paths.PngTuber, new ActivityLog(), () => now, watch: false);
+        tuber.Watch(new FakePlay("hi", null, 100), Clip(200, 600, quiet: 1000), sound: false);
+        await Until(() => { tuber.Tick(); return tuber.IsTalking; }, "the voice to open the mouth");
+        now += 500; tuber.Tick();                 // 500 ms in: soft for 300 ms, longer than Stay open
         Assert.False(tuber.IsTalking);
     }
 
