@@ -21,8 +21,17 @@ public sealed partial class CanvasesPage
     public bool ShowWidgets
     {
         get => _showWidgets;
-        set { if (Set(ref _showWidgets, value)) { PickingType = false; Raise(nameof(ShowCanvases)); Raise(nameof(HasNone)); Raise(nameof(HasNoWidgets)); } }
+        set
+        {
+            if (!Set(ref _showWidgets, value)) return;
+            PickingType = false;
+            Raise(nameof(ShowCanvases)); Raise(nameof(HasNone)); Raise(nameof(HasNoWidgets)); Raise(nameof(Title)); Raise(nameof(Subtitle));
+            AreaChanged?.Invoke(value);
+        }
     }
+
+    /// <summary>The page switched between canvases and widgets by itself, like Back from a widget. The shell follows in the menu.</summary>
+    public Action<bool>? AreaChanged { get; set; }
 
     public bool ShowCanvases { get => !_showWidgets; set => ShowWidgets = !value; }
 
@@ -51,7 +60,7 @@ public sealed partial class CanvasesPage
     void RefreshWidgets()
     {
         Widgets.Clear();
-        foreach (var w in _widgetStore.All) Widgets.Add(new WidgetCard(this, w, _canvasStore.UsingWidget(w.Id).Count));
+        foreach (var w in _widgetStore.All) Widgets.Add(new WidgetCard(this, w, _canvasStore.UsingWidget(w.Id).Count) { Theme = _themes?.RowFor(w.Type) });
         Raise(nameof(HasNoWidgets));
     }
 
@@ -159,6 +168,8 @@ public sealed partial class CanvasesPage
     public RelayCommand CloseSettings => new(() => EditSettings(null));
     public RelayCommand OpenSettingsPage => new(() =>
     {
+        // The alerts page is tested where your own pages are: the workspace view, opened on this page.
+        if (SettingsPage == "Workspace") { OpenTestAndConsole(null); return; }
         if (SettingsPage is { } p && GoToPage?.Invoke(p) != true) Message = $"{p} is not in the sidebar right now.";
     });
 
@@ -326,6 +337,9 @@ public sealed class WidgetCard
     }
 
     public CanvasFile Widget { get; }
+    /// <summary>The theme this widget wears, for Cuetra's own overlays like Chat and Alerts. Null for the rest.</summary>
+    public OverlayThemeRow? Theme { get; init; }
+    public bool HasTheme => Theme is not null;
     public string Name => Widget.Name;
     public string Glyph { get; }
     public string Color { get; }

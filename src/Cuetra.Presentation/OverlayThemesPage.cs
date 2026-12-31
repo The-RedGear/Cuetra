@@ -272,6 +272,12 @@ public sealed class OverlayThemesPage : PageViewModel, IPageMenu, IRowMenus, ISa
 
     public ObservableCollection<OverlayThemeRow> Overlays { get; } = new();
 
+    /// <summary>The theme pick for one of Cuetra's own overlays, like chat, for its widget card.</summary>
+    public OverlayThemeRow? RowFor(string? overlay) => Overlays.FirstOrDefault(r => r.Id == overlay);
+
+    /// <summary>Shown inside Overlays > Widgets, under its Themes tab: no page title of its own there.</summary>
+    public bool Embedded { get; set; }
+
     internal void UseOn(ThemedOverlay overlay, ThemeChoice choice)
     {
         if (_filling || _themes.OwnChoice(overlay.Id) == choice.Id) return;
@@ -412,6 +418,7 @@ public sealed class OverlayThemeRow
         Copy = new RelayCommand(() => page.Copy(overlay));
     }
 
+    public string Id => _overlay.Id;
     public string Title => _overlay.Title;
     public string Address => _page.AddressOf(_overlay);
     public IReadOnlyList<ThemeChoice> Choices { get; }

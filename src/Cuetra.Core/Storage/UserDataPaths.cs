@@ -80,7 +80,7 @@ public sealed class UserDataPaths
             replaces: "Chat: history.jsonl is your chat history (the last 2000 lines of chat and events), so the Chat window and the OBS dock are not empty after a restart. Type /clear in the Chat window to wipe it. Do not edit it by hand.");
         Ensure(Icons, "Icons: icons you imported, one .svg file each. Add them in Edit recipe > Import icon. The file name is the icon's name.");
         var newOverlays = !Directory.Exists(Overlays);
-        Ensure(Overlays, "Overlays: your own browser source pages. Every file here is served on this PC at the built-in alert address plus /o/ (test them in Overlays > Workspace), so example.html is .../o/example.html. Add <script src=\"/cuetra.js\"></script> to a page and use Cuetra.on(\"name\", data => ...) to react to Send to overlay steps, votes (\"vote\"), scoreboards (\"score\") and the leaderboard (\"leaderboard\"). Built-in pages: /leaderboard, /chat, /credits, /timer, /goal. See docs/overlays.md.");
+        Ensure(Overlays, "Overlays: your own browser source pages. Every file here is served on this PC at the built-in alert address plus /o/ (they show on Overlays > Canvas, under Your own pages), so example.html is .../o/example.html. Add <script src=\"/cuetra.js\"></script> to a page and use Cuetra.on(\"name\", data => ...) to react to Send to overlay steps, votes (\"vote\"), scoreboards (\"score\") and the leaderboard (\"leaderboard\"). Built-in pages: /leaderboard, /chat, /credits, /timer, /goal. See docs/overlays.md.");
         var example = Path.Combine(Overlays, "example.html");
         if (newOverlays && !File.Exists(example)) AtomicFile.WriteAllText(example, ExamplePage);
         return this;

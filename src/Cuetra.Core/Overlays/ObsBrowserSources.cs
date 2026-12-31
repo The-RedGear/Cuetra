@@ -224,7 +224,7 @@ public static class ObsBrowserSources
         if (address != "127.0.0.1" && !overlay.OtherPcs)
         {
             letOtherPcsIn(true);
-            if (!overlay.OtherPcs) return (null, "OBS is on another PC, but Cuetra could not let other PCs load browser sources. See Overlays > Workspace.");
+            if (!overlay.OtherPcs) return (null, "OBS is on another PC, but Cuetra could not let other PCs load browser sources. Turn on OBS on another PC: Canvas page menu, Your own pages.");
         }
         return (address, null);
     }

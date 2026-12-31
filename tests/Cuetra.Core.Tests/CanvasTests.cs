@@ -1321,4 +1321,118 @@ public class CanvasTests
             Assert.Single(page.Canvases);
         }
     }
+
+    [Fact]
+    public async Task Overlays_holds_only_canvas_and_widgets_and_each_shows_its_own_list()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var overlays = shell.Find("Overlays");
+            Assert.Equal(["Canvas", "Widgets"], overlays.Children.Select(n => n.Title));
+            Assert.DoesNotContain(shell.Places.SelectMany(p => p.Children.Prepend(p)), n => n.Title is "Workspace" or "Themes");
+
+            shell.Go(shell.Find("Widgets"));
+            Assert.True(shell.Canvases.ShowWidgets);
+            Assert.Equal("Widgets", shell.Current.Title);
+            shell.Go(shell.Find("Canvas"));
+            Assert.True(shell.Canvases.ShowCanvases);
+            Assert.Equal("Canvas", shell.Current.Title);
+
+            // A canvas open on Canvas closes when Widgets is picked, so each item shows what it says.
+            shell.Canvases.NewCanvas.Execute(null);
+            Assert.True(shell.Canvases.IsEditing);
+            shell.Go(shell.Find("Widgets"));
+            Assert.True(shell.Canvases.IsList);
+            Assert.True(shell.Canvases.ShowWidgets);
+        }
+    }
+
+    [Fact]
+    public async Task Your_own_pages_open_in_the_canvas_builder_on_a_canvas_they_fill()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var library = shell.Overlays.Library;
+            var entry = library.New("Scoreboard", "<html><body>Score</body></html>");
+            var page = shell.Canvases;
+            shell.Go(shell.Find("Canvas"));
+            // A new show has example.html too.
+            var card = Assert.Single(page.OwnPages, p => p.Name == "Scoreboard");
+
+            card.Open.Execute(null);
+            Assert.True(page.IsEditing);
+            Assert.False(page.IsWidget);
+            Assert.Equal("Scoreboard", page.CanvasName);
+            var c = page.Canvas!;
+            var layer = Assert.Single(c.Layers);
+            Assert.Equal(CanvasKinds.Folder, layer.Kind);
+            Assert.Equal((0d, 0d, (double)c.Width, (double)c.Height), (layer.X, layer.Y, layer.W, layer.H));
+            Assert.Equal(Path.GetFullPath(library.FullPathOf(entry)), Path.GetFullPath(Path.Combine(layer.Folder!, layer.Start)));
+
+            // Opening it again goes back to the same canvas, not a second one.
+            page.Back.Execute(null);
+            page.OwnPages.Single(p => p.Name == "Scoreboard").Open.Execute(null);
+            Assert.Equal(c.Id, page.Canvas!.Id);
+            page.Back.Execute(null);
+            Assert.Single(page.Canvases);
+
+            // Test and console still opens for the page, inside Canvas, and Back returns to the list.
+            page.OwnPages.Single(p => p.Name == "Scoreboard").Test.Execute(null);
+            Assert.True(page.IsWorkspaceOpen);
+            Assert.False(page.IsList);
+            Assert.Equal("Scoreboard", shell.Overlays.PageTitle);
+            page.Back.Execute(null);
+            Assert.True(page.IsList);
+        }
+    }
+
+    [Fact]
+    public async Task Themes_live_on_widgets_and_cuetras_own_overlays_pick_theirs_on_the_card()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = shell.Canvases;
+            Assert.NotNull(page.Themes);
+            Assert.True(page.Themes!.Embedded);
+            shell.Go(shell.Find("Widgets"));
+            page.WidgetTab = 1;
+            Assert.True(page.ShowThemes);
+            page.WidgetTab = 0;
+            Assert.True(page.ShowWidgetCards);
+
+            page.OpenSource("chat");
+            page.Back.Execute(null);
+            var chat = Assert.Single(page.Widgets, w => w.Widget.Type == "chat");
+            Assert.True(chat.HasTheme);
+            Assert.Equal("Chat", chat.Theme!.Title);
+            Assert.All(page.Widgets.Where(w => w.Widget.Type is not ("chat" or "alerts" or "credits" or "captions" or "goal" or "timer" or "leaderboard")), w => Assert.False(w.HasTheme));
+        }
+    }
+
+    [Fact]
+    public async Task Right_clicking_a_layer_offers_delete_and_it_deletes_that_layer()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = shell.Canvases;
+            page.NewCanvas.Execute(null);
+            page.AddText.Execute(null);
+            page.AddText.Execute(null);
+            Assert.Equal(2, page.Layers.Count);
+            var row = page.Layers[1];
+            var menu = row.BuildMenu();
+            // Right-click picks the layer it was on.
+            Assert.True(row.IsSelected);
+            var delete = Assert.Single(menu, m => m.Header?.StartsWith("Delete") == true);
+            delete.Command!.Execute(null);
+            Assert.Single(page.Layers);
+            Assert.DoesNotContain(page.Canvas!.Layers, l => l.Id == row.Id);
+            // The page menu has it too, for the layer picked on the stage.
+            Assert.Contains(page.PageMenu(), m => m.Header?.StartsWith("Delete") == true);
+        }
+    }
 }

@@ -115,6 +115,8 @@ public sealed class PlaceWindowPage : PageViewModel
         _picked.IsSelected = false;
         _picked = tab;
         tab.IsSelected = true;
+        // Canvas and Widgets are one page: the tab picks which side it shows.
+        if (Current is CanvasesPage canvases) canvases.ShowArea(widgets: tab.Node.Title == "Widgets");
         Raise(nameof(Current));
         _changed(before, Current);
     }

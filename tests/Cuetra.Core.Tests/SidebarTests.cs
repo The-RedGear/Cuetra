@@ -100,7 +100,8 @@ public class SidebarTests
             // Links, Ctrl+K and the UI audit's pictures find a page by its title.
             var titles = shell.Nav.Concat(shell.BottomNav).SelectMany(p => p.Pages).Select(n => n.Title).ToList();
             Assert.Empty(titles.GroupBy(t => t).Where(g => g.Count() > 1).Select(g => g.Key));
-            Assert.All(shell.Nav.Concat(shell.BottomNav).SelectMany(p => p.Children), n => Assert.Equal(n.Title, n.Page.Title.Replace("Overlay themes", "Themes").Replace("Overlay workspace", "Workspace")));
+            // Widgets is the Canvas page's other side, so it shares that page.
+            Assert.All(shell.Nav.Concat(shell.BottomNav).SelectMany(p => p.Children).Where(n => n.Title != "Widgets"), n => Assert.Equal(n.Title, n.Page.Title.Replace("Overlay themes", "Themes").Replace("Overlay workspace", "Workspace")));
             Assert.All(shell.Nav, n => Assert.NotNull(n.Group));
         }
     }

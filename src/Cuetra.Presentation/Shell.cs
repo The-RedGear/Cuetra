@@ -370,6 +370,7 @@ public static class Glyphs
     public const string Monitor = "\uE7F4";
     public const string Gamepad = "\uE7FC";
     public const string Layers = "\uE81E";      // stacked layers: Canvases, the overlay editor
+    public const string Widgets = "\uE8A9";     // a grid of tiles: Overlays > Widgets
     public const string Lightbulb = "\uE82F";
     public const string Network = "\uF22C";
     public const string Sliders = "\uE9E9";
@@ -515,9 +516,17 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         var consoleNode = new NavNode("Console", Glyphs.Console, new ConsoleViewModel(session, ui));
         FirstWords = new FirstWordsViewModel(session, ui);
         Overlays = new OverlaysWorkspace(session, ui);
-        var overlayNode = new NavNode("Workspace", Glyphs.Overlay, Overlays);
         Canvases = new CanvasesPage(session, ui);
         var canvasesNode = new NavNode("Canvas", Glyphs.Layers, Canvases);
+        // Overlays are made in the canvas builder. Widgets is the same page's widget side; your own pages
+        // (once Overlays > Workspace) are listed on Canvas and open on a canvas of their own.
+        var widgetsNode = new NavNode("Widgets", Glyphs.Widgets, Canvases);
+        Canvases.Workspace = Overlays;
+        Canvases.AreaChanged = widgets => ui.Post(() =>
+        {
+            var want = widgets ? widgetsNode : canvasesNode;
+            if (ReferenceEquals(Current, Canvases) && !want.IsSelected) Go(want);
+        });
         // A widget of one of Cuetra's sources opens the page that sets it up.
         Canvases.GoToPage = title =>
         {
@@ -525,7 +534,8 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
             Go(page);
             return true;
         };
-        var overlayThemesNode = new NavNode("Themes", Glyphs.Color, new OverlayThemesPage(session, ui));
+        // Themes for Cuetra's own browser sources live on Widgets, beside the widgets that wear them.
+        Canvases.Themes = new OverlayThemesPage(session, ui);
         var firstWordsNode = new NavNode("First Words", Glyphs.Smile, FirstWords);
         var quotesNode = new NavNode("Quotes", Glyphs.Quote, new QuotesPage(session, ui));
         // Credits, Chat overlay and Captions open in their widgets on Overlays > Canvas, like the PNG Tuber.
@@ -609,7 +619,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode, currenciesNode) { Group = CommunityGroup };
         var moderationPlace = new NavNode("Moderation", Glyphs.Shield, spamPage, spamNode, wordFilterNode) { Group = CommunityGroup };
         // What viewers see on stream: browser sources and the credits roll.
-        var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, canvasesNode.Page, canvasesNode, overlayNode, overlayThemesNode) { Group = LookGroup };
+        var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, canvasesNode.Page, canvasesNode, widgetsNode) { Group = LookGroup };
         var speakPage = new VoiceSpeakPage(session.Host, ui);
         speakPage.Starters.Attach(session.Starters);
         var voiceSpeakNode = new NavNode("Speak", Glyphs.Chat, speakPage);
@@ -788,7 +798,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
             new ConnectionItem(ServicesTitle, Glyphs.AiApps, null, "", session.Ai.Summary, aiNode, () => session.Ai.IsOn || session.Ai.Summary.IsOn),
             // What is not a card on Connections, under the name of the place it is in.
             new ConnectionItem(controlsPlace.Title, Glyphs.Sliders, "stream deck", "#101010", StreamDeckStatus, streamDeckNode, () => session.Host.StreamDeck.Settings.Enabled),
-            new ConnectionItem(overlaysPlace.Title, Glyphs.Overlay, null, "", AlertsStatus, overlayNode, () => session.Host.Overlay.HasListeners),
+            new ConnectionItem(overlaysPlace.Title, Glyphs.Overlay, null, "", AlertsStatus, canvasesNode, () => session.Host.Overlay.HasListeners),
             new ConnectionItem(devToolsPlace.Title, Glyphs.Link, null, "", WebhooksStatus, webhooksNode, () => session.Host.Webhooks.All.Count > 0),
             new ConnectionItem(devToolsPlace.Title, Glyphs.Network, null, "", WebSocketStatus, webSocketNode, () => session.Host.WebSocket.Settings.Enabled),
         }), RefreshConnectionsAsync, CheckServices, n => Go(n, fromSidebar: true), () => Go(ConnectionsPlace));
@@ -838,7 +848,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
     public ConnectionsOverviewPage Overview { get; }
 
     /// <summary>Every place in the menu, Settings included.</summary>
-    IEnumerable<NavNode> Places => Nav.Concat(BottomNav);
+    internal IEnumerable<NavNode> Places => Nav.Concat(BottomNav);
 
     void FillNavigationSettings() =>
         Settings.FillNavigation(Nav.Select(n => new NavPlaceSwitch(n, Layout, m => Settings.NavigationMessage = m)).ToList(), Layout);
@@ -1406,7 +1416,8 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
     /// <summary>The sidebar entry with this title, wherever it sits: a place or one of its pages.</summary>
     public NavNode Find(string title) => AllNodes.First(n => n.Title == title);
 
-    IEnumerable<PageViewModel> AllPages => AllNodes.Select(n => n.Page).Concat(new PageViewModel[] { Chat, Activity, Import, Export });
+    // Pages shown inside another page, like Themes inside Overlays > Widgets, still save their edits with the rest.
+    IEnumerable<PageViewModel> AllPages => AllNodes.Select(n => n.Page).Concat(new PageViewModel?[] { Chat, Activity, Import, Export, Canvases.Themes, Canvases.Workspace }.OfType<PageViewModel>());
 
     /// <summary>
     /// Shows a node's page. A place opens the page you last had open in it (its first page the
@@ -1425,6 +1436,8 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
             Place = place;
         }
         Current = node.Page;
+        // Canvas and Widgets are one page: the menu item picks which side it shows.
+        if (ReferenceEquals(node.Page, Canvases)) Canvases.ShowArea(widgets: node.Title == "Widgets");
     }
 
     /// <summary>Shows a page that has no sidebar entry (Import, Export).</summary>
@@ -1559,7 +1572,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         foreach (var (title, type, glyph) in new[] { ("PNG Tuber", Core.Overlays.WidgetTypes.PngTuber, Glyphs.Smile), ("Chat overlay", "chat", Glyphs.Conversation), ("Credits", "credits", Glyphs.Lines), ("Captions", "captions", Glyphs.Captions) })
         {
             var (was, words) = PageNames.For(title);
-            yield return new PaletteItem(title, "Overlays", glyph, () => { Go(Find("Canvas")); Canvases.OpenSource(type); }, Was: was, Words: "widget overlays canvases " + words);
+            yield return new PaletteItem(title, "Overlays", glyph, () => { Go(Find("Widgets")); Canvases.OpenSource(type); }, Was: was, Words: "widget overlays canvases " + words);
         }
         yield return new PaletteItem("Updates", "Action", Glyphs.Reload, () => Updates.Open.Execute(null));
         yield return new PaletteItem("Save and back up", "Action", Glyphs.Save, SaveAll, "Ctrl+S");

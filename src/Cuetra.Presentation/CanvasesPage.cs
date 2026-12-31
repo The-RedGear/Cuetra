@@ -79,8 +79,24 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         RefreshList();
     }
 
-    public override string Title => _tuberOpen || _dataOpen ? _settings?.Name ?? WidgetTypes.Title(_settings?.Type) : _canvas?.Name ?? "Canvas";
-    public override string? Subtitle => _canvas is null && !_tuberOpen && !_dataOpen ? "Overlays made of layers. One link each, as many as you want." : null;
+    public override string Title => _workspaceOpen ? _workspace?.Title ?? "Your page"
+        : _tuberOpen || _dataOpen ? _settings?.Name ?? WidgetTypes.Title(_settings?.Type) : _canvas?.Name ?? (ShowWidgets ? "Widgets" : "Canvas");
+    public override string? Subtitle => !IsList ? null : ShowWidgets
+        ? "Made once, placed on many canvases. Each works on its own as a browser source too."
+        : "Each canvas is one browser source in OBS.";
+
+    /// <summary>
+    /// The menu picked Canvas or Widgets. Canvas closes an open widget and shows the canvases; Widgets closes an
+    /// open canvas and shows the widgets. What is open on the right side stays open.
+    /// </summary>
+    public void ShowArea(bool widgets)
+    {
+        if (_workspaceOpen && widgets) CloseWorkspace();
+        if (widgets && _canvas is not null && !IsWidget) { _returnTo = null; Close(); }
+        if (!widgets && (IsWidget || _tuberOpen || _dataOpen)) { _returnTo = null; Close(); }
+        ShowWidgets = widgets;
+        Raise(nameof(Title)); Raise(nameof(Subtitle));
+    }
 
     public string? Message { get => _message; set => Set(ref _message, value); }
 
@@ -116,23 +132,26 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         foreach (var c in _canvasStore.All) Canvases.Add(new CanvasCard(this, c, UrlOf(_canvasStore, c.Id)));
         Raise(nameof(HasNone));
         RefreshWidgets();
+        RefreshOwnPages();
     }
 
     public IReadOnlyList<MenuEntry> PageMenu() => _tuberOpen && Editor is { } editor
         ? [.. (editor as IPageMenu)?.PageMenu() ?? [], MenuEntry.Separator, MenuEntry.Do("Back to widgets", () => Back.Execute(null), Glyphs.List)]
         : IsEditing
-        ? new[]
-        {
+        ? [
+            .. (_selectedId is { } picked ? [.. LayerMenu(picked), MenuEntry.Separator] : Array.Empty<MenuEntry>()),
             MenuEntry.Do("Copy the browser source address", () => CopyUrl.Execute(null), Glyphs.Copy),
             MenuEntry.Do("Open in your browser", () => OpenInBrowser.Execute(null), Glyphs.Globe),
             MenuEntry.Do("Open this canvas's files", () => _ui.OpenFolder(_store.FolderOf(Canvas!.Id)), Glyphs.Folder),
             MenuEntry.Separator,
             MenuEntry.Do("Back to all canvases", () => Back.Execute(null), Glyphs.List),
-        }
+        ]
         : new[]
         {
             MenuEntry.Do("New canvas", () => NewCanvas.Execute(null), Glyphs.Add),
             MenuEntry.Do("Open the canvases folder", () => _ui.OpenFolder(_store.Folder), Glyphs.Folder),
+            MenuEntry.Separator,
+            MenuEntry.Do("Your own pages: add, test, console...", () => OpenTestAndConsole(null), Glyphs.Overlay),
         };
 
     /// <summary>For the UI audit: the editor with each kind of layer picked, on the first canvas.</summary>
@@ -214,6 +233,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         if (IsCropping) EndCrop();
         ClearPen();
         EndPoints();
+        if (_workspaceOpen) { CloseWorkspace(); return; }
         if (_tuberOpen) { CloseTuber(); return; }
         if (_dataOpen) { CloseData(); return; }
         // A widget opened from a canvas goes back to that canvas.
@@ -235,8 +255,15 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         RaiseAll();
     }
 
-    public override void OnHidden() { StopPlaying(); _ticker?.Dispose(); _ticker = null; if (_tuberOpen) Editor?.OnHidden(); }
-    public override void OnShown() { base.OnShown(); if (_tuberOpen) Editor?.OnShown(); }
+    public override void OnHidden() { StopPlaying(); _ticker?.Dispose(); _ticker = null; if (_tuberOpen) Editor?.OnHidden(); if (_workspaceOpen) _workspace?.OnHidden(); }
+    public override void OnShown()
+    {
+        base.OnShown();
+        // Canvases and widgets can change elsewhere (a recipe, an import), so the list is read again each time.
+        if (IsList) RefreshList();
+        if (_tuberOpen) Editor?.OnShown();
+        if (_workspaceOpen) _workspace?.OnShown();
+    }
 
     internal void CopyLink(CanvasFile c) { _ui.CopyText(UrlOf(c.Id)); Message = $"Copied the link to {c.Name}. In OBS, add a Browser source and paste it as the URL."; }
 
@@ -258,7 +285,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     // ------------------------------------------------------------------ the editor
 
     public bool IsEditing => _canvas is not null;
-    public bool IsList => _canvas is null && !_tuberOpen && !_dataOpen;
+    public bool IsList => _canvas is null && !_tuberOpen && !_dataOpen && !_workspaceOpen;
     public CanvasFile? Canvas => _canvas;
     /// <summary>UserData/Canvases, for the stage's browser profile.</summary>
     public string StoreFolder => _store.Folder;
@@ -626,6 +653,25 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
         Message = targets.Count == 1 ? $"Deleted {targets[0].Name}. Ctrl+Z brings it back." : $"Deleted {targets.Count} layers. Ctrl+Z brings them back.";
     }
 
+    internal bool IsPickedRow(string id) => id == _selectedId || _more.Contains(id);
+
+    /// <summary>What can be done to a layer, or to all the picked layers when it is one of several.</summary>
+    internal IReadOnlyList<MenuEntry> LayerMenu(string id)
+    {
+        var l = LayerOf(id);
+        var many = _more.Count > 0 && IsPickedRow(id);
+        var name = many ? $"{PickedCount} layers" : l?.Name ?? "layer";
+        return
+        [
+            MenuEntry.Keyed("Duplicate", () => DuplicateLayer(id), Glyphs.Copy, !many, "Ctrl+Shift+D"),
+            MenuEntry.Keyed("Copy", CopyLayer, Glyphs.Copy, true, "Ctrl+C"),
+            MenuEntry.Do(l?.Hidden == true ? "Show" : "Hide", () => ToggleHidden(id), null, !many),
+            MenuEntry.Do(l?.Locked == true ? "Unlock" : "Lock", () => ToggleLocked(id), Glyphs.Lock, !many),
+            MenuEntry.Separator,
+            MenuEntry.Keyed($"Delete {name}", () => DeleteLayer(many ? null : id), Glyphs.Delete, true, "Delete"),
+        ];
+    }
+
     internal void DuplicateLayer(string? id = null)
     {
         id ??= _selectedId;
@@ -959,7 +1005,7 @@ public sealed class CanvasCard
 }
 
 /// <summary>A layer in the list: its name (rename in place), what it is, and the eye and the lock.</summary>
-public sealed class CanvasLayerRow : ObservableObject
+public sealed class CanvasLayerRow : ObservableObject, IHasMenu
 {
     readonly CanvasesPage _page;
     bool _selected;
@@ -978,6 +1024,13 @@ public sealed class CanvasLayerRow : ObservableObject
 
     public string Id { get; }
     CanvasLayer? Layer => _page.LayerOf(Id);
+
+    /// <summary>Right-click on a layer: picks it, then the things you can do to it.</summary>
+    public IReadOnlyList<MenuEntry> BuildMenu()
+    {
+        if (!_page.IsPickedRow(Id)) _page.Select(Id);
+        return _page.LayerMenu(Id);
+    }
     public string Kind => Layer?.Kind ?? "";
     public string KindTitle => CanvasKinds.Title(Kind);
 

@@ -10065,7 +10065,8 @@
     <!-- Pick, adjust and one overlay at a time on the left, live preview on the right. -->
     <DataTemplate DataType="{x:Type vm:OverlayThemesPage}">
         <DockPanel Margin="24,18,24,18">
-            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}"
+                              Visibility="{Binding Embedded, Converter={StaticResource InverseBoolToVisible}}" />
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="324" />
@@ -10469,26 +10470,25 @@
                     </Grid>
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
                 </DockPanel>
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
-                    <RadioButton Style="{StaticResource Segment}" Content="Canvases" IsChecked="{Binding ShowCanvases}" ToolTip="Each canvas is one browser source in OBS" />
-                    <RadioButton Style="{StaticResource Segment}" Content="Widgets" IsChecked="{Binding ShowWidgets}" ToolTip="Made once, placed on many canvases. Change it once, it changes everywhere." />
-                </StackPanel>
+                <ListBox DockPanel.Dock="Top" Style="{StaticResource SegmentList}" ItemsSource="{Binding WidgetTabs}" SelectedIndex="{Binding WidgetTab}" Margin="0,0,0,12"
+                         HorizontalAlignment="Left" AutomationProperties.Name="Widgets or themes" Visibility="{Binding ShowWidgets, Converter={StaticResource BoolToVisible}}" />
                 <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" Style="{StaticResource Muted}" Margin="0,0,0,10"
                            Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" />
                 <Grid>
-                    <Grid Visibility="{Binding ShowCanvases, Converter={StaticResource BoolToVisible}}">
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
-                        <TextBlock Text="Make your first canvas" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
-                        <TextBlock Text="Pictures, GIFs, videos, sounds, text, shapes, your own code and web pages, together in one browser source." Style="{StaticResource Muted}" FontSize="13"
-                                   TextAlignment="Center" Margin="0,6,0,14" />
-                        <Button Content="New canvas" Command="{Binding NewCanvas}" HorizontalAlignment="Center" />
-                    </StackPanel>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <ItemsControl ItemsSource="{Binding Canvases}" Focusable="False">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
+                    <!-- Canvases, then your own pages. The empty note sits in the list, so nothing covers its button. -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding ShowCanvases, Converter={StaticResource BoolToVisible}}">
+                        <StackPanel>
+                            <StackPanel HorizontalAlignment="Center" MaxWidth="440" Margin="0,48,0,32" Visibility="{Binding HasNone, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="Make your first canvas" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock Text="Pictures, GIFs, videos, sounds, text, shapes, your own code and web pages, together in one browser source." Style="{StaticResource Muted}" FontSize="13"
+                                           TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,14" />
+                                <Button Content="New canvas" Command="{Binding NewCanvas}" HorizontalAlignment="Center" />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding Canvases}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Style="{StaticResource Panel}" Width="300" Margin="0,0,14,14" Padding="14,12">
                                         <StackPanel>
@@ -10515,17 +10515,64 @@
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                    </Grid>
-                    <Grid Visibility="{Binding ShowWidgets, Converter={StaticResource BoolToVisible}}">
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Visibility="{Binding HasNoWidgets, Converter={StaticResource BoolToVisible}}">
-                            <TextBlock Text="Make your first widget" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
-                            <TextBlock Text="Make it once, put it on any canvas. Change it once, it changes everywhere." Style="{StaticResource Muted}" FontSize="13"
-                                       TextAlignment="Center" Margin="0,6,0,14" TextWrapping="Wrap" />
-                            <Button Content="New widget" Command="{Binding NewWidget}" HorizontalAlignment="Center" />
+                            </ItemsControl>
+                            <StackPanel Visibility="{Binding HasOwnPages, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="Your own pages" Style="{StaticResource CanvasLabel}" Margin="0,12,0,8" />
+                                <ItemsControl ItemsSource="{Binding OwnPages}" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource Panel}" Width="300" Margin="0,0,14,14" Padding="14,12">
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <Border DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="8" views:Tile.Color="#B58CFF" Margin="0,0,10,0">
+                                                            <Path Data="M8,7 L3,12 L8,17 M16,7 L21,12 L16,17" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.8" Stretch="Uniform" Width="13" Height="10" />
+                                                        </Border>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                    <WrapPanel Margin="0,12,0,0">
+                                                        <Button Content="Open" Command="{Binding Open}" Margin="0,0,6,6" ToolTip="Opens it in the canvas builder, on a canvas of its own" />
+                                                        <Button Content="Copy link" Command="{Binding Copy}" Margin="0,0,6,6" ToolTip="The page on its own, for an OBS Browser source" />
+                                                        <Button Content="Add to OBS" Command="{Binding AddToObs}" Margin="0,0,6,6" />
+                                                        <Button Content="Test and console" Command="{Binding Test}" Style="{StaticResource FlatButton}" Margin="0,0,0,6"
+                                                                ToolTip="Send it pretend events and see its console output" />
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
                         </StackPanel>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    </ScrollViewer>
+                    <!-- Widgets -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ScrollViewer.Style>
+                            <Style TargetType="ScrollViewer">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding ShowWidgets}" Value="True" />
+                                            <Condition Binding="{Binding ShowThemes}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ScrollViewer.Style>
+                        <StackPanel>
+                            <StackPanel HorizontalAlignment="Center" MaxWidth="440" Margin="0,48,0,32" Visibility="{Binding HasNoWidgets, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="Make your first widget" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock Text="Make it once, put it on any canvas. Change it once, it changes everywhere." Style="{StaticResource Muted}" FontSize="13"
+                                           TextAlignment="Center" Margin="0,6,0,14" TextWrapping="Wrap" />
+                                <Button Content="New widget" Command="{Binding NewWidget}" HorizontalAlignment="Center" />
+                            </StackPanel>
                             <ItemsControl ItemsSource="{Binding Widgets}" Focusable="False">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -10544,6 +10591,11 @@
                                                     </StackPanel>
                                                 </DockPanel>
                                                 <TextBlock Text="{Binding Used}" Style="{StaticResource Muted}" FontSize="12" Margin="0,10,0,10" />
+                                                <DockPanel Margin="0,0,0,10" Visibility="{Binding HasTheme, Converter={StaticResource BoolToVisible}}">
+                                                    <TextBlock Text="Theme" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <ComboBox DataContext="{Binding Theme}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" MinHeight="28" AutomationProperties.Name="Theme"
+                                                              ToolTip="How this overlay looks in OBS. Edit themes under the Themes tab." />
+                                                </DockPanel>
                                                 <WrapPanel>
                                                     <Button Content="Edit" Command="{Binding Edit}" Margin="0,0,6,6" />
                                                     <Button Content="Copy link" Command="{Binding Copy}" Margin="0,0,6,6" ToolTip="A widget works on its own as a browser source too" />
@@ -10557,8 +10609,25 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </ScrollViewer>
-                    </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <!-- Themes for Cuetra's own overlays -->
+                    <ContentPresenter Content="{Binding Themes}" Margin="-24,-12,-24,0">
+                        <ContentPresenter.Style>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding ShowWidgets}" Value="True" />
+                                            <Condition Binding="{Binding ShowThemes}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ContentPresenter.Style>
+                    </ContentPresenter>
                 </Grid>
             </DockPanel>
 
@@ -10649,6 +10718,17 @@
                 </Border>
             </Grid>
             </Grid>
+
+            <!-- ============ Test and console for one of your own pages (once Overlays > Workspace) ============ -->
+            <DockPanel Visibility="{Binding IsWorkspaceOpen, Converter={StaticResource BoolToVisible}}">
+                <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Padding="8,6" Margin="0,0,0,2">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72B;" Command="{Binding Back}" ToolTip="Back to Canvas" Margin="0,0,6,0" FontSize="14" />
+                        <TextBlock Text="Your own pages: test and console" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                    </DockPanel>
+                </Border>
+                <ContentPresenter Content="{Binding Workspace}" Margin="-24,0,-24,-16" />
+            </DockPanel>
 
             <!-- ============ A source widget (PNG Tuber, Chat overlay, Credits, Captions): its bar, then its editor ============ -->
             <DockPanel Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolToVisible}}">
@@ -11319,7 +11399,9 @@
                         <Grid>
                             <TextBlock Text="Pick a layer on the stage or in the list to change it." Style="{StaticResource Muted}"
                                        Visibility="{Binding HasSelection, Converter={StaticResource InverseBoolToVisible}}" />
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisible}}">
+                            <!-- The scrollbar lane is always kept. With Auto, wrapping rows (like Fit inside, Fill and crop, Stretch) could need the
+                                 scrollbar only while it shows, so it came and went forever and the whole window stopped taking clicks. -->
+                            <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisible}}">
                                 <StackPanel Margin="0,0,4,0">
                                     <DockPanel>
                                         <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="7" views:Tile.Color="{Binding LayerTint}" Margin="0,0,10,0">

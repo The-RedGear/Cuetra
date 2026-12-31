@@ -8,6 +8,10 @@ Not released yet.
 
 - Pages open faster: the last 12 pages you opened are kept ready, so clicking back to one is up to 10 times quicker, and it keeps your scroll place.
 - Mod pages with pictures, like the Spotify page, are quicker: album and playlist pictures load at the size they show and are kept, so lists that change no longer download every picture again.
+- Overlays now has just two pages, Canvas and Widgets. Your own HTML pages (once on Workspace) are listed on Canvas under Your own pages, and Open puts one on a canvas of its own in the canvas builder. Test and console is still on each page's card. Themes moved to a Themes tab on Widgets, and Chat, Alerts, Credits and Captions widgets pick their theme right on their card.
+- Canvas: fixed the editor freezing so nothing could be clicked, scrolled or deleted. It happened when a picked layer's settings were just tall enough to need a scrollbar.
+- Canvas: right-click a layer for Duplicate, Copy, Hide, Lock and Delete. The page menu has them too for the layer picked on the stage.
+- Canvas: the New canvas button on an empty Canvas page works again, and the list is read again each time you come back, so a new canvas always shows.
 - PNG Tuber: the page menu has Delete this avatar..., so an avatar can be deleted without digging through the Avatar panel.
 - Step settings: typing in a dropdown that already has a pick, like a Scene, now replaces the pick and shows only the names that match.
 - OBS steps: once a scene is picked, like in Source visibility, the Source list shows only what is in that scene.

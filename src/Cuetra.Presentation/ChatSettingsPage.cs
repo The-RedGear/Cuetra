@@ -415,7 +415,7 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
     public ObservableCollection<OverlayPreviewLine> OverlayPreview { get; } = new();
     public bool OverlayPreviewIsSample { get; private set; }
     /// <summary>Set when a theme dresses the chat overlay: this small preview has no themes.</summary>
-    public string? OverlayThemeNote => _s.Host.OverlayThemes.For("chat") is { } t ? $"In OBS chat wears the {t.Name} theme. See it on Overlays > Themes." : null;
+    public string? OverlayThemeNote => _s.Host.OverlayThemes.For("chat") is { } t ? $"In OBS chat wears the {t.Name} theme. Change it on Overlays > Widgets, under Themes." : null;
 
     static readonly (string Name, string Color, string Text, string Platform)[] SampleChat =
     {

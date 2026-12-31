@@ -365,7 +365,7 @@ public class OverlayThemesTests
     {
         var (session, shell, ui, d) = await PresentationTests.Open();
         using (d) await using (session)
-            await test(Assert.IsType<OverlayThemesPage>(shell.Find("Themes").Page), session, ui);
+            await test(shell.Canvases.Themes!, session, ui);
     }
 
     static void Pick(OverlayThemesPage page, string id) => page.Selected = page.Cards.Single(c => c.Id == id);

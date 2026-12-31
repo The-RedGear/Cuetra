@@ -63,7 +63,7 @@ public sealed class OverlayThemes
             || t.Id == Original || OverlayTheme.BuiltIns.Any(b => b.Id == t.Id));
         foreach (var (where, id) in _file.Overlays.Append(new("every overlay", _file.Theme)))
             if (id != Original && FindHere(id) is null)
-                _activity.Warn("overlays", $"Overlays/{FileName} asks for a theme called {id} on {where}, and there is none. The original look is used. Pick a theme on Overlays > Themes.");
+                _activity.Warn("overlays", $"Overlays/{FileName} asks for a theme called {id} on {where}, and there is none. The original look is used. Pick a theme on Overlays > Widgets, under Themes.");
     }
 
     // ------------------------------------------------------------------ themes

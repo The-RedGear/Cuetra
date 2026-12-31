@@ -113,7 +113,7 @@ Keys in the editor: V select, T text, U shape, Delete, Esc, Ctrl+Z and Ctrl+Y, C
 
 ## Where pages go
 
-Put files in `UserData/Overlays`. Every file there is served on this PC at the built-in alert address plus `/o/` (Overlays > Workspace, right-click a page and Copy the OBS address):
+Put files in `UserData/Overlays`. Every file there is served on this PC at the built-in alert address plus `/o/` (Overlays > Canvas, under Your own pages, Copy link):
 
 | File | Address |
 |---|---|
@@ -125,7 +125,7 @@ Use the port that address shows: it is 18764 unless that port was busy when Cuet
 
 ## Add to OBS
 
-The easiest way: connect OBS on Connections > OBS Studio, then press Add to OBS next to a browser source (PNG Tuber, Chat, Credits, a subathon timer, Captions, or any page on Overlays > Workspace). Pick the scene, keep or change the name, and Cuetra adds the Browser source at the right size with the right link.
+The easiest way: connect OBS on Connections > OBS Studio, then press Add to OBS next to a browser source (PNG Tuber, Chat, Credits, a subathon timer, Captions, or any of your own pages on Overlays > Canvas). Pick the scene, keep or change the name, and Cuetra adds the Browser source at the right size with the right link.
 
 After that you never have to copy links again. Every time Cuetra connects to OBS, and a few seconds after this PC's network changes, it looks through OBS for browser sources showing a Cuetra page, in any scene and under any name, and fixes any link that points at an old address or port. It knows its own links by Cuetra's port on this PC or a home network address, and by a mark on the sources it added, so a link you renamed or moved still counts. Links to other sites are never touched. Activity says what it changed.
 
@@ -135,7 +135,7 @@ It picks the address from where OBS is. OBS on this PC gets `127.0.0.1`. OBS on 
 
 ## OBS on another PC
 
-Only this PC can open browser sources until you turn on OBS on another PC (Overlays > Workspace under the list, the page menu, or Use it anywhere in the PNG Tuber widget). Then every browser source, built in or your own, works from any PC on your home network, and every Copy button gives this PC's network address, like `http://192.168.1.20:18764/pngtuber`, in place of `127.0.0.1`. Copy the links again after turning it on and paste them into OBS on the other PC. It stays on next time (`Connections/overlay-server.json`).
+Only this PC can open browser sources until you turn on OBS on another PC (Overlays > Canvas, page menu, Your own pages: add, test, console..., or Use it anywhere in the PNG Tuber widget). Then every browser source, built in or your own, works from any PC on your home network, and every Copy button gives this PC's network address, like `http://192.168.1.20:18764/pngtuber`, in place of `127.0.0.1`. Copy the links again after turning it on and paste them into OBS on the other PC. It stays on next time (`Connections/overlay-server.json`).
 
 Windows Firewall can still turn the other PC away, most often because this PC's network is set to Public. Cuetra checks: when Windows blocks it, an amber note shows under the switch with a Let other PCs in button. Click it and say yes when Windows asks: Cuetra adds one firewall rule for its browser sources, for PCs on your own network only. To test from the other PC, open the copied link in its web browser first.
 
@@ -145,7 +145,9 @@ Cuetra writes `example.html` the first time it makes the folder. It shows every 
 
 ## Test pages in the workspace
 
-Overlays > Workspace lists every page in `UserData/Overlays` (pages in subfolders are grouped by their top folder). Open adds a page or a whole folder from anywhere on this PC, and New makes a blank page or an event viewer. Pick a page and it runs in the preview at your canvas size, over a checkerboard so see-through parts show. The address under the page name is the one to paste into an OBS Browser Source: Copy address puts it on the clipboard. Pop out opens that HTML page in its own window, so you can put it on another screen; tests and the console stay on the Workspace page, and closing the window brings the preview back. Reload on save reloads it when a file in its folder changes.
+Overlays has two pages, Canvas and Widgets, and the canvas builder is where overlays are made. Your own pages are listed on Canvas under Your own pages. Open puts a page on a canvas of its own, as a project folder layer that fills it, so you can add layers around it and use the canvas link in OBS; opening it again goes back to that canvas. Copy link and Add to OBS still give the page on its own. Test and console opens the page view below, inside Canvas (also from the Canvas page menu, Your own pages: add, test, console..., which works with no pages yet).
+
+That view lists every page in `UserData/Overlays` (pages in subfolders are grouped by their top folder). Open adds a page or a whole folder from anywhere on this PC, and New makes a blank page or an event viewer. Pick a page and it runs in the preview at your canvas size, over a checkerboard so see-through parts show. The address under the page name is the one to paste into an OBS Browser Source: Copy address puts it on the clipboard. Pop out opens that HTML page in its own window, so you can put it on another screen; tests and the console stay on the Workspace page, and closing the window brings the preview back. Reload on save reloads it when a file in its folder changes.
 
 - Test buttons send a follow, sub, resub, gift bomb, cheer, raid, chat or redeem, with the user, amount and message you type. Nothing reaches chat, OBS or real overlays.
 - Also run my recipes runs the recipes that react to the test, simulated. What they send with Send to overlay or WebSocket broadcast reaches the preview only.
@@ -261,7 +263,10 @@ Weights change the odds, not the slice sizes: every entry gets the same slice, a
 
 ## Themes
 
-Overlays > Themes changes how chat, alerts, timers, the leaderboard, the goal bar, captions and credits look. A bar color you picked for a goal stays that color. Pick a theme to see it in the preview, then press Use on all overlays. Overlays already open in OBS change by themselves, and their addresses stay the same. Under One overlay at a time you can give an overlay a theme of its own, or its original look.
+Chat, Alerts, Credits, Captions and the other widgets for Cuetra's own overlays have a Theme pick on their card on Widgets. It is the same choice as the overlay's row on the Themes tab.
+
+
+The Themes tab on Overlays > Widgets changes how chat, alerts, timers, the leaderboard, the goal bar, captions and credits look. A bar color you picked for a goal stays that color. Pick a theme to see it in the preview, then press Use on all overlays. Overlays already open in OBS change by themselves, and their addresses stay the same. Under One overlay at a time you can give an overlay a theme of its own, or its original look.
 
 Change the colors, font, corners or how solid the box is, then press Save as my theme. If a color would be hard to read, Cuetra adjusts the text or the box and says so. A size, color, font or alignment in an overlay's address still counts. Your themes and choices are in `UserData/Overlays/_themes.json`, so they are in every backup.
 

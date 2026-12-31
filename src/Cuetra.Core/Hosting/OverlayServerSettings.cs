@@ -21,7 +21,7 @@ public sealed class OverlayServerSettings
         try { s = AtomicFile.ReadJson<OverlayServerSettings>(path); }
         catch (Exception e) when (e is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
         {
-            activity.Warn("overlay", $"Connections/{FileName} could not be read ({e.Message}). Browser sources work on this PC only until you turn Other PCs on again on Overlays > Workspace.");
+            activity.Warn("overlay", $"Connections/{FileName} could not be read ({e.Message}). Browser sources work on this PC only until you turn Other PCs on again in the Canvas page menu, Your own pages.");
         }
         if (s?.OtherPcs != true) return;
         if (overlay.SetOtherPcs(true) is { } problem) activity.Error("overlay", problem + " Browser sources work on this PC only.");
