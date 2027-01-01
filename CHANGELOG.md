@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.51
 
-Not released yet.
+Released 1 January 2027.
 
 - A new Viewer Groups page. Broadcaster, Moderators, VIPs and Subscribers now work like your own groups: add anyone by hand (a friend who is not a mod on Twitch), take anyone out and they stay out even while Twitch still lists them, and give them rules. Each group shows its ways in with a switch and a count: Twitch's list, the badge on a chat line, you as broadcaster (Moderators), rules and by hand. The table says how each person is in the group, with filters for From Twitch, Badge, By rule, By hand and Kept out. Right-click someone to keep them in whatever Twitch says, let them back in, open their profile or add them to another group.
 - Group settings for every group but Everyone: icon and color, which platforms count, and whether people the rules added stay when they stop matching. Read from Twitch again reads your moderators and VIPs at once.
