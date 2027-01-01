@@ -2,6 +2,13 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.55
+
+Not released yet.
+
+- Recipes with states list them down the left of the Steps panel instead of in tabs. Each row has the full name and a line saying what it does: a card's chance and whether it is drawn, a case's values, a variant's rule, a cue's time, a goal's number, or when a stage moves on. Switch, hold and momentary recipes get an On and Off toggle instead. In a narrow window the list folds into a dropdown. Right-click a row to move it up or down.
+- A deck's pill reads "4 of 5" instead of "4 of 5 left", and a deck with every card drawn shows as full instead of "0 of 5", since the next draw shuffles them all back in.
+
 ## 0.1.0-alpha.54
 
 Released 1 January 2027.

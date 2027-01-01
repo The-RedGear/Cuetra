@@ -1629,9 +1629,10 @@
                                         </TextBox.InputBindings>
                                     </TextBox>
                                 </DockPanel>
-                                <!-- One tab per state for switch, cycle, hold and momentary recipes. Right-click a tab for more. -->
-                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" Height="32" Visibility="{Binding HasStates, Converter={StaticResource BoolToVisible}}">
-                                    <Button DockPanel.Dock="Right" Command="{Binding TestState}" Padding="12,3" MinHeight="28" FontSize="12.5" Margin="8,0,0,0"
+                                <!-- Over the steps: Test, the gear of a variant, and for the on and off kinds a toggle between their two sides.
+                                     In a narrow window the list of states folds into the dropdown here. -->
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" MinHeight="32" Visibility="{Binding HasStates, Converter={StaticResource BoolToVisible}}">
+                                    <Button DockPanel.Dock="Right" Command="{Binding TestState}" Padding="12,3" MinHeight="28" FontSize="12.5" Margin="8,0,0,0" VerticalAlignment="Center"
                                             ToolTip="Runs this state's steps, simulated: nothing reaches chat or OBS and the saved state stays as it is">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,7,0" />
@@ -1642,34 +1643,90 @@
                                             AutomationProperties.Name="Variant settings" Visibility="{Binding IsVariantTab, Converter={StaticResource BoolToVisible}}">
                                         <TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" FontSize="12" />
                                     </Button>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding AddState}" Margin="4,0,0,0" ToolTip="Add a state"
-                                            Visibility="{Binding CanAddState, Converter={StaticResource BoolToVisible}}">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding AddState}" Margin="4,0,0,0" ToolTip="Add one"
+                                            AutomationProperties.Name="Add" Visibility="{Binding ShowAddBesidePicker, Converter={StaticResource BoolToVisible}}">
                                         <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" />
                                     </Button>
-                                    <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource PanelLineBrush}">
-                                        <ListBox Style="{StaticResource TabStripList}" ItemsSource="{Binding StateTabs}" SelectedIndex="{Binding StateTabIndex}"
-                                                 views:RowMenu.List="states" Margin="0,0,0,-1">
-                                            <!-- Tabs at their own widths; when many do not fit, the longest end in "..." instead of running off the edge. -->
-                                            <ListBox.ItemsPanel>
-                                                <ItemsPanelTemplate><views:ShrinkRow HorizontalAlignment="Left" /></ItemsPanelTemplate>
-                                            </ListBox.ItemsPanel>
+                                    <Grid>
+                                        <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding StateTabs}" SelectedItem="{Binding ShownStateTab}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                 views:RowMenu.List="states" Margin="0,0,0,-4" Visibility="{Binding HasOnOffToggle, Converter={StaticResource BoolToVisible}}">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
-                                                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"
-                                                               Background="Transparent" views:DoubleClick.Command="{Binding EditCommand}" />
+                                                    <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding}">
+                                                        <TextBlock Text="{Binding Title}" FontSize="12.5" />
+                                                        <TextBlock Text="{Binding Count}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                    </StackPanel>
                                                 </DataTemplate>
                                             </ListBox.ItemTemplate>
                                         </ListBox>
-                                    </Border>
+                                        <ComboBox ItemsSource="{Binding StateTabs}" SelectedItem="{Binding ShownStateTab}" MinHeight="32" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                                  AutomationProperties.Name="{Binding StateListTitle}" Visibility="{Binding ShowStatePicker, Converter={StaticResource BoolToVisible}}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Title}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </Grid>
                                 </DockPanel>
                                 <!-- The shown state's settings in a sentence, like when a stage moves on by itself. -->
                                 <TextBlock DockPanel.Dock="Top" Text="{Binding StateNote}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="2,0,0,6"
                                            Visibility="{Binding HasStateNote, Converter={StaticResource BoolToVisible}}" />
-                                <Grid>
-                                    <ListBox ItemsSource="{Binding Steps}" Style="{StaticResource StepList}" views:RowMenu.List="steps" views:DragRows.List="True"
+                                <Grid views:ReportWidth.On="True" views:ReportWidth.Width="{Binding StepsWidth, Mode=OneWayToSource}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <!-- The states, one row each: its name over what it does (a card's chance, a case's values, a variant's rule).
+                                         Right-click a row for more, double-click for its settings. -->
+                                    <Border Width="230" Margin="0,0,10,0" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource PanelLineBrush}" Padding="0,0,8,0"
+                                            Visibility="{Binding ShowStateList, Converter={StaticResource BoolToVisible}}">
+                                        <DockPanel>
+                                            <DockPanel DockPanel.Dock="Top" Margin="4,0,0,6">
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding AddState}" ToolTip="Add one"
+                                                        AutomationProperties.Name="Add" Visibility="{Binding CanAddState, Converter={StaticResource BoolToVisible}}">
+                                                    <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" />
+                                                </Button>
+                                                <TextBlock Text="{Binding StateListTitle}" Style="{StaticResource FieldHint}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding StateListTitle}" />
+                                            </DockPanel>
+                                            <ListBox Style="{StaticResource StateList}" ItemsSource="{Binding StateTabs}" SelectedItem="{Binding ShownStateTab}"
+                                                     views:RowMenu.List="states" AutomationProperties.Name="{Binding StateListTitle}">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Background="Transparent" views:DoubleClick.Command="{Binding EditCommand}">
+                                                            <DockPanel>
+                                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                                <TextBlock x:Name="Name" Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                            </DockPanel>
+                                                            <TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                                       Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisible}}" />
+                                                            <!-- A card's share of the draws. -->
+                                                            <Grid Height="3" Margin="0,5,0,0" IsHitTestVisible="False" Visibility="{Binding HasShare, Converter={StaticResource BoolToVisible}}">
+                                                                <Border CornerRadius="1.5" Background="{DynamicResource PanelLineBrush}" />
+                                                                <Border CornerRadius="1.5" Background="{DynamicResource AccentBrush}" RenderTransformOrigin="0,0.5">
+                                                                    <Border.RenderTransform><ScaleTransform ScaleX="{Binding Share, Mode=OneWay}" /></Border.RenderTransform>
+                                                                </Border>
+                                                            </Grid>
+                                                        </StackPanel>
+                                                        <DataTemplate.Triggers>
+                                                            <!-- A drawn card waits for the shuffle: dimmed until then. -->
+                                                            <DataTrigger Binding="{Binding Drawn}" Value="True">
+                                                                <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                                            </DataTrigger>
+                                                        </DataTemplate.Triggers>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </DockPanel>
+                                    </Border>
+                                    <ListBox Grid.Column="1" ItemsSource="{Binding Steps}" Style="{StaticResource StepList}" views:RowMenu.List="steps" views:DragRows.List="True"
                                              SelectedItem="{Binding FocusedStep}" SelectionMode="Extended" views:ScrollSelected.Enabled="True"
                                              Visibility="{Binding ShowList, Converter={StaticResource BoolToVisible}}" />
-                                    <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Background="{DynamicResource ContentBrush}"
+                                    <Border Grid.Column="1" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Background="{DynamicResource ContentBrush}"
                                             Visibility="{Binding ShowNodes, Converter={StaticResource BoolToVisible}}">
                                         <views:NodeCanvas Graph="{Binding Nodes}" />
                                     </Border>

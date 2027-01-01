@@ -26,7 +26,9 @@ public class RecipeStateEditorTests
 
             Assert.True(page.HasStates);
             Assert.False(page.CanAddState);
-            Assert.Equal(new[] { "Turning on  1", "Turning off  2" }, page.StateTabs.Select(t => t.Title));
+            Assert.Equal(new[] { ("Turning on", "1 step"), ("Turning off", "2 steps") }, page.StateTabs.Select(t => (t.Title, t.Count)));
+            Assert.True(page.HasOnOffToggle);
+            Assert.False(page.HasStateList);
             Assert.Single(page.Steps);
             Assert.Equal("Test on", page.TestStateText);
             page.StateTabIndex = 1;
@@ -185,7 +187,7 @@ public class RecipeStagesEditorTests
             var saved = session.Host.Runtime.Find("show")!;
             Assert.Equal(30, saved.States![0].AfterSeconds);
             Assert.Equal("Outro", saved.States[0].Then);
-            Assert.Equal("Moves on to Outro by itself after 30 seconds. Right-click the tab to change it.", page.StateNote);
+            Assert.Equal("Moves on to Outro by itself after 30 seconds. Right-click it in the list to change it.", page.StateNote);
 
             // The trigger only works in Game.
             var only = page.Triggers.Single().BuildMenu().Single(m => m.Header == "Only works in");
@@ -270,7 +272,7 @@ public class RecipeRouterEditorTests
             page.StateTabs[0].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
             var saved = session.Host.Runtime.Find("rewards")!;
             Assert.Equal("hydrate, drink water", saved.States![0].Match);
-            Assert.Equal("Runs when %rewardName% is hydrate or drink water. The first case that matches wins. Right-click the tab > Settings to change it.", page.StateNote);
+            Assert.Equal("Runs when %rewardName% is hydrate or drink water. The first case that matches wins. Right-click it in the list > Settings to change it.", page.StateNote);
             Assert.Empty(page.Triggers.Single().BuildMenu().Where(m => m.Header is "Does" or "Only works in"));
         }
     }
@@ -294,7 +296,8 @@ public class RecipeTimelineEditorTests
 
             ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = "Logo"; p.Ok.Execute(null); });
             page.AddState!.Execute(null);
-            Assert.Equal(new[] { "Cue 1 (0 s)", "Logo (5 s)" }, page.StateTabs.Select(t => t.Title));
+            Assert.Equal(new[] { ("Cue 1", "At the start"), ("Logo", "At 5 s") }, page.StateTabs.Select(t => (t.Title, t.Detail)));
+            Assert.Equal("Cues", page.StateListTitle);
 
             // Cue 1 moves to 12.5 s: it is now the second tab, and still shown.
             ui.Answers.Enqueue(dlg =>
@@ -308,7 +311,7 @@ public class RecipeTimelineEditorTests
                 s.Ok.Execute(null);
             });
             page.StateTabs[0].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
-            Assert.Equal(new[] { "Logo (5 s)", "Cue 1 (12.5 s)" }, page.StateTabs.Select(t => t.Title));
+            Assert.Equal(new[] { ("Logo", "At 5 s"), ("Cue 1", "At 12.5 s") }, page.StateTabs.Select(t => (t.Title, t.Detail)));
             Assert.Equal(1, page.StateTabIndex);
             Assert.StartsWith("Runs 12.5 s after the start, cue 2 of 2.", page.StateNote);
         }
@@ -317,6 +320,72 @@ public class RecipeTimelineEditorTests
 
 public class RecipeDeckEditorTests
 {
+    [Fact]
+    public async Task Drawn_cards_dim_in_the_list_and_a_fully_drawn_deck_counts_as_full_again()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var r = new Recipe { Id = "deck", Name = "Deck", Type = RecipeType.Deck, Draw = DeckDraw.Shuffle };
+            RecipeStates.Normalize(r);
+            session.Host.Store.Save(r);
+            session.Host.ReloadRecipes();
+            var page = new RecipesViewModel(session, ui);
+            page.Selected = page.Items.Single(x => x.Id == "deck");
+            Assert.Equal("Cards", page.StateListTitle);
+            Assert.True(page.HasStateList);
+            Assert.False(page.HasOnOffToggle);
+
+            Assert.True((await session.Host.Runtime.SetStateAsync("deck", RecipeStates.DrawCard)).Success);
+            Assert.Equal("1 of 2", page.Items.Single(x => x.Id == "deck").StateText);
+            Assert.Single(page.StateTabs, t => t.Drawn);
+            Assert.Contains(page.StateTabs, t => t.Detail == "50%, drawn");
+            Assert.Contains("cards are still in the deck", page.Items.Single(x => x.Id == "deck").StateTip);
+
+            // The last card drawn: the next draw shuffles them all back in, so the pill reads full, never "0 of 2".
+            Assert.True((await session.Host.Runtime.SetStateAsync("deck", RecipeStates.DrawCard)).Success);
+            Assert.Equal("2 of 2", page.Items.Single(x => x.Id == "deck").StateText);
+            Assert.DoesNotContain(page.StateTabs, t => t.Drawn);
+        }
+    }
+
+    [Fact]
+    public async Task A_router_lists_its_cases_with_their_values_and_folds_into_a_dropdown_when_narrow()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        using (d) await using (session)
+        {
+            var r = new Recipe
+            {
+                Id = "moves", Name = "Moves", Type = RecipeType.Router, RouteOn = "%ceWant%",
+                States = new() { new RecipeState { Name = "Anvil", Match = "anvil, drop" }, new RecipeState { Name = "Rest", Match = "*" } },
+            };
+            session.Host.Store.Save(r);
+            session.Host.ReloadRecipes();
+            var page = new RecipesViewModel(session, ui);
+            page.Selected = page.Items.Single(x => x.Id == "moves");
+            Assert.Equal("Cases on %ceWant%", page.StateListTitle);
+            Assert.Equal(new[] { ("Anvil", "anvil, drop"), ("Rest", "Anything else") }, page.StateTabs.Select(t => (t.Title, t.Detail)));
+            Assert.All(page.StateTabs, t => Assert.False(t.HasShare));
+            // The list and the dropdown pick by row, and a new set of rows after a change still shows the same one.
+            Assert.Same(page.StateTabs[0], page.ShownStateTab);
+            page.ShownStateTab = page.StateTabs[1];
+            Assert.Equal(1, page.StateTabIndex);
+            page.ShownStateTab = null;
+            Assert.Equal(1, page.StateTabIndex);
+            page.Selected = page.Items.Single(x => x.Id == "moves");
+            Assert.Equal("Rest", page.ShownStateTab?.Name);
+
+            page.StepsWidth = 900;
+            Assert.True(page.ShowStateList);
+            Assert.False(page.ShowStatePicker);
+            page.StepsWidth = RecipesViewModel.StateListMinWidth - 1;
+            Assert.False(page.ShowStateList);
+            Assert.True(page.ShowStatePicker);
+            Assert.True(page.ShowAddBesidePicker);
+        }
+    }
+
     [Fact]
     public async Task Card_weights_and_the_draw_setting_are_edited_and_the_pill_counts_cards_left()
     {
@@ -330,7 +399,9 @@ public class RecipeDeckEditorTests
             var page = new RecipesViewModel(session, ui);
             page.Selected = page.Items.Single(x => x.Id == "deck");
             Assert.Equal(new[] { "Card 1", "Card 2" }, page.StateTabs.Select(t => t.Title));
-            Assert.Equal("2 of 2 left", page.Items.Single(x => x.Id == "deck").StateText);
+            Assert.Equal("2 of 2", page.Items.Single(x => x.Id == "deck").StateText);
+            Assert.Equal(new[] { "50%, in the deck", "50%, in the deck" }, page.StateTabs.Select(t => t.Detail));
+            Assert.Equal(new[] { 0.5, 0.5 }, page.StateTabs.Select(t => t.Share));
 
             ui.Answers.Enqueue(dlg =>
             {
@@ -370,7 +441,7 @@ public class RecipeCounterEditorTests
             page.NewMenu().Single(m => m.Header == "Counter").Command!.Execute(null);
             var row = page.Items.Single(x => x.Name == "Deaths");
             page.Selected = row;
-            Assert.Equal(new[] { "Goal (10)" }, page.StateTabs.Select(t => t.Title));
+            Assert.Equal(new[] { ("Goal", "At 10") }, page.StateTabs.Select(t => (t.Title, t.Detail)));
             Assert.Equal("0 of 10", row.StateText);
 
             ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = "Twenty"; p.Ok.Execute(null); });
@@ -387,7 +458,7 @@ public class RecipeCounterEditorTests
                 s.Ok.Execute(null);
             });
             page.StateTabs[1].BuildMenu().Single(m => m.Header == "Settings...").Command!.Execute(null);
-            Assert.Equal("Twenty (every change)", page.StateTabs[1].Title);
+            Assert.Equal(("Twenty", "Every change"), (page.StateTabs[1].Title, page.StateTabs[1].Detail));
             Assert.StartsWith("Runs every time the count changes", page.StateNote);
 
             ui.Answers.Enqueue(dlg =>
@@ -431,9 +502,9 @@ public class RecipeVariantsEditorTests
             page.Selected = page.Items.Single(x => x.Id == "song");
             Assert.True(page.CanAddState);
             Assert.False(page.HasDoes);
-            Assert.Equal(new[] { "Base  2" }, page.StateTabs.Select(t => t.Title));
+            Assert.Equal(new[] { ("Base", "2 steps", "The steps every run uses") }, page.StateTabs.Select(t => (t.Title, t.Count, t.Detail)));
             // Base stays: no Delete, Move or Settings on its tab.
-            Assert.DoesNotContain(page.StateTabs[0].BuildMenu(), m => m.Header is "Delete" or "Settings..." or "Move right");
+            Assert.DoesNotContain(page.StateTabs[0].BuildMenu(), m => m.Header is "Delete" or "Settings..." or "Move down");
 
             Assert.False(page.IsVariantTab);
 
@@ -459,11 +530,12 @@ public class RecipeVariantsEditorTests
             page.AddState!.Execute(null);
             Assert.Equal(1, page.StateTabIndex);
             Assert.True(page.IsVariantTab);
-            Assert.Equal(new[] { "Base  2", "Daft Punk" }, page.StateTabs.Select(t => t.Title));
+            Assert.Equal(new[] { ("Base", "2 steps"), ("Daft Punk", "") }, page.StateTabs.Select(t => (t.Title, t.Count)));
+            Assert.StartsWith("When %rawInput% contains daft", page.StateTabs[1].Detail);
             var added = session.Host.Runtime.Find("song")!.States![1];
             Assert.Equal(("%rawInput%", "contains", "daft"), (added.Watch, added.How, added.Match));
             Assert.Contains("Used when %rawInput% contains daft", page.StateNote);
-            Assert.False(page.StateTabs[1].BuildMenu().Single(m => m.Header == "Move left").Command!.CanExecute(null));
+            Assert.False(page.StateTabs[1].BuildMenu().Single(m => m.Header == "Move up").Command!.CanExecute(null));
 
             // The variant tab lists the Base steps. Its editor opens on them and saves only what changed.
             Assert.Equal(2, page.Steps.Count);
@@ -483,7 +555,7 @@ public class RecipeVariantsEditorTests
             Assert.Equal("ROBOTS: %rawInput%", Assert.Single(Assert.Single(saved.States[1].Changes!).Value).Value);
             Assert.Equal(id, saved.States[1].Changes!.Keys.Single());
             Assert.Contains("changes 1 setting of", page.LastResult);
-            Assert.Equal("Daft Punk  1", page.StateTabs[1].Title);
+            Assert.Equal(("Daft Punk", "1 change"), (page.StateTabs[1].Title, page.StateTabs[1].Count));
 
             // The row shows the variant's value and what it changes; Base shows its own.
             Assert.Contains("ROBOTS", page.Steps[0].Summary);
@@ -520,7 +592,7 @@ public class RecipeVariantsEditorTests
             Assert.Single(session.Host.Runtime.Find("song")!.States!);
             Assert.Equal(0, page.StateTabIndex);
 
-            // And from the tab's right-click menu.
+            // And from the row's right-click menu.
             ui.Answers.Enqueue(dlg => { var v = (StateSettingsDialog)dlg; v.Name = "Two"; v.Ok.Execute(null); });
             page.AddState!.Execute(null);
             Assert.Equal(2, session.Host.Runtime.Find("song")!.States!.Count);

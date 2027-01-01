@@ -43,6 +43,8 @@ public sealed class RecipeRow : ObservableObject, IHasMenu
     public string StateText => _page.StateOf(Recipe) ?? "";
     public bool IsOn => (RecipeStates.IsOnOff(Recipe.Type) && StateText == RecipeStates.On) || (Recipe.Type == RecipeType.Timeline && StateText.Length > 0);
     public string StateTip => Recipe.Type == RecipeType.Timeline ? "Timeline running. Click to stop it before its next cue."
+        : Recipe.Type == RecipeType.Deck && Recipe.Draw == DeckDraw.Shuffle
+        ? $"Deck recipe: {StateText} cards are still in the deck. When none are left it shuffles every card back in. Click to draw a card: its steps run for real."
         : RecipeStates.IsOnOff(Recipe.Type)
         ? $"{RecipeStates.Title(Recipe.Type)} recipe, {StateText.ToLowerInvariant()}. Click to turn it {(IsOn ? "off" : "on")}: its steps run for real."
         : $"{RecipeStates.Title(Recipe.Type)} recipe, now {StateText}. Click to go to the next {RecipesViewModel.StateWord(Recipe.Type)}: its steps run for real.";
@@ -597,7 +599,7 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
                 RecipeType.Cycle => $"Added {made.Name}. It starts turned off. Give each state its steps, add more with +, then add a trigger: each use goes to the next state.",
                 RecipeType.Counter => $"Added {made.Name}. It starts turned off. It counts up by 1 for each trigger (Edit recipe to count by something else, like %bits%). Give the Goal tab its steps, add more goals with +, then add a trigger.",
                 RecipeType.Deck => $"Added {made.Name}. It starts turned off. Add cards with +, give each its steps, then add a trigger: each use draws one, with no repeats until all are drawn (Edit recipe to change that).",
-                RecipeType.Timeline => $"Added {made.Name}. It starts turned off. Add cues with +, give each its steps and its time (right-click the tab > Settings), then add a start trigger. A trigger set to Stop ends it early. Long timelines are best on a queue of their own.",
+                RecipeType.Timeline => $"Added {made.Name}. It starts turned off. Add cues with +, give each its steps and its time (right-click a cue > Settings), then add a start trigger. A trigger set to Stop ends it early. Long timelines are best on a queue of their own.",
                 RecipeType.Router => $"Added {made.Name}. It starts turned off. It routes on %input0%, the word after a command: change that in Edit recipe. Name each case after a value it runs for, add more with +, and add a trigger.",
                 RecipeType.Variants => $"Added {made.Name}. It starts turned off. Put the steps on Base. Add a variant with +: pick the variable it looks at (like %artist%) and the values it is used for. Then open a step on that tab and change a setting: only that variant uses it.",
                 RecipeType.Stages => $"Added {made.Name}. It starts turned off. Give each stage its steps, add more with +, then add triggers: right-click one to pick where it goes and which stages it works in. Right-click a stage tab to make it move on by itself.",

@@ -3,31 +3,66 @@ using Cuetra.Core.Recipes;
 
 namespace Cuetra.Presentation;
 
-/// <summary>A tab over the Steps list of a switch, cycle, hold or momentary recipe: one per state.</summary>
+/// <summary>
+/// A row in the list of states beside the Steps list (or one side of the On and Off toggle): its name,
+/// a line saying what it does for this type of recipe, and how many steps or changes it has.
+/// </summary>
 public sealed class StateTab : IHasMenu
 {
     readonly RecipesViewModel _page;
 
-    public StateTab(RecipesViewModel page, Recipe recipe, int index)
+    public StateTab(RecipesViewModel page, Recipe recipe, int index, IReadOnlyCollection<string>? drawn = null)
     {
         _page = page;
         Index = index;
-        var state = recipe.States![index];
+        var states = recipe.States!;
+        var state = states[index];
         Name = state.Name;
-        var count = recipe.Type == RecipeType.Variants && index > 0 ? RecipeVariants.Count(state) : state.Steps.Count;
-        var label = RecipeStates.IsOnOff(recipe.Type) ? (index == 0 ? "Turning on" : "Turning off")
-            : recipe.Type == RecipeType.Timeline ? $"{state.Name} ({RecipesViewModel.CueTime(state.At ?? 0).Replace("right", "0 s")})"
-            : recipe.Type == RecipeType.Counter ? $"{state.Name} ({(state.At is { } goal ? RecipeStates.Number(goal) : "every change")})"
-            : state.Name;
-        Title = count == 0 ? label : $"{label}  {count}";
+        Title = RecipeStates.IsOnOff(recipe.Type) ? (index == 0 ? "Turning on" : "Turning off") : state.Name;
+        var variant = recipe.Type == RecipeType.Variants && index > 0;
+        var count = variant ? RecipeVariants.Count(state) : state.Steps.Count;
+        Count = count == 0 ? "" : variant ? (count == 1 ? "1 change" : $"{count} changes") : (count == 1 ? "1 step" : $"{count} steps");
+        Detail = DetailOf(recipe, states, state, index, drawn);
+        if (recipe.Type == RecipeType.Deck)
+        {
+            Share = (double)(state.Weight ?? 1) / Math.Max(1, states.Sum(x => x.Weight ?? 1));
+            Drawn = drawn?.Contains(state.Name, StringComparer.OrdinalIgnoreCase) == true;
+        }
     }
+
+    static string DetailOf(Recipe r, List<RecipeState> states, RecipeState st, int index, IReadOnlyCollection<string>? drawn) => r.Type switch
+    {
+        RecipeType.Stages when st.AfterSeconds is { } after =>
+            $"Moves on to {(string.IsNullOrWhiteSpace(st.Then) ? states[(index + 1) % states.Count].Name : st.Then.Trim())} after {RecipesViewModel.ShortSeconds(after)}",
+        RecipeType.Stages => "Waits for a trigger",
+        RecipeType.Timeline => (st.At ?? 0) == 0 ? "At the start" : $"At {RecipesViewModel.CueTime(st.At ?? 0)}",
+        RecipeType.Counter => st.At is { } goal ? $"At {RecipeStates.Number(goal)}" : "Every change",
+        RecipeType.Deck => $"{100.0 * (st.Weight ?? 1) / Math.Max(1, states.Sum(x => x.Weight ?? 1)):0}%"
+            + (r.Draw != DeckDraw.Shuffle ? "" : drawn?.Contains(st.Name, StringComparer.OrdinalIgnoreCase) == true ? ", drawn" : ", in the deck"),
+        RecipeType.Router when (st.Match ?? "").Split(',').Any(x => x.Trim() == "*") => "Anything else",
+        RecipeType.Router => string.Join(", ", (string.IsNullOrWhiteSpace(st.Match) ? st.Name : st.Match).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
+        RecipeType.Variants when index == 0 => "The steps every run uses",
+        RecipeType.Variants => "When " + RecipeVariants.Rule(r, st),
+        _ => "",
+    };
 
     public int Index { get; }
     public string Name { get; }
+    /// <summary>The row's name: the state, or Turning on and Turning off for the on and off kinds.</summary>
     public string Title { get; }
-    /// <summary>Double-click: the tab's settings, where it has any.</summary>
+    /// <summary>What this state does, in a few words: a card's chance, a case's values, a variant's rule. Empty for none.</summary>
+    public string Detail { get; }
+    public bool HasDetail => Detail.Length > 0;
+    /// <summary>Its steps, or for a variant the settings it changes, like "3 steps". Empty when none.</summary>
+    public string Count { get; }
+    /// <summary>Decks: this card's share of the draws, 0 to 1, for the little bar. Negative for the other types.</summary>
+    public double Share { get; } = -1;
+    public bool HasShare => Share >= 0;
+    /// <summary>Shuffle decks: the card was drawn already and waits for the deck to shuffle.</summary>
+    public bool Drawn { get; }
+    /// <summary>Double-click: the row's settings, where it has any.</summary>
     public RelayCommand EditCommand => new(() => _page.OpenStateSettings(this));
-    public override string ToString() => Title;
+    public override string ToString() => Detail.Length > 0 ? $"{Title}, {Detail}" : Title;
     public IReadOnlyList<MenuEntry> BuildMenu() => _page.StateTabMenu(this);
 }
 
@@ -60,21 +95,21 @@ public sealed partial class RecipesViewModel
             return row.Recipe.Type switch
             {
                 RecipeType.Stages when st.AfterSeconds is { } after =>
-                    $"Moves on to {(string.IsNullOrWhiteSpace(st.Then) ? s[(_stateTab + 1) % s.Count].Name : st.Then.Trim())} by itself after {Seconds(after)}. Right-click the tab to change it.",
-                RecipeType.Stages => "Waits here for a trigger. Right-click the tab > Settings to make it move on by itself.",
-                RecipeType.Counter when st.At is { } goal => $"Runs when the count reaches {RecipeStates.Number(goal)}, going up. Right-click the tab > Settings to change the goal.",
-                RecipeType.Counter => "Runs every time the count changes, before any goal it reaches. Right-click the tab > Settings to give it a goal.",
-                RecipeType.Deck => $"Weight {st.Weight ?? 1}: comes up about {100.0 * (st.Weight ?? 1) / s.Sum(x => x.Weight ?? 1):0}% of the time{(row.Recipe.Draw == DeckDraw.Shuffle ? " while every card is still in the deck" : "")}. Right-click the tab > Settings to change it.",
-                RecipeType.Timeline => $"Runs {CueTime(st.At ?? 0)} after the start, cue {RecipeStates.CueOrder(row.Recipe).ToList().FindIndex(c => c.Index == _stateTab) + 1} of {s.Count}. Right-click the tab > Settings to change the time.",
+                    $"Moves on to {(string.IsNullOrWhiteSpace(st.Then) ? s[(_stateTab + 1) % s.Count].Name : st.Then.Trim())} by itself after {Seconds(after)}. Right-click it in the list to change it.",
+                RecipeType.Stages => "Waits here for a trigger. Right-click it in the list > Settings to make it move on by itself.",
+                RecipeType.Counter when st.At is { } goal => $"Runs when the count reaches {RecipeStates.Number(goal)}, going up. Right-click it in the list > Settings to change the goal.",
+                RecipeType.Counter => "Runs every time the count changes, before any goal it reaches. Right-click it in the list > Settings to give it a goal.",
+                RecipeType.Deck => $"Weight {st.Weight ?? 1}: comes up about {100.0 * (st.Weight ?? 1) / s.Sum(x => x.Weight ?? 1):0}% of the time{(row.Recipe.Draw == DeckDraw.Shuffle ? " while every card is still in the deck" : "")}. Right-click it in the list > Settings to change it.",
+                RecipeType.Timeline => $"Runs {CueTime(st.At ?? 0)} after the start, cue {RecipeStates.CueOrder(row.Recipe).ToList().FindIndex(c => c.Index == _stateTab) + 1} of {s.Count}. Right-click it in the list > Settings to change the time.",
                 RecipeType.Variants when _stateTab == 0 =>
                     "The steps every run uses. A variant changes some of their settings when its rule matches. Add one with +.",
                 RecipeType.Variants =>
                     $"Used when {RecipeVariants.Rule(row.Recipe, st)}. Open a step here to change its settings for this variant only ({Plural(RecipeVariants.Count(st), "setting")} changed so far). " +
-                    "The gear or a double-click on the tab changes the rule or deletes the variant. Adding, moving or deleting steps changes Base, for every variant.",
+                    "The gear or a double-click on it in the list changes the rule or deletes the variant. Adding, moving or deleting steps changes Base, for every variant.",
                 RecipeType.Router when (st.Match ?? "").Split(',').Any(x => x.Trim() == "*") =>
                     $"Runs for anything no case before it takes. Route on: {row.Recipe.RouteOn}. Edit recipe to change it.",
                 RecipeType.Router =>
-                    $"Runs when {row.Recipe.RouteOn} is {string.Join(" or ", (string.IsNullOrWhiteSpace(st.Match) ? st.Name : st.Match).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))}. The first case that matches wins. Right-click the tab > Settings to change it.",
+                    $"Runs when {row.Recipe.RouteOn} is {string.Join(" or ", (string.IsNullOrWhiteSpace(st.Match) ? st.Name : st.Match).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))}. The first case that matches wins. Right-click it in the list > Settings to change it.",
                 _ => "",
             };
         }
@@ -87,6 +122,20 @@ public sealed partial class RecipesViewModel
         < 60 => $"{seconds:0.#} s",
         _ => $"{(int)seconds / 60}:{seconds % 60:00.#}",
     };
+
+    /// <summary>
+    /// Shuffle decks: the cards drawn since the last shuffle. Once every card is drawn the next draw
+    /// shuffles them all back in first, so the deck counts as full again rather than "0 of 3".
+    /// </summary>
+    internal IReadOnlyCollection<string> DrawnCards(Recipe r)
+    {
+        if (r.Type != RecipeType.Deck || r.Draw != DeckDraw.Shuffle || r.States is not { Count: > 0 } cards) return Array.Empty<string>();
+        var drawn = _s.Host.Runtime.StateBook.Drawn(r.Id).Where(n => cards.Any(c => c.Name.Equals(n, StringComparison.OrdinalIgnoreCase)))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return drawn.Count >= cards.Count ? Array.Empty<string>() : drawn;
+    }
+
+    internal static string ShortSeconds(int s) => s % 60 == 0 && s >= 60 ? $"{s / 60} min" : $"{s} s";
 
     static string Plural(int n, string word) => n == 1 ? $"1 {word}" : $"{n} {word}s";
 
@@ -121,7 +170,7 @@ public sealed partial class RecipesViewModel
         var name = variant.Name;
         if (Cuetra.Core.Recipes.Scripting.CodeSteps.UsesCodeEditor(step.Kind))
         {
-            LastResult = $"Code is the same in every variant. Open the Base tab to change it, or put a %variable% in the code and set it per variant.";
+            LastResult = $"Code is the same in every variant. Pick Base in the list to change it, or put a %variable% in the code and set it per variant.";
             return;
         }
         var shown = AsShown(step);
@@ -161,12 +210,20 @@ public sealed partial class RecipesViewModel
             if (value < 0 || value == _stateTab) return;
             _stateTab = value;
             Raise(nameof(StateTabIndex));
+            Raise(nameof(ShownStateTab));
             Raise(nameof(TestStateText));
             Raise(nameof(StateNote));
             Raise(nameof(HasStateNote));
             Raise(nameof(IsVariantTab));
             RefreshSteps();
         }
+    }
+
+    /// <summary>The shown state's row. The list, the toggle and the dropdown pick by row: a picked position is lost when the rows are rebuilt.</summary>
+    public StateTab? ShownStateTab
+    {
+        get => StateTabs.ElementAtOrDefault(_stateTab);
+        set { if (value is not null && StateTabs.IndexOf(value) is var i and >= 0) StateTabIndex = i; }
     }
 
     public string TestStateText => Selected is { } r && RecipeStates.HasStates(r.Recipe) && r.Recipe.States is { } s && _stateTab < s.Count
@@ -184,6 +241,8 @@ public sealed partial class RecipesViewModel
         _s.Host.Runtime.StateBook.Changed += id => _ui.Post(() =>
         {
             foreach (var row in Items.Where(r => string.Equals(r.Id, id, StringComparison.OrdinalIgnoreCase))) row.RaiseState();
+            // A deck's rows say which cards are drawn, so they follow a draw.
+            if (_selected is { Recipe.Type: RecipeType.Deck } shown && string.Equals(shown.Id, id, StringComparison.OrdinalIgnoreCase)) ShowStates();
         });
     }
 
@@ -204,19 +263,74 @@ public sealed partial class RecipesViewModel
             RecipeStates.Normalize(row.Recipe);
             if (!string.Equals(_stateTabFor, row.Id, StringComparison.OrdinalIgnoreCase)) _stateTab = 0;
             _stateTab = Math.Clamp(_stateTab, 0, row.Recipe.States!.Count - 1);
-            for (var i = 0; i < row.Recipe.States!.Count; i++) StateTabs.Add(new StateTab(this, row.Recipe, i));
+            var drawn = DrawnCards(row.Recipe);
+            for (var i = 0; i < row.Recipe.States!.Count; i++) StateTabs.Add(new StateTab(this, row.Recipe, i, drawn));
         }
         else _stateTab = 0;
         _stateTabFor = _selected?.Id;
         Raise(nameof(HasStates));
+        Raise(nameof(HasStateList));
+        Raise(nameof(HasOnOffToggle));
+        Raise(nameof(ShowStateList));
+        Raise(nameof(ShowStatePicker));
+        Raise(nameof(ShowAddBesidePicker));
+        Raise(nameof(StateListTitle));
         Raise(nameof(HasDoes));
         Raise(nameof(CanAddState));
         Raise(nameof(StateTabIndex));
+        Raise(nameof(ShownStateTab));
         Raise(nameof(TestStateText));
         Raise(nameof(StateNote));
         Raise(nameof(HasStateNote));
         Raise(nameof(IsVariantTab));
     }
+
+    /// <summary>Every type but the on and off kinds lists its states beside the Steps list.</summary>
+    public bool HasStateList => Selected is { } r && RecipeStates.HasStates(r.Recipe) && !RecipeStates.IsOnOff(r.Recipe.Type);
+
+    /// <summary>Switch, hold and momentary: two sides only, so a toggle above the steps instead of a list.</summary>
+    public bool HasOnOffToggle => Selected is { } r && RecipeStates.HasStates(r.Recipe) && RecipeStates.IsOnOff(r.Recipe.Type);
+
+    /// <summary>Below this width the list of states folds into a dropdown above the steps.</summary>
+    public const double StateListMinWidth = 620;
+    double _stepsWidth;
+
+    /// <summary>How wide the Steps panel is now. The view sets it as the window changes size.</summary>
+    public double StepsWidth
+    {
+        get => _stepsWidth;
+        set
+        {
+            if (Math.Abs(value - _stepsWidth) < 0.5) return;
+            var was = StateListNarrow;
+            _stepsWidth = value;
+            if (was == StateListNarrow) return;
+            Raise(nameof(ShowStateList));
+            Raise(nameof(ShowStatePicker));
+            Raise(nameof(ShowAddBesidePicker));
+        }
+    }
+
+    /// <summary>A narrow window: + sits beside the dropdown, since the list and its own + are folded away.</summary>
+    public bool ShowAddBesidePicker => CanAddState && ShowStatePicker;
+
+    bool StateListNarrow => _stepsWidth > 0 && _stepsWidth < StateListMinWidth;
+    /// <summary>The list of states shows beside the steps.</summary>
+    public bool ShowStateList => HasStateList && !StateListNarrow;
+    /// <summary>A narrow window: the states are a dropdown above the steps instead.</summary>
+    public bool ShowStatePicker => HasStateList && StateListNarrow;
+
+    /// <summary>The line over the list of states: what they are for this type.</summary>
+    public string StateListTitle => Selected?.Recipe is not { } r || !RecipeStates.HasStates(r) ? "" : r.Type switch
+    {
+        RecipeType.Deck => "Cards",
+        RecipeType.Router => string.IsNullOrWhiteSpace(r.RouteOn) ? "Cases" : $"Cases on {r.RouteOn.Trim()}",
+        RecipeType.Variants => "Variants",
+        RecipeType.Timeline => "Cues",
+        RecipeType.Counter => "Goals",
+        RecipeType.Stages => "Stages",
+        _ => "States",
+    };
 
     /// <summary>Variants: a variant tab is shown, so the gear for its settings shows.</summary>
     public bool IsVariantTab => ShownVariant is not null;
@@ -265,8 +379,8 @@ public sealed partial class RecipesViewModel
             list.AddRange(new[]
             {
                 MenuEntry.Do("Settings...", () => EditState(tab), Glyphs.Edit),
-                MenuEntry.Do("Move left", () => MoveState(tab, -1), "", tab.Index > 1),
-                MenuEntry.Do("Move right", () => MoveState(tab, +1), "", tab.Index < count - 1),
+                MenuEntry.Do("Move up", () => MoveState(tab, -1), "", tab.Index > 1),
+                MenuEntry.Do("Move down", () => MoveState(tab, +1), "", tab.Index < count - 1),
                 MenuEntry.Do("Delete", () => DeleteState(tab), Glyphs.Delete),
             });
             return list;
@@ -276,8 +390,8 @@ public sealed partial class RecipesViewModel
             MenuEntry.Separator,
             MenuEntry.Do("Add " + word, AddOrderedState, Glyphs.Add),
             row.Recipe.Type == RecipeType.Cycle ? MenuEntry.Do("Rename...", () => RenameState(tab), Glyphs.Edit) : MenuEntry.Do("Settings...", () => EditState(tab), Glyphs.Edit),
-            MenuEntry.Do("Move left", () => MoveState(tab, -1), "", tab.Index > 0),
-            MenuEntry.Do("Move right", () => MoveState(tab, +1), "", tab.Index < count - 1),
+            MenuEntry.Do("Move up", () => MoveState(tab, -1), "", tab.Index > 0),
+            MenuEntry.Do("Move down", () => MoveState(tab, +1), "", tab.Index < count - 1),
             MenuEntry.Do("Delete", () => DeleteState(tab), Glyphs.Delete, count > RecipeStates.MinStates(row.Recipe.Type)),
         });
         return list;
@@ -309,15 +423,15 @@ public sealed partial class RecipesViewModel
         ChangeSelected(r => r.States!.Add(new RecipeState { Name = dialog.Text.Trim(), At = cueAt }));
         _stateTab = at;
         LastResult = row.Recipe.Type == RecipeType.Counter
-            ? $"Added the goal {dialog.Text.Trim()} at {RecipeStates.Number(cueAt ?? 0)}. Give it steps; right-click the tab > Settings to change the number."
+            ? $"Added the goal {dialog.Text.Trim()} at {RecipeStates.Number(cueAt ?? 0)}. Give it steps; right-click it in the list > Settings to change the number."
             : row.Recipe.Type == RecipeType.Deck
-            ? $"Added the card {dialog.Text.Trim()}. Give it steps; right-click the tab > Settings to make it come up more often."
+            ? $"Added the card {dialog.Text.Trim()}. Give it steps; right-click it in the list > Settings to make it come up more often."
             : row.Recipe.Type == RecipeType.Timeline
-            ? $"Added the cue {dialog.Text.Trim()} at {cueAt:0.#} seconds. Give it steps; right-click the tab > Settings to change its time."
+            ? $"Added the cue {dialog.Text.Trim()} at {cueAt:0.#} seconds. Give it steps; right-click it in the list > Settings to change its time."
             : row.Recipe.Type == RecipeType.Variants
-            ? $"Added the variant {dialog.Text.Trim()}. It is used when {row.Recipe.RouteOn} is {dialog.Text.Trim()} (right-click the tab > Settings for other values). Open a step on this tab and change a setting: only this variant uses it."
+            ? $"Added the variant {dialog.Text.Trim()}. It is used when {row.Recipe.RouteOn} is {dialog.Text.Trim()} (right-click it in the list > Settings for other values). Open a step while it is picked and change a setting: only this variant uses it."
             : row.Recipe.Type == RecipeType.Router
-            ? $"Added the case {dialog.Text.Trim()}. Give it steps. It runs when {row.Recipe.RouteOn} is {dialog.Text.Trim()}: right-click the tab > Settings for other values."
+            ? $"Added the case {dialog.Text.Trim()}. Give it steps. It runs when {row.Recipe.RouteOn} is {dialog.Text.Trim()}: right-click it in the list > Settings for other values."
             : $"Added the {word} {dialog.Text.Trim()}. Give it steps, and a trigger set to Go to {dialog.Text.Trim()} if you want one.";
     }
 
@@ -365,7 +479,7 @@ public sealed partial class RecipesViewModel
         ChangeSelected(r => r.States!.Add(new RecipeState { Name = dialog.Name, Watch = dialog.WatchValue, How = dialog.HowValue, Match = dialog.MatchValue }));
         _stateTab = at;
         var added = _s.Host.Runtime.Find(row.Id)?.States is { } now && at < now.Count ? now[at] : null;
-        LastResult = $"Added the variant {dialog.Name}. It is used when {(added is null ? "its rule matches" : RecipeVariants.Rule(row.Recipe, added))}. Open a step on this tab and change a setting: only this variant uses it.";
+        LastResult = $"Added the variant {dialog.Name}. It is used when {(added is null ? "its rule matches" : RecipeVariants.Rule(row.Recipe, added))}. Open a step while it is picked and change a setting: only this variant uses it.";
     }
 
     static string StateNameFree(List<RecipeState> states, string word)
@@ -484,7 +598,7 @@ public sealed partial class RecipesViewModel
             ? $"{RecipeStates.Number(_s.Host.Runtime.StateBook.Count(r.Id))} of {RecipeStates.Number(next.At!.Value)}"
             : RecipeStates.Number(_s.Host.Runtime.StateBook.Count(r.Id)),
         RecipeType.Deck when r.Draw == DeckDraw.Shuffle && r.States is { Count: > 0 } cards =>
-            $"{cards.Count - _s.Host.Runtime.StateBook.Drawn(r.Id).Count(n => cards.Any(c => c.Name.Equals(n, StringComparison.OrdinalIgnoreCase)))} of {cards.Count} left",
+            $"{cards.Count - DrawnCards(r).Count} of {cards.Count}",
         RecipeType.Deck => _s.Host.Runtime.StateBook.Saved(r.Id) is { } last ? "Drew " + last : "Not drawn yet",
         _ when RecipeStates.RemembersState(r.Type) => _s.Host.Runtime.StateBook.NameOf(r) ?? "Not started",
         _ => null,

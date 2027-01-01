@@ -691,6 +691,44 @@
         </Setter>
     </Style>
 
+    <!-- The states of a recipe beside its Steps list: one row each, name over a short line. The chosen row's pill glides. -->
+    <Style x:Key="StateList" TargetType="ListBox">
+        <Setter Property="views:Glide.Scope" Value="True" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="ItemContainerStyle">
+            <Setter.Value>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                    <Setter Property="Cursor" Value="Hand" />
+                    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingInset}" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Grid Margin="0,0,0,2">
+                                    <Border CornerRadius="6" Background="{DynamicResource HoverOverlayBrush}" Opacity="0" IsHitTestVisible="False"
+                                            views:Motion.Show="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
+                                    <Border x:Name="Pill" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="6" Background="{DynamicResource AccentSoftBrush}"
+                                            Visibility="Collapsed" IsHitTestVisible="False" views:Glide.Key="state" />
+                                    <Border Padding="10,6" Background="Transparent">
+                                        <ContentPresenter />
+                                    </Border>
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- ============ Scroll bars: thin, no arrows ============ -->
     <Style x:Key="ScrollPage" TargetType="RepeatButton">
         <Setter Property="Focusable" Value="False" />
