@@ -14,11 +14,16 @@ public sealed class StateSettingsDialog : DialogViewModel
     string _name, _after;
     int _then;
 
-    public StateSettingsDialog(Recipe recipe, int index)
+    /// <param name="fresh">Variants: a new variant to fill in, not yet in the recipe. Its index is then -1.</param>
+    public StateSettingsDialog(Recipe recipe, int index, RecipeState? fresh = null, IReadOnlyList<string>? watchChoices = null)
     {
         _recipe = recipe;
-        _index = index;
-        var state = recipe.States![index];
+        _index = fresh is null ? index : -1;
+        _isNew = fresh is not null;
+        var state = fresh ?? recipe.States![index];
+        _watch = state.Watch ?? "";
+        _how = Math.Max(0, RecipeVariants.Hows.ToList().IndexOf(RecipeVariants.HowOf(state.How) ?? RecipeVariants.Is));
+        WatchChoices = watchChoices ?? Array.Empty<string>();
         _name = state.Name;
         _after = state.AfterSeconds?.ToString(CultureInfo.InvariantCulture) ?? "";
         ThenChoices = new[] { "The next stage" }.Concat(recipe.States.Select(s => s.Name)).ToList();
@@ -50,16 +55,34 @@ public sealed class StateSettingsDialog : DialogViewModel
     public double? CueAt { get; private set; }
 
     string _match;
+    readonly bool _isNew;
+    string _watch;
+    int _how;
+
+    /// <summary>Variants: a variant, not Base. It looks at its own variable.</summary>
+    public bool IsVariant => _recipe.Type == RecipeType.Variants && _index != 0;
+    /// <summary>Variants: what the variant looks at, with %variables%, like %artist%.</summary>
+    public string Watch { get => _watch; set => Set(ref _watch, value ?? ""); }
+    /// <summary>Variables to pick from: what this recipe's triggers give, the usual ones, and yours.</summary>
+    public IReadOnlyList<string> WatchChoices { get; }
+    public IReadOnlyList<string> HowChoices => RecipeVariants.Hows;
+    public int HowIndex { get => _how; set => Set(ref _how, value); }
+    public string? WatchValue { get; private set; }
+    public string? HowValue { get; private set; }
+    public override string? OtherText => IsVariant && !_isNew ? "Delete variant" : null;
+    public override string OkText => _isNew ? "Add" : "Save";
 
     public bool IsCase => RecipeStates.PicksByValue(_recipe.Type) && !(_recipe.Type == RecipeType.Variants && _index == 0);
     /// <summary>Router and Variants: the values this case or variant is used for. Empty means its own name.</summary>
     public string Match { get => _match; set => Set(ref _match, value); }
-    public string MatchTitle => _recipe.Type == RecipeType.Variants ? "Used when the value is" : "Runs when the value is";
-    public string MatchHint => $"Separate values with commas. A range like 1-5 takes the numbers in it, and a * takes anything. Empty: {(_recipe.Type == RecipeType.Variants ? "used" : "runs")} when {_recipe.RouteOn} is this {Noun}'s name.";
+    public string MatchTitle => _recipe.Type == RecipeType.Variants ? "Values" : "Runs when the value is";
+    public string MatchHint => _recipe.Type == RecipeType.Variants
+        ? "Separate values with commas, like daft punk, justice. Capitals do not matter. With is, a range like 1-5 takes the numbers in it and a * takes anything. Empty: the variant's name. The first variant that matches wins."
+        : $"Separate values with commas. A range like 1-5 takes the numbers in it, and a * takes anything. Empty: runs when {_recipe.RouteOn} is this {Noun}'s name.";
     public string? MatchValue { get; private set; }
 
     public string Noun => RecipesViewModel.StateWord(_recipe.Type);
-    public override string Title => $"{char.ToUpperInvariant(Noun[0])}{Noun[1..]} settings";
+    public override string Title => _isNew ? $"Add {Noun}" : $"{char.ToUpperInvariant(Noun[0])}{Noun[1..]} settings";
     public string Name { get => _name; set => Set(ref _name, value); }
 
     public bool IsStage => _recipe.Type == RecipeType.Stages;
@@ -106,6 +129,13 @@ public sealed class StateSettingsDialog : DialogViewModel
                 return false;
             }
             WeightValue = w == 1 ? null : w;
+        }
+        if (IsVariant)
+        {
+            if (string.IsNullOrWhiteSpace(Watch)) { Error = "Look at: pick a variable, like %artist%, or type one."; return false; }
+            WatchValue = Watch.Trim();
+            HowValue = RecipeVariants.Hows[Math.Clamp(HowIndex, 0, RecipeVariants.Hows.Count - 1)];
+            if (HowValue == RecipeVariants.Is) HowValue = null;
         }
         if (IsCase) MatchValue = string.IsNullOrWhiteSpace(Match) ? null : string.Join(", ", Match.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         if (IsStage && MovesOn)

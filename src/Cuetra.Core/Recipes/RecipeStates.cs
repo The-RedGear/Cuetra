@@ -170,20 +170,25 @@ public static class RecipeStates
             s.Steps ??= new List<Step>();
             if (r.Type != RecipeType.Stages) { s.AfterSeconds = null; s.Then = null; }
             if (!PicksByValue(r.Type)) s.Match = null;
-            if (r.Type != RecipeType.Variants) s.Changes = null;
+            if (r.Type != RecipeType.Variants) { s.Changes = null; s.Watch = null; s.How = null; }
             if (r.Type is not (RecipeType.Timeline or RecipeType.Counter)) s.At = null;
             if (r.Type != RecipeType.Deck) s.Weight = null;
         }
         if (!RemembersState(r.Type)) foreach (var t in r.Triggers) t.OnlyIn = null;
         r.States = states;
         if (r.HoldSeconds < 1) r.HoldSeconds = 60;
-        if (PicksByValue(r.Type) && string.IsNullOrWhiteSpace(r.RouteOn)) r.RouteOn = "%input0%";
+        if (r.Type == RecipeType.Router && string.IsNullOrWhiteSpace(r.RouteOn)) r.RouteOn = "%input0%";
         if (r.Type == RecipeType.Variants)
         {
             // Base is always the first tab and holds the steps; it matches nothing and changes nothing.
             states[0].Name = RecipeVariants.Base;
             states[0].Match = null;
             states[0].Changes = null;
+            states[0].Watch = null;
+            states[0].How = null;
+            // Each variant says what it looks at. Older files kept one value on the recipe.
+            foreach (var v in states.Skip(1)) if (string.IsNullOrWhiteSpace(v.Watch)) v.Watch = RecipeVariants.WatchOf(r, v);
+            if (r.Type == RecipeType.Variants) r.RouteOn = null;
             RecipeVariants.FixRepeatedIds(r);
         }
         if (r.Type == RecipeType.Counter && string.IsNullOrWhiteSpace(r.CountBy)) r.CountBy = "1";
@@ -216,8 +221,11 @@ public static class RecipeStates
             foreach (var st in s.Where(x => x.At is < 0 or > MaxCueSeconds || x.At is double.NaN))
                 yield return $"{st.Name} runs at {st.At} seconds. Use 0 to {MaxCueSeconds:0} (one hour).";
         if (r.Type == RecipeType.Variants)
-            foreach (var st in s.Skip(1).Where(x => x.Steps.Count > 0))
-                yield return $"The variant {st.Name} has steps of its own. A variant only changes settings of the steps on Base: move these steps to Base, or delete them.";
+            foreach (var st in s.Skip(1))
+            {
+                if (st.Steps.Count > 0) yield return $"The variant {st.Name} has steps of its own. A variant only changes settings of the steps on Base: move these steps to Base, or delete them.";
+                if (RecipeVariants.HowOf(st.How) is null) yield return $"The variant {st.Name} compares with \"{st.How}\". Use one of: {string.Join(", ", RecipeVariants.Hows)}.";
+            }
         if (r.Type == RecipeType.Stages)
             foreach (var st in s)
             {

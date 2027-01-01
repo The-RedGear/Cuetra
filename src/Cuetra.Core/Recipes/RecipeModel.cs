@@ -168,6 +168,12 @@ public sealed class RecipeState
     /// uses instead of the Base tab's. Null on the Base tab and on every other type. See RecipeVariants.
     /// </summary>
     public Dictionary<string, Dictionary<string, string>>? Changes { get; set; }
+
+    /// <summary>Variants: what this variant looks at, with %variables%, like %artist% or %userName%.</summary>
+    public string? Watch { get; set; }
+
+    /// <summary>Variants: how the value is compared with Match: is (the default), is not, contains, starts with or ends with.</summary>
+    public string? How { get; set; }
 }
 
 /// <summary>

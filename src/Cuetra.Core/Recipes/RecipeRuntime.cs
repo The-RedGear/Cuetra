@@ -1353,24 +1353,23 @@ public sealed class RecipeRuntime : IAsyncDisposable
         }
         else
         {
-            value = string.IsNullOrWhiteSpace(recipe.RouteOn)
-                ? throw new StepException($"{recipe.Name} has nothing to look at. Edit recipe > Pick a variant by, like %artist%.")
-                : ctx.Render(recipe.RouteOn);
-            ctx.Vars["route"] = value;
-            pick = RecipeVariants.Pick(recipe, value);
+            (pick, value) = RecipeVariants.Pick(recipe, ctx.Render);
+            ctx.Vars["route"] = value ?? "";
         }
         ctx.Vars["variant"] = tabs[pick].Name;
         ctx.Vars["variantNumber"] = pick;
         var steps = tabs[0].Steps;
         if (pick == 0)
         {
-            Activity.Info("recipe", value is null ? $"{recipe.Name}: running Base." : $"{recipe.Name}: no variant takes \"{value}\", so Base runs as it is.", ctx.RunId, simulated: ctx.Simulated);
+            Activity.Info("recipe", does is { Length: > 0 } && !does.Equals(RecipeStates.Route, StringComparison.OrdinalIgnoreCase) ? $"{recipe.Name}: running Base."
+                : tabs.Count == 1 ? $"{recipe.Name}: no variants yet, so Base runs as it is."
+                : $"{recipe.Name}: no variant matched ({string.Join("; ", tabs.Skip(1).Select(t => $"{t.Name} looks at {RecipeVariants.WatchOf(recipe, t)}: \"{ctx.Render(RecipeVariants.WatchOf(recipe, t))}\""))}), so Base runs as it is.", ctx.RunId, simulated: ctx.Simulated);
             return steps;
         }
         var variant = tabs[pick];
         var changed = RecipeVariants.Apply(steps, variant, out var missing);
         var count = RecipeVariants.Count(variant) - missing.Sum(id => variant.Changes!.First(c => c.Key.Equals(id, StringComparison.OrdinalIgnoreCase)).Value.Count);
-        var why = value is null ? "" : $" \"{value}\" matches it.";
+        var why = value is null ? "" : $" {RecipeVariants.WatchOf(recipe, variant)} is \"{value}\".";
         Activity.Info("recipe", $"{recipe.Name}: variant {variant.Name}, {count} setting(s) changed.{why}", ctx.RunId, simulated: ctx.Simulated);
         if (missing.Count > 0)
             Activity.Warn("recipe", $"{recipe.Name}: variant {variant.Name} changes {missing.Count} step(s) that are no longer on Base, so those changes were skipped. Open the recipe and set them again on the step you want.", ctx.RunId, simulated: ctx.Simulated);

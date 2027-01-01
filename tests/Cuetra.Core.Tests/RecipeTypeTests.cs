@@ -364,7 +364,7 @@ public class RecipeVariantsTests
     /// <summary>A now-playing header: Base says it plainly, one artist gets its own words.</summary>
     static Recipe NowPlaying() => new()
     {
-        Id = "song", Name = "Now playing", Type = RecipeType.Variants, RouteOn = "%rawInput%",
+        Id = "song", Name = "Now playing", Type = RecipeType.Variants,
         Triggers = { Cmd("!song") },
         States = new()
         {
@@ -377,8 +377,8 @@ public class RecipeVariantsTests
                     new Step { Kind = "if", Args = { ["left"] = "1", ["op"] = "equals", ["right"] = "1" }, Then = new() { Say("inside plain", "deep") } },
                 },
             },
-            new() { Name = "Daft Punk", Match = "daft punk, justice", Changes = new() { ["head"] = new() { ["text"] = "ROBOTS: %rawInput% (%variant% %variantNumber%)" }, ["deep"] = new() { ["text"] = "inside robots" } } },
-            new() { Name = "Numbers", Match = "1-5", Changes = new() { ["head"] = new() { ["text"] = "number %route%" } } },
+            new() { Name = "Daft Punk", Watch = "%rawInput%", Match = "daft punk, justice", Changes = new() { ["head"] = new() { ["text"] = "ROBOTS: %rawInput% (%variant% %variantNumber%)" }, ["deep"] = new() { ["text"] = "inside robots" } } },
+            new() { Name = "Numbers", Watch = "%input0%", Match = "1-5", Changes = new() { ["head"] = new() { ["text"] = "number %route%" } } },
         },
     };
 
@@ -409,7 +409,7 @@ public class RecipeVariantsTests
         await using var host = await Start(d, chat, NowPlaying());
 
         Assert.Equal(new[] { "Now playing: Lofi Girl", "inside plain" }, await Type(host, chat, "!song Lofi Girl"));
-        Assert.True(Make.HasActivity(host.Activity, "no variant takes \"Lofi Girl\", so Base runs as it is"));
+        Assert.True(Make.HasActivity(host.Activity, "no variant matched (Daft Punk looks at %rawInput%: \"Lofi Girl\"; Numbers looks at %input0%: \"Lofi\"), so Base runs as it is"));
 
         // Matching ignores capitals; changes reach steps inside an If too.
         Assert.Equal(new[] { "ROBOTS: DAFT PUNK (Daft Punk 1)", "inside robots" }, await Type(host, chat, "!song DAFT PUNK"));
@@ -453,8 +453,15 @@ public class RecipeVariantsTests
         var only = Assert.Single(r.States!);
         Assert.Equal("Base", only.Name);
         Assert.Equal("hi", Assert.Single(only.Steps).Arg("text"));
-        Assert.Equal("%input0%", r.RouteOn);
         Assert.Empty(RecipeStates.Problems(r));
+
+        // An older file kept what to look at on the recipe: each variant takes it over.
+        var old = new Recipe { Name = "Old", Type = RecipeType.Variants, RouteOn = "%artist%", States = new() { new() { Name = "Base" }, new() { Name = "ABBA" } } };
+        RecipeStates.Normalize(old);
+        Assert.Equal("%artist%", old.States![1].Watch);
+        Assert.Null(old.RouteOn);
+        old.States[1].How = "sounds like";
+        Assert.Contains(RecipeStates.Problems(old), p => p.Contains("compares with \"sounds like\""));
 
         var bad = NowPlaying();
         bad.States![0].Name = "Start";
@@ -501,5 +508,42 @@ public class RecipeVariantsTests
         r.States[0].Steps.RemoveAt(1);
         Assert.Equal(1, RecipeVariants.DropMissing(r));
         Assert.Equal(new[] { "head" }, r.States[1].Changes!.Keys);
+    }
+
+    [Fact]
+    public async Task Each_variant_looks_at_its_own_variable_and_compares_its_own_way()
+    {
+        using var d = new TempUserData();
+        var chat = new FakeConnection();
+        var r = new Recipe
+        {
+            Id = "hi", Name = "Hello", Type = RecipeType.Variants, Triggers = { Cmd("!hi") },
+            States = new()
+            {
+                new() { Name = "Base", Steps = { Say("hello", "say") } },
+                new() { Name = "Alice", Watch = "%userName%", Match = "alice", Changes = new() { ["say"] = new() { ["text"] = "hi boss" } } },
+                new() { Name = "Shouty", Watch = "%rawInput%", How = "contains", Match = "!!", Changes = new() { ["say"] = new() { ["text"] = "calm down" } } },
+                new() { Name = "Not pizza", Watch = "%input0%", How = "is not", Match = "pizza", Changes = new() { ["say"] = new() { ["text"] = "no pizza?" } } },
+            },
+        };
+        await using var host = await Start(d, chat, r);
+        // First Words greets each viewer's first message too; only this recipe's lines count here.
+        Assert.Equal(new[] { "hi boss" }, (await Type(host, chat, "!hi pizza")).Where(x => !x.Contains("welcome in")));
+        Assert.True(Make.HasActivity(host.Activity, "%userName% is \"alice\""));
+
+        var bob = await Task.Run(async () =>
+        {
+            int before;
+            lock (chat.Sent) before = chat.Sent.Count;
+            await host.Chat.IngestAsync(Make.Chat("bob", "!hi pizza wow!!"));
+            await host.Runtime.DrainAsync();
+            await host.Chat.IngestAsync(Make.Chat("bob", "!hi tacos"));
+            await host.Runtime.DrainAsync();
+            await host.Chat.IngestAsync(Make.Chat("bob", "!hi pizza"));
+            await host.Runtime.DrainAsync();
+            lock (chat.Sent) return chat.Sent.Skip(before).Select(s => s.Text).Where(x => !x.Contains("welcome in")).ToList();
+        });
+        Assert.Equal(new[] { "calm down", "no pizza?", "hello" }, bob);
+        Assert.Equal("%rawInput% contains !!", RecipeVariants.Rule(r, r.States![2]));
     }
 }

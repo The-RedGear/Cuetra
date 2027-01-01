@@ -2,6 +2,13 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.52
+
+Not released yet.
+
+- Variants recipes: each variant now has its own settings window. Press + to add one, or the gear (or double-click the tab) for the one shown. Pick any variable for it to look at, like %artist% or %userName%, how to compare (is, is not, contains, starts with, ends with) and its values. Different variants can look at different variables.
+- Variants recipes: Delete variant is now in the variant's settings window, as well as on the tab's right-click menu.
+
 ## 0.1.0-alpha.51
 
 Released 1 January 2027.

@@ -420,7 +420,7 @@ public class RecipeVariantsEditorTests
         {
             var r = new Recipe
             {
-                Id = "song", Name = "Now playing", Type = RecipeType.Variants, RouteOn = "%rawInput%",
+                Id = "song", Name = "Now playing", Type = RecipeType.Variants,
                 Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!song" } },
                 Steps = { Make.Step("chat.send", ("text", "Now playing: %rawInput%")), Make.Step("log", ("message", "shown")) },
             };
@@ -435,12 +435,34 @@ public class RecipeVariantsEditorTests
             // Base stays: no Delete, Move or Settings on its tab.
             Assert.DoesNotContain(page.StateTabs[0].BuildMenu(), m => m.Header is "Delete" or "Settings..." or "Move right");
 
-            // Add a variant; a name used already is refused.
-            ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = "base"; p.Ok.Execute(null); Assert.False(p.Accepted); p.Text = "Daft Punk"; p.Ok.Execute(null); });
+            Assert.False(page.IsVariantTab);
+
+            // + opens the variant's settings: name, any variable to look at, how to compare, values.
+            ui.Answers.Enqueue(dlg =>
+            {
+                var v = (StateSettingsDialog)dlg;
+                Assert.Equal("Add variant", v.Title);
+                Assert.True(v.IsVariant);
+                Assert.Null(v.OtherText); // nothing to delete yet
+                Assert.NotNull(v.Variables);
+                Assert.Contains("%rawInput%", v.WatchChoices);
+                Assert.Contains("%userName%", v.WatchChoices);
+                Assert.Equal("%input0%", v.Watch);
+                v.Name = "base"; v.Ok.Execute(null); Assert.False(v.Accepted);
+                v.Name = "Daft Punk"; v.Watch = " "; v.Ok.Execute(null); Assert.False(v.Accepted);
+                Assert.Contains("Look at", v.Error);
+                v.Watch = "%rawInput%";
+                v.HowIndex = RecipeVariants.Hows.ToList().IndexOf("contains");
+                v.Match = "daft";
+                v.Ok.Execute(null);
+            });
             page.AddState!.Execute(null);
             Assert.Equal(1, page.StateTabIndex);
+            Assert.True(page.IsVariantTab);
             Assert.Equal(new[] { "Base  2", "Daft Punk" }, page.StateTabs.Select(t => t.Title));
-            Assert.Contains("Used when %rawInput% is Daft Punk", page.StateNote);
+            var added = session.Host.Runtime.Find("song")!.States![1];
+            Assert.Equal(("%rawInput%", "contains", "daft"), (added.Watch, added.How, added.Match));
+            Assert.Contains("Used when %rawInput% contains daft", page.StateNote);
             Assert.False(page.StateTabs[1].BuildMenu().Single(m => m.Header == "Move left").Command!.CanExecute(null));
 
             // The variant tab lists the Base steps. Its editor opens on them and saves only what changed.
@@ -484,11 +506,32 @@ public class RecipeVariantsEditorTests
             Assert.NotNull(session.Host.Runtime.Find("song")!.States![1].Changes);
             page.ChangeSelected(x => x.States![0].Steps.RemoveAt(0));
             Assert.Null(session.Host.Runtime.Find("song")!.States![1].Changes);
+
+            // The gear opens the same settings, where the rule changes and Delete variant sits.
+            ui.Answers.Enqueue(dlg => { var v = (StateSettingsDialog)dlg; Assert.Equal("Delete variant", v.OtherText); v.HowIndex = 0; v.Match = "daft punk"; v.Ok.Execute(null); });
+            page.VariantSettings!.Execute(null);
+            Assert.Null(session.Host.Runtime.Find("song")!.States![1].How);
+            Assert.Contains("Used when %rawInput% is daft punk", page.StateNote);
+
+            // Delete variant in the settings window, after a confirm.
+            ui.Answers.Enqueue(dlg => ((StateSettingsDialog)dlg).Other.Execute(null));
+            ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
+            page.StateTabs[1].EditCommand.Execute(null);
+            Assert.Single(session.Host.Runtime.Find("song")!.States!);
+            Assert.Equal(0, page.StateTabIndex);
+
+            // And from the tab's right-click menu.
+            ui.Answers.Enqueue(dlg => { var v = (StateSettingsDialog)dlg; v.Name = "Two"; v.Ok.Execute(null); });
+            page.AddState!.Execute(null);
+            Assert.Equal(2, session.Host.Runtime.Find("song")!.States!.Count);
+            ui.Answers.Enqueue(dlg => dlg.Ok.Execute(null));
+            page.StateTabs[1].BuildMenu().Single(m => m.Header == "Delete").Command!.Execute(null);
+            Assert.Single(session.Host.Runtime.Find("song")!.States!);
         }
     }
 
     [Fact]
-    public async Task Edit_recipe_asks_what_picks_a_variant_and_will_not_lose_variant_changes()
+    public async Task Edit_recipe_has_no_recipe_wide_value_for_variants_and_will_not_lose_variant_changes()
     {
         var (session, _, ui, d) = await PresentationTests.Open();
         using (d) await using (session)
@@ -498,7 +541,7 @@ public class RecipeVariantsEditorTests
             var r = new Recipe
             {
                 Id = "v", Name = "V", Type = RecipeType.Variants,
-                States = new() { new() { Name = "Base", Steps = { head } }, new() { Name = "Loud", Changes = new() { ["head"] = new() { ["text"] = "HI" } } } },
+                States = new() { new() { Name = "Base", Steps = { head } }, new() { Name = "Loud", Watch = "%artist%", Changes = new() { ["head"] = new() { ["text"] = "HI" } } } },
             };
             RecipeStates.Normalize(r);
             session.Host.Store.Save(r);
@@ -509,23 +552,20 @@ public class RecipeVariantsEditorTests
             ui.Answers.Enqueue(dlg =>
             {
                 var e = (RecipeEditorDialog)dlg;
-                Assert.True(e.PicksByValue);
-                Assert.Equal("Pick a variant by", e.RouteOnTitle);
-                e.RouteOn = "";
-                e.Ok.Execute(null);
-                Assert.False(e.Accepted);
-                Assert.Contains("Pick a variant by", e.Error);
-                e.RouteOn = "%artist%";
+                // Each variant says what it looks at, so there is no Route on box.
+                Assert.False(e.PicksByValue);
                 // Turning it into a router would lose Loud's change, so it is refused.
                 e.TypeIndex = (int)RecipeType.Router;
+                Assert.True(e.PicksByValue);
                 e.Ok.Execute(null);
                 Assert.False(e.Accepted);
                 Assert.Contains("Back to Base", e.Error);
                 e.TypeIndex = (int)RecipeType.Variants;
                 e.Ok.Execute(null);
+                Assert.True(e.Accepted);
             });
             page.Edit.Execute(null);
-            Assert.Equal("%artist%", session.Host.Runtime.Find("v")!.RouteOn);
+            Assert.Equal("%artist%", session.Host.Runtime.Find("v")!.States![1].Watch);
         }
     }
 }

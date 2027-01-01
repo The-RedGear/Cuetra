@@ -25,6 +25,8 @@ public sealed class StateTab : IHasMenu
     public int Index { get; }
     public string Name { get; }
     public string Title { get; }
+    /// <summary>Double-click: the tab's settings, where it has any.</summary>
+    public RelayCommand EditCommand => new(() => _page.OpenStateSettings(this));
     public override string ToString() => Title;
     public IReadOnlyList<MenuEntry> BuildMenu() => _page.StateTabMenu(this);
 }
@@ -65,10 +67,10 @@ public sealed partial class RecipesViewModel
                 RecipeType.Deck => $"Weight {st.Weight ?? 1}: comes up about {100.0 * (st.Weight ?? 1) / s.Sum(x => x.Weight ?? 1):0}% of the time{(row.Recipe.Draw == DeckDraw.Shuffle ? " while every card is still in the deck" : "")}. Right-click the tab > Settings to change it.",
                 RecipeType.Timeline => $"Runs {CueTime(st.At ?? 0)} after the start, cue {RecipeStates.CueOrder(row.Recipe).ToList().FindIndex(c => c.Index == _stateTab) + 1} of {s.Count}. Right-click the tab > Settings to change the time.",
                 RecipeType.Variants when _stateTab == 0 =>
-                    $"The steps every run uses. A variant tab changes some of their settings when {row.Recipe.RouteOn} matches it. Add a variant with +.",
+                    "The steps every run uses. A variant changes some of their settings when its rule matches. Add one with +.",
                 RecipeType.Variants =>
-                    $"Used when {row.Recipe.RouteOn} is {string.Join(" or ", (string.IsNullOrWhiteSpace(st.Match) ? st.Name : st.Match).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))}. " +
-                    $"Open a step here to change its settings for this variant only ({Plural(RecipeVariants.Count(st), "setting")} changed so far). Adding, moving or deleting steps changes Base, for every variant.",
+                    $"Used when {RecipeVariants.Rule(row.Recipe, st)}. Open a step here to change its settings for this variant only ({Plural(RecipeVariants.Count(st), "setting")} changed so far). " +
+                    "The gear or a double-click on the tab changes the rule or deletes the variant. Adding, moving or deleting steps changes Base, for every variant.",
                 RecipeType.Router when (st.Match ?? "").Split(',').Any(x => x.Trim() == "*") =>
                     $"Runs for anything no case before it takes. Route on: {row.Recipe.RouteOn}. Edit recipe to change it.",
                 RecipeType.Router =>
@@ -162,6 +164,7 @@ public sealed partial class RecipesViewModel
             Raise(nameof(TestStateText));
             Raise(nameof(StateNote));
             Raise(nameof(HasStateNote));
+            Raise(nameof(IsVariantTab));
             RefreshSteps();
         }
     }
@@ -176,6 +179,7 @@ public sealed partial class RecipesViewModel
     void InitStates()
     {
         AddState = new RelayCommand(AddOrderedState);
+        VariantSettings = new RelayCommand(() => { if (StateTabs.ElementAtOrDefault(_stateTab) is { } tab) OpenStateSettings(tab); });
         TestState = new AsyncCommand(TestStateAsync, ex => _ui.Post(() => LastResult = ex.Message));
         _s.Host.Runtime.StateBook.Changed += id => _ui.Post(() =>
         {
@@ -211,6 +215,29 @@ public sealed partial class RecipesViewModel
         Raise(nameof(TestStateText));
         Raise(nameof(StateNote));
         Raise(nameof(HasStateNote));
+        Raise(nameof(IsVariantTab));
+    }
+
+    /// <summary>Variants: a variant tab is shown, so the gear for its settings shows.</summary>
+    public bool IsVariantTab => ShownVariant is not null;
+    public RelayCommand? VariantSettings { get; private set; }
+
+    /// <summary>Double-click on a tab: its settings, where the right-click menu has Settings.</summary>
+    internal void OpenStateSettings(StateTab tab)
+    {
+        if (Selected is not { } row || !RecipeStates.CanAddStates(row.Recipe.Type)) return;
+        if (row.Recipe.Type == RecipeType.Variants && tab.Index == 0) return; // Base has no settings
+        if (row.Recipe.Type == RecipeType.Cycle) RenameState(tab); else EditState(tab);
+    }
+
+    /// <summary>What a variant can look at: this recipe's trigger variables, the usual run variables, then yours.</summary>
+    IReadOnlyList<string> WatchChoices(Recipe r)
+    {
+        var names = r.Triggers.Select(Catalog.TriggerFor).OfType<TriggerInfo>().SelectMany(t => t.AllVariables).Select(v => $"%{v}%")
+            .Concat(VariablesViewModel.BuiltIns.Select(b => $"%{b.Name}%"))
+            .Concat(_s.Host.Variables.Globals.Select(g => $"%global.{g.Name}%"))
+            .Concat(_s.Host.Variables.ViewerVariables.Select(v => $"%viewer.{v.Name}%"));
+        return names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     void RefreshSteps()
@@ -262,6 +289,7 @@ public sealed partial class RecipesViewModel
     void AddOrderedState()
     {
         if (Selected is not { } row || !RecipeStates.CanAddStates(row.Recipe.Type)) return;
+        if (row.Recipe.Type == RecipeType.Variants) { AddVariant(row); return; }
         var word = StateWord(row.Recipe.Type);
         var names = row.Recipe.States!.Select(s => s.Name).ToList();
         var dialog = new PromptDialog("Add " + word, "Name", $"{char.ToUpperInvariant(word[0])}{word[1..]} {names.Count + 1}", "Add", t => StateNameProblem(t, names));
@@ -325,18 +353,44 @@ public sealed partial class RecipesViewModel
         r.States.First(s => s.Name.Equals(old, StringComparison.OrdinalIgnoreCase)).Name = name;
     }
 
+    /// <summary>Variants: + opens the variant's settings straight away: its name, what it looks at, how it compares and its values.</summary>
+    void AddVariant(RecipeRow row)
+    {
+        var states = row.Recipe.States!;
+        var fresh = new RecipeState { Name = StateNameFree(states, "Variant"), Watch = states.Count > 1 ? RecipeVariants.WatchOf(row.Recipe, states[^1]) : "%input0%" };
+        var dialog = new StateSettingsDialog(row.Recipe, -1, fresh, WatchChoices(row.Recipe)) { Variables = Panel() };
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        var at = states.Count;
+        ChangeSelected(r => r.States!.Add(new RecipeState { Name = dialog.Name, Watch = dialog.WatchValue, How = dialog.HowValue, Match = dialog.MatchValue }));
+        _stateTab = at;
+        var added = _s.Host.Runtime.Find(row.Id)?.States is { } now && at < now.Count ? now[at] : null;
+        LastResult = $"Added the variant {dialog.Name}. It is used when {(added is null ? "its rule matches" : RecipeVariants.Rule(row.Recipe, added))}. Open a step on this tab and change a setting: only this variant uses it.";
+    }
+
+    static string StateNameFree(List<RecipeState> states, string word)
+    {
+        for (var n = states.Count; ; n++)
+            if (!states.Any(s => s.Name.Equals($"{word} {n}", StringComparison.OrdinalIgnoreCase))) return $"{word} {n}";
+    }
+
     void EditState(StateTab tab)
     {
         if (Selected is not { } row) return;
-        var dialog = new StateSettingsDialog(row.Recipe, tab.Index);
+        var dialog = new StateSettingsDialog(row.Recipe, tab.Index, watchChoices: row.Recipe.Type == RecipeType.Variants ? WatchChoices(row.Recipe) : null)
+        {
+            Variables = row.Recipe.Type == RecipeType.Variants ? Panel() : null,
+        };
         _ui.ShowDialog(dialog);
+        if (dialog.OtherPicked) { DeleteState(tab); return; }
         if (!dialog.Accepted) return;
         ChangeSelected(r =>
         {
             if (!dialog.Name.Equals(tab.Name, StringComparison.Ordinal)) RenameIn(r, tab.Name, dialog.Name);
             var st = r.States![tab.Index];
             if (r.Type == RecipeType.Stages) { st.AfterSeconds = dialog.After; st.Then = dialog.Then; }
-            if (r.Type == RecipeType.Router) st.Match = dialog.MatchValue;
+            if (RecipeStates.PicksByValue(r.Type)) st.Match = dialog.MatchValue;
+            if (r.Type == RecipeType.Variants) { st.Watch = dialog.WatchValue; st.How = dialog.HowValue; }
             if (r.Type == RecipeType.Deck) st.Weight = dialog.WeightValue;
             if (r.Type == RecipeType.Counter) st.At = dialog.GoalValue;
             if (r.Type == RecipeType.Timeline)

@@ -104,17 +104,55 @@ public static class RecipeVariants
         return copy;
     }
 
+    /// <summary>The ways a variant compares what it looks at with its values, as saved in How.</summary>
+    public const string Is = "is", IsNot = "is not", Contains = "contains", StartsWith = "starts with", EndsWith = "ends with";
+    public static readonly IReadOnlyList<string> Hows = new[] { Is, IsNot, Contains, StartsWith, EndsWith };
+
+    /// <summary>A How as saved: one of <see cref="Hows"/>, or null when it is not one.</summary>
+    public static string? HowOf(string? how) => string.IsNullOrWhiteSpace(how) ? Is : Hows.FirstOrDefault(h => h.Equals(how.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>What a variant looks at: its own Watch, or what older files kept on the recipe.</summary>
+    public static string WatchOf(Recipe r, RecipeState variant) =>
+        variant.Watch is { Length: > 0 } w ? w : r.RouteOn is { Length: > 0 } old ? old : "%input0%";
+
     /// <summary>
-    /// The variant whose values take this value, as an index into the tabs (1 and up), or 0 for
-    /// Base when none does. Base itself is never matched.
+    /// Does this value fit the variant? "is" takes a list, number ranges and * like a router case;
+    /// "is not" is the opposite; the rest look for any of the words, ignoring capitals. An empty
+    /// list means the variant's own name.
     /// </summary>
-    public static int Pick(Recipe r, string value)
+    public static bool Matches(RecipeState variant, string value)
+    {
+        var how = HowOf(variant.How) ?? Is;
+        if (how == Is) return RecipeStates.Matches(variant, value);
+        if (how == IsNot) return !RecipeStates.Matches(variant, value);
+        var v = value.Trim();
+        var items = (string.IsNullOrWhiteSpace(variant.Match) ? variant.Name : variant.Match).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return items.Any(item => how switch
+        {
+            Contains => v.Contains(item, StringComparison.OrdinalIgnoreCase),
+            StartsWith => v.StartsWith(item, StringComparison.OrdinalIgnoreCase),
+            _ => v.EndsWith(item, StringComparison.OrdinalIgnoreCase),
+        });
+    }
+
+    /// <summary>
+    /// The first variant that fits, as an index into the tabs (1 and up), with the value it looked
+    /// at; 0 for Base when none does. Each variant fills in its own %variables% with render.
+    /// </summary>
+    public static (int Index, string? Value) Pick(Recipe r, Func<string, string> render)
     {
         var states = r.States ?? new();
         for (var i = 1; i < states.Count; i++)
-            if (RecipeStates.Matches(states[i], value)) return i;
-        return 0;
+        {
+            var value = render(WatchOf(r, states[i]));
+            if (Matches(states[i], value)) return (i, value);
+        }
+        return (0, null);
     }
+
+    /// <summary>"%artist% contains daft punk or justice": a variant's rule in words.</summary>
+    public static string Rule(Recipe r, RecipeState variant) =>
+        $"{WatchOf(r, variant)} {HowOf(variant.How) ?? Is} {string.Join(" or ", (string.IsNullOrWhiteSpace(variant.Match) ? variant.Name : variant.Match).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))}";
 
     /// <summary>
     /// Step ids that appear twice, which happens when steps are copied by hand in the file: every

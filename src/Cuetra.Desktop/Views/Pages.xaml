@@ -1638,6 +1638,10 @@
                                             <TextBlock Text="{Binding TestStateText}" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding VariantSettings}" Margin="4,0,0,0" ToolTip="Variant settings: what it looks at, its values, or delete it"
+                                            AutomationProperties.Name="Variant settings" Visibility="{Binding IsVariantTab, Converter={StaticResource BoolToVisible}}">
+                                        <TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" FontSize="12" />
+                                    </Button>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding AddState}" Margin="4,0,0,0" ToolTip="Add a state"
                                             Visibility="{Binding CanAddState, Converter={StaticResource BoolToVisible}}">
                                         <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" />
@@ -1651,7 +1655,8 @@
                                             </ListBox.ItemsPanel>
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
-                                                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                                                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"
+                                                               Background="Transparent" views:DoubleClick.Command="{Binding EditCommand}" />
                                                 </DataTemplate>
                                             </ListBox.ItemTemplate>
                                         </ListBox>
@@ -6312,6 +6317,15 @@
                     <TextBox Text="{Binding At, UpdateSourceTrigger=PropertyChanged}" Width="90" AutomationProperties.Name="Runs at" />
                     <TextBlock Text="seconds after the start" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
                 </StackPanel>
+            </StackPanel>
+            <!-- Variants: what this variant looks at, and how it compares -->
+            <StackPanel Visibility="{Binding IsVariant, Converter={StaticResource BoolToVisible}}" Margin="0,14,0,0">
+                <TextBlock Text="Look at" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                <ComboBox IsEditable="True" ItemsSource="{Binding WatchChoices}" Text="{Binding Watch, UpdateSourceTrigger=PropertyChanged}" MinHeight="34"
+                          AutomationProperties.Name="Look at" />
+                <TextBlock Text="Any variable, or text with variables in it, like %artist% or %userName%. Pick one or type it. The Variables button lists them all." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                <TextBlock Text="Compare" Style="{StaticResource RowTitle}" Margin="0,14,0,6" />
+                <ComboBox ItemsSource="{Binding HowChoices}" SelectedIndex="{Binding HowIndex}" MinHeight="34" MinWidth="160" HorizontalAlignment="Left" AutomationProperties.Name="Compare" />
             </StackPanel>
             <StackPanel Visibility="{Binding IsCase, Converter={StaticResource BoolToVisible}}" Margin="0,14,0,0">
                 <TextBlock Text="{Binding MatchTitle}" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
