@@ -18,6 +18,9 @@ Not released yet.
 - A recipe's Command trigger can now use a command you already made: pick it from the Command list. Both recipes run when someone uses it, with that command's cooldown and who can use it, and Edit command opens it. It keeps working even if the recipe that made it is turned off.
 - The Command trigger window is laid out in sections: what viewers type, Only when, Who can set it off, then folded Viewers and groups, Cooldown and counting (now with the cooldown itself) and Matching.
 - Fixed: every command made from a recipe's Add trigger got the same inside id.
+- Step windows show where the step comes from under its name, with its logo or icon.
+- On and off settings in step windows are rows with the switch on the right. {x} appears when you point at a row.
+- Step windows list what they give the next steps in a folded section at the bottom. Click one to copy it.
 
 ## 0.1.0-alpha.44
 

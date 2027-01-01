@@ -990,6 +990,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             Header = _s.Host.Header,
             Icons = _s.Host.Icons,
             Iconify = _s.Host.Iconify,
+            CopyText = text => { _ui.CopyText(text); LastResult = $"Copied {text}."; },
+            ModBadge = info is { Category: Core.Mods.ModHost.Area } ? ModBadgeFor(info.Group) : null,
         };
         new ObsPickers(_s, _ui).Bind(dialog, step.Kind);
         new StatePickers(id => _s.Host.Runtime.Find(id)).Bind(dialog, step.Kind);
@@ -1725,7 +1727,7 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
         if (_original.Kind is "sound.play" && Fields.FirstOrDefault(f => f.Spec.Name == "source") is { } source && Fields.FirstOrDefault(f => f.Spec.Name == "when") is { } when)
         {
             Sets = () => PlaySound.Sets(source.Value, when.Value);
-            foreach (var f in new[] { source, when }) f.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) Raise(nameof(SetsText)); };
+            foreach (var f in new[] { source, when }) f.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArgField.Value)) { Raise(nameof(SetsText)); RaiseGives(); } };
         }
         foreach (var f in Fields.Where(f => f.Spec.Kind == ArgKind.Filters))
         {
@@ -1860,6 +1862,42 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     Func<string>? Sets;
     /// <summary>The variables the step gives the steps after it, like "Sets %soundName% %soundFile%".</summary>
     public string? SetsText => Sets?.Invoke();
+
+    /// <summary>The step's area as a tile: a brand logo where Cuetra has one, a mod's own icon, or the area's icon.</summary>
+    public override DialogBadge? Badge => ModBadge ?? (_info is { } i ? new DialogBadge(RecipesViewModel.AreaGlyph(i.Category) ?? Glyphs.Command, i.Category) : new DialogBadge(Glyphs.Command));
+
+    /// <summary>A mod's logo for its own steps. Set by the Recipes page, which knows the mods.</summary>
+    public DialogBadge? ModBadge { get; init; }
+
+    /// <summary>Where the step lives, in a word: "Chat", "OBS Studio", or the mod's name.</summary>
+    public override string? Subtitle => _info is { } i ? (i.Category == Core.Mods.ModHost.Area ? i.Group : i.Category) : null;
+
+    /// <summary>Copies text for the variable chips. Set by the Recipes page.</summary>
+    public Action<string>? CopyText { get; init; }
+
+    static readonly System.Text.RegularExpressions.Regex SetsPart = new(@"Sets\s+([^.]*)");
+    static readonly System.Text.RegularExpressions.Regex VarName = new(@"%([A-Za-z][\w]*)%");
+
+    /// <summary>
+    /// The run variables this step gives the steps after it, each with what it holds: from the step's own
+    /// list where it changes with the settings (Play sound), else from its description.
+    /// </summary>
+    public IReadOnlyList<GivenVariable> Gives
+    {
+        get
+        {
+            var text = SetsText ?? string.Join(" ", SetsPart.Matches(_info?.Description ?? "").Select(m => m.Groups[1].Value));
+            return VarName.Matches(text).Select(m => m.Groups[1].Value)
+                .Where(v => !v.Equals("name", StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(v => new GivenVariable($"%{v}%", VariableWiki.Explained(_info?.Description ?? "", v) ?? VariableHelp.Describe(v) ?? "",
+                    new RelayCommand(() => { CopyText?.Invoke($"%{v}%"); Error = null; })))
+                .ToList();
+        }
+    }
+    public bool HasGives => Gives.Count > 0;
+    public string GivesSummary => Gives.Count == 1 ? "1 variable" : $"{Gives.Count} variables";
+    void RaiseGives() { Raise(nameof(Gives)); Raise(nameof(HasGives)); Raise(nameof(GivesSummary)); }
 
     /// <summary>A saved value the list no longer has (a voice since removed) stays in it, so it still shows and saves.</summary>
     static IReadOnlyList<string> WithCurrent(IReadOnlyList<string> list, string? current) =>

@@ -122,4 +122,25 @@ public class TriggerOfferTests
             Assert.Equal("10 s each", fresh.CooldownSummary);
         }
     }
+
+    [Fact]
+    public async Task A_step_window_shows_its_area_and_folds_what_it_gives_the_next_steps()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var send = shell.Recipes.EditorFor(new Step { Kind = "chat.send" });
+            Assert.Equal("Chat", send.Subtitle);
+            Assert.Equal("Chat", send.Badge!.Logo);
+            Assert.Equal(new[] { "%messageId%", "%sentAs%", "%pinnedUntil%" }, send.Gives.Select(g => g.Token));
+            Assert.Equal("3 variables", send.GivesSummary);
+            send.Gives[0].Copy.Execute(null);
+            Assert.Equal("Copied %messageId%.", shell.Recipes.LastResult);
+
+            // Play sound lists what it sets from its own settings, and the list follows them.
+            var sound = shell.Recipes.EditorFor(new Step { Kind = "sound.play" });
+            Assert.True(sound.HasGives);
+            Assert.All(sound.Gives, g => Assert.StartsWith("%sound", g.Token, StringComparison.OrdinalIgnoreCase));
+        }
+    }
 }

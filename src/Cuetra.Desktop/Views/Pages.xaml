@@ -6993,34 +6993,49 @@
     </DataTemplate>
 
     <!-- Switches side by side as chips. With {x} on, a chip holds a box for a %variable% instead. -->
+    <!-- On/off settings as rows in one card: the name on the left, the switch on the right, {x} when you point at it. -->
     <DataTemplate DataType="{x:Type vm:FieldChipRow}">
-        <ItemsControl ItemsSource="{Binding Fields}" Focusable="False" Margin="0,2,0,8" Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <WrapPanel />
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="17"
-                            Padding="6,3,8,3" Margin="0,0,8,8" MinHeight="34" Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}">
-                        <StackPanel Orientation="Horizontal">
-                            <CheckBox IsChecked="{Binding BoolValue}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}"
-                                      Visibility="{Binding IsBool, Converter={StaticResource BoolToVisible}}" />
-                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Margin="8,0,0,0" FontSize="13" />
-                            <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="130" MinHeight="26" Margin="8,0,0,0" VerticalAlignment="Center"
-                                     AutomationProperties.Name="{Binding Label}" Visibility="{Binding UseVariable, Converter={StaticResource BoolToVisible}}" />
-                            <ToggleButton Style="{StaticResource HelpButton}" Tag="{Binding HelpText}" Width="16" Height="16" Margin="7,0,0,0" VerticalAlignment="Center"
-                                          AutomationProperties.Name="{Binding Label, StringFormat=Help: {0}}"
-                                          Visibility="{Binding HasHelpTip, Converter={StaticResource BoolToVisible}}" />
-                            <ToggleButton Style="{StaticResource VariableToggle}" IsChecked="{Binding UseVariable}" Margin="8,0,0,0" VerticalAlignment="Center"
-                                          ToolTip="{Binding VariableTip}" AutomationProperties.Name="Use a variable"
+        <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6"
+                Padding="12,4" Margin="0,2,0,16" Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}">
+            <ItemsControl ItemsSource="{Binding Fields}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid x:Name="Row" Background="Transparent" MinHeight="44" Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="{Binding Label}" Style="{StaticResource OptionTitle}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                <ToggleButton Style="{StaticResource HelpButton}" Tag="{Binding HelpText}" Width="16" Height="16" Margin="8,0,0,0" VerticalAlignment="Center"
+                                              AutomationProperties.Name="{Binding Label, StringFormat=Help: {0}}"
+                                              Visibility="{Binding HasHelpTip, Converter={StaticResource BoolToVisible}}" />
+                            </StackPanel>
+                            <ToggleButton x:Name="Var" Grid.Column="1" Style="{StaticResource VariableToggle}" IsChecked="{Binding UseVariable}" Margin="0,0,12,0" VerticalAlignment="Center"
+                                          Opacity="0" ToolTip="{Binding VariableTip}" AutomationProperties.Name="Use a variable"
                                           Visibility="{Binding CanUseVariable, Converter={StaticResource BoolToVisible}}" />
-                        </StackPanel>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+                            <TextBox Grid.Column="2" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="170" MinHeight="30" VerticalAlignment="Center"
+                                     Tag="%variable%" AutomationProperties.Name="{Binding Label}" Visibility="{Binding UseVariable, Converter={StaticResource BoolToVisible}}" />
+                            <CheckBox Grid.Column="3" IsChecked="{Binding BoolValue}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}"
+                                      Visibility="{Binding IsBool, Converter={StaticResource BoolToVisible}}" />
+                        </Grid>
+                        <DataTemplate.Triggers>
+                            <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Var" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger SourceName="Row" Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Var" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding UseVariable}" Value="True">
+                                <Setter TargetName="Var" Property="Opacity" Value="1" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
     </DataTemplate>
 
     <!-- In the step editor's title bar: the weight (only in a random group or recipe) and On. -->
@@ -7187,8 +7202,6 @@
     <DataTemplate DataType="{x:Type vm:StepEditorDialog}">
         <StackPanel>
             <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" />
-            <TextBlock Text="{Binding SetsText}" Visibility="{Binding SetsText, Converter={StaticResource NullToCollapsed}}"
-                       Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,4" />
             <Button Content="Test sound" Command="{Binding TestSound}" HorizontalAlignment="Left" Padding="12,4" MinHeight="30" Margin="0,0,0,8"
                     ToolTip="Plays this sound on your preview output" AutomationProperties.Name="Test sound"
                     Visibility="{Binding CanTestSound, Converter={StaticResource BoolToVisible}}" />
@@ -7201,6 +7214,11 @@
                     <TextBlock Text="Other settings" Style="{StaticResource Muted}" VerticalAlignment="Center" />
                 </DockPanel>
                 <ContentPresenter Content="{Binding Others}" ContentTemplate="{StaticResource ArgRows}" />
+            </StackPanel>
+            <!-- What it gives the next steps: folded, it is reference, not a setting -->
+            <StackPanel Visibility="{Binding HasGives, Converter={StaticResource BoolToVisible}}" Margin="0,4,0,0">
+                <ToggleButton x:Name="StepGivesFold" Style="{StaticResource FoldButton}" Content="What it gives the next steps" Tag="{Binding GivesSummary}" AutomationProperties.Name="What it gives the next steps" />
+                <ContentPresenter Content="{Binding Gives}" ContentTemplate="{StaticResource VariableChips}" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsChecked, ElementName=StepGivesFold}" />
             </StackPanel>
         </StackPanel>
     </DataTemplate>
