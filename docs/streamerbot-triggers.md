@@ -215,9 +215,9 @@ This is a planning reference, not a feature list. `docs/STATUS.md` is still the 
 | Streamer.bot trigger | What it is | Cuetra trigger | Status | Variables | Since |
 |---|---|---|---|---|---|
 | Raid | Trigger for when you get raided on Twitch | event `twitch` / `raid` | Works | `viewers`; shared: TwitchBroadcaster, TwitchUser | 0.0.33 |
-| Raid Cancelled | Trigger for when a Twitch Raid from your channel to another channel is Cancelled | event `twitch` / `raid.cancelled` | Simulate only | `raidUser`, `raidUserName`, `raidUserId`, `raidUserProfileImageURL`, `raidUserProfileImageEscaped`; shared: TwitchBroadcaster | 0.0.36 |
+| Raid Cancelled | Trigger for when a Twitch Raid from your channel to another channel is Cancelled | event `twitch` / `raid.cancelled` | Works (when Cuetra cancels the raid) | `raidUser`, `raidUserName`, `raidUserId`, `raidUserProfileImageURL`, `raidUserProfileImageEscaped`; shared: TwitchBroadcaster | 0.0.36 |
 | Raid Send | Triggers when the viewers successfully leave the broadcasters chat and arrive in raidUser's stream. | event `twitch` / `raid.send` | Works (EventSub, signed in) | `raidUser`, `raidUserName`, `raidUserId`, `raidUserProfileImageURL`, `raidUserProfileImageEscaped`, `viewers`; shared: TwitchBroadcaster | 0.0.36 |
-| Raid Start | Trigger for when a Twitch Raid from your channel to another channel is Started | event `twitch` / `raid.start` | Simulate only | `raidUser`, `raidUserName`, `raidUserId`, `raidUserProfileImageURL`, `raidUserProfileImageEscaped`, `viewers`; shared: TwitchBroadcaster | 0.0.33 |
+| Raid Start | Trigger for when a Twitch Raid from your channel to another channel is Started | event `twitch` / `raid.start` | Works (when Cuetra starts the raid) | `raidUser`, `raidUserName`, `raidUserId`, `raidUserProfileImageURL`, `raidUserProfileImageEscaped`, `viewers`; shared: TwitchBroadcaster | 0.0.33 |
 
 ### Shared chat
 

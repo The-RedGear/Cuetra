@@ -462,8 +462,8 @@ These act on your own channel as the streamer account you signed in with on Conn
 | `twitch.vip`, `twitch.mod` | `user`, `action`: `add` or `remove` | |
 | `twitch.suspicious` | `user`, `action`: `monitor`, `restrict` or `clear`. Needs a permission added on 27 December 2026: sign out and sign in again once | `%suspiciousStatus%` (ACTIVE_MONITORING, RESTRICTED or NO_TREATMENT), `%targetUser%` |
 | `twitch.shoutout` | `channel` (default `%targetUser%`) | |
-| `twitch.raid` | `channel` | `%raidTarget%` |
-| `twitch.raid-cancel` | none | |
+| `twitch.raid` | `channel` | `%raidTarget%`. Fires the Raid Start trigger once Twitch takes the raid |
+| `twitch.raid-cancel` | none | Fires the Raid Cancelled trigger, with who the raid was for |
 | `twitch.ad` | `length`: 1 to 180 seconds (30, 60, 90, 120, 150 or 180 work best; takes a %variable%). Twitch gets as close as it can, up to the channel's most. A second ad within Twitch's wait (usually 8 minutes) fails with how long is left | `%adLength%` (what Twitch ran), `%adRetryAfter%` (seconds before the next), `%adMessage%` |
 | `twitch.ad-snooze` | none. Pushes the next scheduled ad back 5 minutes. Fails with a readable reason when no snoozes are left or you are not live | `%adSnoozes%` (left), `%nextAdAt%`, `%nextAdIn%`, `%nextAdInText%`, `%adSnoozeRefreshAt%` |
 | `twitch.ad-schedule` | none | `%nextAdAt%`, `%nextAdIn%` (seconds, 0 when none), `%nextAdInText%` (like 4:30), `%lastAdAt%`, `%adDuration%`, `%prerollFreeSeconds%`, `%prerollFreeText%`, `%adSnoozes%`, `%adSnoozeRefreshAt%`. Times are ISO 8601 in UTC, empty for none |

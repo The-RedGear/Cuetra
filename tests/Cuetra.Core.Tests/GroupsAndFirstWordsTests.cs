@@ -119,6 +119,17 @@ public class FirstWordsServiceTests
             Assert.False(groups.AddMember.CanExecute(null));
             Assert.NotNull(groups.AutomaticNote);
 
+            // Moderators lists who Twitch says are mods, the broadcaster first, to look at only.
+            session.Host.Groups.SetRoleHolders("twitch", Roles.Broadcaster, [new GroupMember { UserId = "1", Login = "theredgear" }]);
+            session.Host.Groups.SetRoleHolders("twitch", Roles.Moderator, [new GroupMember { UserId = "50", Login = "CuetraBot" }]);
+            await Until(() => groups.Groups.Single(g => g.Name == "Moderators").Members == "2");
+            groups.Selected = groups.Groups.Single(g => g.Name == "Moderators");
+            Assert.Equal(["cuetrabot", "theredgear"], groups.Members.Select(m => m.Login).Order());
+            Assert.All(groups.Members, m => Assert.Equal("From Twitch", m.Added));
+            Assert.Equal("Moderators: 2 member(s)", groups.MembersTitle);
+            Assert.Contains("from Twitch when you sign in", groups.AutomaticNote);
+            Assert.False(groups.CanEditMembers);
+
             var fw = shell.FirstWords;
             fw.AddRule.Execute(null);
             Assert.Equal(2, fw.Rules.Count);

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mockup: Viewer Groups you can set up yourself</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e0e10; font: 13px Poppins, "Segoe UI", sans-serif; color: #F4F4F6; padding: 28px; display: flex; flex-direction: column; gap: 32px; }
+  .col { display: flex; flex-direction: column; gap: 10px; }
+  .cap { color: #B4B4BC; font-size: 12px; max-width: 1060px; line-height: 1.5; }
+  .page { width: 1100px; background: #19191C; border: 1px solid #2A2A30; border-radius: 12px; padding: 22px 26px 26px; }
+  .top { display: flex; align-items: center; gap: 10px; }
+  .top h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  .q { display: inline-flex; width: 16px; height: 16px; border: 1.5px solid #85858F; border-radius: 50%; font-size: 10px; align-items: center; justify-content: center; color: #B4B4BC; font-weight: 600; }
+  .right { margin-left: auto; display: flex; gap: 8px; }
+  .btn { height: 32px; padding: 0 14px; border-radius: 6px; background: #2E2E33; border: 1px solid #46464D; display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 12.5px; white-space: nowrap; }
+  .btn.p { background: #FF6B4A; border-color: #FF6B4A; color: #fff; }
+  .btn.s { height: 26px; padding: 0 10px; font-size: 12px; }
+  .sub { color: #B4B4BC; margin: 4px 0 16px; }
+  .split { display: grid; grid-template-columns: 280px 1fr; gap: 18px; }
+  .side { border: 1px solid #2A2A30; border-radius: 10px; overflow: hidden; background: #1C1C20; align-self: start; }
+  .side h4, .sec h4 { margin: 0; padding: 10px 14px 6px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #85858F; font-weight: 600; }
+  .g { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; padding: 8px 14px; }
+  .g.on { background: #26262B; box-shadow: inset 3px 0 0 #FF6B4A; }
+  .dot { width: 26px; height: 26px; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+  .gn { font-weight: 500; }
+  .gm { color: #9A9AA3; font-size: 11.5px; }
+  .n { color: #B4B4BC; font-size: 12px; }
+  .main { display: flex; flex-direction: column; gap: 14px; }
+  .head { display: flex; align-items: center; gap: 12px; }
+  .head .dot { width: 40px; height: 40px; font-size: 18px; border-radius: 9px; }
+  .head h2 { margin: 0; font-size: 18px; font-weight: 600; }
+  .sec { border: 1px solid #2A2A30; border-radius: 10px; background: #1C1C20; }
+  .sec h4 { padding: 12px 16px 4px; }
+  .way { display: grid; grid-template-columns: 30px 1fr auto auto; gap: 12px; align-items: center; padding: 9px 16px; border-top: 1px solid #26262B; }
+  .way:first-of-type { border-top: 0; }
+  .way i { font-style: normal; width: 28px; height: 28px; border-radius: 7px; background: #26262B; border: 1px solid #36363C; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+  .way b { font-weight: 500; display: block; }
+  .way span.d { color: #9A9AA3; font-size: 12px; }
+  .tg { width: 38px; height: 22px; border-radius: 11px; background: #46464D; position: relative; }
+  .tg::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #B4B4BC; }
+  .tg.on { background: #FF6B4A; } .tg.on::after { left: 19px; background: #fff; }
+  .add { display: flex; gap: 8px; padding: 12px 16px; border-bottom: 1px solid #26262B; align-items: center; }
+  .in { flex: 1; height: 32px; border-radius: 6px; background: #121214; border: 1px solid #36363C; padding: 0 12px; display: flex; align-items: center; color: #85858F; }
+  .chips { display: flex; gap: 6px; padding: 10px 16px 0; }
+  .chip { padding: 3px 10px; border-radius: 12px; background: #26262B; border: 1px solid #36363C; font-size: 12px; color: #C8C8CF; }
+  .chip.on { border-color: #FF6B4A88; color: #F4F4F6; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 11px; color: #85858F; font-weight: 600; padding: 10px 16px 6px; letter-spacing: .04em; text-transform: uppercase; }
+  td { padding: 8px 16px; border-top: 1px solid #26262B; }
+  td.who { display: flex; align-items: center; gap: 10px; }
+  .av { width: 24px; height: 24px; border-radius: 50%; background: #3A3A42; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; }
+  .pf { color: #9A9AA3; font-size: 12px; }
+  .how { font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 500; white-space: nowrap; }
+  .how.tw { background: #2B2140; color: #C4A6FF; }
+  .how.badge { background: #22303D; color: #8EC5F2; }
+  .how.hand { background: #3D2A22; color: #FFB199; }
+  .how.rule { background: #1E3A2A; color: #7FD9A3; }
+  .how.out { background: #43262A; color: #FF9C9C; }
+  .mut { color: #85858F; font-size: 12px; }
+  .x { color: #9A9AA3; }
+  .dlg { width: 520px; background: #19191C; border: 1px solid #33333A; border-radius: 12px; box-shadow: 0 12px 40px #0008; }
+  .dlg .h { padding: 18px 20px 8px; font-size: 16px; font-weight: 600; }
+  .dlg .b { padding: 4px 20px 14px; display: flex; flex-direction: column; gap: 12px; }
+  .lab { font-size: 12px; color: #B4B4BC; margin-bottom: 4px; }
+  .row2 { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; }
+  .sw { display: flex; gap: 6px; }
+  .sw span { width: 22px; height: 22px; border-radius: 6px; }
+  .opt { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 6px 0; }
+  .opt .d { color: #9A9AA3; font-size: 12px; }
+  .dlg .f { border-top: 1px solid #2A2A30; padding: 12px 20px; display: flex; justify-content: flex-end; gap: 8px; }
+  .dlgs { display: flex; gap: 32px; align-items: flex-start; }
+</style></head><body>
+
+<div class="col">
+  <div class="cap">Viewers &gt; Viewer Groups. Every group works the same way now, including Moderators, VIPs and Subscribers: it shows everyone in it and how they got there, and you can add or remove anyone. "Ways in" lists what puts people in the group, each with its own switch. Someone you take out stays out, even if Twitch or a rule would put them back, until you let them back in. Moderators is picked here. Names and numbers are examples.</div>
+  <div class="page">
+    <div class="top"><h1>Viewer Groups</h1><span class="q">?</span>
+      <div class="right"><span class="btn">&#8635; Read from Twitch again</span><span class="btn p">+ New group</span></div></div>
+    <div class="sub">Groups for recipes, commands, rewards and First Words. Cuetra keeps them up to date, and you can change anyone by hand.</div>
+
+    <div class="split">
+      <div class="side">
+        <h4>From Twitch roles</h4>
+        <div class="g"><div class="dot" style="background:#4A2330">&#127909;</div><div><div class="gn">Broadcaster</div><div class="gm">You</div></div><div class="n">1</div></div>
+        <div class="g on"><div class="dot" style="background:#1F3A2C">&#128737;</div><div><div class="gn">Moderators</div><div class="gm">Twitch list, badges, 1 by hand</div></div><div class="n">7</div></div>
+        <div class="g"><div class="dot" style="background:#3A2344">&#128142;</div><div><div class="gn">VIPs</div><div class="gm">Twitch list, badges</div></div><div class="n">12</div></div>
+        <div class="g"><div class="dot" style="background:#3A3120">&#11088;</div><div><div class="gn">Subscribers</div><div class="gm">Twitch list, badges</div></div><div class="n">84</div></div>
+        <h4>Your groups</h4>
+        <div class="g"><div class="dot" style="background:#203448">&#129309;</div><div><div class="gn">Regulars</div><div class="gm">Rule: 10 hours watched</div></div><div class="n">41</div></div>
+        <div class="g"><div class="dot" style="background:#3B2A20">&#127881;</div><div><div class="gn">Friends</div><div class="gm">By hand</div></div><div class="n">6</div></div>
+        <div class="g"><div class="dot" style="background:#2A2A30">&#129302;</div><div><div class="gn">Bots</div><div class="gm">Your bot and known bots</div></div><div class="n">3</div></div>
+        <h4>Built in</h4>
+        <div class="g"><div class="dot" style="background:#2A2A30">&#128101;</div><div><div class="gn">Everyone</div><div class="gm">Anyone in chat</div></div><div class="n mut">all</div></div>
+      </div>
+
+      <div class="main">
+        <div class="head"><div class="dot" style="background:#1F3A2C">&#128737;</div>
+          <div><h2>Moderators</h2><div class="mut">7 people &middot; last read from Twitch 2 minutes ago</div></div>
+          <div class="right"><span class="btn">&#9881; Group settings</span></div></div>
+
+        <div class="sec">
+          <h4>Ways in</h4>
+          <div class="way"><i>&#128737;</i><div><b>Twitch's moderator list</b><span class="d">Read when you sign in, and follows mods you add or remove on Twitch</span></div><span class="how tw">5 people</span><div class="tg on"></div></div>
+          <div class="way"><i>&#127991;</i><div><b>The mod badge on a chat line</b><span class="d">Also counts mods on YouTube and Kick as they chat</span></div><span class="how badge">1 person</span><div class="tg on"></div></div>
+          <div class="way"><i>&#127909;</i><div><b>You, the broadcaster</b><span class="d">You always count as a mod</span></div><span class="how tw">1 person</span><div class="tg on"></div></div>
+          <div class="way"><i>&#128203;</i><div><b>Rules</b><span class="d">None yet. Add one, like "has watched 50 hours"</span></div><span class="btn s">+ Add rule</span><div></div></div>
+        </div>
+
+        <div class="sec">
+          <div class="add"><div class="in">Add someone by name, like @pinkpinion</div><span class="btn p">Add</span></div>
+          <div class="chips"><span class="chip on">All 7</span><span class="chip">From Twitch 6</span><span class="chip">Badge 1</span><span class="chip">By hand 1</span><span class="chip">Kept out 1</span></div>
+          <table>
+            <tr><th>Who</th><th>Platform</th><th>How they are in</th><th>Since</th><th></th></tr>
+            <tr><td class="who"><div class="av">T</div>TheRedGear <span class="mut">(you)</span></td><td class="pf">Twitch</td><td><span class="how tw">Broadcaster</span></td><td class="mut">always</td><td class="x">&#8942;</td></tr>
+            <tr><td class="who"><div class="av">P</div>pinkpinion <span class="mut">(your bot)</span></td><td class="pf">Twitch</td><td><span class="how tw">Twitch list</span></td><td class="mut">24 Dec</td><td class="x">&#8942;</td></tr>
+            <tr><td class="who"><div class="av">A</div>alice</td><td class="pf">Twitch</td><td><span class="how tw">Twitch list</span></td><td class="mut">3 Nov</td><td class="x">&#8942;</td></tr>
+            <tr><td class="who"><div class="av">M</div>MarcoPlays</td><td class="pf">YouTube</td><td><span class="how badge">Badge in chat</span></td><td class="mut">today</td><td class="x">&#8942;</td></tr>
+            <tr><td class="who"><div class="av">S</div>sam_helps</td><td class="pf">Twitch</td><td><span class="how hand">By hand</span> <span class="mut">not a mod on Twitch</span></td><td class="mut">30 Dec</td><td class="x">&#8942;</td></tr>
+            <tr><td class="who" style="opacity:.6"><div class="av">O</div>oldmod</td><td class="pf">Twitch</td><td><span class="how out">Kept out</span> <span class="mut">still a mod on Twitch</span></td><td class="mut">28 Dec</td><td><span class="btn s">Let back in</span></td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="col">
+  <div class="cap">Left: Group settings, the same for every group. Right: the right-click menu on a person in a group. Taking someone out who is in by the Twitch list or a rule asks once whether to keep them out.</div>
+  <div class="dlgs">
+    <div class="dlg">
+      <div class="h">Group settings: Moderators</div>
+      <div class="b">
+        <div><div class="lab">Name</div><div class="in" style="color:#F4F4F6">Moderators</div></div>
+        <div class="row2"><div><div class="lab">Color and icon</div><div class="sw"><span style="background:#1F3A2C;outline:2px solid #FF6B4A"></span><span style="background:#203448"></span><span style="background:#3A2344"></span><span style="background:#3A3120"></span><span style="background:#4A2330"></span></div></div><span class="btn s">&#128737; Change icon</span></div>
+        <div class="opt"><div>Platforms<div class="d">Which platforms' people can be in it</div></div><div class="sw"><span class="chip on">Twitch</span><span class="chip on">YouTube</span><span class="chip on">Kick</span></div></div>
+        <div class="opt"><div>Leave when they stop matching<div class="d">A mod removed on Twitch, or a rule no longer true, takes them out. People you added by hand always stay.</div></div><div class="tg on"></div></div>
+        <div class="opt"><div>Show in chat<div class="d">A small tag by their name in the Chat window</div></div><div class="tg"></div></div>
+        <div class="opt"><div>Groups triggers fire for it<div class="d">Viewer added to group and removed, for your recipes</div></div><div class="tg on"></div></div>
+      </div>
+      <div class="f"><span class="btn">Cancel</span><span class="btn p">Save</span></div>
+    </div>
+
+    <div class="dlg" style="width:300px">
+      <div class="b" style="padding:10px 8px;gap:2px">
+        <div class="opt" style="padding:6px 10px">Open viewer profile</div>
+        <div class="opt" style="padding:6px 10px">Add to another group &#9656;</div>
+        <div class="opt" style="padding:6px 10px">Keep in this group, whatever Twitch says</div>
+        <div class="opt" style="padding:6px 10px;color:#FFB4B4">Take out of Moderators</div>
+        <div class="opt" style="padding:6px 10px;color:#85858F">Copy name</div>
+      </div>
+    </div>
+  </div>
+</div>
+</body></html>

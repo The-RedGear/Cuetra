@@ -151,6 +151,9 @@ public static class HelpLibrary
         return new HelpArticle(PageId(key), Pages, group, title, glyph, topic.Intro, blocks, topic.Title) { PageKey = key };
     }
 
+    /// <summary>Raid Start and Raid Cancelled: Twitch tells apps about neither, so Cuetra fires them for the raids it starts.</summary>
+    internal const string RaidNote = "Fires when Cuetra starts or cancels a raid: a Start raid or Cancel raid step, or /raid and /unraid in Cuetra's Chat window. Twitch does not tell apps about a raid started on Twitch itself, so that one does not fire it.";
+
     /// <summary>How a trigger reaches Cuetra, in a streamer's words.</summary>
     internal static string Arrives(TriggerInfo t) => !t.Live
         ? $"Simulate only for now: Cuetra cannot hear this from {t.Category} yet. You can add it to a recipe and try it with Simulate."
@@ -158,6 +161,7 @@ public static class HelpLibrary
         {
             "twitch-chat" => "Fires live from Twitch chat once Twitch is signed in.",
             "twitch-eventsub" => "Fires live once you sign in to Twitch as the streamer.",
+            "twitch-raid" => RaidNote,
             "cuetra" => "Cuetra fires this itself.",
             _ when t.Kind == TriggerKind.Command => "Fires when a viewer types the command in chat, on any platform you connect.",
             _ when t.Category.Equals(Core.Mods.ModHost.Area, StringComparison.OrdinalIgnoreCase) => "Comes from a mod. It fires while that mod is turned on.",

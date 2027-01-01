@@ -18,7 +18,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
 | Sub-actions (steps) | 434 | 271 | 19 | 144 |
-| Triggers that fire from the real platform | 439 | 179 | | 260 (simulate only) |
+| Triggers that fire from the real platform | 439 | 181 | | 258 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 6 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only; StreamElements: tips; Streamlabs: donations) | 22 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
 | C# methods for scripts | about 690 | 85 | | about 605. The 85: SetArgument, TryGetArg, GetGlobalVar, SetGlobalVar, UnsetGlobalVar, LogInfo, LogWarn, LogError, LogDebug, LogVerbose, SendMessage, RunAction, RunActionById, Wait, PlaySound (returns 0), ObsSetSourceVisibility, ObsSetFilterState, WebsocketBroadcastJson, WebsocketBroadcastString, EnableAction, DisableAction, EnableActionById, DisableActionById, EnableReward, DisableReward, UpdateRewardTitle, UpdateRewardCost, UpdateRewardBackgroundColor, TwitchGetUserInfoByLogin, TwitchGetUserInfoById, TwitchGetExtendedUserInfoByLogin, TwitchGetExtendedUserInfoById, TwitchGetBroadcaster, ObsSendRaw, ObsSetGdiText, ObsSetColorSourceColor, EnableCommand, DisableCommand, CommandGetCounter, CommandResetCounter, CommandResetAllUserCounters, EnableTimer, DisableTimer, EnableTimerById, DisableTimerById, GetActions, TwitchGetRewards, UsersInGroup, SetTwitchUserVarById, TwitchAddVip, TwitchRemoveVip, SetChannelTitle, TwitchPollCreate, TwitchPollTerminate, TwitchPollArchive, TwitchPredictionCreate, TwitchPredictionLock, TwitchPredictionCancel, TwitchPredictionResolve, DiscordPostTextToWebhook, TtsSpeak, GetViewerStats, GetTopViewers, SetTwitchUserVar, GetTwitchUserVar, GetTwitchUserVarById, UnsetTwitchUserVar, UnsetTwitchUserVarById, SendAction, TwitchReplyToMessage, TwitchAnnounce, TwitchTimeoutUser, TwitchBanUser, TwitchUnbanUser, Between, ObsSetScene, ObsGetCurrentScene, ObsIsStreaming, ObsIsRecording, ObsStartRecording, ObsStopRecording, ObsStartStreaming, ObsStopStreaming, ObsShowSource, ObsHideSource (scripting.md). GetViewerStats and GetTopViewers are Cuetra names: Streamer.bot has no CPH for the Leaderboard history. Cuetra's own API (args, cuetra.Say, Step, Log, Stop) runs any step by its kind |
@@ -140,7 +140,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | | Add Moderator, Remove Moderator | `twitch.mod` |
 | | Add Suspicious Status, Remove Suspicious Status (2) | `twitch.suspicious`: monitor, restrict or clear. Needs a fresh Twitch sign-in for its permission |
 | | Send Shoutout | `twitch.shoutout` |
-| Raid | Start Raid, Cancel Raid | `twitch.raid`, `twitch.raid-cancel` |
+| Raid | Start Raid, Cancel Raid | `twitch.raid`, `twitch.raid-cancel`. Both fire the Raid Start and Raid Cancelled triggers, with who the raid is for (TwitchRaidTests) |
 | Ads | Run Commercial | `twitch.ad` (any length 1 to 180, takes a %variable%; TwitchAdsTests) |
 | | Snooze Ad | `twitch.ad-snooze` (also sets the next ad time and snoozes left; TwitchAdsTests) |
 | | Get Ad Schedule, Get Pre-roll Free Time | `twitch.ad-schedule` (next ad, last ad, length, pre-roll free time, snoozes and when the next snooze comes; TwitchAdsTests) |
@@ -309,7 +309,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 
 | Area | Live | Total |
 |---|---|---|
-| Twitch | 101 | 120 |
+| Twitch | 103 | 120 |
 | OBS Studio | 9 | 9 |
 | Meld Studio | 8 | 8 |
 | Streamlabs Desktop | 7 | 7 |
@@ -319,7 +319,7 @@ From `src/Cuetra.Core/Recipes/Triggers.tsv`, which lists every trigger in Stream
 | Elgato | 3 | 128 |
 | Integrations | 6 | 90 |
 | Custom | 1 | 2 |
-| **All** | **179** | **439** |
+| **All** | **181** | **439** |
 
 ## Features and settings
 

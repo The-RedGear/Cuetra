@@ -197,7 +197,7 @@ internal static class ScriptCalls
                     ctx.Activity.Warn("recipe.code", $"{ctx.Recipe.Name}: CPH.UsersInGroup found no viewer group \"{name}\". Make it on the Viewer Groups page.", ctx.RunId, simulated: ctx.Simulated);
                     return new JsonArray();
                 }
-                if (group.IsAutomatic)
+                if (group.Role is "*" or Cuetra.Core.Events.Roles.Subscriber)
                     ctx.Activity.Warn("recipe.code", $"{ctx.Recipe.Name}: CPH.UsersInGroup cannot list {group.Name}: Cuetra works that group out as viewers chat, so it has no list. Use your own group from the Viewer Groups page.", ctx.RunId, simulated: ctx.Simulated);
                 return new JsonArray(groups.MembersOf(group.Name).Select(m => (JsonNode)new JsonObject
                 {

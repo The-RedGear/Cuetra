@@ -279,14 +279,8 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps, ITwitch
                 return Nothing;
             }
             case "twitch.raid":
-            {
-                var to = await FindUser(a["channel"], ct);
-                await Send(HttpMethod.Post, $"raids?from_broadcaster_id={id}&to_broadcaster_id={Uri.EscapeDataString(to.Id)}", null, ct);
-                return new Dictionary<string, string> { ["raidTarget"] = to.DisplayName };
-            }
             case "twitch.raid-cancel":
-                await Send(HttpMethod.Delete, $"raids?broadcaster_id={id}", null, ct);
-                return Nothing;
+                return await RaidAsync(kind, a, me, id, ct).ConfigureAwait(false);
             case "twitch.followers":
             {
                 var reply = await Send(HttpMethod.Get, $"channels/followers?broadcaster_id={id}&first=1", null, ct);

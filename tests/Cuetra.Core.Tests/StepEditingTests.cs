@@ -254,8 +254,9 @@ public class StepEditingTests
                 e.SelectedEvent = e.EventChoices.Single(c => c.Type == "raid.send");
                 Assert.Equal("raid.send", e.Type);
                 Assert.Equal("Raid Send", e.SelectedEvent!.Label);
-                // Raid Cancelled does not work live yet, so it is not offered.
-                Assert.DoesNotContain(e.EventChoices, c => c.Type == "raid.cancelled");
+                // Guest Star Session Begin does not work live yet, so it is not offered. Raid Cancelled does now.
+                Assert.DoesNotContain(e.EventChoices, c => c.Type == "guest-star.session-begin");
+                Assert.Contains(e.EventChoices, c => c.Type == "raid.cancelled");
                 // A type written by hand that Cuetra does not list is kept, named by its code.
                 e.Type = "my.custom-thing";
                 Assert.Equal("Not in Cuetra's list", e.SelectedEvent!.Where);

@@ -109,16 +109,29 @@ public sealed class ViewerGroups
         new ViewerGroup { Name = "Everyone", Role = "*" },
     };
 
-    readonly string _path;
+    readonly string _path, _rolesPath;
     readonly ActivityLog _activity;
     readonly object _gate = new();
     List<ViewerGroup> _custom = new();
+
+    /// <summary>
+    /// Who each platform says is the broadcaster, a moderator or a VIP, by role, saved in Groups/roles.json
+    /// so the groups are right before the platform connects. A viewer is in a role group when a chat line
+    /// of theirs carries the badge, or when they are on this list.
+    /// </summary>
+    Dictionary<string, List<GroupMember>> _roles = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, MemberLookup<GroupMember>> _roleIndex = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The roles a platform can tell Cuetra about: the Broadcaster, Moderators and VIPs groups.</summary>
+    public static readonly IReadOnlyList<string> ListedRoles = new[] { Roles.Broadcaster, Roles.Moderator, Roles.Vip };
 
     public ViewerGroups(string directory, ActivityLog activity)
     {
         Directory.CreateDirectory(directory);
         _path = Path.Combine(directory, "groups.json");
+        _rolesPath = Path.Combine(directory, "roles.json");
         _activity = activity;
+        LoadRoles();
         Reload();
     }
 
@@ -147,8 +160,93 @@ public sealed class ViewerGroups
         var g = Find(groupName);
         if (g is null) return false;
         if (g.Role == "*") return true;
-        if (g.Role is { } role) return actor.HasRole(role) || (role == Roles.Moderator && actor.HasRole(Roles.Broadcaster));
-        lock (_gate) return g.MemberIndex.Find(actor.Platform, actor.UserId, actor.Login) is not null;
+        lock (_gate)
+        {
+            if (g.Role is { } role)
+                return Holds(actor, role) || (role == Roles.Moderator && Holds(actor, Roles.Broadcaster));
+            return g.MemberIndex.Find(actor.Platform, actor.UserId, actor.Login) is not null;
+        }
+    }
+
+    bool Holds(Actor actor, string role) =>
+        actor.HasRole(role) || RoleIndex(role)?.Find(actor.Platform, actor.UserId, actor.Login) is not null;
+
+    MemberLookup<GroupMember>? RoleIndex(string role)
+    {
+        if (!_roles.TryGetValue(role, out var list) || list.Count == 0) return null;
+        if (!_roleIndex.TryGetValue(role, out var index)) _roleIndex[role] = index = new MemberLookup<GroupMember>(list.Select(m => (m, m)));
+        return index;
+    }
+
+    /// <summary>Who a platform says has a role, in the order it listed them. Moderators starts with the broadcaster.</summary>
+    public IReadOnlyList<GroupMember> RoleHolders(string role)
+    {
+        lock (_gate)
+        {
+            var list = _roles.GetValueOrDefault(role) ?? new();
+            if (string.Equals(role, Roles.Moderator, StringComparison.OrdinalIgnoreCase))
+                list = (_roles.GetValueOrDefault(Roles.Broadcaster) ?? new()).Concat(list).ToList();
+            return list.Select(m => m.Copy()).ToList();
+        }
+    }
+
+    /// <summary>
+    /// Everyone a platform says has this role right now, replacing what it said before (other platforms
+    /// are kept). Called when Cuetra signs in to the platform.
+    /// </summary>
+    public void SetRoleHolders(string platform, string role, IEnumerable<GroupMember> who)
+    {
+        var now = who.Where(m => m.UserId.Length > 0 || m.Login.Length > 0)
+            .Select(m => new GroupMember { Platform = platform, UserId = m.UserId, Login = m.Login.Trim().TrimStart('@').ToLowerInvariant() })
+            .DistinctBy(m => m.UserId.Length > 0 ? m.UserId : "@" + m.Login).ToList();
+        lock (_gate)
+        {
+            var before = _roles.GetValueOrDefault(role) ?? new();
+            var mine = before.Where(m => m.Platform == platform).ToList();
+            if (mine.Count == now.Count && mine.Zip(now).All(p => p.First.UserId == p.Second.UserId && p.First.Login == p.Second.Login)) return;
+            SetRole(role, before.Where(m => m.Platform != platform).Concat(now).ToList());
+        }
+        Raise();
+    }
+
+    /// <summary>One viewer got or lost a role, like a moderator added on Twitch. False when nothing changed.</summary>
+    public bool SetRoleHolder(string platform, string role, string userId, string login, bool has)
+    {
+        login = (login ?? "").Trim().TrimStart('@').ToLowerInvariant();
+        lock (_gate)
+        {
+            var list = _roles.GetValueOrDefault(role) ?? new();
+            var found = RoleIndex(role)?.Find(platform, userId ?? "", login);
+            if (has == found is not null) return false;
+            SetRole(role, has ? list.Append(new GroupMember { Platform = platform, UserId = userId ?? "", Login = login }).ToList() : list.Where(m => !ReferenceEquals(m, found)).ToList());
+        }
+        Raise();
+        return true;
+    }
+
+    void SetRole(string role, List<GroupMember> list)
+    {
+        _roles[role] = list;
+        _roleIndex.Remove(role);
+        try { AtomicFile.WriteJson(_rolesPath, _roles); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _activity.Error("groups", $"Could not save Groups/roles.json: {ex.Message}. Your moderators and VIPs are right until Cuetra closes. Check the disk has space and the file is not open elsewhere.");
+        }
+    }
+
+    void LoadRoles()
+    {
+        try
+        {
+            var saved = AtomicFile.ReadJson<Dictionary<string, List<GroupMember>>>(_rolesPath);
+            lock (_gate)
+            {
+                _roles = new Dictionary<string, List<GroupMember>>(saved ?? new(), StringComparer.OrdinalIgnoreCase);
+                _roleIndex.Clear();
+            }
+        }
+        catch (JsonException ex) { _activity.Error("groups", $"Groups/roles.json could not be read: {ex.Message}. Cuetra reads your moderators and VIPs from Twitch again when it connects."); }
     }
 
     /// <summary>The groups a viewer is in, custom ones first.</summary>
@@ -211,9 +309,14 @@ public sealed class ViewerGroups
 
     static List<GroupMember> Swap(List<GroupMember> list, GroupMember old, GroupMember now) => list.Select(m => ReferenceEquals(m, old) ? now : m).ToList();
 
-    /// <summary>The members of one of your groups, by login, in the order they joined.</summary>
+    /// <summary>
+    /// The members of one of your groups, by login, in the order they joined. For Broadcaster, Moderators and
+    /// VIPs: who the platforms say has that role (see RoleHolders). Everyone lists nobody.
+    /// </summary>
     public IReadOnlyList<GroupMember> MembersOf(string group)
     {
+        if (Automatic.FirstOrDefault(a => string.Equals(a.Name, group, StringComparison.OrdinalIgnoreCase)) is { Role: { } role })
+            return role == "*" || role == Roles.Subscriber ? new List<GroupMember>() : RoleHolders(role);
         lock (_gate)
             return _custom.FirstOrDefault(x => string.Equals(x.Name, group, StringComparison.OrdinalIgnoreCase))?.Members
                 .Select(m => m.Copy()).ToList() ?? new List<GroupMember>();

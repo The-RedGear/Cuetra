@@ -2,6 +2,13 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.50
+
+Not released yet.
+
+- Raid Start and Raid Cancelled triggers now fire for real. Raid Start fires when Cuetra starts a raid (the Start raid step or /raid in the Chat window), with the channel you are raiding, its picture and how many viewers are going along. Raid Cancelled fires when Cuetra cancels it (Cancel raid or /unraid) and says who the raid was for. Twitch does not tell apps about raids started on Twitch itself, so those do not fire them.
+- Fixed: you and your bot did not show in the Moderators group. Cuetra now reads your moderators and VIPs from Twitch when you sign in, follows mods and VIPs you add or remove on Twitch, and remembers them for the next start. The Viewer Groups page lists who is in Broadcaster, Moderators and VIPs, and viewer profiles, the Leaderboard and the group steps see them too.
+
 ## 0.1.0-alpha.49
 
 Released 31 December 2026.

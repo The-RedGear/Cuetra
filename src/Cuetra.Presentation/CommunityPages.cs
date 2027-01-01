@@ -63,10 +63,15 @@ public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus, IPageMenu
     public string NewMember { get => _newMember; set => Set(ref _newMember, value); }
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public bool CanEditMembers => Selected is { IsAutomatic: false };
-    public string MembersTitle => Selected is null ? "Members" : Selected.IsAutomatic ? $"{Selected.Name}: automatic" : $"{Selected.Name}: {Members.Count} member(s)";
+    public string MembersTitle => Selected is null ? "Members" : Selected.IsAutomatic && !Listed(Selected) ? $"{Selected.Name}: automatic" : $"{Selected.Name}: {Members.Count} member(s)";
     public string? AutomaticNote => Selected is { IsAutomatic: true } g
-        ? g.Name == "Everyone" ? "Everyone is in this group." : $"Viewers are in {g.Name} when Twitch says they have that role. Nothing to add by hand."
+        ? g.Name == "Everyone" ? "Everyone is in this group."
+        : Listed(g) ? $"Cuetra reads who is in {g.Name} from Twitch when you sign in, and follows changes you make on Twitch. Anyone whose chat line shows the badge counts too. Nothing to add by hand."
+        : $"Viewers are in {g.Name} when their chat line shows that badge. Nothing to add by hand."
         : null;
+
+    /// <summary>Broadcaster, Moderators and VIPs: groups whose members Twitch lists.</summary>
+    bool Listed(GroupRow g) => _s.Host.Groups.Find(g.Name) is { Role: { } role } && ViewerGroups.ListedRoles.Contains(role);
 
     public GroupRow? Selected
     {
@@ -89,7 +94,9 @@ public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus, IPageMenu
         var keep = _selected?.Name;
         Groups.Clear();
         foreach (var g in _s.Host.Groups.All)
-            Groups.Add(new GroupRow(g.Name, g.IsAutomatic, g.IsAutomatic ? "automatic" : g.Members.Count.ToString(), g.IsAutomatic ? "Role" : "Yours"));
+            Groups.Add(new GroupRow(g.Name, g.IsAutomatic,
+                g.Role is { } role && ViewerGroups.ListedRoles.Contains(role) ? _s.Host.Groups.MembersOf(g.Name).Count.ToString() : g.IsAutomatic ? "automatic" : g.Members.Count.ToString(),
+                g.IsAutomatic ? "Role" : "Yours"));
         _selected = null;
         Selected = Groups.FirstOrDefault(g => g.Name == keep) ?? Groups.FirstOrDefault();
     }
@@ -98,7 +105,11 @@ public sealed class ViewerGroupsViewModel : PageViewModel, IRowMenus, IPageMenu
     {
         var g = _selected is { IsAutomatic: false } ? _s.Host.Groups.Find(_selected.Name) : null;
         var rows = g?.Members.OrderBy(m => m.Login)
-            .Select(m => new MemberRow(m.Login, m.Platform, m.UserId, m.UserId.Length == 0 ? "Waiting for them to chat" : "Known", m.ByRule ? "By rule" : "By hand")).ToList() ?? new();
+            .Select(m => new MemberRow(m.Login, m.Platform, m.UserId, m.UserId.Length == 0 ? "Waiting for them to chat" : "Known", m.ByRule ? "By rule" : "By hand")).ToList()
+            // Broadcaster, Moderators and VIPs: who Twitch listed, to look at only.
+            ?? (_selected is { IsAutomatic: true } auto && Listed(auto)
+                ? _s.Host.Groups.MembersOf(auto.Name).Select(m => new MemberRow(m.Login, m.Platform, m.UserId, "Known", "From Twitch")).ToList()
+                : new());
         // Rules can move viewers any minute: leave the list, and your place in it, alone when it is the same.
         if (!rows.SequenceEqual(Members))
         {

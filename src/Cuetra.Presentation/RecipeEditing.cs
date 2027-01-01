@@ -2336,6 +2336,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
         { Via: "kick-chat" } => "Arrives while Cuetra reads your Kick chat on Connections > Kick. No sign-in needed to read.",
         { Via: "youtube-api" } => "Arrives while Cuetra is signed in to YouTube on Connections > YouTube and you are live. Cuetra reads YouTube chat every few seconds, so it can arrive a little after it shows on YouTube.",
         { Via: "twitch-eventsub" } => "Arrives while you are signed in to Twitch as the streamer. Not arriving? Sign in again on Connections > Twitch.",
+        { Via: "twitch-raid" } => HelpLibrary.RaidNote,
         _ => null,
     };
 

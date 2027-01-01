@@ -174,7 +174,7 @@ Paste a Streamer.bot script as it is. When the code declares `public class CPHIn
 | `EnableTimer(name)`, `DisableTimer(name)`, `EnableTimerById(id)`, `DisableTimerById(id)` | The Start and Pause timer steps, by the name on the Timers page or its id. Disable pauses, so Enable carries on from there. A schedule is switched on or off |
 | `GetActions()` | Every recipe as `ActionData` (Id, Name, Enabled, Group, Queue). Id is a Guid made from the recipe's id, and RunActionById and EnableActionById take it back. QueueId is always empty: Cuetra names its queues |
 | `TwitchGetRewards()` | Your channel point rewards on Twitch as `TwitchReward`. IsOurs is true for the ones Cuetra made, which it can change |
-| `UsersInGroup(name)` | The people in one of your groups from the Viewer Groups page, as `GroupUser`. Moderators, VIPs and subscribers are worked out as viewers chat, so they have no list: Activity says so |
+| `UsersInGroup(name)` | The people in one of your groups from the Viewer Groups page, as `GroupUser`. Broadcaster, Moderators and VIPs list who Twitch says has the role. Subscribers and Everyone are worked out as viewers chat, so they have no list: Activity says so |
 | `SetTwitchUserVarById(userId, name, value, persisted)` | Sets a viewer variable for that Twitch viewer. Viewer variables are always remembered after a restart |
 | `TwitchAddVip(login)`, `TwitchRemoveVip(login)`, `SetChannelTitle(title)` | The Add or remove VIP and Set stream title steps. False when Twitch said no, with the reason in Activity |
 | `TwitchPollCreate(title, choices, duration, pointsPerVote)`, `TwitchPollTerminate(id)`, `TwitchPollArchive(id)` | The Start poll and End poll steps. Terminate keeps the results on screen, Archive removes the poll |

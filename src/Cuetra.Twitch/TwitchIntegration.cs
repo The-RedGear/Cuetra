@@ -1,6 +1,8 @@
 using Cuetra.Core.Events;
 using Cuetra.Core.Chat;
 using Cuetra.Core.Hosting;
+using Cuetra.Core.Recipes;
+using Cuetra.Core.Viewers;
 using Cuetra.Core.Storage;
 
 namespace Cuetra.Twitch;
@@ -53,6 +55,9 @@ public sealed class TwitchIntegration : IAsyncDisposable
         Api.AdScheduleRead = host.Ads.Update;
         Api.AdStarted = host.Ads.Requested;
         EventSub.AdScheduleRead = host.Ads.Update;
+        // Raid Start and Raid Cancelled come from Cuetra's own Start raid and Cancel raid, not from EventSub.
+        // Published in the background, so a recipe that starts a raid does not wait on the recipes it sets off.
+        Api.RaidChanged = ev => _ = PublishAsync(ev);
         // Polls and predictions run on the signed-in channel, whichever channel's chat is being read.
         AccountsChanged += () => host.Polls.Twitch.Api = Streamer is null ? null : Api;
         host.Twitch.WhyNot = WhyNot;
@@ -68,7 +73,13 @@ public sealed class TwitchIntegration : IAsyncDisposable
             if (!m.IsSelf && _pyramids.Feed(m) is { } pyramid) await PublishAsync(pyramid).ConfigureAwait(false);
         };
         Reader.EventReceived += PublishAsync;
-        EventSub.EventReceived += PublishAsync;
+        EventSub.EventReceived += ev =>
+        {
+            // The raid went out, so a later Cancel raid is not for it.
+            if (ev.Type == "raid.send") Api.RaidWentOut();
+            FollowRoles(ev);
+            return PublishAsync(ev);
+        };
         EventSub.PresenceChecked += report =>
         {
             var watch = _host.WatchTime;
@@ -340,6 +351,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
             _host.Rewards.RefreshGame = ReadTwitchGameAsync;
             await ReadTwitchGameAsync(ct).ConfigureAwait(false);
             _ = SyncRewardsAsync();
+            _ = SyncRolesAsync(Streamer);
         }
         else
         {
@@ -394,6 +406,46 @@ public sealed class TwitchIntegration : IAsyncDisposable
                 await _host.Rewards.SyncTwitchAsync().ConfigureAwait(false);
         }
         catch (Exception ex) { _host.Activity.Error("rewards", $"Could not bring your Twitch rewards up to date: {ex.Message}"); }
+    }
+
+    /// <summary>
+    /// Fills the Broadcaster, Moderators and VIPs groups with who Twitch says has those roles, so they are right
+    /// before anyone chats (your bot included, whose own lines carry no badge Cuetra reads).
+    /// </summary>
+    async Task SyncRolesAsync(TwitchAccount streamer)
+    {
+        var groups = _host.Groups;
+        var platform = TwitchChatConnection.PlatformName;
+        groups.SetRoleHolders(platform, Roles.Broadcaster, [new GroupMember { Platform = platform, UserId = streamer.UserId, Login = streamer.Login }]);
+        try
+        {
+            var mods = await Api.ReadModeratorsAsync().ConfigureAwait(false);
+            var vips = await Api.ReadVipsAsync().ConfigureAwait(false);
+            groups.SetRoleHolders(platform, Roles.Moderator, mods);
+            groups.SetRoleHolders(platform, Roles.Vip, vips);
+            _host.Activity.Info("groups", $"Twitch says you have {Count(mods.Count, "moderator")} and {Count(vips.Count, "VIP")}. The Moderators and VIPs groups list them.");
+        }
+        catch (Exception ex) when (ex is StepException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            _host.Activity.Warn("groups", $"Could not read your moderators and VIPs from Twitch: {ex.Message} The Moderators and VIPs groups still count anyone whose chat line shows the badge.");
+        }
+
+        static string Count(int n, string what) => n == 1 ? $"1 {what}" : $"{n} {what}s";
+    }
+
+    /// <summary>A mod or VIP added or removed on Twitch: the group follows at once.</summary>
+    void FollowRoles(ShowEvent ev)
+    {
+        var (role, has) = ev.Type switch
+        {
+            "moderation.moderator-added" => (Roles.Moderator, true),
+            "moderation.moderator-removed" => (Roles.Moderator, false),
+            "moderation.vip-added" => (Roles.Vip, true),
+            "moderation.vip-removed" => (Roles.Vip, false),
+            _ => ("", false),
+        };
+        if (role.Length == 0 || ev.Actor is not { } who) return;
+        _host.Groups.SetRoleHolder(TwitchChatConnection.PlatformName, role, who.UserId, who.Login, has);
     }
 
     /// <summary>Reads the current title and game, shows the game on Rewards, and remembers it for the next channel update.</summary>
