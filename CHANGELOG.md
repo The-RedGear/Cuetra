@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.56
 
-Not released yet.
+Released 1 January 2027.
 
 - Right-clicking a row in a recipe's list of states opens its own menu again (Test, Turn off, Settings, Move up, Move down, Delete). Before, it only offered Add.
 - Cases, variants, cards, cues and goals each have an on and off switch in the list. An off one is skipped when the recipe picks by itself, and Test still runs it. A deck leaves off cards out of its count, like "2 of 2".
