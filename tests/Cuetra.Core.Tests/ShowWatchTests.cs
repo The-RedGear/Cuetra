@@ -140,6 +140,27 @@ public class ShowWatchTests
         Assert.Equal(3, show.Fired.Count);
     }
 
+    /// <summary>
+    /// The test clock is read by recipe runs on other threads while a test moves it. A read must never undo
+    /// a move: that lost the 50 minutes in the scene test above once in a full build, so the any-scene rule
+    /// had not reached an hour when the test looked.
+    /// </summary>
+    [Fact]
+    public async Task The_test_clock_never_loses_a_move_while_other_threads_read_it()
+    {
+        var time = new ManualTime();
+        var start = time.GetUtcNow();
+        using var stop = new CancellationTokenSource();
+        var readers = Enumerable.Range(0, Math.Max(2, Environment.ProcessorCount - 1))
+            .Select(_ => Task.Run(() => { while (!stop.IsCancellationRequested) time.GetUtcNow(); }))
+            .ToArray();
+        const int moves = 200_000;
+        for (var i = 0; i < moves; i++) time.Advance(TimeSpan.FromTicks(1));
+        stop.Cancel();
+        await Task.WhenAll(readers);
+        Assert.Equal(start + TimeSpan.FromTicks(moves), time.GetUtcNow());
+    }
+
     [Fact]
     public void Each_trigger_matches_only_its_own_settings_and_simulates_to_itself()
     {
