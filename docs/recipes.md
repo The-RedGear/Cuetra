@@ -201,6 +201,13 @@ Timers, Commands and Queues use the same list: category bars and folders that fo
 | `name` | Command triggers, display only: a name for the Commands page, like `Spam bot catcher` |
 | `cooldown` | Any trigger: `globalSeconds`, `userSeconds` and `modsBypass` (default true) for this trigger alone, on top of the recipe's cooldown. Kept apart per command, and per trigger for the others, so a Follow alert can wait 30 seconds while the recipe's other triggers do not. A run needs both to be ready, and a skip uses up neither |
 | `onlyLive` | Default false. True: the trigger only fires while a platform says you are live. A simulated event while offline writes why it was skipped to Activity |
+| `amount`, `atLeast`, `atMost` | Only fire when a number the trigger gives is in range: `amount` names the variable (`bits`, `viewers`, `months`, `tipAmount` and so on; empty is `amount`), `atLeast` and `atMost` are numbers. "1,500" and "$5.00" read as numbers |
+| `firstTime` | `stream`: only each viewer's first time this stream. `ever`: only their first time ever. Kept in `Services/trigger-filters.json`; simulated events never use one up |
+| `chance` | 1 to 99: fire only this percent of the time |
+| `everyNth` | 2 or more: fire only on every Nth match, like every 10th follow. The count survives a restart |
+| `fromTime`, `toTime` | Local times on a 24 hour clock, like `18:00` and `2:00`. A `toTime` before `fromTime` runs past midnight |
+| `days` | Only on these days: `Monday` to `Sunday` |
+| `inGroups`, `skipGroups` | Only viewers in one of these viewer groups, and never viewers in these |
 | `group`, `icon`, `color` | Command triggers, display only: the group, icon (a built-in name or `custom:name`) and `#RRGGBB` color the command has on the Commands page. Set them by right-clicking the command there |
 | `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `spam.caught` (the spam filter caught a message), `watchtime.reached` and `watchtime.stream-reached` (with `at`, see Watch time above), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |
 | `timer` | Timer triggers: the timer id (shown on the Timers page), or `*` for any timer. Fires when a countdown reaches zero |

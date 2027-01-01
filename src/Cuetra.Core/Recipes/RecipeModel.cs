@@ -324,6 +324,34 @@ public sealed class Trigger
     /// <summary>Only fires while a platform says you are live. Off by default.</summary>
     public bool OnlyLive { get; set; }
 
+    /// <summary>The number AtLeast and AtMost compare: a variable the trigger gives, like bits or viewers. Empty is amount.</summary>
+    public string? Amount { get; set; }
+    /// <summary>Only fires when Amount is at least this.</summary>
+    public double? AtLeast { get; set; }
+    /// <summary>Only fires when Amount is at most this.</summary>
+    public double? AtMost { get; set; }
+
+    /// <summary>"stream": only each viewer's first time this stream. "ever": only their first time ever. Empty is every time.</summary>
+    public string? FirstTime { get; set; }
+
+    /// <summary>1 to 99: fires only this percent of the time. Empty is always.</summary>
+    public int? Chance { get; set; }
+
+    /// <summary>2 or more: fires only on every Nth match, like every 10th follow.</summary>
+    public int? EveryNth { get; set; }
+
+    /// <summary>Only between these local times, "18:00" to "23:30". A To before From runs past midnight.</summary>
+    public string? FromTime { get; set; }
+    public string? ToTime { get; set; }
+
+    /// <summary>Only on these days: Monday to Sunday. Empty is every day.</summary>
+    public List<string>? Days { get; set; }
+
+    /// <summary>Only viewers in one of these groups.</summary>
+    public List<string>? InGroups { get; set; }
+    /// <summary>Never viewers in any of these groups.</summary>
+    public List<string>? SkipGroups { get; set; }
+
     /// <summary>Command triggers, display only: the group it is listed under on the Commands page it is listed under. Empty means no group.</summary>
     public string? Group { get; set; }
 

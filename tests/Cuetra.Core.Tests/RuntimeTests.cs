@@ -243,6 +243,94 @@ public class RuntimeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Trigger_filters_check_the_amount_first_time_chance_every_nth_hours_days_and_groups()
+    {
+        _time.Zone = TimeZoneInfo.Utc;   // 2026-01-01 00:00 UTC is a Thursday
+        var stream = (DateTimeOffset?)null;
+        _runtime.StreamStartedAt = () => stream;
+        var roll = 0.0;
+        _runtime.Roll = () => roll;
+        Trigger T(string type) => new() { Kind = TriggerKind.Event, Type = type };
+        var recipe = new Recipe
+        {
+            Id = "f", Name = "Filters",
+            Triggers = { T("cheer") },
+            Steps = { Make.Step("log", ("message", "RAN %eventType% %user%")) },
+        };
+        recipe.Triggers[0].Amount = "bits"; recipe.Triggers[0].AtLeast = 100; recipe.Triggers[0].AtMost = 1000;
+        var first = T("follow"); first.FirstTime = "stream"; recipe.Triggers.Add(first);
+        var ever = T("sub"); ever.FirstTime = "ever"; recipe.Triggers.Add(ever);
+        var chance = T("chance"); chance.Chance = 25; recipe.Triggers.Add(chance);
+        var nth = T("nth"); nth.EveryNth = 3; recipe.Triggers.Add(nth);
+        var hours = T("hours"); hours.FromTime = "23:00"; hours.ToTime = "2:00"; recipe.Triggers.Add(hours);
+        var days = T("days"); days.Days = new() { "Friday", "Saturday" }; recipe.Triggers.Add(days);
+        _runtime.Load(new[] { recipe });
+        async Task Fire(string type, string who = "ava", params (string, object?)[] data)
+        {
+            var ev = new ShowEvent { Source = "twitch", Type = type, Actor = Make.Viewer(who), Data = data.ToDictionary(d => d.Item1, d => d.Item2) };
+            await _runtime.HandleEventAsync(ev);
+            await _runtime.DrainAsync();
+        }
+        int Ran(string type) => _log.Snapshot().Count(e => e.Message.StartsWith("RAN " + type));
+
+        await Fire("cheer", data: ("bits", "50"));
+        await Fire("cheer", data: ("bits", "1,500"));
+        await Fire("cheer", data: ("bits", 250));
+        Assert.Equal(1, Ran("cheer"));
+
+        await Fire("follow"); await Fire("follow"); await Fire("follow", "bob");
+        Assert.Equal(2, Ran("follow"));                 // ava once, bob once
+        stream = _time.GetUtcNow().AddSeconds(1);       // a new stream starts
+        _time.Advance(TimeSpan.FromSeconds(5));
+        await Fire("follow");
+        Assert.Equal(3, Ran("follow"));
+        await Fire("sub"); stream = _time.GetUtcNow().AddSeconds(1); _time.Advance(TimeSpan.FromSeconds(5)); await Fire("sub");
+        Assert.Equal(1, Ran("sub"));                    // ever means ever
+
+        roll = 0.5; await Fire("chance");
+        roll = 0.1; await Fire("chance");
+        Assert.Equal(1, Ran("chance"));
+
+        for (var i = 0; i < 7; i++) await Fire("nth");
+        Assert.Equal(2, Ran("nth"));                    // the 3rd and the 6th
+
+        await Fire("hours");                            // 00:00 is inside 23:00 to 2:00
+        _time.Advance(TimeSpan.FromHours(3));
+        await Fire("hours");
+        Assert.Equal(1, Ran("hours"));
+
+        await Fire("days");                             // Thursday
+        _time.Advance(TimeSpan.FromDays(1));
+        await Fire("days");                             // Friday
+        Assert.Equal(1, Ran("days"));
+
+        // Groups: the runtime's own, checked the same way.
+        var groups = new Cuetra.Core.Viewers.ViewerGroups(_data.Paths.Groups, _log);
+        var vip = T("x"); vip.InGroups = new() { "VIPs" }; vip.SkipGroups = new() { "Moderators" };
+        var empty = new Dictionary<string, object?>();
+        Assert.Equal("they are not in VIPs", TriggerFilters.Reason(vip, empty, Make.Viewer("ava"), _time.GetUtcNow(), groups));
+        Assert.Null(TriggerFilters.Reason(vip, empty, Make.Viewer("ava", Roles.Vip), _time.GetUtcNow(), groups));
+        Assert.Equal("they are in Moderators", TriggerFilters.Reason(vip, empty, Make.Viewer("ava", Roles.Vip, Roles.Moderator), _time.GetUtcNow(), groups));
+    }
+
+    [Fact]
+    public void A_test_never_uses_up_a_viewers_first_time_and_the_book_survives_a_restart()
+    {
+        var path = Path.Combine(_data.Paths.Services, "trigger-filters.json");
+        var book = new TriggerFilterBook(path);
+        book.MarkSeen("r:0", "twitch:1", _time.GetUtcNow(), simulated: true);
+        Assert.Null(new TriggerFilterBook(path).LastSeen("r:0", "twitch:1", simulated: false));
+        book.MarkSeen("r:0", "twitch:1", _time.GetUtcNow(), simulated: false);
+        book.Count("r:1", simulated: false); book.Count("r:1", simulated: false);
+        Assert.Equal(3, book.Count("r:1", simulated: false));
+        var again = new TriggerFilterBook(path);
+        Assert.NotNull(again.LastSeen("r:0", "twitch:1", simulated: false));
+        Assert.Equal(4, again.Count("r:1", simulated: false));
+        File.WriteAllText(path, "{ broken");
+        Assert.NotNull(new TriggerFilterBook(path).LoadError);
+    }
+
+    [Fact]
     public async Task A_command_can_listen_on_several_platforms()
     {
         _runtime.Load(new[] { Make.Command("p", "!p", Make.Step("log", ("message", "ran on %eventSource%"))) });

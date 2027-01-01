@@ -21,7 +21,7 @@ Twitch	Charity	Charity Progress	twitch	charity.progress	0.1.15	charity.currentAm
 Twitch	Charity	Charity Started	twitch	charity.started	0.1.15	charity.startedAt,charity.currentAmount.value,charity.currentAmount.valueMinor,charity.currentAmount.currency,charity.targetAmount.value,charity.targetAmount.valueMinor,charity.targetAmount.currency,charity.id,charity.name,charity.description,charity.logo,charity.website	TwitchBroadcaster	Trigger for the Twitch charity started event	146	twitch-eventsub
 Twitch	Chat	Bits Badge Tier	twitch	chat.bits-badge-tier	0.2.5		TwitchBroadcaster,TwitchUser	Triggered when a user's bit badge tier is upgraded	480	twitch-chat
 Twitch	Chat	Bot Whispers	twitch	chat.bot-whispers	0.1.14		TwitchBroadcaster,TwitchUser	Trigger for a Twitch Bot Whisper	140	
-Twitch	Chat	Cheer	twitch	chat.cheer	0.1.14		TwitchBroadcaster,TwitchChat,TwitchUser	Trigger for a Twitch Cheer	102	twitch-chat
+Twitch	Chat	Cheer	twitch	chat.cheer	0.1.14	bits	TwitchBroadcaster,TwitchChat,TwitchUser	Trigger for a Twitch Cheer	102	twitch-chat
 Twitch	Chat	Emote Mode Off	twitch	chat.mode.emote-mode-off	0.2.3	emoteMode	TwitchBroadcaster	Trigger for when the Twitch Emote Mode is turned Off	452	twitch-chat
 Twitch	Chat	Emote Mode On	twitch	chat.mode.emote-mode-on	0.2.3	emoteMode	TwitchBroadcaster	Trigger for when the Twitch Emote Mode is turned On	451	twitch-chat
 Twitch	Chat	Follower Mode Changed	twitch	chat.mode.follower-mode-changed	0.2.3	followerMode,followerModeDuration	TwitchBroadcaster	Trigger for when the Twitch Follower Mode is Changed	455	twitch-chat

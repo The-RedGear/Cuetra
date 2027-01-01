@@ -30,6 +30,9 @@ public sealed class ManualTime : TimeProvider
     public TimeSpan PerRead { get; set; }
     public override DateTimeOffset GetUtcNow() => _now += PerRead;
     public void Advance(TimeSpan by) => _now += by;
+    /// <summary>The time zone local times are in. The PC's own unless a test sets one.</summary>
+    public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Local;
+    public override TimeZoneInfo LocalTimeZone => Zone;
 }
 
 /// <summary>

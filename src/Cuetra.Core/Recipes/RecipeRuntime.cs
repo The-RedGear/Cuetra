@@ -53,6 +53,40 @@ public sealed class RecipeRuntime : IAsyncDisposable
     /// <summary>True while you are live on any platform. Set by the host; null means every trigger fires.</summary>
     public Func<bool>? IsLive { get; set; }
 
+    /// <summary>When this stream started, for first time this stream. Set by the host.</summary>
+    public Func<DateTimeOffset?>? StreamStartedAt { get; set; }
+
+    /// <summary>What first time only and every Nth time remember. In memory unless the host gives it a file.</summary>
+    public TriggerFilterBook FilterBook { get; init; } = new();
+
+    /// <summary>A number from 0 up to 1, for a trigger's chance. Tests set it.</summary>
+    public Func<double> Roll { get; set; } = Random.Shared.NextDouble;
+
+    /// <summary>
+    /// The trigger filters that remember (first time only, then chance, then every Nth time). Null when it
+    /// passes; then <paramref name="seen"/> says which viewer to mark once the run goes ahead.
+    /// </summary>
+    string? Remembered(Recipe recipe, Trigger t, ShowEvent ev, out (string Key, string Viewer)? seen)
+    {
+        seen = null;
+        var key = $"{recipe.Id}:{recipe.Triggers.IndexOf(t)}";
+        if (t.FirstTime is "stream" or "ever" && ev.Actor is { } a)
+        {
+            var viewer = $"{a.Platform}:{a.UserId}";
+            var last = FilterBook.LastSeen(key, viewer, ev.Simulated);
+            var since = t.FirstTime == "stream" ? StreamStartedAt?.Invoke() : null;
+            if (last is { } l && (since is null || l >= since)) return t.FirstTime == "stream" ? "it is only for their first time this stream" : "it is only for their first time";
+            seen = (key, viewer);
+        }
+        if (t.Chance is > 0 and < 100 && Roll() * 100 >= t.Chance) return $"its {t.Chance}% chance did not come up";
+        if (t.EveryNth is > 1 and var nth)
+        {
+            var n = FilterBook.Count(key, ev.Simulated);
+            if (n % nth != 0) return $"it only runs every {nth}th time, this was {n % nth} of {nth}";
+        }
+        return null;
+    }
+
     public static string CounterKey(string recipeId, Trigger t) => recipeId + ":" + (t.Options?.Id ?? t.Command);
 
     /// <summary>How many times a command has run: its %counter% now, without counting a use.</summary>
@@ -258,6 +292,17 @@ public sealed class RecipeRuntime : IAsyncDisposable
                     if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: command permission denied for {who}.", data: SkipData(recipe, ev), simulated: ev.Simulated);
                     continue;
                 }
+                // Amount, days, hours and groups first; the ones that remember (first time, chance, every Nth) last,
+                // so a skip for another reason never uses up a first time or counts toward every Nth.
+                (string Key, string Viewer)? seen = null;
+                var rule = TriggerFilters.Reason(trigger, TriggerMatcher.BuildVars(ev, trigger, result.Hit), ev.Actor,
+                               TimeZoneInfo.ConvertTime(_time.GetUtcNow(), _time.LocalTimeZone), Groups)
+                           ?? Remembered(recipe, trigger, ev, out seen);
+                if (rule is not null)
+                {
+                    if (recipe.LogSkips || ev.Simulated) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, {rule}.", data: SkipData(recipe, ev), simulated: ev.Simulated);
+                    continue;
+                }
                 if (!PassCooldowns(recipe, trigger, ev, out var wait))
                 {
                     if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, on cooldown for {wait.TotalSeconds:0}s more.", data: SkipData(recipe, ev), simulated: ev.Simulated);
@@ -265,6 +310,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
                     break;
                 }
 
+                if (seen is { } mark) FilterBook.MarkSeen(mark.Key, mark.Viewer, _time.GetUtcNow(), ev.Simulated);
                 var vars = TriggerMatcher.BuildVars(ev, trigger, result.Hit);
                 if (RecipeStates.HasStates(recipe)) vars[RecipeStates.DoVariable] = string.IsNullOrWhiteSpace(trigger.Does) ? RecipeStates.DefaultDoes(recipe.Type) : trigger.Does.Trim();
                 try { Count(recipe.Id, trigger, ev, vars, ev.Simulated && (ev.Practice || !SimulationsAffectStats)); }

@@ -176,7 +176,12 @@ public sealed class ShowHost : IAsyncDisposable
             Groups = Groups, Counters = new CommandCounters(Path.Combine(Paths.Services, "CommandCounters")),
             StateBook = new RecipeStateBook(Path.Combine(Paths.Services, "recipe-states.json")),
             IsLive = () => WatchTime.IsLive,
+            StreamStartedAt = () => WatchTime.StreamStartedAt,
+            FilterBook = new TriggerFilterBook(Path.Combine(Paths.Services, "trigger-filters.json")),
         };
+        Runtime.FilterBook.Problem = message => Activity.Warn("recipes", message);
+        if (Runtime.FilterBook.LoadError is { } filterError)
+            Activity.Warn("recipes", $"Could not read which viewers already set off your first time only triggers (Services/trigger-filters.json), so they start over: {filterError}");
         FakeChat = new ChatSimulator(Chat, Look, WatchTime, Bus, Activity,
             new SavedChat(Chat, Paths.Chat, ViewerHistory, WatchTime, Look, Activity, filtered: text => Spam.Catches(text)))
         {
