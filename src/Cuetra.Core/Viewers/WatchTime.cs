@@ -387,6 +387,41 @@ public sealed class WatchTimeService : IDisposable
         return copy;
     }
 
+    /// <summary>
+    /// Sets a viewer's all-time watch time by hand, from the Leaderboard or a profile with Edit on. Milestones
+    /// do not fire for it: the ones at or under the new total count as reached, so they do not fire later
+    /// either. This stream's time is only lowered when it would be more than the new total. Returns the
+    /// total it had before, or null when the viewer has no watch time yet and <paramref name="login"/> is empty.
+    /// </summary>
+    public long? SetTotal(string platform, string? userId, string login, long seconds)
+    {
+        if (seconds < 0) throw new ArgumentException("Watch time cannot be below 0.");
+        long was;
+        string name;
+        lock (_gate)
+        {
+            var v = FindLocked(platform, userId, login);
+            if (v is null)
+            {
+                var clean = login.Trim().TrimStart('@').ToLowerInvariant();
+                if (clean.Length == 0) return null;
+                v = new WatchViewer { Platform = platform, UserId = userId ?? "", Login = clean, Name = clean };
+                _viewers[Key(platform, userId, clean)] = v;
+            }
+            was = v.TotalSeconds;
+            if (was == seconds) return was;
+            v.TotalSeconds = seconds;
+            v.StreamSeconds = Math.Min(v.StreamSeconds, seconds);
+            foreach (var (type, mark) in ReadMarks())
+                if (type == ReachedType && mark <= seconds && !v.FiredTotal.Contains(mark)) v.FiredTotal.Add(mark);
+            name = v.Name;
+            Write();
+        }
+        _activity.Info("watch-time", $"Corrected {name}: watch time from {Format(was)} to {Format(seconds)}.");
+        Raise();
+        return was;
+    }
+
     /// <summary>Resets one viewer: this stream only, or all time and this stream. Their milestones can fire again.</summary>
     public bool Reset(string platform, string? userId, string login, bool streamOnly)
     {

@@ -815,6 +815,8 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus, IDragRows,
         {
             MenuEntry.Keyed("Edit...", () => Edit(r.Voice), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
             MenuEntry.Look(r.Image, r.Color, () => EditLook(r)),
+            MenuEntry.CopyLook(r.Voice.Icon, r.Voice.Color),
+            MenuEntry.PasteLook((i, c) => SetLook(r, i, c)),
             MenuEntry.Do("Use as the default voice", () => Try(() => Store.SetDefault(r.Voice.Id)), Glyphs.Star),
             MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Note.Ok($"Copied {r.Tag}."); }, Glyphs.Copy),
             MenuEntry.Separator,
@@ -837,8 +839,14 @@ public sealed class VoicesPage : VoicePageBase, IPageMenu, IRowMenus, IDragRows,
         var dialog = new LookDialog($"Icon and color: {row.Name}", row.Name, row.Voice.Icon, row.Voice.Color, "", _host.Icons, _host.Iconify, _ui);
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
+        SetLook(row, dialog.Result.Icon, dialog.Result.Color);
+    }
+
+    /// <summary>Saves a look picked in the window or pasted from Copy icon and color.</summary>
+    internal void SetLook(VoiceRow row, string? icon, string? color)
+    {
         var v = row.Voice.Copy();
-        (v.Icon, v.Color) = dialog.Result;
+        (v.Icon, v.Color) = (icon, color);
         Try(() => Store.Save(v));
     }
 
@@ -1759,6 +1767,8 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus, IDrag
         {
             MenuEntry.Keyed("Edit...", () => Edit(r.Sound), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
             MenuEntry.Look(r.Image, r.Color, () => EditLook(r)),
+            MenuEntry.CopyLook(r.Sound.Icon, r.Sound.Color),
+            MenuEntry.PasteLook((i, c) => SetLook(r, i, c)),
             MenuEntry.Do("Test sound", () => Play.Execute(r), Glyphs.Play),
             MenuEntry.Do("Copy its tag", () => { _ui.CopyText(r.Tag); Note.Ok($"Copied {r.Tag}."); }, Glyphs.Copy),
             MenuEntry.Separator,
@@ -1813,8 +1823,14 @@ public sealed class VoiceSoundsPage : VoicePageBase, IPageMenu, IRowMenus, IDrag
         var dialog = new LookDialog($"Icon and color: {row.Name}", row.Name, row.Sound.Icon, row.Sound.Color, "", _host.Icons, _host.Iconify, _ui);
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
+        SetLook(row, dialog.Result.Icon, dialog.Result.Color);
+    }
+
+    /// <summary>Saves a look picked in the window or pasted from Copy icon and color.</summary>
+    internal void SetLook(SoundRow row, string? icon, string? color)
+    {
         var s = row.Sound.Copy();
-        (s.Icon, s.Color) = dialog.Result;
+        (s.Icon, s.Color) = (icon, color);
         Try(() => Store.SaveSound(s));
     }
 

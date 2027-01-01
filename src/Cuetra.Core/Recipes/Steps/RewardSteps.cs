@@ -8,11 +8,11 @@ static class RewardSteps
     internal static RewardService Need(RewardService? r, string title) =>
         r ?? throw new StepException($"{title} needs the Rewards page, which this run does not have.");
 
-    internal static IEnumerable<IStepHandler> All(RewardService? rewards) => new IStepHandler[]
+    internal static IEnumerable<IStepHandler> All(RewardService? rewards, Modes.StreamModeService? modes = null) => new IStepHandler[]
     {
         new RedemptionStep(rewards, done: true), new RedemptionStep(rewards, done: false), new RewardChangeStep(rewards),
         new RewardInfoStep(rewards), new RewardGroupStep(rewards), new RewardTagStep(rewards),
-        new RewardModeStep(rewards), new RewardSceneStep(rewards), new RewardTagSwitchStep(rewards), new RewardCountsStep(rewards),
+        new StreamModeStep(modes), new RewardSceneStep(rewards), new RewardTagSwitchStep(rewards), new RewardCountsStep(rewards),
     };
 
     internal static readonly string[] Changes = { "turn on", "turn off", "pause", "resume", "Twitch price", "points price", "rename", "description", "color", "cooldown", "max per stream", "max per viewer" };
@@ -263,28 +263,34 @@ sealed class RewardTagStep(RewardService? rewards) : IStepHandler
     }
 }
 
-/// <summary>rewards.mode: set the live reward mode to one the streamer created.</summary>
-sealed class RewardModeStep(RewardService? rewards) : IStepHandler
+/// <summary>
+/// rewards.mode: puts the stream in one of the modes on Modes, or back in Normal. The kind keeps its old
+/// name so recipes saved before stream modes still run.
+/// </summary>
+sealed class StreamModeStep(Modes.StreamModeService? modes) : IStepHandler
 {
     public string Kind => "rewards.mode";
-    public string Summary => "Set reward mode";
+    public string Summary => "Set stream mode";
     public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "mode");
 
     public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
-        const string title = "Set reward mode";
-        var service = RewardSteps.Need(rewards, title);
+        const string title = "Set stream mode";
+        var service = modes ?? throw new StepException($"{title} needs stream modes, which this run does not have.");
         var typed = ctx.RequireArg(step, "mode").Trim();
-        var mode = RewardSteps.Known(service.ModesInUse(), typed, title, "mode", "Add it on Rewards > Modes.");
+        // "Default" was the old reward modes' Normal.
+        if (typed.Equals("Default", StringComparison.OrdinalIgnoreCase)) typed = Modes.StreamModeService.Normal;
+        var mode = RewardSteps.Known(service.Names, typed, title, "mode", "Make it on Modes, or pick Normal.");
+        ctx.Vars["streamMode"] = mode;
         ctx.Vars["rewardMode"] = mode;
         if (ctx.Simulated)
         {
-            ToolSteps.Say(ctx, $"Would set the reward mode to {mode} (simulated: nothing changed).");
+            ToolSteps.Say(ctx, $"Would put the stream in {mode} mode (simulated: nothing changed).");
             return StepOutcome.Continue;
         }
-        try { await service.SetModeAsync(mode, ctx.CancellationToken).ConfigureAwait(false); }
-        catch (RewardException ex) { throw new StepException($"{title}: {ex.Message}"); }
-        ToolSteps.Say(ctx, $"{title}: the mode is {mode}.");
+        try { await service.SetCurrentAsync(mode, ctx.CancellationToken).ConfigureAwait(false); }
+        catch (Modes.ModeException ex) { throw new StepException($"{title}: {ex.Message}"); }
+        ToolSteps.Say(ctx, $"{title}: the stream is in {mode} mode.");
         return StepOutcome.Continue;
     }
 }
@@ -301,7 +307,7 @@ sealed class RewardSceneStep(RewardService? rewards) : IStepHandler
         const string title = "Set reward scene";
         var service = RewardSteps.Need(rewards, title);
         var typed = ctx.OptionalArg(step, "scene")?.Trim() ?? "";
-        var scene = typed.Length == 0 ? "" : RewardSteps.Known(service.ScenesInUse(), typed, title, "scene", "Add it on Rewards > Modes.");
+        var scene = typed.Length == 0 ? "" : RewardSteps.Known(service.ScenesInUse(), typed, title, "scene", "Add it on Rewards > Scenes.");
         ctx.Vars["rewardScene"] = scene;
         if (ctx.Simulated)
         {

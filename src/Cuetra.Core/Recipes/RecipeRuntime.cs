@@ -66,6 +66,12 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
     public Viewers.ViewerGroups? Groups { get; init; }
     public CommandCounters Counters { get; init; } = new();
+    /// <summary>Why the current stream mode turns this command off, or null. Set by the host from Modes.</summary>
+    public Func<Trigger, string?>? CommandOff { get; set; }
+
+    /// <summary>What to say in chat when a mode turned a command off, or null to say nothing. Set by the host from Modes.</summary>
+    public Func<string?>? CommandOffReply { get; set; }
+
     /// <summary>True while you are live on any platform. Set by the host; null means every trigger fires.</summary>
     public Func<bool>? IsLive { get; set; }
 
@@ -340,6 +346,8 @@ public sealed class RecipeRuntime : IAsyncDisposable
                     continue;
                 }
 
+                if (ModeOff(recipe, trigger, ev, who)) continue;
+
                 if (trigger.OnlyLive && IsLive?.Invoke() == false)
                 {
                     // A test while offline says why nothing happened, even without Log skips.
@@ -418,6 +426,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
                 || trigger.Options?.Id is not { Length: > 0 } id || !snap.Shared.ContainsKey(id)) continue;
             var result = TriggerMatcher.Match(trigger, ev, Chat.BotLogins);
             if (result.Verdict != TriggerMatcher.Verdict.Match) continue;
+            if (ModeOff(recipe, trigger, ev, ev.Actor?.Login ?? ev.Source)) continue;
             if (trigger.Options?.Allows(ev.Actor, Groups) == false) continue;
             // The command's own rules hold for the recipes that share it, even with its own recipe turned off.
             if (trigger.OnlyLive && IsLive?.Invoke() == false) continue;
@@ -447,6 +456,29 @@ public sealed class RecipeRuntime : IAsyncDisposable
             catch (Exception ex) { Activity.Error("recipe", $"{recipe.Name}: could not note this run in viewer history: {ex.Message}", simulated: ev.Simulated); }
             Enqueue(recipe, ev, new Dictionary<string, object?>(vars, StringComparer.OrdinalIgnoreCase), ev.Simulated);
         }
+    }
+
+    /// <summary>
+    /// True when the stream mode turns this command off. Always said in Activity, so a command that did
+    /// nothing in a mode is never a mystery, and the mode's reply (if any) goes to chat.
+    /// </summary>
+    bool ModeOff(Recipe recipe, Trigger trigger, ShowEvent ev, string who)
+    {
+        if (trigger.Kind != TriggerKind.Command || CommandOff?.Invoke(trigger) is not { } why) return false;
+        Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}. {why}", data: SkipData(recipe, ev), simulated: ev.Simulated);
+        if (CommandOffReply?.Invoke() is { Length: > 0 } reply)
+            _ = SayOffAsync(recipe, ev, reply);
+        return true;
+    }
+
+    async Task SayOffAsync(Recipe recipe, ShowEvent ev, string reply)
+    {
+        try
+        {
+            var result = await Chat.SendAsync(ev.Source, ev.Channel ?? "", reply, replyTo: ev.Simulated ? null : ev.Id, simulated: ev.Simulated).ConfigureAwait(false);
+            if (!result.Ok) Activity.Warn("recipe", $"{recipe.Name}: could not say the mode's reply in chat: {result.Error}", simulated: ev.Simulated);
+        }
+        catch (Exception ex) { Activity.Error("recipe", $"{recipe.Name}: could not say the mode's reply in chat: {ex.Message}", simulated: ev.Simulated); }
     }
 
     /// <summary>A trigger matched and the recipe is about to be queued for this event. Viewer history listens.</summary>

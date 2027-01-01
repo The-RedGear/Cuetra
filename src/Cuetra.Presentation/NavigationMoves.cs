@@ -8,7 +8,7 @@ namespace Cuetra.Presentation;
 public static class NavigationMoves
 {
     /// <summary>The menu the keys below lead to. Preferences without a number are for menu 1.</summary>
-    public const int Menu = 4;
+    public const int Menu = 5;
 
     /// <summary>
     /// Menu 2 to 3: Goals and Ads moved from During the show into Activities, and Polls and predictions
@@ -32,6 +32,12 @@ public static class NavigationMoves
     public static List<string> ApplyMenu4(IEnumerable<string> hidden) =>
         hidden.Select(k => k.Trim()).Where(k => k.Length > 0)
             .Select(k => k.Equals("Overlays/Canvases", StringComparison.OrdinalIgnoreCase) ? "Overlays/Canvas" : k)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>Menu 4 to 5: the Modes tab on Rewards is called Scenes now. Stream modes got a page of their own, Modes, which starts shown.</summary>
+    public static List<string> ApplyMenu5(IEnumerable<string> hidden) =>
+        hidden.Select(k => k.Trim()).Where(k => k.Length > 0)
+            .Select(k => k.Equals("Rewards/Modes", StringComparison.OrdinalIgnoreCase) ? "Rewards/Scenes" : k)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     // Where each page was, and where it is. Pages that stayed where they were are not listed.

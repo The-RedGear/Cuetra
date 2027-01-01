@@ -2292,6 +2292,23 @@
         </Grid>
     </DataTemplate>
 
+    <!-- A number you can set by hand with Edit on (Leaderboard cells and profile boxes). Saves on Enter or when you click away.
+         The tooltip says what to type, or why the last try did not save; a red edge marks a number that did not save. -->
+    <Style x:Key="StatEditBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="views:CommitOnEnter.Enabled" Value="True" />
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="Padding" Value="6,0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="ToolTip" Value="{Binding Hint}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding HasError}" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+                <Setter Property="ToolTip" Value="{Binding Error}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
     <DataTemplate DataType="{x:Type vm:LeaderboardPage}">
         <Grid>
             <!-- Scrolls as a whole in a small window, so the table never shrinks to nothing. -->
@@ -2320,14 +2337,21 @@
                               Width="170" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Sort by" />
                     <ComboBox ItemsSource="{Binding OrderChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Order}"
                               Width="140" MinHeight="32" Margin="0,0,10,6" AutomationProperties.Name="Order" />
-                    <Button Content="Export" Command="{Binding ExportList}" MinHeight="32" Margin="0,0,0,6" ToolTip="Save the viewers shown, with every stat, as a spreadsheet (CSV)" />
+                    <Button Content="Export" Command="{Binding ExportList}" MinHeight="32" Margin="0,0,18,6" ToolTip="Save the viewers shown, with every stat, as a spreadsheet (CSV)" />
+                    <CheckBox Style="{StaticResource ToggleSwitch}" Content="Edit" IsChecked="{Binding Editing}" Margin="0,0,0,6" VerticalAlignment="Center"
+                              ToolTip="Correct numbers by hand when something went wrong: balances, watch time, messages, rewards, bits and subs" />
                 </WrapPanel>
+                <!-- While editing: what the boxes do, and why the list holds still -->
+                <Border DockPanel.Dock="Top" Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4"
+                        Padding="12,8" Margin="0,0,0,10" Visibility="{Binding Editing, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="{Binding EditNote}" Foreground="{DynamicResource TextBrush}" FontSize="13" TextWrapping="Wrap" />
+                </Border>
                 <!-- Filters -->
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,6" />
                     <WrapPanel>
-                        <ComboBox ItemsSource="{Binding PeriodChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Period}"
-                                  Width="140" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Counting" ToolTip="Count everything, or only this stream, today, this week, this month or this year" />
+                        <ComboBox ItemsSource="{Binding PeriodChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Period}" IsEnabled="{Binding NotEditing}"
+                                  Width="140" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Counting" ToolTip="Count everything, or only this stream, today, this week, this month or this year. All time while Edit is on" />
                         <ComboBox ItemsSource="{Binding PlatformChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Platform}"
                                   Width="140" MinHeight="32" Margin="0,0,8,6" AutomationProperties.Name="Platform" />
                         <ComboBox ItemsSource="{Binding GroupChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Group}"
@@ -2374,13 +2398,79 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="{Binding Data.BalanceTitle, Source={StaticResource LeaderProxy}}" Binding="{Binding BalanceText}" Width="110" SortMemberPath="balance" ElementStyle="{StaticResource CellTrim}" />
-                                <DataGridTextColumn Header="Watch time" Binding="{Binding Watch}" Width="110" SortMemberPath="watch" ElementStyle="{StaticResource CellTrim}" />
-                                <DataGridTextColumn Header="Messages" Binding="{Binding Messages, StringFormat=N0}" Width="96" SortMemberPath="messages" ElementStyle="{StaticResource CellTrim}" />
+                                <DataGridTemplateColumn Header="{Binding Data.BalanceTitle, Source={StaticResource LeaderProxy}}" Width="110" SortMemberPath="balance">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <TextBlock Text="{Binding BalanceText, Mode=OneWay}" Style="{StaticResource CellTrim}"
+                                                           Visibility="{Binding Data.NotEditing, Source={StaticResource LeaderProxy}, Converter={StaticResource BoolToVisible}}" />
+                                                <TextBox DataContext="{Binding BalanceEdit}" Text="{Binding Text}" Style="{StaticResource StatEditBox}" Margin="0,0,6,0"
+                                                         Visibility="{Binding RelativeSource={RelativeSource Self}, Path=DataContext, Converter={StaticResource NullToCollapsed}}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Watch time" Width="110" SortMemberPath="watch">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <TextBlock Text="{Binding Watch, Mode=OneWay}" Style="{StaticResource CellTrim}"
+                                                           Visibility="{Binding Data.NotEditing, Source={StaticResource LeaderProxy}, Converter={StaticResource BoolToVisible}}" />
+                                                <TextBox DataContext="{Binding WatchEdit}" Text="{Binding Text}" Style="{StaticResource StatEditBox}" Margin="0,0,6,0"
+                                                         Visibility="{Binding RelativeSource={RelativeSource Self}, Path=DataContext, Converter={StaticResource NullToCollapsed}}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Messages" Width="96" SortMemberPath="messages">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <TextBlock Text="{Binding Messages, StringFormat=N0, Mode=OneWay}" Style="{StaticResource CellTrim}"
+                                                           Visibility="{Binding Data.NotEditing, Source={StaticResource LeaderProxy}, Converter={StaticResource BoolToVisible}}" />
+                                                <TextBox DataContext="{Binding MessagesEdit}" Text="{Binding Text}" Style="{StaticResource StatEditBox}" Margin="0,0,6,0"
+                                                         Visibility="{Binding RelativeSource={RelativeSource Self}, Path=DataContext, Converter={StaticResource NullToCollapsed}}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="Commands" Binding="{Binding Commands, StringFormat=N0}" Width="112" SortMemberPath="commands" ElementStyle="{StaticResource CellTrim}" />
-                                <DataGridTextColumn Header="Rewards" Binding="{Binding Rewards, StringFormat=N0}" Width="90" SortMemberPath="rewards" ElementStyle="{StaticResource CellTrim}" />
-                                <DataGridTextColumn Header="Bits" Binding="{Binding Bits, StringFormat=N0}" Width="80" SortMemberPath="bits" ElementStyle="{StaticResource CellTrim}" />
-                                <DataGridTextColumn Header="Subs" Binding="{Binding Subs, StringFormat=N0}" Width="70" SortMemberPath="subs" ElementStyle="{StaticResource CellTrim}" />
+                                <DataGridTemplateColumn Header="Rewards" Width="90" SortMemberPath="rewards">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <TextBlock Text="{Binding Rewards, StringFormat=N0, Mode=OneWay}" Style="{StaticResource CellTrim}"
+                                                           Visibility="{Binding Data.NotEditing, Source={StaticResource LeaderProxy}, Converter={StaticResource BoolToVisible}}" />
+                                                <TextBox DataContext="{Binding RewardsEdit}" Text="{Binding Text}" Style="{StaticResource StatEditBox}" Margin="0,0,6,0"
+                                                         Visibility="{Binding RelativeSource={RelativeSource Self}, Path=DataContext, Converter={StaticResource NullToCollapsed}}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Bits" Width="80" SortMemberPath="bits">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <TextBlock Text="{Binding Bits, StringFormat=N0, Mode=OneWay}" Style="{StaticResource CellTrim}"
+                                                           Visibility="{Binding Data.NotEditing, Source={StaticResource LeaderProxy}, Converter={StaticResource BoolToVisible}}" />
+                                                <TextBox DataContext="{Binding BitsEdit}" Text="{Binding Text}" Style="{StaticResource StatEditBox}" Margin="0,0,6,0"
+                                                         Visibility="{Binding RelativeSource={RelativeSource Self}, Path=DataContext, Converter={StaticResource NullToCollapsed}}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Subs" Width="70" SortMemberPath="subs">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <TextBlock Text="{Binding Subs, StringFormat=N0, Mode=OneWay}" Style="{StaticResource CellTrim}"
+                                                           Visibility="{Binding Data.NotEditing, Source={StaticResource LeaderProxy}, Converter={StaticResource BoolToVisible}}" />
+                                                <TextBox DataContext="{Binding SubsEdit}" Text="{Binding Text}" Style="{StaticResource StatEditBox}" Margin="0,0,6,0"
+                                                         Visibility="{Binding RelativeSource={RelativeSource Self}, Path=DataContext, Converter={StaticResource NullToCollapsed}}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="First seen" Binding="{Binding FirstSeen}" Width="110" SortMemberPath="firstSeen" ElementStyle="{StaticResource CellTrim}" />
                                 <DataGridTextColumn Header="Last seen" Binding="{Binding Seen}" Width="120" SortMemberPath="lastSeen" ElementStyle="{StaticResource CellTrim}" />
                             </DataGrid.Columns>
@@ -2402,6 +2492,8 @@
         <DockPanel Margin="24,18,24,18" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource AtLeast}, ConverterParameter='600,36'}">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                    <CheckBox Style="{StaticResource ToggleSwitch}" Content="Edit" IsChecked="{Binding Editing}" Margin="0,0,14,0" VerticalAlignment="Center"
+                              ToolTip="Correct this viewer's numbers by hand when something went wrong" />
                     <Button Content="Notes" Command="{Binding EditNotes}" Margin="0,0,8,0" ToolTip="Your own notes and fields for this viewer" />
                     <Button Content="Open in a window" Command="{Binding OpenWindow}" Margin="0,0,8,0" Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVisible}}" />
                     <Button Content="Refresh" Command="{Binding Reload}" />
@@ -2430,6 +2522,39 @@
                 <!-- Stats -->
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" views:Reveal.Tab="{Binding OnStats}">
                     <StackPanel>
+                        <!-- Edit on: a box for every number that can be set by hand, in the same sections -->
+                        <StackPanel Visibility="{Binding Editing, Converter={StaticResource BoolToVisible}}">
+                            <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4" Padding="12,8" Margin="0,0,10,14">
+                                <TextBlock Text="{Binding EditNote}" Foreground="{DynamicResource TextBrush}" FontSize="13" TextWrapping="Wrap" />
+                            </Border>
+                            <ItemsControl ItemsSource="{Binding EditSections}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,14">
+                                            <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Margin="2,0,0,8" />
+                                            <ItemsControl ItemsSource="{Binding Fields}" Focusable="False">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Style="{StaticResource Panel}" Width="200" MinHeight="84" Margin="0,0,10,10" Padding="14,12">
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Title}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                                                                <TextBox Text="{Binding Text}" Style="{StaticResource StatEditBox}" FontSize="16" MinHeight="32" Margin="0,4,0,0" />
+                                                                <TextBlock Text="{Binding Error}" FontSize="12" Foreground="{DynamicResource ErrorBrush}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                                                           Visibility="{Binding HasError, Converter={StaticResource BoolToVisible}}" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding NotEditing, Converter={StaticResource BoolToVisible}}">
                         <ItemsControl ItemsSource="{Binding Sections}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -2483,6 +2608,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -7075,6 +7201,14 @@
                             <TextBlock Text="Clear" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                    <Button DockPanel.Dock="Right" Command="{Binding PasteLook}" Style="{StaticResource IconButton}" Margin="0,0,6,0" VerticalAlignment="Center"
+                            ToolTip="Paste the icon and color you copied" AutomationProperties.Name="Paste icon and color">
+                        <TextBlock Text="&#xE77F;" Style="{StaticResource Glyph}" FontSize="12" />
+                    </Button>
+                    <Button DockPanel.Dock="Right" Command="{Binding CopyLook}" Style="{StaticResource IconButton}" Margin="0,0,6,0" VerticalAlignment="Center"
+                            ToolTip="Copy this icon and color, to paste on something else" AutomationProperties.Name="Copy icon and color">
+                        <TextBlock Text="&#xE8C8;" Style="{StaticResource Glyph}" FontSize="12" />
+                    </Button>
                     <Grid Width="34" Height="34" Margin="0,0,12,0" VerticalAlignment="Center">
                         <Border CornerRadius="8" views:Tile.Color="{Binding Color}" views:Tile.Bare="{Binding IconImage.IsNone}">
                             <views:IconView Icon="{Binding IconImage}" Size="17" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -7089,6 +7223,8 @@
                     </StackPanel>
                 </DockPanel>
             </Border>
+            <TextBlock Text="{Binding LookNote}" Visibility="{Binding LookNote, Converter={StaticResource NullToCollapsed}}"
+                       Foreground="{DynamicResource OkBrush}" FontSize="12" TextWrapping="Wrap" Margin="2,-8,0,12" />
             <ContentPresenter Content="{Binding}">
                 <ContentPresenter.Style>
                     <Style TargetType="ContentPresenter">
@@ -17137,7 +17273,159 @@
         </ScrollViewer>
     </DataTemplate>
 
-    <!-- Rewards > Modes: create modes and scenes, pick the current ones, see the Twitch game -->
+    <!-- Modes: stream modes. The list on the left, what the picked mode turns off on the right. -->
+    <DataTemplate x:Key="StreamModeCheckRow">
+        <CheckBox IsChecked="{Binding On}" Margin="0,0,0,6" VerticalContentAlignment="Top" AutomationProperties.Name="{Binding Label, StringFormat=Turn off {0}}">
+            <StackPanel Margin="4,0,0,0">
+                <TextBlock Text="{Binding Label}" FontSize="13.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
+                           Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisible}}" />
+            </StackPanel>
+        </CheckBox>
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:StreamModesPage}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <Border Style="{StaticResource SettingRow}" Margin="0,8,0,12">
+                    <TextBlock Text="{Binding CurrentLine}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                </Border>
+                <TextBlock Text="{Binding Note}" Foreground="{DynamicResource AccentTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8"
+                           Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="320" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="ModeRow" CornerRadius="8" Padding="10,8" Margin="0,0,0,4" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}"
+                                            Background="{DynamicResource RowBrush}" views:RowMenu.Enabled="True" Cursor="Hand">
+                                        <Border.InputBindings>
+                                            <MouseBinding MouseAction="LeftClick" Command="{Binding Pick}" />
+                                        </Border.InputBindings>
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="{Binding SwitchLabel}" Command="{Binding SwitchTo}" Padding="10,3" MinHeight="28" VerticalAlignment="Center"
+                                                    AutomationProperties.Name="{Binding Name, StringFormat=Switch to {0}}" />
+                                            <StackPanel Margin="0,0,8,0" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                                    <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="9" Padding="8,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                            Visibility="{Binding IsCurrent, Converter={StaticResource BoolToVisible}}">
+                                                        <TextBlock Text="Current" FontSize="11.5" Foreground="{DynamicResource TextBrush}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Summary}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsPicked}" Value="True">
+                                            <Setter TargetName="ModeRow" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                            <Setter TargetName="ModeRow" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <DockPanel Margin="0,8,0,0">
+                            <Button DockPanel.Dock="Right" Content="Add" Command="{Binding AddTyped}" Padding="12,3" MinHeight="28" Margin="8,0,0,0" />
+                            <TextBox Text="{Binding NewModeText, UpdateSourceTrigger=PropertyChanged}" MinHeight="28"
+                                     Tag="New mode: type a name, press Enter" AutomationProperties.Name="New mode">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Enter" Command="{Binding AddTyped}" />
+                                </TextBox.InputBindings>
+                            </TextBox>
+                        </DockPanel>
+                    </StackPanel>
+
+                    <Border Grid.Column="2" Style="{StaticResource SettingRow}" VerticalAlignment="Top"
+                            Visibility="{Binding IsNormalPicked, Converter={StaticResource BoolToVisible}}">
+                        <StackPanel>
+                            <TextBlock Text="Normal" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Normal turns nothing off. Every reward and command follows its own on and off switch. Pick another mode on the left to choose what it turns off, or add one."
+                                       Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Grid Grid.Column="2" Visibility="{Binding Editor, Converter={StaticResource NullToCollapsed}}">
+                    <StackPanel DataContext="{Binding Editor}">
+                        <Border Style="{StaticResource SettingRow}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Name, StringFormat=In {0} mode}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="Ticked things are off while the stream is in this mode, and come back on when you leave it."
+                                           Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,10" />
+                                <DockPanel Margin="0,0,0,8">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding AllRewards}" VerticalAlignment="Center"
+                                              AutomationProperties.Name="Turn off every reward" />
+                                    <StackPanel Margin="0,0,12,0">
+                                        <TextBlock Text="Turn off every reward" Style="{StaticResource OptionTitle}" />
+                                        <TextBlock Text="For a sponsored stream, or any time rewards should rest. Twitch rewards pause on Twitch too." Style="{StaticResource OptionText}" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel>
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding AllCommands}" VerticalAlignment="Center"
+                                              AutomationProperties.Name="Turn off every command" />
+                                    <StackPanel Margin="0,0,12,0">
+                                        <TextBlock Text="Turn off every command" Style="{StaticResource OptionTitle}" />
+                                        <TextBlock Text="Chat commands do nothing in this mode. Activity still says who tried one." Style="{StaticResource OptionText}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource SettingRow}" Margin="0,0,0,12" Visibility="{Binding ShowRewardList, Converter={StaticResource BoolToVisible}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding RewardsTitle}" Style="{StaticResource RowTitle}" Margin="0,0,0,8" />
+                                <StackPanel Visibility="{Binding HasTags, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,8">
+                                    <TextBlock Text="Every reward with one of these tags" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                                    <ItemsControl ItemsSource="{Binding Tags}" Focusable="False">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding On}" Content="{Binding Label}" Margin="0,0,14,6" AutomationProperties.Name="{Binding Label, StringFormat=Rewards tagged {0}}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="And these rewards" Style="{StaticResource Muted}" Margin="0,6,0,4" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding Rewards}" ItemTemplate="{StaticResource StreamModeCheckRow}" Focusable="False" />
+                                <TextBlock Text="No rewards yet. Make them on Rewards." Style="{StaticResource RowText}"
+                                           Visibility="{Binding HasRewards, Converter={StaticResource InverseBoolToVisible}}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource SettingRow}" Margin="0,0,0,12" Visibility="{Binding ShowCommandList, Converter={StaticResource BoolToVisible}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding CommandsTitle}" Style="{StaticResource RowTitle}" Margin="0,0,0,8" />
+                                <ItemsControl ItemsSource="{Binding Commands}" ItemTemplate="{StaticResource StreamModeCheckRow}" Focusable="False" />
+                                <TextBlock Text="No commands yet. Make them on Commands." Style="{StaticResource RowText}"
+                                           Visibility="{Binding HasCommands, Converter={StaticResource InverseBoolToVisible}}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource SettingRow}">
+                            <StackPanel>
+                                <TextBlock Text="Reply when a command is off" Style="{StaticResource OptionTitle}" />
+                                <TextBlock Text="Said in chat when a viewer uses a command this mode turns off, at most once every 30 seconds. Leave it empty to say nothing, which suits a shared chat."
+                                           Style="{StaticResource OptionText}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                <TextBox Text="{Binding Reply}" MinHeight="28" Tag="Like: That command is resting for now." AutomationProperties.Name="Reply when a command is off" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    </Grid>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- Rewards > Scenes: create scenes, pick the current one, see the Twitch game -->
     <DataTemplate DataType="{x:Type vm:RewardsModesPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
@@ -17158,53 +17446,6 @@
                 </Border>
                 <TextBlock Text="{Binding Rewards.Note}" Foreground="{DynamicResource AccentTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8"
                            Visibility="{Binding Rewards.HasNote, Converter={StaticResource BoolToVisible}}" />
-
-                <Border Style="{StaticResource SettingRow}" Margin="0,0,0,12">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,8">
-                            <TextBlock DockPanel.Dock="Right" Text="Click Use this mode to pick the current mode." Style="{StaticResource Muted}" VerticalAlignment="Center" />
-                            <TextBlock Text="Modes" Style="{StaticResource RowTitle}" />
-                        </DockPanel>
-                        <ItemsControl ItemsSource="{Binding Rewards.ModeChips}" Focusable="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border x:Name="ModeRow" CornerRadius="8" Padding="10,8" Margin="0,0,0,4" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}"
-                                            Background="{DynamicResource RowBrush}" views:RowMenu.Enabled="True">
-                                        <DockPanel>
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Button Content="{Binding UseLabel}" Command="{Binding Pick}" Margin="0,0,6,0" Padding="10,3" MinHeight="28" />
-                                                <Button Content="Rename" Command="{Binding Rename}" Margin="0,0,6,0" Padding="10,3" MinHeight="28" />
-                                                <Button Content="Remove" Command="{Binding Remove}" Padding="10,3" MinHeight="28" />
-                                            </StackPanel>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Text}" FontSize="14" FontWeight="Medium" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                                                <Border x:Name="ModeCurrent" Background="{DynamicResource AccentSoftBrush}" CornerRadius="9" Padding="8,1" Margin="8,0,0,0" VerticalAlignment="Center"
-                                                        Visibility="{Binding Current, Converter={StaticResource BoolToVisible}}">
-                                                    <TextBlock Text="Current" FontSize="11.5" Foreground="{DynamicResource TextBrush}" />
-                                                </Border>
-                                            </StackPanel>
-                                        </DockPanel>
-                                    </Border>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding Current}" Value="True">
-                                            <Setter TargetName="ModeRow" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <DockPanel Margin="0,8,0,0">
-                            <TextBlock DockPanel.Dock="Left" Text="New mode" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <Button DockPanel.Dock="Right" Content="Add" Command="{Binding Rewards.AddModeBox}" Padding="12,3" MinHeight="28" Margin="8,0,0,0" />
-                            <TextBox Text="{Binding Rewards.NewModeText, UpdateSourceTrigger=PropertyChanged}" MinHeight="28"
-                                     Tag="Type a name and press Enter" AutomationProperties.Name="New mode">
-                                <TextBox.InputBindings>
-                                    <KeyBinding Key="Enter" Command="{Binding Rewards.AddModeBox}" />
-                                </TextBox.InputBindings>
-                            </TextBox>
-                        </DockPanel>
-                    </StackPanel>
-                </Border>
 
                 <Border Style="{StaticResource SettingRow}">
                     <StackPanel>
@@ -18151,7 +18392,7 @@
             <TextBlock Text="When it can be redeemed" Style="{StaticResource EditorSection}" Margin="0,18,0,6" />
             <Border Style="{StaticResource EditorCard}">
                 <StackPanel>
-                    <TextBlock Text="Pick modes, scenes, and tags already created on the Modes and Tags tabs. Type a new game only when you need one." Style="{StaticResource OptionText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <TextBlock Text="Pick tags and scenes already created on the Tags and Scenes tabs, and stream modes from Modes. Type a new game only when you need one." Style="{StaticResource OptionText}" TextWrapping="Wrap" Margin="0,0,0,8" />
                     <TextBlock Text="Tags this reward uses" Style="{StaticResource Muted}" />
                     <ItemsControl ItemsSource="{Binding TagPicker.Picked}" Margin="0,4,0,4">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -18164,18 +18405,14 @@
                     </ItemsControl>
                     <ComboBox ItemsSource="{Binding TagsOffPicker.Choices}" SelectedItem="{Binding TagsOffPicker.Choice, Mode=TwoWay}" MinHeight="32" Margin="0,0,0,8"
                               AutomationProperties.Name="Add a tag that holds this reward" ToolTip="Add a tag" />
-                    <TextBlock Text="Modes this reward is for. Empty means every mode." Style="{StaticResource Muted}" />
-                    <ItemsControl ItemsSource="{Binding ModePicker.Picked}" Margin="0,4,0,4">
+                    <TextBlock Text="Off in these stream modes" Style="{StaticResource Muted}" />
+                    <ItemsControl ItemsSource="{Binding OffInPicker.Picked}" Margin="0,4,0,4">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     </ItemsControl>
-                    <ComboBox ItemsSource="{Binding ModePicker.Choices}" SelectedItem="{Binding ModePicker.Choice, Mode=TwoWay}" MinHeight="32" Margin="0,0,0,8"
-                              AutomationProperties.Name="Add a mode" ToolTip="Add a mode" />
-                    <TextBlock Text="Modes this reward stays off for" Style="{StaticResource Muted}" />
-                    <ItemsControl ItemsSource="{Binding ModesOffPicker.Picked}" Margin="0,4,0,4">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    </ItemsControl>
-                    <ComboBox ItemsSource="{Binding ModesOffPicker.Choices}" SelectedItem="{Binding ModesOffPicker.Choice, Mode=TwoWay}" MinHeight="32" Margin="0,0,0,8"
-                              AutomationProperties.Name="Add a mode that holds this reward" ToolTip="Add a mode" />
+                    <ComboBox ItemsSource="{Binding OffInPicker.Choices}" SelectedItem="{Binding OffInPicker.Choice, Mode=TwoWay}" MinHeight="32" Margin="0,0,0,4"
+                              AutomationProperties.Name="Add a stream mode that turns this reward off" ToolTip="Add a mode" />
+                    <TextBlock Text="{Binding OffInNote}" Style="{StaticResource OptionText}" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Visibility="{Binding HasOffInNote, Converter={StaticResource BoolToVisible}}" />
                     <TextBlock Text="Scenes this reward is for. Empty means every scene." Style="{StaticResource Muted}" />
                     <ItemsControl ItemsSource="{Binding ScenePicker.Picked}" Margin="0,4,0,4">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

@@ -30,6 +30,7 @@ public class ToolPagesTests
             Assert.Contains("never shows it", page.PreviewNote);
 
             shell.Save.Execute(null);
+            await shell.LastSave;
             page.Folder = page.Folders.Single(f => f.Name == "Backups");
             Assert.Contains(page.Files, f => f.Name.StartsWith("Manual") && f.Name.EndsWith(".zip"));
             page.File = page.Files.First(f => f.Name.EndsWith(".zip"));
@@ -37,7 +38,54 @@ public class ToolPagesTests
             Assert.Contains("close Cuetra first", page.PreviewNote);
             Assert.Contains(d.Paths.RestoreFolder, page.PreviewNote);
             Assert.DoesNotContain("Secrets", page.Preview);
-            Assert.Contains("Saved at", shell.Toast);
+            Assert.Contains("Backup made at", shell.Toast);
+        }
+    }
+
+    [Fact]
+    public async Task Save_writes_edits_at_once_and_makes_the_backup_in_the_background_so_Cuetra_never_freezes()
+    {
+        var (session, shell, _, d) = await Open();
+        await using (session) using (d)
+        {
+            var gate = new ManualResetEventSlim();
+            var made = 0;
+            shell.MakeBackup = _ => { Interlocked.Increment(ref made); gate.Wait(TimeSpan.FromSeconds(30)); return "the test backup (1 KB)"; };
+
+            // Save comes back while the backup is still going: the window stays free.
+            var tw = shell.Twitch;
+            tw.Channel = "https://twitch.tv/TheRedGear";
+            shell.Save.Execute(null);
+            var first = shell.LastSave;
+            Assert.Equal("theredgear", session.Twitch.Settings.Channel);   // edits are written at once
+            Assert.True(shell.BackingUp);
+            Assert.False(first.IsCompleted);
+            Assert.Contains("Making a backup", shell.Toast);
+
+            // A second Save while it runs saves edits but does not start another backup.
+            shell.Save.Execute(null);
+            Assert.True(shell.LastSave.IsCompleted);
+            Assert.Contains("still being made", shell.Toast);
+
+            // Closing waits for the backup, so no half-made zip is left behind.
+            var closing = Task.Run(shell.CanQuit);
+            await Task.Delay(100);
+            Assert.False(closing.IsCompleted);
+
+            gate.Set();
+            await first;
+            Assert.True(await closing);
+            Assert.False(shell.BackingUp);
+            Assert.Equal(1, made);
+            Assert.Contains("Backup made at", shell.Toast);
+            Assert.Contains(session.Host.Activity.Snapshot(), e => e.Message == "Saved. Backup: the test backup (1 KB).");
+
+            // A backup that fails says so, and the edits stay saved.
+            shell.MakeBackup = _ => throw new IOException("the disk is full");
+            shell.Save.Execute(null);
+            await shell.LastSave;
+            Assert.Contains(session.Host.Activity.Snapshot(), e => e.Message == "Your edits are saved, but the backup failed: the disk is full");
+            Assert.Contains("the backup failed", shell.Toast);
         }
     }
 

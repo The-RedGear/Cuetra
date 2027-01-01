@@ -20,7 +20,7 @@ public static class NameUse
         NamedThing.RecipeCategory => "category",
         NamedThing.CommandGroup => "command group",
         NamedThing.RewardTag => "reward tag",
-        NamedThing.RewardMode => "reward mode",
+        NamedThing.RewardMode => "stream mode",
         _ => "reward scene",
     };
 

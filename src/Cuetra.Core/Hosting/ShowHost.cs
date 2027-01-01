@@ -80,6 +80,14 @@ public sealed class ShowHost : IAsyncDisposable
             catch (Rewards.RewardException ex) { throw new InvalidOperationException(ex.Message, ex); }
         };
         Rewards.Renamed += (thing, from, to) => RenameUses(thing, from, to);
+        // Stream modes: one mode at a time turns rewards and commands off. Moves the old reward modes over once.
+        Modes = new Modes.StreamModeService(Path.Combine(Paths.Services, "stream-modes.json"), Activity, Bus, time);
+        Modes.MoveOldRewardModes(Rewards);
+        Rewards.ModeHold = Modes.RewardOff;
+        Rewards.Renamed += (thing, from, to) => { if (thing == NamedThing.RewardTag) Modes.RenameTag(from, to); };
+        Modes.Renamed += (from, to) => RenameUses(NamedThing.RewardMode, from, to);
+        // Rewards on Twitch follow the mode: paused there while the mode turns them off.
+        Modes.Changed += () => _ = ApplyModeHoldsAsync();
         PowerUps = new Rewards.PowerUpService(Paths.Rewards, Bus, Activity);
         Polls = new Rewards.PollService(Paths.Rewards, Twitch, Bus, Activity, time);
         Ads = new global::Cuetra.Core.Ads.AdService(Bus, Activity, Twitch, time, runLoop: time is null);
@@ -131,7 +139,7 @@ public sealed class ShowHost : IAsyncDisposable
         // After watch time and history, which it reads, and before First Words and the recipes, so a viewer who just qualified is already in the group for them.
         GroupRules = new GroupRules(Groups, ViewerHistory, Points, WatchTime, Bus, Activity, time);
         LeaderboardOutputs = new LeaderboardOutputs(ViewerHistory, Points, WatchTime, Groups, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
-        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter, goals: Goals, header: Header, pngTuber: PngTubers, canvases: Canvases);
+        Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter, goals: Goals, header: Header, pngTuber: PngTubers, canvases: Canvases, modes: Modes);
         Steps.Register(Overlay);
         // Before the recipes load, so recipes that use a mod's steps load too, even while that mod is off.
         Mods = new global::Cuetra.Core.Mods.ModHost(Paths, Activity, Bus, Chat, Points, () => Variables, () => WatchTime.PresentViewers(), Steps, time, secrets: Secrets)
@@ -179,6 +187,8 @@ public sealed class ShowHost : IAsyncDisposable
             StreamStartedAt = () => WatchTime.StreamStartedAt,
             AlertShowing = () => Overlay.IsShowing,
             FilterBook = new TriggerFilterBook(Path.Combine(Paths.Services, "trigger-filters.json")),
+            CommandOff = Modes.CommandOff,
+            CommandOffReply = Modes.TakeReply,
         };
         Runtime.FilterBook.Problem = message => Activity.Warn("recipes", message);
         if (Runtime.FilterBook.LoadError is { } filterError)
@@ -519,6 +529,15 @@ public sealed class ShowHost : IAsyncDisposable
     public Moderation.SpamFilter Spam { get; }
     /// <summary>The Rewards page: rewards for Twitch Channel Points and Cuetra points, and the redemption queue.</summary>
     public Rewards.RewardService Rewards { get; }
+    /// <summary>Stream modes: the mode the stream is in, and what each mode turns off (Services/stream-modes.json).</summary>
+    public Modes.StreamModeService Modes { get; }
+
+    async Task ApplyModeHoldsAsync()
+    {
+        try { await Rewards.ApplyHoldsAsync().ConfigureAwait(false); }
+        catch (Exception ex) { Activity.Error("modes", $"The mode changed, but Cuetra could not update your rewards on Twitch: {ex.Message} They follow the mode again at the next change or Sync."); }
+    }
+
     /// <summary>Custom Power-ups on the Rewards place.</summary>
     public Rewards.PowerUpService PowerUps { get; }
 

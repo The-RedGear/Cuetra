@@ -352,8 +352,11 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
     {
         var dialog = new LookDialog(title, name, icon, color, glyph, _s.Icons, _s.Iconify, _ui);
         _ui.ShowDialog(dialog);
-        if (dialog.Accepted) Try(() => { save(dialog.Result.Icon, dialog.Result.Color); _store.Save(); });
+        if (dialog.Accepted) SetLook(save, dialog.Result.Icon, dialog.Result.Color);
     }
+
+    /// <summary>Saves a look picked in the window or pasted from Copy icon and color.</summary>
+    void SetLook(Action<string?, string?> save, string? icon, string? color) => Try(() => { save(icon, color); _store.Save(); });
 
     // ------------------------------------------------------------------ menus
 
@@ -369,8 +372,10 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
         list.Add(MenuEntry.Do("New folder here...", () => NewFolder(header.Key), Glyphs.Folder));
         list.Add(MenuEntry.Separator);
         list.Add(MenuEntry.Keyed("Rename...", () => RenameGroup(header.Key), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Rename)));
-        list.Add(MenuEntry.Look(header.Image, header.Color, () => Look($"Icon and color: {header.Key}", header.Key, _store.Find(header.Key)?.Icon, header.Color, Glyphs.Category,
-            (i, c) => { var g = _store.Ensure(header.Key); (g.Icon, g.Color) = (i, c); })));
+        void SaveGroup(string? i, string? c) { var g = _store.Ensure(header.Key); (g.Icon, g.Color) = (i, c); }
+        var groupIcon = _store.Find(header.Key)?.Icon;
+        list.AddRange(MenuEntry.Looks(header.Image, groupIcon, header.Color, () => Look($"Icon and color: {header.Key}", header.Key, groupIcon, header.Color, Glyphs.Category, SaveGroup),
+            (i, c) => SetLook(SaveGroup, i, c)));
         list.Add(MenuEntry.Separator);
         list.Add(MenuEntry.Keyed("Delete category", () => DeleteGroup(header.Key), Glyphs.Delete, true, Shortcuts.Keys(EditKey.Delete)));
         return list;
@@ -382,15 +387,18 @@ public sealed class GroupedList<T> where T : class, IGroupedItem
         if (AddHere is not null) list.AddRange(AddHere(folder.Group, folder.Name));
         list.Add(MenuEntry.Separator);
         list.Add(MenuEntry.Keyed("Rename...", () => RenameFolder(folder), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Rename)));
-        list.Add(MenuEntry.Look(folder.Image, folder.Color, () => FolderLook(folder)));
+        list.AddRange(MenuEntry.Looks(folder.Image, FolderIcon(folder), folder.Color, () => FolderLook(folder), (i, c) => SetLook(SaveFolder(folder), i, c)));
         list.Add(MenuEntry.Sub("Move to category", Glyphs.Category, Groups.Select(g => MenuEntry.Check(g, Same(g, folder.Group), () => MoveFolderTo(folder, g))).ToArray()));
         list.Add(MenuEntry.Separator);
         list.Add(MenuEntry.Keyed("Delete folder", () => DeleteFolder(folder), Glyphs.Delete, true, Shortcuts.Keys(EditKey.Delete)));
         return list;
     }
 
-    void FolderLook(ListFolderRow folder) => Look($"Icon and color: {folder.Name}", folder.Name, _store.Find(folder.Group)?.Folders?.FirstOrDefault(f => Same(f.Name, folder.Name))?.Icon, folder.Color, Glyphs.Folder,
-        (i, c) => { var f = _store.EnsureFolder(folder.Group, folder.Name); (f.Icon, f.Color) = (i, c); });
+    void FolderLook(ListFolderRow folder) => Look($"Icon and color: {folder.Name}", folder.Name, FolderIcon(folder), folder.Color, Glyphs.Folder, SaveFolder(folder));
+
+    string? FolderIcon(ListFolderRow folder) => _store.Find(folder.Group)?.Folders?.FirstOrDefault(f => Same(f.Name, folder.Name))?.Icon;
+
+    Action<string?, string?> SaveFolder(ListFolderRow folder) => (i, c) => { var f = _store.EnsureFolder(folder.Group, folder.Name); (f.Icon, f.Color) = (i, c); };
 
     /// <summary>
     /// The edit keys for the whole list: the page's own lines for its items, plus F2, Delete and

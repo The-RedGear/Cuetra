@@ -23,13 +23,15 @@ public static class HistoryKinds
     public const string Follow = "follow";
     public const string Variable = "variable";
     public const string Event = "event";
+    /// <summary>A total set by hand on the Leaderboard or a profile. Detail is the stat key, Amount the change.</summary>
+    public const string Correction = "correction";
 
-    public static readonly string[] All = { Chat, Command, Reward, Recipe, Points, Sub, Gift, Cheer, Raid, Follow, Variable, Event };
+    public static readonly string[] All = { Chat, Command, Reward, Recipe, Points, Sub, Gift, Cheer, Raid, Follow, Variable, Event, Correction };
 
     public static string Title(string kind) => kind switch
     {
         Chat => "Chat", Command => "Command", Reward => "Reward", Recipe => "Recipe", Points => "Points", Sub => "Sub",
-        Gift => "Gift", Cheer => "Cheer", Raid => "Raid", Follow => "Follow", Variable => "Variable", _ => "Event",
+        Gift => "Gift", Cheer => "Cheer", Raid => "Raid", Follow => "Follow", Variable => "Variable", Correction => "Corrected", _ => "Event",
     };
 }
 
@@ -466,6 +468,32 @@ public sealed class ViewerHistory : IDisposable
     }
 
     /// <summary>
+    /// Sets one of a viewer's totals by hand (see <see cref="StatCorrections"/>). It is kept as a Corrected
+    /// line in their history that moves the total by the difference, and said in Activity. Returns false
+    /// when the total already is that number. Throws with a readable message for an unknown stat, a number
+    /// below zero, or a viewer who is not on the Leaderboard.
+    /// </summary>
+    public bool Correct(ViewerKey key, string stat, long value)
+    {
+        var s = StatCorrections.Find(stat) ?? throw new ArgumentException($"{stat} is not a total you can set by hand.");
+        if (value < 0) throw new ArgumentException($"{s.Title} cannot be below 0.");
+        long was;
+        string login, name;
+        lock (_gate)
+        {
+            if (!_stats.TryGetValue(key, out var st)) throw new InvalidOperationException("That viewer is not on the Leaderboard any more. Refresh and try again.");
+            was = s.Get(st);
+            (login, name) = (st.Login, st.Name.Length > 0 ? st.Name : st.Login);
+        }
+        if (was == value) return false;
+        var entry = Record(key.Platform, key.UserId, login.Length > 0 ? login : key.UserId, null, HistoryKinds.Correction,
+            $"{s.Title} set to {value:N0} by hand (was {was:N0})", value - was, s.Key)
+            ?? throw new IOException("the change could not be written to viewer history. Activity says why.");
+        _activity.Info("viewers", $"Corrected {name}: {s.Title} from {was:N0} to {value:N0}. It shows in their history as Corrected.");
+        return true;
+    }
+
+    /// <summary>
     /// Once, the first time viewer history runs: adds what Cuetra already kept from before, the saved chat
     /// (messages and events) and every points change in the ledger. Only what is older than the first line
     /// recorded live is added, so nothing counts twice. Returns how many lines were added.
@@ -543,7 +571,8 @@ public sealed class ViewerHistory : IDisposable
             var into = new Dictionary<ViewerKey, ViewerStats>();
             foreach (var (key, list) in _entries)
                 foreach (var e in list)
-                    if (e.At >= from) Apply(e, _stats.TryGetValue(key, out var all) ? all.Name : null, into);
+                    // A correction fixes the all-time totals; it is not something they did this stream or week.
+                    if (e.At >= from && e.Kind != HistoryKinds.Correction) Apply(e, _stats.TryGetValue(key, out var all) ? all.Name : null, into);
             copies = into.Values.ToList();
         }
         foreach (var c in copies) Track(c);
@@ -561,7 +590,7 @@ public sealed class ViewerHistory : IDisposable
         else if (s.Name.Length == 0) s.Name = s.Login;
         if (s.FirstSeen is null || e.At < s.FirstSeen) s.FirstSeen = e.At;
         // Points and variables can change while a viewer is away, so they do not count as being seen.
-        var active = e.Kind is not (HistoryKinds.Points or HistoryKinds.Variable);
+        var active = e.Kind is not (HistoryKinds.Points or HistoryKinds.Variable or HistoryKinds.Correction);
         if (active)
         {
             if (s.LastSeen is null || e.At > s.LastSeen) s.LastSeen = e.At;
@@ -611,6 +640,9 @@ public sealed class ViewerHistory : IDisposable
                 break;
             case HistoryKinds.Follow:
                 s.FollowedAt ??= e.At;
+                break;
+            case HistoryKinds.Correction:
+                StatCorrections.Find(e.Detail)?.Move(s, e.Amount);
                 break;
         }
     }

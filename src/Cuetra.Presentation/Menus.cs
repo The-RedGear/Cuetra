@@ -82,6 +82,24 @@ public sealed class MenuEntry
         new(LookHeader, new RelayCommand(open), Glyphs.Color) { IsLook = true, LookIcon = icon, LookColor = string.IsNullOrWhiteSpace(color) ? null : color };
 
     public const string LookHeader = "Icon and color...";
+    public const string CopyLookHeader = "Copy icon and color";
+    public const string PasteLookHeader = "Paste icon and color";
+
+    /// <summary>
+    /// The Icon and color line plus Copy icon and color and Paste icon and color under it. The copy is
+    /// kept in <see cref="LookClipboard"/>, so it pastes on anything with a look, on any page or window.
+    /// <paramref name="icon"/> is the row's own icon id (null for none), not the one drawn in its place.
+    /// </summary>
+    public static MenuEntry[] Looks(IconImage? image, string? icon, string? color, Action open, Action<string?, string?> paste) =>
+        [Look(image, color, open), CopyLook(icon, color), PasteLook(paste)];
+
+    /// <summary>Copies a look. Off when there is no icon and no color to copy.</summary>
+    public static MenuEntry CopyLook(string? icon, string? color) =>
+        Do(CopyLookHeader, () => LookClipboard.Copy(icon, color), Glyphs.Copy, !string.IsNullOrWhiteSpace(icon) || !string.IsNullOrWhiteSpace(color));
+
+    /// <summary>Pastes the copied look. Off until something was copied.</summary>
+    public static MenuEntry PasteLook(Action<string?, string?> paste) =>
+        Do(PasteLookHeader, () => { if (LookClipboard.Copied is { } look) paste(look.Icon, look.Color); }, EditGlyphs.Paste, LookClipboard.HasLook);
 
     /// <summary>Set on the Icon and color line: drawn as a small tile in the row's color with its icon.</summary>
     public bool IsLook { get; private init; }

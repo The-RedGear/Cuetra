@@ -36,6 +36,12 @@ public sealed record BadgeView(string Title, string? ImageUrl, string Glyph, str
 public sealed record QuickButton(string Label, IconImage Icon, string? Color, ICommand Run)
 {
     public bool IsQuick { get; init; }
+
+    /// <summary>
+    /// The command behind one of your quick action buttons. It has no cooldown: you can click it again
+    /// while the last click's recipe is still running, and each click runs the recipe once more.
+    /// </summary>
+    public static AsyncCommand QuickCommand(Func<Task> run, Action<Exception> onError) => new(run, onError) { Restartable = true };
 }
 
 /// <summary>
@@ -1424,7 +1430,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     }
 
     QuickButton Button(QuickAction q, ChatMessage? message, ShowEvent? ev) =>
-        new(q.Label, IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color, new AsyncCommand(RunQuick(q, message, ev), ex => _ui.Post(() => Error = ex.Message))) { IsQuick = true };
+        new(q.Label, IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color, QuickButton.QuickCommand(RunQuick(q, message, ev), ex => _ui.Post(() => Error = ex.Message))) { IsQuick = true };
 
     Func<Task> RunQuick(QuickAction q, ChatMessage? message, ShowEvent? ev) => async () =>
     {

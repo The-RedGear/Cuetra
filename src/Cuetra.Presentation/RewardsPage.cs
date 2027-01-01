@@ -8,7 +8,7 @@ namespace Cuetra.Presentation;
 /// <summary>
 /// Rewards: one list of rewards in their groups, each redeemed with Twitch Channel Points, with
 /// Cuetra points from chat, or both, and the rewards on Twitch that Cuetra did not make, which
-/// recipes can still react to. Modes, Tags, Redemptions and Redeem in chat are the place's other pages.
+/// recipes can still react to. Scenes, Tags, Redemptions and Redeem in chat are the place's other pages.
 /// </summary>
 public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
 {
@@ -17,7 +17,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     int _filter;
     string _search = "";
     string _note = "";
-    string _newMode = "", _newScene = "", _newTag = "";
+    string _newScene = "", _newTag = "";
     string _command, _listCommand;
     string? _commandError;
     List<RewardRow> _all = new();
@@ -43,13 +43,12 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         NewCategory = new RelayCommand(() => AddCategory());
         NewFolder = new RelayCommand(AddFolderFromPage);
         NewTag = new RelayCommand(AddTag);
-        NewMode = new RelayCommand(AddMode);
         NewScene = new RelayCommand(AddScene);
-        AddModeBox = new RelayCommand(AddTypedMode);
         AddSceneBox = new RelayCommand(AddTypedScene);
         AddTagBox = new RelayCommand(AddTypedTag);
-        ApplyMode = new RelayCommand(() => _ = SetModeAsync());
         host.Rewards.Changed += () => { if (_ui is null) Refresh(); else _ui.Post(Refresh); };
+        // A stream mode turns rewards off, so the held lines change with it.
+        host.Modes.Changed += () => { if (_ui is null) Refresh(); else _ui.Post(Refresh); };
         Refresh();
     }
 
@@ -67,12 +66,9 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     public RelayCommand NewCategory { get; }
     public RelayCommand NewFolder { get; }
     public RelayCommand NewTag { get; }
-    public RelayCommand NewMode { get; }
     public RelayCommand NewScene { get; }
-    public RelayCommand AddModeBox { get; }
     public RelayCommand AddSceneBox { get; }
     public RelayCommand AddTagBox { get; }
-    public RelayCommand ApplyMode { get; }
 
     public IReadOnlyList<string> Filters { get; private set; } = Array.Empty<string>();
     public int FilterIndex { get => _filter; set { if (Set(ref _filter, value)) { Raise(nameof(Rewards)); Raise(nameof(Rows)); } } }
@@ -169,17 +165,9 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
 
     public IReadOnlyList<RewardTagRow> TagRows { get; private set; } = Array.Empty<RewardTagRow>();
     public bool HasTags => TagRows.Count > 0;
-    public IReadOnlyList<RewardNameChip> ModeChips { get; private set; } = Array.Empty<RewardNameChip>();
     public IReadOnlyList<RewardNameChip> SceneChips { get; private set; } = Array.Empty<RewardNameChip>();
-    public string NewModeText { get => _newMode; set => Set(ref _newMode, value); }
     public string NewSceneText { get => _newScene; set => Set(ref _newScene, value); }
     public string NewTagText { get => _newTag; set => Set(ref _newTag, value); }
-    public string Mode
-    {
-        get => _host.Rewards.Rules.Mode;
-        set { if (!string.IsNullOrWhiteSpace(value) && !string.Equals(value, _host.Rewards.Rules.Mode, StringComparison.Ordinal)) _ = SetModeAsync(value); }
-    }
-    public IReadOnlyList<string> Modes => _host.Rewards.ModesInUse();
     public string Scene
     {
         get => _host.Rewards.Rules.Scene;
@@ -210,7 +198,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         {
             var game = _host.Rewards.Rules.Game;
             var shown = game.Length > 0 ? game + ", from Twitch" : GameLine;
-            return $"Game: {shown}. Modes, scenes, and game decide which rewards can be redeemed.";
+            return $"Game: {shown}. Scenes and the game decide which rewards can be redeemed, after the stream mode on Modes.";
         }
     }
 
@@ -326,10 +314,8 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         _all = service.Rewards.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
             .Select(r => new RewardRow(this, r, service.CountThisStream(r.Id), service.TwitchProblem(r.Id), service.Price(r.PointsCost ?? 0, r.Currency), _host, service.HoldReason(r))).ToList();
         TagRows = service.TagsInUse().Select(t => new RewardTagRow(this, t, service.TagState(t))).ToList();
-        var mode = service.Rules.Mode;
         var scene = service.Rules.Scene;
-        ModeChips = service.ModesInUse().Select(m => new RewardNameChip(this, m, mode: true, current: m.Equals(mode, StringComparison.OrdinalIgnoreCase))).ToList();
-        SceneChips = service.ScenesInUse().Select(s => new RewardNameChip(this, s, mode: false, current: s.Equals(scene, StringComparison.OrdinalIgnoreCase))).ToList();
+        SceneChips = service.ScenesInUse().Select(s => new RewardNameChip(this, s, current: s.Equals(scene, StringComparison.OrdinalIgnoreCase))).ToList();
         Filters = new[]
         {
             $"All {_all.Count}", $"Twitch {_all.Count(r => r.Reward.OnTwitch)}", $"Cuetra points {_all.Count(r => r.Reward.WithPoints)}",
@@ -341,7 +327,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
             .Select(w => new RedemptionRow(this, w, service.Price(w.Cost, w.Currency), now)).ToList();
         TwitchOwn = service.TwitchOwn.Select(t => new TwitchOwnRow(this, t)).ToList();
         foreach (var name in new[] { nameof(Filters), nameof(Rewards), nameof(Rows), nameof(Groups), nameof(Categories), nameof(Folders), nameof(HasNone), nameof(HasRewards), nameof(Waiting), nameof(HasWaiting), nameof(WaitingTitle), nameof(Recent), nameof(HasRecent),
-                     nameof(TwitchOwn), nameof(HasTwitchOwn), nameof(TwitchConnected), nameof(TwitchLine), nameof(TagRows), nameof(HasTags), nameof(Mode), nameof(Modes), nameof(ModeChips), nameof(Scene), nameof(Scenes), nameof(SceneChips), nameof(HasScene), nameof(GameLine), nameof(HeldLine), nameof(GameHint) })
+                     nameof(TwitchOwn), nameof(HasTwitchOwn), nameof(TwitchConnected), nameof(TwitchLine), nameof(TagRows), nameof(HasTags), nameof(Scene), nameof(Scenes), nameof(SceneChips), nameof(HasScene), nameof(GameLine), nameof(HeldLine), nameof(GameHint) })
             Raise(name);
     }
 
@@ -431,64 +417,9 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         Refresh();
     }
 
-    async Task SetModeAsync(string? mode = null)
-    {
-        try { await _host.Rewards.SetModeAsync(mode ?? Mode).ConfigureAwait(true); }
-        catch (RewardException ex) { Note = ex.Message; }
-        Refresh();
-    }
-
     async Task SetSceneAsync(string scene)
     {
         try { await _host.Rewards.SetSceneAsync(scene).ConfigureAwait(true); }
-        catch (RewardException ex) { Note = ex.Message; }
-        Refresh();
-    }
-
-    void AddMode()
-    {
-        if (NewModeText.Trim().Length > 0) { AddTypedMode(); return; }
-        if (_ui is null) return;
-        var dialog = new PromptDialog("New mode", "Mode name", "", "Add", t => string.IsNullOrWhiteSpace(t) ? "Give the mode a name." : t.Trim().Length > 80 ? "A mode name can be 80 characters." : null);
-        _ui.ShowDialog(dialog);
-        if (!dialog.Accepted || string.IsNullOrWhiteSpace(dialog.Text)) return;
-        try { _host.Rewards.AddMode(dialog.Text); Note = $"Added the mode {dialog.Text.Trim()}."; }
-        catch (RewardException ex) { Note = ex.Message; }
-        Refresh();
-    }
-
-    void AddTypedMode()
-    {
-        var name = NewModeText.Trim();
-        if (name.Length == 0) { Note = "Type a mode name, then press Enter."; return; }
-        try { _host.Rewards.AddMode(name); Note = $"Added the mode {name}."; NewModeText = ""; }
-        catch (RewardException ex) { Note = ex.Message; }
-        Refresh();
-    }
-
-    internal void PickMode(RewardNameChip chip) => _ = SetModeAsync(chip.Text);
-
-    internal void RenameMode(RewardNameChip chip)
-    {
-        if (_ui is null) return;
-        var dialog = new PromptDialog($"Rename {chip.Text}", "Mode name", chip.Text, "Rename", t => string.IsNullOrWhiteSpace(t) ? "Give the mode a name." : t.Trim().Length > 80 ? "A mode name can be 80 characters." : null);
-        _ui.ShowDialog(dialog);
-        if (!dialog.Accepted || string.IsNullOrWhiteSpace(dialog.Text)) return;
-        _ = RenameModeAsync(chip.Text, dialog.Text);
-    }
-
-    async Task RenameModeAsync(string from, string to)
-    {
-        try { await _host.Rewards.RenameModeAsync(from, to).ConfigureAwait(true); Note = $"Renamed {from} to {to.Trim()}."; }
-        catch (RewardException ex) { Note = ex.Message; }
-        Refresh();
-    }
-
-    internal void RemoveMode(RewardNameChip chip) => _ = RemoveModeAsync(chip.Text);
-
-    async Task RemoveModeAsync(string name)
-    {
-        try { await _host.Rewards.RemoveModeAsync(name).ConfigureAwait(true); Note = $"Removed the mode {name}."; }
         catch (RewardException ex) { Note = ex.Message; }
         Refresh();
     }
@@ -668,8 +599,14 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         var dialog = new LookDialog($"Icon and color: {row.Name}", row.Name, row.Reward.Icon, row.Reward.Color, Glyphs.ForIcon("star"), _host.Icons, _host.Iconify, _ui);
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) return;
+        SetLook(row, dialog.Result.Icon, dialog.Result.Color);
+    }
+
+    /// <summary>Saves a look picked in the window or pasted from Copy icon and color.</summary>
+    internal void SetLook(RewardRow row, string? icon, string? color)
+    {
         var r = row.Reward.Copy();
-        (r.Icon, r.Color) = dialog.Result;
+        (r.Icon, r.Color) = (icon, color);
         try { _ = PushAsync(_host.Rewards.Save(r)); }
         catch (RewardException ex) { Note = ex.Message; }
     }
@@ -800,6 +737,8 @@ public sealed class RewardRow : ObservableObject, IHasMenu
     {
         MenuEntry.Keyed("Edit...", () => _page.Edit(Reward), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
         MenuEntry.Look(IconImage, Color, () => _page.EditLook(this)),
+        MenuEntry.CopyLook(Reward.Icon, Reward.Color),
+        MenuEntry.PasteLook((i, c) => _page.SetLook(this, i, c)),
         MenuEntry.Do("Start its counts over", () => _page.ResetOne(this), null),
         MenuEntry.Do(Reward.Paused ? "Resume" : "Pause", () => _page.Toggle(this, pause: true), null),
         MenuEntry.Do(Reward.Enabled ? "Turn off" : "Turn on", () => _page.Toggle(this, pause: false), null),
@@ -870,26 +809,24 @@ public sealed class RewardFolderRow : IHasMenu
     };
 }
 
-/// <summary>A mode or scene on Rewards > Modes. Use this mode or scene picks it. Rename and Remove change the name.</summary>
+/// <summary>A scene on Rewards > Scenes. Use this scene picks it. Rename and Remove change the name.</summary>
 public sealed class RewardNameChip : IHasMenu
 {
     readonly RewardsPage _page;
-    readonly bool _mode;
 
-    internal RewardNameChip(RewardsPage page, string text, bool mode, bool current)
+    internal RewardNameChip(RewardsPage page, string text, bool current)
     {
         _page = page;
-        _mode = mode;
         Text = text;
         Current = current;
-        Pick = new RelayCommand(() => { if (_mode) _page.PickMode(this); else _page.PickScene(this); });
-        Rename = new RelayCommand(() => { if (_mode) _page.RenameMode(this); else _page.RenameScene(this); });
-        Remove = new RelayCommand(() => { if (_mode) _page.RemoveMode(this); else _page.RemoveScene(this); });
+        Pick = new RelayCommand(() => _page.PickScene(this));
+        Rename = new RelayCommand(() => _page.RenameScene(this));
+        Remove = new RelayCommand(() => _page.RemoveScene(this));
     }
 
     public string Text { get; }
     public bool Current { get; }
-    public string UseLabel => _mode ? "Use this mode" : "Use this scene";
+    public string UseLabel => "Use this scene";
     public RelayCommand Pick { get; }
     public RelayCommand Rename { get; }
     public RelayCommand Remove { get; }
@@ -1052,7 +989,7 @@ public sealed class RewardEditorDialog : IconColorDialog
     readonly Reward _original;
     readonly bool _isNew;
     string _name, _prompt, _twitchCost, _pointsCost, _cooldown, _maxStream, _maxViewer, _group = "", _category = "", _folder = "";
-    string _tags = "", _tagsOff = "", _games = "", _gamesOff = "", _scenes = "", _scenesOff = "", _modes = "", _modesOff = "", _blocks = "";
+    string _tags = "", _tagsOff = "", _games = "", _gamesOff = "", _scenes = "", _scenesOff = "", _blocks = "";
     bool _enabled, _paused, _onTwitch, _withPoints, _asksForText, _skipQueue, _keepCount, _keepViewerCounts;
     int _currency;
     bool _pickerSync;
@@ -1081,8 +1018,6 @@ public sealed class RewardEditorDialog : IconColorDialog
         _gamesOff = string.Join(", ", r.GamesOff);
         _scenes = string.Join(", ", r.Scenes);
         _scenesOff = string.Join(", ", r.ScenesOff);
-        _modes = string.Join(", ", r.Modes);
-        _modesOff = string.Join(", ", r.ModesOff);
         _blocks = string.Join(", ", r.Blocks);
         _keepCount = r.KeepCount;
         _keepViewerCounts = r.KeepViewerCounts;
@@ -1106,8 +1041,11 @@ public sealed class RewardEditorDialog : IconColorDialog
         var others = host.Rewards.Rewards.Select(x => x.Name).Where(n => !string.Equals(n, r.Name, StringComparison.OrdinalIgnoreCase)).ToList();
         TagPicker = MakePicker(host.Rewards.TagsInUse(), r.Tags, false, v => Tags = v);
         TagsOffPicker = MakePicker(host.Rewards.TagsInUse(), r.TagsOff, false, v => TagsOff = v);
-        ModePicker = MakePicker(host.Rewards.ModesInUse(), r.Modes, false, v => Modes = v);
-        ModesOffPicker = MakePicker(host.Rewards.ModesInUse(), r.ModesOff, false, v => ModesOff = v);
+        // Stream modes that list this reward by hand. A mode's tags and All rewards are set on Modes, and said in OffInNote.
+        var modeNames = host.Modes.Modes.Select(m => m.Name).ToList();
+        OffInPicker = new RewardNamePicker(modeNames, _isNew ? Array.Empty<string>() : host.Modes.ModesListing(r), false);
+        var byRule = _isNew ? new List<string>() : host.Modes.ModesTurningOff(r).Except(host.Modes.ModesListing(r), StringComparer.OrdinalIgnoreCase).ToList();
+        OffInNote = byRule.Count == 0 ? "" : $"Also off in {string.Join(", ", byRule)}, by that mode's tags or because it turns off every reward. Change that on Modes.";
         ScenePicker = MakePicker(host.Rewards.ScenesInUse(), r.Scenes, false, v => Scenes = v);
         ScenesOffPicker = MakePicker(host.Rewards.ScenesInUse(), r.ScenesOff, false, v => ScenesOff = v);
         GamePicker = MakePicker(games, r.Games, true, v => Games = v);
@@ -1162,13 +1100,14 @@ public sealed class RewardEditorDialog : IconColorDialog
     public string GamesOff { get => _gamesOff; set => SetRule(ref _gamesOff, value, GamesOffPicker); }
     public string Scenes { get => _scenes; set => SetRule(ref _scenes, value, ScenePicker); }
     public string ScenesOff { get => _scenesOff; set => SetRule(ref _scenesOff, value, ScenesOffPicker); }
-    public string Modes { get => _modes; set => SetRule(ref _modes, value, ModePicker); }
-    public string ModesOff { get => _modesOff; set => SetRule(ref _modesOff, value, ModesOffPicker); }
     public string Blocks { get => _blocks; set => SetRule(ref _blocks, value, BlocksPicker); }
     public RewardNamePicker TagPicker { get; }
     public RewardNamePicker TagsOffPicker { get; }
-    public RewardNamePicker ModePicker { get; }
-    public RewardNamePicker ModesOffPicker { get; }
+    /// <summary>The stream modes that turn this reward off. The same list as the mode's Rewards on Modes.</summary>
+    public RewardNamePicker OffInPicker { get; }
+    public bool HasModes => OffInPicker.Choices.Count + OffInPicker.Picked.Count > 0;
+    public string OffInNote { get; }
+    public bool HasOffInNote => OffInNote.Length > 0;
     public RewardNamePicker ScenePicker { get; }
     public RewardNamePicker ScenesOffPicker { get; }
     public RewardNamePicker GamePicker { get; }
@@ -1254,8 +1193,6 @@ public sealed class RewardEditorDialog : IconColorDialog
             r.GamesOff = GamesOffPicker.Names();
             r.Scenes = ScenePicker.Names();
             r.ScenesOff = ScenesOffPicker.Names();
-            r.Modes = ModePicker.Names();
-            r.ModesOff = ModesOffPicker.Names();
             r.Blocks = BlocksPicker.Names();
             r.KeepCount = KeepCount;
             r.KeepViewerCounts = KeepViewerCounts;
@@ -1272,9 +1209,13 @@ public sealed class RewardEditorDialog : IconColorDialog
             try
             {
                 Saved = _host.Rewards.Save(r);
+                var off = OffInPicker.Names();
+                foreach (var mode in _host.Modes.Modes)
+                    _host.Modes.SetRewardOff(mode.Name, Saved.Id, off.Contains(mode.Name, StringComparer.OrdinalIgnoreCase));
                 return true;
             }
             catch (RewardException ex) { error = ex.Message; }
+            catch (Cuetra.Core.Modes.ModeException ex) { error = $"The reward is saved, but its modes are not: {ex.Message}"; }
         }
         Error = error;
         return false;

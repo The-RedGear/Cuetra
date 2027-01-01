@@ -344,6 +344,33 @@ public class ChatMessageBoxTests
     }
 
     [Fact]
+    public async Task A_quick_action_button_has_no_cooldown_and_clicks_again_while_its_recipe_still_runs()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            host.Store.Save(new Recipe
+            {
+                Id = "slow-quick", Name = "Slow quick",
+                Triggers = { new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Global, Name = "Slow one" } },
+                Steps = { Make.Step("log", ("message", "SLOW started")), Make.Step("wait", ("amount", "1"), ("unit", "seconds")) },
+            });
+            host.ReloadRecipes();
+            var chat = shell.Chat;
+            await PresentationTests.Until(() => chat.QuickActions.Any(q => q.Label == "Slow one"));
+            chat.Simulate = true;
+            var button = chat.QuickActions.Single(q => q.Label == "Slow one").Run;
+            button.Execute(null);
+            await PresentationTests.Until(() => host.Activity.Snapshot().Any(e => e.Message == "SLOW started"));
+            // Still running (it waits a second), and the button can be clicked again.
+            Assert.True(button.CanExecute(null));
+            button.Execute(null);
+            await PresentationTests.Until(() => host.Activity.Snapshot().Count(e => e.Message == "SLOW started") == 2);
+        }
+    }
+
+    [Fact]
     public async Task With_Simulate_as_a_viewer_on_quick_actions_run_simulated_as_that_viewer()
     {
         var (session, shell, _, d) = await PresentationTests.Open();

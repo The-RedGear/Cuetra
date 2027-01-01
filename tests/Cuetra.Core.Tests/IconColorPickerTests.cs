@@ -163,6 +163,7 @@ public class IconColorPickerTests
         var (session, shell, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
+            LookClipboard.Forget();
             var page = shell.Recipes;
             RecipeRow Row(string id) => page.Rows.OfType<RecipeRow>().Single(r => r.Id == id);
             var other = page.Rows.OfType<RecipeRow>().First(r => r.Id != "hydrate").Id;
@@ -204,6 +205,86 @@ public class IconColorPickerTests
             reward.Clear.Execute(null);
             Assert.Equal("star", reward.Icon);
             Assert.DoesNotContain(reward.ShownIcons, i => i.Id.Length == 0);
+        }
+    }
+
+    // Every test that copies a look lives in this class, so none runs at the same time as another:
+    // the copied look is one for the whole app.
+
+    [Fact]
+    public async Task A_look_copied_on_Recipes_pastes_on_a_sound_a_sound_category_and_a_command_row()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            LookClipboard.Forget();
+            var hydrate = shell.Recipes.Rows.OfType<RecipeRow>().Single(r => r.Id == "hydrate");
+            ui.Answers.Enqueue(dlg => { var l = (LookDialog)dlg; l.PickIcon.Execute("heart"); l.PickColor.Execute("#2EC4C4"); dlg.Ok.Execute(null); });
+            hydrate.BuildMenu().Find(MenuEntry.LookHeader)!.Command!.Execute(null);
+            shell.Recipes.Rows.OfType<RecipeRow>().Single(r => r.Id == "hydrate").BuildMenu().Find(MenuEntry.CopyLookHeader)!.Command!.Execute(null);
+            Assert.Equal(("heart", "#2EC4C4"), LookClipboard.Copied);
+
+            // A sound on another page, and its category bar.
+            var wav = Path.Combine(session.Host.Paths.Root, "boom.wav");
+            File.WriteAllBytes(wav, new Cuetra.Core.Voice.SpeechAudio(System.Text.Encoding.ASCII.GetBytes("AAAA"), 22050, 1, 16).ToWav());
+            session.Host.Voices.SaveSound(new VoiceSound { Name = "boom", Group = "Hype", Files = [wav] });
+            var sounds = new VoiceSoundsPage(session.Host, ui);
+            sounds.MenuFor(sounds.Rows.Single())!.Find(MenuEntry.PasteLookHeader)!.Command!.Execute(null);
+            Assert.Equal(("heart", "#2EC4C4"), (session.Host.Voices.FindSound("boom")!.Icon, session.Host.Voices.FindSound("boom")!.Color));
+            sounds.List.Rows.OfType<ListHeaderRow>().Single(h => h.Key == "Hype").BuildMenu().Find(MenuEntry.PasteLookHeader)!.Command!.Execute(null);
+            Assert.Equal("#2EC4C4", sounds.List.Rows.OfType<ListHeaderRow>().Single(h => h.Key == "Hype").Color);
+
+            // Commands, Timers and Queues rows share one set of lines.
+            ListLook? saved = null;
+            var lines = ListLooks.Entries("!hello", ListLook.Of(null, null, null), [], "", session.Host, ui, l => saved = l, _ => { }).ToList();
+            lines.Find(MenuEntry.PasteLookHeader)!.Command!.Execute(null);
+            Assert.Equal(("heart", "#2EC4C4"), (saved!.Icon, saved.Color));
+            // And copying from one of those rows replaces the copy.
+            ListLooks.Entries("!bye", ListLook.Of(null, "star", null), [], "", session.Host, ui, _ => { }, _ => { }).ToList().Find(MenuEntry.CopyLookHeader)!.Command!.Execute(null);
+            Assert.Equal(("star", null), LookClipboard.Copied);
+        }
+    }
+
+    [Fact]
+    public async Task The_Icon_and_color_window_copies_and_pastes_so_editors_in_other_windows_share_a_look()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            LookClipboard.Forget();
+            var first = new LookDialog("Icon and color: Hydrate", "Hydrate", null, null, "", session.Host.Icons, session.Host.Iconify, ui);
+            Assert.False(first.CopyLook.CanExecute(null));   // nothing picked yet
+            Assert.False(first.PasteLook.CanExecute(null));  // nothing copied yet
+            first.PickIcon.Execute("trophy");
+            first.PickColor.Execute("#f2c14e");
+            first.CopyLook.Execute(null);
+            Assert.Equal(("trophy", "#F2C14E"), LookClipboard.Copied);
+            Assert.NotNull(first.LookNote);
+
+            // A reward editor opens the same window from its Change button: Paste there keeps the copy.
+            var reward = new RewardEditorDialog(session.Host, null, ui);
+            ui.Answers.Enqueue(dlg => { var l = (LookDialog)dlg; Assert.True(l.PasteLook.CanExecute(null)); l.PasteLook.Execute(null); dlg.Ok.Execute(null); });
+            reward.ChangeLook.Execute(null);
+            Assert.Equal(("trophy", "#F2C14E"), (reward.Icon, reward.Color));
+
+            // The window's copy pastes from a right-click menu on Recipes.
+            var hydrate = shell.Recipes.Rows.OfType<RecipeRow>().Single(r => r.Id == "hydrate");
+            hydrate.BuildMenu().Find(MenuEntry.PasteLookHeader)!.Command!.Execute(null);
+            var saved = session.Host.Store.LoadAll().Recipes.Single(r => r.Id == "hydrate");
+            Assert.Equal(("trophy", "#F2C14E"), (saved.Icon, saved.Color));
+
+            // A color-only window takes just the color, and copies just its color.
+            var glow = new LookDialog("Glow color", "Glow", null, null, "", session.Host.Icons, session.Host.Iconify, ui) { OnlyColor = true };
+            glow.PasteLook.Execute(null);
+            Assert.Equal(("", "#F2C14E"), (glow.Icon, glow.Color));
+            glow.PickColor.Execute("#3BA7FF");
+            glow.CopyLook.Execute(null);
+            Assert.Equal((null, "#3BA7FF"), LookClipboard.Copied);
+
+            // A reward always needs an icon: pasting a look with no icon puts the star back.
+            ui.Answers.Enqueue(dlg => { var l = (LookDialog)dlg; l.PasteLook.Execute(null); dlg.Ok.Execute(null); });
+            reward.ChangeLook.Execute(null);
+            Assert.Equal(("star", "#3BA7FF"), (reward.Icon, reward.Color));
         }
     }
 }

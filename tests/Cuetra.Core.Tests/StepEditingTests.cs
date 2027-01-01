@@ -130,7 +130,7 @@ public class StepEditingTests
             Assert.Equal(new[] { "Channel", "Chat", "Moderation", "Guest Star", "Power-ups", "Raids and shoutouts", "Ads", "Polls and predictions", "Look up" },
                 add.Find("Twitch")!.Children!.Select(m => m.Header).ToArray());
             Assert.NotNull(add.Find("Twitch", "Moderation", "Timeout viewer"));
-            Assert.NotNull(add.Find("Points and timers", "Rewards", "Set reward mode"));
+            Assert.NotNull(add.Find("Points and timers", "Rewards", "Set stream mode"));
             Assert.NotNull(add.Find("Points and timers", "Rewards", "Set reward scene"));
             Assert.NotNull(add.Find("Points and timers", "Rewards", "Switch reward tag"));
             Assert.NotNull(add.Find("Twitch", "Guest Star", "Start Guest Star session"));

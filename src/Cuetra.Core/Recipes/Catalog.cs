@@ -748,13 +748,13 @@ public static class Catalog
             new("tag", "Tag", ArgKind.RewardTag, true, "A tag from Rewards > Tags."),
             new("change", "Change", ArgKind.Choice, true, Default: "tag off", Choices: global::Cuetra.Core.Recipes.Steps.RewardSteps.TagChanges),
         }),
-        new("rewards.mode", "Rewards", "Set reward mode", "Sets the current mode on Rewards > Modes, using a mode you created. Rewards follow their mode rules. Sets %rewardMode%.", new ArgSpec[]
+        new("rewards.mode", "Rewards", "Set stream mode", "Puts the stream in a mode from Modes, or back in Normal. The mode turns off the rewards and commands you picked for it. Sets %streamMode%.", new ArgSpec[]
         {
-            new("mode", "Mode", ArgKind.RewardMode, true, "A mode from Rewards > Modes."),
+            new("mode", "Mode", ArgKind.RewardMode, true, "A mode from Modes, or Normal."),
         }),
-        new("rewards.scene", "Rewards", "Set reward scene", "Sets the current scene on Rewards > Modes, using a scene you created. Empty means no scene. Rewards follow their scene rules. Sets %rewardScene%.", new ArgSpec[]
+        new("rewards.scene", "Rewards", "Set reward scene", "Sets the current scene on Rewards > Scenes, using a scene you created. Empty means no scene. Rewards follow their scene rules. Sets %rewardScene%.", new ArgSpec[]
         {
-            new("scene", "Scene", ArgKind.RewardScene, false, "A scene from Rewards > Modes. Leave empty for no scene."),
+            new("scene", "Scene", ArgKind.RewardScene, false, "A scene from Rewards > Scenes. Leave empty for no scene."),
         }),
         new("rewards.tag-switch", "Rewards", "Switch reward tag", "Sets a tag you created to auto, off or on, the same as the tag switch on Rewards > Tags. Sets %rewardTag% and %rewardTagState%.", new ArgSpec[]
         {
@@ -1152,6 +1152,8 @@ public static class Catalog
             { Variables = new[] { "voteName", "voteWinner", "voteWinnerVotes", "voteTotal", "voteTie", "voteTied", "voteResults" } };
         yield return new(global::Cuetra.Core.Chat.ChatHeader.DoneType, "Chat", "Chat header done", "Text in your Chat window header strip was marked done: you clicked its check mark, or Mark chat header done ended it. %headerDoneBy% is you or recipe.", TriggerKind.Event, global::Cuetra.Core.Chat.ChatHeader.DoneType, "cuetra")
             { Variables = new[] { "headerText", "headerName", "headerDoneBy", "headerReminder" } };
+        yield return new(global::Cuetra.Core.Modes.StreamModeService.ChangedType, "Core", "Stream mode changed", "The stream went into another mode on Modes, or back to Normal. Post a note in chat, change a scene or turn on an overlay to match.", TriggerKind.Event, global::Cuetra.Core.Modes.StreamModeService.ChangedType, global::Cuetra.Core.Modes.StreamModeService.Source)
+            { Group = "Stream", Variables = new[] { "streamMode", "previousStreamMode" } };
         yield return new(global::Cuetra.Core.Rewards.RewardService.RedeemedType, "Core", "Reward redeemed", "A viewer redeemed a reward from the Rewards page, with Twitch Channel Points or with Cuetra points from any chat. Pick one reward or any.", TriggerKind.Event, global::Cuetra.Core.Rewards.RewardService.RedeemedType, "cuetra")
             { Group = "Rewards", Variables = new[] { "rewardName", "rewardId", "rewardPrompt", "rewardCost", "rewardInput", "rawInput", "redeemedWith", "redemptionSource", "redemptionId", "redemptionStatus", "currency", "platform", "rewardCounter", "rewardViewerCounter" }, Shared = user };
         // Buttons in the Chat window. The trigger's name is the button's label. Cuetra's own, so no Streamer.bot code.

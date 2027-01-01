@@ -34,7 +34,7 @@ public static class StreamDeckShow
             tags.Add(new JsonObject { ["name"] = tag, ["state"] = host.Rewards.TagState(tag) });
 
         var modes = new JsonArray();
-        foreach (var mode in host.Rewards.ModesInUse()) modes.Add(mode);
+        foreach (var mode in host.Modes.Names) modes.Add(mode);
 
         var speech = host.Speech;
         return new JsonObject
@@ -42,7 +42,7 @@ public static class StreamDeckShow
             ["recipes"] = recipes,
             ["timers"] = timers,
             ["modes"] = modes,
-            ["mode"] = host.Rewards.CurrentMode,
+            ["mode"] = host.Modes.Current,
             ["tags"] = tags,
             ["voice"] = new JsonObject
             {

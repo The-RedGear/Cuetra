@@ -2,6 +2,19 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.57
+
+Not released yet.
+
+- Modes are simpler and have their own page, Modes, right under Live. Put your stream in a mode, like Shared chat or Sponsored, and it turns off the rewards and commands you picked for it: tick them one by one, pick reward tags, or turn off every reward or every command. Switch back to Normal and everything comes back. The mode button in the top bar shows the mode you are in and switches it in one click. Your old reward modes move over by themselves.
+- A command that a mode turns off does nothing, Activity says why, and you can set a short reply for chat. Rewards on Twitch pause while a mode turns them off.
+- New Stream mode changed trigger, so a recipe can post a note in chat or change a scene when you switch modes. Set reward mode is now Set stream mode.
+- The Modes tab on Rewards is now Rewards > Scenes. The reward editor has one list, "Off in these stream modes", instead of two mode lists.
+- Quick action buttons in the Chat window, on a viewer card and in the Events feed no longer wait for the last click to finish. Click as often as you like and each click runs the recipe again.
+- The Leaderboard and viewer profiles have an Edit switch for fixing numbers by hand when something went wrong. On the Leaderboard, balance, watch time, messages, rewards, bits and subs turn into boxes; on a profile, every number does, including words, cheers, sub months, gifted subs, raids and days active. Type a number and press Enter or click away to save it. Points changes go in the points ledger, watch time changes never set off milestones, and the rest show in the viewer's History as Corrected. The Leaderboard counts all time and holds still while you edit, then re-sorts when you turn Edit off.
+- Save (Ctrl+S) no longer freezes Cuetra while it makes a backup. Your edits are written right away and the backup is made in the background, which matters when your show holds big overlay videos. A note says when the backup is done, or if it failed. Pressing Save again while a backup is still going saves your edits without starting a second backup, and closing Cuetra waits for the backup to finish.
+- Copy icon and color and Paste icon and color now work on everything with an icon or color: commands, timers, queues, voices, sounds, rewards, chat quick action buttons and their categories and folders, not only recipes. The Icon and color window has Copy and Paste buttons too, so a look copied on one page or window pastes in any other, including editors for steps, rewards, voices and goals.
+
 ## 0.1.0-alpha.56
 
 Released 1 January 2027.

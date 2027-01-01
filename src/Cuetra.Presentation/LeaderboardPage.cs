@@ -35,14 +35,30 @@ public sealed record Choice(string Title, string Value)
 /// <summary>One viewer line on the Leaderboard.</summary>
 public sealed class LeaderRow
 {
-    public LeaderRow(int rank, BoardRow row, string? currency, DateTimeOffset now, IReadOnlyList<BadgeView>? badges = null)
+    public LeaderRow(int rank, BoardRow row, string? currency, DateTimeOffset now, IReadOnlyList<BadgeView>? badges = null, StatEditing? edit = null, Currency? editCurrency = null)
     {
         Rank = rank;
         Badges = badges ?? Array.Empty<BadgeView>();
         Board = row;
         Balance = currency is null ? 0 : row.Balances.GetValueOrDefault(currency);
         Seen = row.Present ? "In chat now" : Format.Ago(row.LastSeen, now);
+        if (edit is null) return;
+        BalanceEdit = editCurrency is null ? null : edit.Balance(editCurrency);
+        WatchEdit = edit.Watch();
+        MessagesEdit = edit.Total("messages");
+        RewardsEdit = edit.Total("rewards");
+        BitsEdit = edit.Total("bits");
+        SubsEdit = edit.Total("subs");
     }
+
+    // With Edit on: a box for each number in the row you can set by hand. Null with Edit off.
+    public StatField? BalanceEdit { get; }
+    public StatField? WatchEdit { get; }
+    public StatField? MessagesEdit { get; }
+    public StatField? RewardsEdit { get; }
+    public StatField? BitsEdit { get; }
+    public StatField? SubsEdit { get; }
+    public bool HasBalanceEdit => BalanceEdit is not null;
 
     public BoardRow Board { get; }
     /// <summary>Broadcaster, Moderator, VIP, Subscriber: shown after the name.</summary>
@@ -126,6 +142,27 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
 
     public ObservableCollection<LeaderRow> Items { get; } = new();
     public string Summary { get; private set; } = "";
+
+    bool _editing;
+    /// <summary>
+    /// The Edit switch: balance, watch time, messages, rewards, bits and subs turn into boxes. Each box saves
+    /// when you press Enter or leave it. The list counts all time while editing, holds still (no live updates,
+    /// no re-sorting) so a box never moves under you, and counts fresh when Edit is turned off.
+    /// </summary>
+    public bool Editing
+    {
+        get => _editing;
+        set
+        {
+            if (!Set(ref _editing, value)) return;
+            if (value && _period != BoardPeriod.All) { _period = BoardPeriod.All; Raise(nameof(Period)); }
+            Raise(nameof(NotEditing));
+            Refresh();
+        }
+    }
+    public bool NotEditing => !_editing;
+    public string EditNote => "Editing all-time numbers. Type one and press Enter, or click away, to save it. The list holds still and re-sorts when you turn Edit off. "
+        + "Commands are counted from each command, so set them on a recipe instead. Open a profile for every other number.";
     public bool IsEmpty => Items.Count == 0;
     public string EmptyText => _s.Host.ViewerHistory.All().Count == 0 && Items.Count == 0
         ? "Nobody yet. Viewers show up here once they chat, redeem, follow or get points."
@@ -198,7 +235,7 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
 
     /// <summary>Which stretch of time the counts cover: all time, this stream, this week...</summary>
     public IReadOnlyList<Choice> PeriodChoices { get; } = BoardPeriod.Choices.Select(c => new Choice(c.Title, c.Kind)).ToArray();
-    public string Period { get => _period; set { if (!_syncing && value is not null && Set(ref _period, value)) Refresh(); } }
+    public string Period { get => _period; set { if (_editing && value != BoardPeriod.All) { _ui.Post(() => Raise(nameof(Period))); return; } if (!_syncing && value is not null && Set(ref _period, value)) Refresh(); } }
     string _period = BoardPeriod.All;
     IReadOnlyList<BoardRow> _shown = Array.Empty<BoardRow>();
 
@@ -236,8 +273,11 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
 
     void Later()
     {
+        // While editing the list holds still; it counts again when Edit is turned off.
+        if (_editing) return;
         if (Interlocked.Exchange(ref _refreshQueued, 1) == 1) return;
-        _ = Task.Delay(1000).ContinueWith(_ => _ui.Post(() => { Interlocked.Exchange(ref _refreshQueued, 0); Refresh(); }), TaskScheduler.Default);
+        // One queued before Edit went on still waits: it must not rebuild the rows under the cursor either.
+        _ = Task.Delay(1000).ContinueWith(_ => _ui.Post(() => { Interlocked.Exchange(ref _refreshQueued, 0); if (!_editing) Refresh(); }), TaskScheduler.Default);
     }
 
     void Refresh()
@@ -272,7 +312,10 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
         _shown = shown;
         Items.Clear();
         var rank = 0;
-        foreach (var r in shown) Items.Add(new LeaderRow(++rank, r, _currency, now, ViewerBadges.For(_s.Host, r.Key, r.Login, r.Stats)));
+        var editCurrency = _editing && _currency is not null ? host.Points.GetCurrency(_currency) : null;
+        foreach (var r in shown)
+            Items.Add(new LeaderRow(++rank, r, _currency, now, ViewerBadges.For(_s.Host, r.Key, r.Login, r.Stats),
+                _editing ? new StatEditing(host, r.Key, r.Login.Length > 0 ? r.Login : r.Key.UserId) : null, editCurrency));
         var here = rows.Count(r => r.Present);
         var periodTitle = PeriodChoices.FirstOrDefault(c => c.Value == _period)?.Title.ToLowerInvariant();
         Summary = (shown.Count == rows.Count ? (rows.Count == 1 ? "1 viewer" : $"{rows.Count:N0} viewers") : $"{shown.Count:N0} of {rows.Count:N0} viewers")
@@ -534,6 +577,33 @@ public sealed class ViewerProfilePage : PageViewModel, IRowMenus
 
     public IReadOnlyList<StatSection> Sections { get; private set; } = Array.Empty<StatSection>();
     public IReadOnlyList<TopList> Tops { get; private set; } = Array.Empty<TopList>();
+
+    // ------------------------------------------------------------------ editing
+
+    bool _editing;
+    /// <summary>
+    /// The Edit switch: the Stats tab turns into boxes for every number you can set by hand. Each box
+    /// saves when you press Enter or leave it. Turning it off shows the numbers again, counted fresh.
+    /// </summary>
+    public bool Editing
+    {
+        get => _editing;
+        set
+        {
+            if (!Set(ref _editing, value)) return;
+            if (value) { EditSections = new StatEditing(_s.Host, _key, Login.Length > 0 ? Login : _key.UserId).Sections(); Tab = "Stats"; }
+            else { EditSections = Array.Empty<StatFieldSection>(); Load(); }
+            Raise(nameof(EditSections)); Raise(nameof(NotEditing));
+        }
+    }
+    public bool NotEditing => !_editing;
+
+    /// <summary>The boxes shown with Edit on.</summary>
+    public IReadOnlyList<StatFieldSection> EditSections { get; private set; } = Array.Empty<StatFieldSection>();
+
+    public string EditNote =>
+        "Type a number and press Enter, or click away, to save it. Points changes go in the points ledger, watch time changes do not fire milestones, "
+        + "and the rest show in their History as Corrected. Commands and Recipes ran are counted from each command and recipe, so they are not set here.";
 
     // ------------------------------------------------------------------ history
 

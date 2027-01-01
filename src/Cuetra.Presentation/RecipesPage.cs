@@ -812,21 +812,18 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
         finally { if (reload) _s.Host.ReloadRecipes(); }
     }
 
-    /// <summary>An icon and color copied from a recipe, folder or category, ready to paste on another. Kept until Cuetra closes.</summary>
-    (string? Icon, string? Color)? _copiedLook;
-
-    MenuEntry CopyLook(string? icon, string? color) => MenuEntry.Do("Copy icon and color", () =>
+    /// <summary>Copy icon and color on a recipe, folder or category. The copy is app-wide (<see cref="LookClipboard"/>), so it pastes on any page.</summary>
+    MenuEntry CopyLook(string? icon, string? color) => MenuEntry.Do(MenuEntry.CopyLookHeader, () =>
     {
-        _copiedLook = (icon, color);
-        LastResult = "Copied the icon and color. Right-click another recipe, folder or category and pick Paste icon and color.";
+        LookClipboard.Copy(icon, color);
+        LastResult = "Copied the icon and color. Right-click anything with an icon or color, on any page, and pick Paste icon and color.";
     }, Glyphs.Copy, !string.IsNullOrWhiteSpace(icon) || !string.IsNullOrWhiteSpace(color));
 
-    MenuEntry PasteLook(string name, Action<string?, string?> paste) => MenuEntry.Do("Paste icon and color", () =>
+    MenuEntry PasteLook(string name, Action<string?, string?> paste) => MenuEntry.PasteLook((icon, color) =>
     {
-        if (_copiedLook is not { } look) return;
-        paste(look.Icon, look.Color);
+        paste(icon, color);
         LastResult = $"Pasted the icon and color on {name}.";
-    }, EditGlyphs.Paste, _copiedLook is not null);
+    });
 
     /// <summary>Icon and color for one recipe, from its right-click menu. No icon and no color are both fine.</summary>
     internal void EditRecipeLook(RecipeRow row)
@@ -1128,6 +1125,8 @@ public abstract class IconColorDialog : DialogViewModel, IRowMenus
         BrowseIcon = new RelayCommand(BrowseForIcon);
         TogglePicker = new RelayCommand(() => ShowPicker = !ShowPicker);
         Clear = new RelayCommand(() => { Icon = AllowNoIcon ? "" : FallbackIcon; Color = ""; IconSearch = ""; });
+        CopyLook = new RelayCommand(CopyPicked, () => !IsBare || NormalizedColor() is { Length: > 0 });
+        PasteLook = new RelayCommand(PasteCopied, () => LookClipboard.HasLook);
         ColorChoices = new[] { new ColorChoice("No color", "") }.Concat(NamedColor.Presets.Select(c => new ColorChoice(c.Name, c.Hex))).ToList();
         MarkColor();
     }
@@ -1144,6 +1143,34 @@ public abstract class IconColorDialog : DialogViewModel, IRowMenus
 
     /// <summary>Puts back no icon and no color (or the page's usual icon where an icon is needed).</summary>
     public RelayCommand Clear { get; }
+
+    /// <summary>Copies what is picked now, to paste in another Icon and color window or from any right-click menu.</summary>
+    public RelayCommand CopyLook { get; }
+
+    /// <summary>Puts the copied icon and color here. Where only a color is picked, only the color comes along.</summary>
+    public RelayCommand PasteLook { get; }
+
+    string? _lookNote;
+    /// <summary>One line under the preview after Copy or Paste, saying what happened.</summary>
+    public string? LookNote { get => _lookNote; private set => Set(ref _lookNote, value); }
+
+    void CopyPicked()
+    {
+        var color = NormalizedColor();
+        LookClipboard.Copy(ColorOnly ? null : Icon, color is { Length: > 0 } ? color : null);
+        PasteLook.NotifyCanExecuteChanged();
+        LookNote = ColorOnly ? "Copied the color. Paste it in any Icon and color window, or right-click something and pick Paste icon and color."
+            : "Copied. Paste it in any Icon and color window, or right-click something and pick Paste icon and color.";
+    }
+
+    void PasteCopied()
+    {
+        if (LookClipboard.Copied is not { } look) return;
+        if (!ColorOnly) Icon = look.Icon ?? (AllowNoIcon ? "" : FallbackIcon);
+        Color = look.Color ?? "";
+        IconSearch = "";
+        LookNote = ColorOnly ? "Pasted the copied color." : "Pasted the copied icon and color.";
+    }
 
     /// <summary>Filters the icon grid by name. Empty shows every icon.</summary>
     public string IconSearch
@@ -1236,7 +1263,7 @@ public abstract class IconColorDialog : DialogViewModel, IRowMenus
     public string Icon
     {
         get => _icon;
-        set { if (Set(ref _icon, value ?? "")) { Raise(nameof(IconImage)); Raise(nameof(SelectedIcon)); Raise(nameof(HasIcon)); Raise(nameof(IsBare)); Raise(nameof(LookSummary)); } }
+        set { if (Set(ref _icon, value ?? "")) { Raise(nameof(IconImage)); Raise(nameof(SelectedIcon)); Raise(nameof(HasIcon)); Raise(nameof(IsBare)); Raise(nameof(LookSummary)); CopyLook?.NotifyCanExecuteChanged(); } }
     }
 
     public IconChoice? SelectedIcon
@@ -1256,6 +1283,7 @@ public abstract class IconColorDialog : DialogViewModel, IRowMenus
             if (!_fromHsv) SyncHsv();
             MarkColor();
             Raise(nameof(HasColor)); Raise(nameof(IsBare)); Raise(nameof(LookSummary));
+            CopyLook?.NotifyCanExecuteChanged();
         }
     }
 

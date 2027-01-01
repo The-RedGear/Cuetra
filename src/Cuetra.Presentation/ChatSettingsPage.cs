@@ -95,6 +95,13 @@ public sealed class QuickActionPlace : ObservableObject, IDragRows
         Select(row);
         ChangeLook.Execute(null);
     }
+
+    /// <summary>Paste icon and color on a button's right-click menu: picks that button and saves the copied look on it.</summary>
+    internal void PasteLook(QuickActionRow row, string? icon, string? color)
+    {
+        Select(row);
+        Edit("paste its icon and color", t => { t.Icon = icon; t.Color = color; });
+    }
     public RelayCommand NewRecipe { get; }
     /// <summary>Kept for the main Chat settings page's "New button": a new recipe with this trigger.</summary>
     public RelayCommand New => NewRecipe;
@@ -267,6 +274,8 @@ public sealed class QuickActionRow : ObservableObject, IHasMenu
         {
             MenuEntry.Do("Open its recipe", () => OpenRecipe(RecipeId), Glyphs.Edit),
             MenuEntry.Look(IconImage, Color, () => _place.EditLook(this)),
+            MenuEntry.CopyLook(Draft.Icon ?? (IconImage.IsNone ? null : IconImage.Id), Color),
+            MenuEntry.PasteLook((i, c) => _place.PasteLook(this, i, c)),
         }.Concat(EditLines is null ? Array.Empty<MenuEntry>() : new[] { MenuEntry.Separator }.Concat(EditLines(this))).ToList();
 }
 

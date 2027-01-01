@@ -472,6 +472,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         Layout.Load(_prefs.HiddenNav, hidden => { _prefs.HiddenNav = hidden.ToList(); _prefs.Save(PrefsPath); });
 
         Chat = new ChatViewModel(session, ui);
+        session.Host.Modes.Changed += () => ui.Post(() => { Raise(nameof(ModeText)); Raise(nameof(InMode)); Raise(nameof(ModeTip)); });
         EventFeed = new EventFeedViewModel(session, ui);
         EventFeed.LoadHidden(_prefs.EventFeedHidden, hidden => { _prefs.EventFeedHidden = hidden.ToList(); _prefs.Save(PrefsPath); });
         Activity = new ActivityViewModel(session, ui) { OpenStep = (id, path, kind) => OpenStep(id, path, kind) };
@@ -504,7 +505,8 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         Rewards = new RewardsPage(session.Host, ui);
         Rewards.Starters.Attach(session.Starters);
         var rewardsNode = new NavNode("Rewards", Glyphs.Star, Rewards);
-        var modesNode = new NavNode("Modes", Glyphs.Filter, new RewardsModesPage(Rewards));
+        var scenesNode = new NavNode("Scenes", Glyphs.Camera, new RewardsModesPage(Rewards));
+        StreamModes = new StreamModesPage(session.Host, ui);
         var tagsNode = new NavNode("Tags", Glyphs.Category, new RewardsTagsPage(Rewards));
         var redemptionsNode = new NavNode("Redemptions", Glyphs.Checklist, new RedemptionsPage(Rewards));
         var rewardChatNode = new NavNode("Redeem in chat", Glyphs.Conversation, new RewardChatPage(Rewards));
@@ -610,6 +612,8 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         Live.LoadMeters(_prefs.LiveMeters, on => { _prefs.LiveMeters = on; _prefs.Save(PrefsPath); });
         var home = new NavNode("Home", Glyphs.Home, Home) { Pinned = true, Group = ShowGroup };
         var live = new NavNode("Live", Glyphs.Live, Live) { Pinned = true, Group = ShowGroup };
+        // Stream modes: what is on while live, so beside Live. The top bar's mode button opens the same choices.
+        var modes = _modesNode = new NavNode("Modes", Glyphs.Filter, StreamModes) { Group = ShowGroup };
         // Recipes is what happens, with the queues their runs line up in. Commands and timers are the two
         // things streamers make most, so each has its own entry (subathons and hype trains are timer types).
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, queuesNode, watchersNode) { Group = AutomateGroup };
@@ -623,7 +627,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         RequestLists = new RequestListsPage(session.Host, ui);
         var requestListsNode = new NavNode(RequestLists.Title, Glyphs.List, RequestLists);
         var activitiesPlace = new NavNode("Activities", "", Goals, goalsNode, pollsNode, predictionsNode, requestListsNode, adsNode) { Drawing = Drawings.Hand, Group = CommunityGroup };
-        var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, modesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode, currenciesNode) { Group = CommunityGroup };
+        var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, scenesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode, currenciesNode) { Group = CommunityGroup };
         var moderationPlace = new NavNode("Moderation", Glyphs.Shield, spamPage, spamNode, wordFilterNode) { Group = CommunityGroup };
         // What viewers see on stream: browser sources and the credits roll.
         var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, canvasesNode.Page, canvasesNode, widgetsNode) { Group = LookGroup };
@@ -696,7 +700,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         Chat.OpenSettings = () => Go(chatSettingsNode);
         session.Obs.DockCard.AttachUi(ui);
         session.Obs.DockCard.OpenSettings = () => Go(chatSettingsNode);
-        Nav = new[] { home, live, recipesPlace, commandsPlace, timersNode, controlsPlace, viewersPlace, activitiesPlace, rewardsPlace, moderationPlace,
+        Nav = new[] { home, live, modes, recipesPlace, commandsPlace, timersNode, controlsPlace, viewersPlace, activitiesPlace, rewardsPlace, moderationPlace,
             overlaysPlace, voicePlace, ConnectionsPlace, devToolsPlace, moddedPlace };
         BottomNav = new[] { SettingsNode };
         PlaceModPages();
@@ -974,7 +978,8 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         if (_prefs.HiddenNav.Count == 0) return;
         if (from < 2) _prefs.HiddenNav = NavigationMoves.Apply(_prefs.HiddenNav);
         if (from < 3) _prefs.HiddenNav = NavigationMoves.ApplyMenu3(_prefs.HiddenNav);
-        _prefs.HiddenNav = NavigationMoves.ApplyMenu4(_prefs.HiddenNav);
+        if (from < 4) _prefs.HiddenNav = NavigationMoves.ApplyMenu4(_prefs.HiddenNav);
+        _prefs.HiddenNav = NavigationMoves.ApplyMenu5(_prefs.HiddenNav);
         _prefs.Save(PrefsPath);
     }
 
@@ -1404,9 +1409,36 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
     /// <summary>A short message in the top bar after Save or Reload. Clears itself.</summary>
     public string? Toast { get => _toast; private set => Set(ref _toast, value); }
 
+    /// <summary>The Modes page: stream modes that turn rewards and commands off.</summary>
+    public StreamModesPage StreamModes { get; private set; } = null!;
+    NavNode? _modesNode;
+
+    /// <summary>The top bar's mode button, like "Shared chat". Its menu switches modes.</summary>
+    public string ModeText => _s.Host.Modes.Current;
+    public bool InMode => !_s.Host.Modes.IsNormal;
+    public string ModeTip => _s.Host.Modes.IsNormal
+        ? "The stream is in Normal mode: nothing is turned off. Click to switch modes."
+        : $"The stream is in {_s.Host.Modes.Current} mode. {_s.Host.Modes.Summary(_s.Host.Modes.Current)} Click to switch modes.";
+
+    IReadOnlyList<MenuEntry> ModeMenu()
+    {
+        var current = _s.Host.Modes.Current;
+        var entries = _s.Host.Modes.Names.Select(n => new MenuEntry(n, new RelayCommand(() => _ = SwitchModeAsync(n)), null, n.Equals(current, StringComparison.OrdinalIgnoreCase))).ToList();
+        entries.Add(MenuEntry.Separator);
+        entries.Add(MenuEntry.Do("Edit modes...", () => { if (_modesNode is not null) Go(_modesNode); }, Glyphs.Edit));
+        return entries;
+    }
+
+    async Task SwitchModeAsync(string name)
+    {
+        try { await _s.Host.Modes.SetCurrentAsync(name).ConfigureAwait(true); }
+        catch (Cuetra.Core.Modes.ModeException ex) { ShowToast(ex.Message); }
+    }
+
     /// <summary>The top bar's File menu. Save, Chat and Variables sit beside it as buttons; Ctrl+K reaches the same things.</summary>
     public IReadOnlyList<MenuEntry>? ListMenu(string key) => key switch
     {
+        "mode" => ModeMenu(),
         "file" => new[]
         {
             new MenuEntry("Save and back up", Save, Glyphs.Save),
@@ -1510,23 +1542,71 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
     /// <summary>
     /// Save: writes any edits still sitting in a page (like Twitch settings you typed but did not
     /// save), then makes a backup of your show in Backups/Manual. Everything else in
-    /// Cuetra already saves the moment you change it.
+    /// Cuetra already saves the moment you change it. The edits are written at once; the backup is
+    /// made in the background, because a show with big overlay videos can take many seconds to zip,
+    /// and Cuetra keeps working meanwhile. Activity and a toast say when it is done or if it failed.
     /// </summary>
-    public void SaveAll()
+    public void SaveAll() => LastSave = SaveAllAsync();
+
+    /// <summary>The last Save, backup included. Tests wait on it.</summary>
+    internal Task LastSave { get; private set; } = Task.CompletedTask;
+
+    Task<string>? _backup;
+
+    /// <summary>Makes the Save backup and says where it is and how big. Replaceable for tests.</summary>
+    internal Func<Core.Storage.UserDataPaths, string> MakeBackup { get; set; } =
+        paths => Backups.Describe(paths, Backups.Create(paths, "manual-save", automatic: false));
+
+    /// <summary>A backup from Save is still being made.</summary>
+    public bool BackingUp => _backup is { IsCompleted: false };
+
+    async Task SaveAllAsync()
     {
         try
         {
             foreach (var p in AllPages.OfType<ISavesEdits>().Distinct()) p.SaveEdits();
-            var backup = Backups.Create(_s.Host.Paths, "manual-save", automatic: false);
-            _s.Host.Activity.Info("host", $"Saved. Backup: {Backups.Describe(_s.Host.Paths, backup)}.");
-            ShowToast($"Saved at {DateTime.Now:h:mm tt}. Backup made.");
-            Raise(nameof(HasUnsaved));
         }
         catch (Exception ex)
         {
             _s.Host.Activity.Error("host", $"Save failed: {ex.Message}");
             ShowToast($"Save failed: {ex.Message}");
+            return;
         }
+        Raise(nameof(HasUnsaved));
+        if (BackingUp)
+        {
+            // Your edits are saved. One backup at a time: the one still going has everything but those edits.
+            ShowToast($"Saved at {DateTime.Now:h:mm tt}. The backup from your last save is still being made, so no new one this time.");
+            return;
+        }
+
+        var paths = _s.Host.Paths;
+        var make = MakeBackup;
+        var backup = _backup = Task.Run(() => make(paths));
+        Raise(nameof(BackingUp));
+        ShowToast($"Saved at {DateTime.Now:h:mm tt}. Making a backup, you can keep working.");
+        try
+        {
+            var about = await backup.ConfigureAwait(false);
+            _s.Host.Activity.Info("host", $"Saved. Backup: {about}.");
+            _ui.Post(() => ShowToast($"Backup made at {DateTime.Now:h:mm tt}."));
+        }
+        catch (Exception ex)
+        {
+            _s.Host.Activity.Error("host", $"Your edits are saved, but the backup failed: {ex.Message}");
+            _ui.Post(() => ShowToast($"Saved, but the backup failed: {ex.Message}"));
+        }
+        finally { _ui.Post(() => Raise(nameof(BackingUp))); }
+    }
+
+    /// <summary>
+    /// Waits for a backup that is still being made, so closing Cuetra never leaves half a zip behind.
+    /// The backup is its own background task, so waiting here cannot lock up on the UI thread.
+    /// </summary>
+    void FinishBackup()
+    {
+        if (_backup is not { IsCompleted: false } running) return;
+        try { running.Wait(); } catch (AggregateException) { } // already told in Activity
     }
 
     /// <summary>The pages holding edits that are not saved, by title.</summary>
@@ -1542,18 +1622,19 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
     public bool CanQuit()
     {
         var pages = UnsavedPages();
-        if (pages.Count == 0) return true;
+        if (pages.Count == 0) { FinishBackup(); return true; }
         var ask = new UnsavedChangesDialog(pages);
         _ui.ShowDialog(ask);
         if (ask.OtherPicked)
         {
             _s.Host.Activity.Warn("host", $"Closed without saving changes on {string.Join(", ", pages)}.");
+            FinishBackup();
             return true;
         }
         if (!ask.Accepted) return false;
         SaveAll();
         var left = UnsavedPages();
-        if (left.Count == 0) return true;
+        if (left.Count == 0) { FinishBackup(); return true; }
         ShowToast($"Not saved: {string.Join(", ", left)}. Cuetra stayed open.");
         return false;
     }

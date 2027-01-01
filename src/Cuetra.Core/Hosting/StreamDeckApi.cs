@@ -387,10 +387,12 @@ public sealed class StreamDeckApi : IAsyncDisposable
     async Task<JsonObject> DoMode(string? id, JsonObject req)
     {
         var mode = req["mode"]?.ToString()?.Trim() ?? "";
-        if (mode.Length == 0) throw new ArgumentException("Pick a mode from Rewards > Modes.");
-        await _host.Rewards.SetModeAsync(mode).ConfigureAwait(false);
-        _host.Activity.Info("streamdeck", $"Stream Deck set the reward mode to {mode}.");
-        return Ok(id, ("mode", _host.Rewards.CurrentMode));
+        if (mode.Length == 0) throw new ArgumentException("Pick a mode from Modes, or Normal.");
+        if (mode.Equals("Default", StringComparison.OrdinalIgnoreCase)) mode = global::Cuetra.Core.Modes.StreamModeService.Normal;
+        try { await _host.Modes.SetCurrentAsync(mode).ConfigureAwait(false); }
+        catch (global::Cuetra.Core.Modes.ModeException ex) { throw new ArgumentException(ex.Message); }
+        _host.Activity.Info("streamdeck", $"Stream Deck put the stream in {_host.Modes.Current} mode.");
+        return Ok(id, ("mode", _host.Modes.Current));
     }
 
     async Task<JsonObject> DoTag(string? id, JsonObject req)

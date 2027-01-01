@@ -204,7 +204,7 @@ public class PresentationTests
         var (session, shell, _, d) = await Open();
         await using (session) using (d)
         {
-            Assert.Equal(new[] { "Home", "Live", "Recipes", "Commands", "Timers", "Controls", "Viewers", "Activities", "Rewards", "Moderation", "Overlays", "Voice", "Connections", "Dev tools", "Modded" }, shell.Nav.Select(n => n.Title));
+            Assert.Equal(new[] { "Home", "Live", "Modes", "Recipes", "Commands", "Timers", "Controls", "Viewers", "Activities", "Rewards", "Moderation", "Overlays", "Voice", "Connections", "Dev tools", "Modded" }, shell.Nav.Select(n => n.Title));
             Assert.Equal(new[] { "Settings" }, shell.BottomNav.Select(n => n.Title));
             var recipes = shell.Nav.Single(n => n.Title == "Recipes");
             Assert.Equal(new[] { "Recipes", "Run History", "Queues", "Watchers" }, recipes.Children.Select(c => c.Title));
@@ -214,8 +214,10 @@ public class PresentationTests
             Assert.Equal(new[] { "Stream Deck", "MIDI", "Voice control" }, Pages("Controls"));
             Assert.Equal(new[] { "Leaderboard", "Viewer Groups", "Watch time", "First Words" }, Pages("Viewers"));
             Assert.Equal(new[] { "Goals", "Polls", "Predictions", "Request lists", "Ads" }, Pages("Activities"));
-            Assert.Equal(new[] { "Rewards", "Modes", "Tags", "Power Up Rewards", "Redemptions", "Redeem in chat", "Currencies" }, Pages("Rewards"));
-            Assert.IsType<RewardsModesPage>(shell.Find("Modes").Page);
+            Assert.Equal(new[] { "Rewards", "Scenes", "Tags", "Power Up Rewards", "Redemptions", "Redeem in chat", "Currencies" }, Pages("Rewards"));
+            Assert.IsType<RewardsModesPage>(shell.Find("Scenes").Page);
+            Assert.IsType<StreamModesPage>(shell.Find("Modes").Page);
+            Assert.Empty(Pages("Modes"));
             Assert.IsType<RewardsTagsPage>(shell.Find("Tags").Page);
             Assert.Equal(new[] { "Spam filter", "Word filter" }, Pages("Moderation"));
             Assert.Equal(new[] { "Canvas", "Widgets" }, Pages("Overlays"));

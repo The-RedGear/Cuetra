@@ -290,7 +290,7 @@ public sealed class EventFeedViewModel : PageViewModel, IPageMenu
     // ---- Buttons and menus, like an event line in the Chat window ----
 
     QuickButton Button(QuickAction q, ShowEvent ev) =>
-        new(q.Label, IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color, new AsyncCommand(() => RunQuick(q, ev, null), ex => _ui.Post(() => Error = ex.Message))) { IsQuick = true };
+        new(q.Label, IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color, QuickButton.QuickCommand(() => RunQuick(q, ev, null), ex => _ui.Post(() => Error = ex.Message))) { IsQuick = true };
 
     async Task RunQuick(QuickAction q, ShowEvent ev, Actor? viewer)
     {

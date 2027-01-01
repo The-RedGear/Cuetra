@@ -4,14 +4,18 @@ namespace Cuetra.Core.Rewards;
 
 public sealed partial class RewardService
 {
-    /// <summary>The live mode, game, scene and tag switches.</summary>
+    /// <summary>The live game, scene and tag switches.</summary>
     public RewardRulesFile Rules { get { lock (_gate) return CopyRules(_rules); } }
 
-    /// <summary>Why this reward is held by its tags, game, scene, mode or an overlapping reward. Null when it can be redeemed.</summary>
+    /// <summary>Why this reward is held by the stream mode, its tags, game, scene or an overlapping reward. Null when it can be redeemed.</summary>
     public string? HoldReason(Reward reward)
     {
-        lock (_gate) return RewardRules.HoldReason(reward, _file.Rewards, _rules);
+        var mode = ModeHold;
+        lock (_gate) return RewardRules.HoldReason(reward, _file.Rewards, _rules, mode);
     }
+
+    /// <summary>Why the current stream mode turns a reward off, or null. Set by the host from Modes.</summary>
+    public Func<Reward, string?>? ModeHold { get; set; }
 
     /// <summary>Every tag the streamer can switch: the ones they keep, plus any a reward still uses.</summary>
     public IReadOnlyList<string> TagsInUse()
@@ -124,81 +128,31 @@ public sealed partial class RewardService
             if (names[i].Equals(from, StringComparison.OrdinalIgnoreCase)) names[i] = to;
     }
 
-    /// <summary>Every mode the streamer can pick: the ones they keep, plus any a reward still uses.</summary>
-    public IReadOnlyList<string> ModesInUse()
-    {
-        lock (_gate) return NamesInUse(_rules.KnownModes, _file.Rewards.SelectMany(r => r.Modes.Concat(r.ModesOff)), _rules.Mode);
-    }
+    /// <summary>What the old reward modes held, taken once by stream modes (Modes/StreamModes.cs).</summary>
+    public sealed record OldModes(string Current, IReadOnlyList<string> KnownModes, IReadOnlyList<(Reward Reward, List<string> Only, List<string> Off)> Rewards);
 
-    /// <summary>Adds a mode the streamer named. The starting modes are only a first set.</summary>
-    public void AddMode(string mode)
+    /// <summary>
+    /// Hands over the modes from before stream modes, then clears them from the rewards and the rules,
+    /// so the old lists never turn a reward off again.
+    /// </summary>
+    public OldModes TakeOldModes()
     {
-        mode = CleanName(mode, "mode");
         lock (_gate)
         {
-            _rules.KnownModes ??= new();
-            if (ModesInUseUnlocked().Any(m => m.Equals(mode, StringComparison.OrdinalIgnoreCase)))
-                throw new RewardException($"There is already a mode called {mode}.");
-            _rules.KnownModes.Add(mode);
+            var known = (_rules.KnownModes ?? new()).ToList();
+            // The starting set nobody changed is not a list of the streamer's own modes.
+            if (known.Count == RewardRules.BuiltInModes.Length && known.Zip(RewardRules.BuiltInModes).All(p => p.First.Equals(p.Second, StringComparison.OrdinalIgnoreCase)))
+                known.Clear();
+            var used = _file.Rewards.Where(r => r.Modes.Count + r.ModesOff.Count > 0)
+                .Select(r => (r.Copy(), r.Modes.ToList(), r.ModesOff.ToList())).ToList();
+            var old = new OldModes(_rules.Mode ?? "", known, used);
+            foreach (var r in _file.Rewards) { r.Modes.Clear(); r.ModesOff.Clear(); }
+            _rules.Mode = "Default";
+            _rules.KnownModes = new();
+            if (used.Count > 0) SaveRewards();
             SaveRules();
+            return old;
         }
-        _activity.Info("rewards", $"Added the mode {mode}. Pick it when the stream is in that mode, and hold rewards that should stay off then.");
-        Raise();
-    }
-
-    /// <summary>Renames a mode on every reward and, when it is the current mode, on the live show.</summary>
-    public async Task RenameModeAsync(string from, string to, CancellationToken ct = default)
-    {
-        from = CleanName(from, "mode");
-        to = CleanName(to, "mode");
-        if (from.Equals(to, StringComparison.Ordinal)) return;
-        lock (_gate)
-        {
-            if (!from.Equals(to, StringComparison.OrdinalIgnoreCase) && ModesInUseUnlocked().Any(m => m.Equals(to, StringComparison.OrdinalIgnoreCase)))
-                throw new RewardException($"There is already a mode called {to}.");
-            foreach (var reward in _file.Rewards)
-            {
-                ReplaceName(reward.Modes, from, to);
-                ReplaceName(reward.ModesOff, from, to);
-            }
-            _rules.KnownModes ??= new();
-            var at = _rules.KnownModes.FindIndex(m => m.Equals(from, StringComparison.OrdinalIgnoreCase));
-            if (at >= 0) _rules.KnownModes[at] = to;
-            else _rules.KnownModes.Add(to);
-            if (_rules.Mode.Equals(from, StringComparison.OrdinalIgnoreCase)) _rules.Mode = to;
-            SaveRewards();
-            SaveRules();
-        }
-        _activity.Info("rewards", $"Renamed the mode {from} to {to}.");
-        Renamed?.Invoke(Recipes.NamedThing.RewardMode, from, to);
-        await ApplyHoldsAsync(ct).ConfigureAwait(false);
-        Raise();
-    }
-
-    /// <summary>Takes a mode off the Rewards page. Rewards that still use it have to be changed first.</summary>
-    public async Task RemoveModeAsync(string mode, CancellationToken ct = default)
-    {
-        mode = CleanName(mode, "mode");
-        var switched = false;
-        lock (_gate)
-        {
-            var used = _file.Rewards.Where(r => r.Modes.Concat(r.ModesOff).Any(m => m.Equals(mode, StringComparison.OrdinalIgnoreCase))).Select(r => r.Name).ToList();
-            if (used.Count > 0)
-                throw new RewardException($"{mode} is still on {string.Join(", ", used)}. Take it off those rewards first.");
-            _rules.KnownModes ??= new();
-            _rules.KnownModes.RemoveAll(m => m.Equals(mode, StringComparison.OrdinalIgnoreCase));
-            if (_rules.Mode.Equals(mode, StringComparison.OrdinalIgnoreCase))
-            {
-                _rules.Mode = _rules.KnownModes.FirstOrDefault() ?? "Default";
-                switched = true;
-            }
-            SaveRules();
-        }
-        _activity.Info("rewards", switched
-            ? $"Removed the mode {mode}. The stream mode is {_rules.Mode}."
-            : $"Removed the mode {mode}.");
-        if (switched) await ApplyHoldsAsync(ct).ConfigureAwait(false);
-        Raise();
     }
 
     /// <summary>Every scene the streamer can pick: the ones they keep, scenes Cuetra has seen, and any a reward still uses.</summary>
@@ -278,9 +232,6 @@ public sealed partial class RewardService
         Raise();
     }
 
-    List<string> ModesInUseUnlocked() =>
-        NamesInUse(_rules.KnownModes, _file.Rewards.SelectMany(r => r.Modes.Concat(r.ModesOff)), _rules.Mode);
-
     List<string> ScenesInUseUnlocked() =>
         NamesInUse(_rules.KnownScenes, _file.Rewards.SelectMany(r => r.Scenes.Concat(r.ScenesOff)), _rules.Scene);
 
@@ -307,7 +258,7 @@ public sealed partial class RewardService
         lock (_gate) return RewardRules.TagState(_rules, tag);
     }
 
-    /// <summary>on, off, or auto. Auto follows each reward's own game, scene and mode rules.</summary>
+    /// <summary>on, off, or auto. Auto follows each reward's own game and scene rules.</summary>
     public async Task SetTagAsync(string tag, string state, CancellationToken ct = default)
     {
         tag = tag.Trim();
@@ -324,24 +275,8 @@ public sealed partial class RewardService
         _activity.Info("rewards", state == "auto"
             ? $"The {tag} tag follows each reward's own rules again."
             : state == "on"
-                ? $"The {tag} tag is on. Rewards with that tag ignore game, scene and mode until you set the tag back to auto."
+                ? $"The {tag} tag is on. Rewards with that tag ignore game and scene until you set the tag back to auto. The stream mode still turns them off."
                 : $"The {tag} tag is off. Rewards with that tag stay off until you turn the tag back on.");
-        await ApplyHoldsAsync(ct).ConfigureAwait(false);
-        Raise();
-    }
-
-    public async Task SetModeAsync(string mode, CancellationToken ct = default)
-    {
-        mode = string.IsNullOrWhiteSpace(mode) ? "Default" : CleanName(mode, "mode");
-        lock (_gate)
-        {
-            _rules.KnownModes ??= new();
-            if (!_rules.KnownModes.Any(m => m.Equals(mode, StringComparison.OrdinalIgnoreCase)))
-                _rules.KnownModes.Add(mode);
-            _rules.Mode = mode;
-            SaveRules();
-        }
-        _activity.Info("rewards", $"Stream mode is {mode}. Rewards follow their mode rules.");
         await ApplyHoldsAsync(ct).ConfigureAwait(false);
         Raise();
     }

@@ -65,9 +65,9 @@ public sealed partial class RewardService : IDisposable
         _rules = Load<RewardRulesFile>(_rulesPath, "the reward rules") ?? new RewardRulesFile();
         _rules.Tags ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (_rules.KnownTags is null) _rules.KnownTags = RewardRules.BuiltInTags.ToList();
-        if (_rules.KnownModes is null) _rules.KnownModes = RewardRules.BuiltInModes.ToList();
         _rules.KnownScenes ??= new();
         foreach (var reward in _file.Rewards) Normalize(reward);
+        MoveOldTagSwitches();
         _subscription = bus.Subscribe("rewards", OnEventAsync);
     }
 
@@ -80,13 +80,11 @@ public sealed partial class RewardService : IDisposable
     /// <summary>Raised after every change to rewards or redemptions. UI code must marshal.</summary>
     public event Action? Changed;
 
-    /// <summary>A tag, mode or scene got a new name: what it is, the old name, then the new one. Recipes that named it follow.</summary>
+    /// <summary>A tag or scene got a new name: what it is, the old name, then the new one. Recipes that named it follow.</summary>
     public event Action<Recipes.NamedThing, string, string>? Renamed;
 
     public IReadOnlyList<Reward> Rewards { get { lock (_gate) return _file.Rewards.Select(r => r.Copy()).ToList(); } }
     public string Command { get { lock (_gate) return _file.Command; } }
-    /// <summary>The mode the stream is in, from Rewards > Modes.</summary>
-    public string CurrentMode { get { lock (_gate) return string.IsNullOrWhiteSpace(_rules.Mode) ? "Default" : _rules.Mode; } }
     public string ListCommand { get { lock (_gate) return _file.ListCommand; } }
     public DateTimeOffset? StreamStarted { get { lock (_gate) return _file.StreamStarted; } }
 
@@ -176,7 +174,7 @@ public sealed partial class RewardService : IDisposable
         r.Category = BlankToNull(r.Category);
         r.Folder = BlankToNull(r.Folder);
         r.Tags = CleanList(r.Tags);
-        r.TagsOff = CleanList(r.TagsOff);
+        r.TagsOff = new();   // tags are plain labels now
         r.Games = CleanList(r.Games);
         r.GamesOff = CleanList(r.GamesOff);
         r.Scenes = CleanList(r.Scenes);
@@ -184,6 +182,9 @@ public sealed partial class RewardService : IDisposable
         r.Modes = CleanList(r.Modes);
         r.ModesOff = CleanList(r.ModesOff);
         r.Blocks = CleanList(r.Blocks);
+        // Reward modes moved to stream modes: a reward no longer lists modes itself.
+        r.Modes = new();
+        r.ModesOff = new();
         if (!r.WithPoints) r.Currency = null;
         Reward? before;
         lock (_gate)
@@ -193,8 +194,7 @@ public sealed partial class RewardService : IDisposable
             before = at >= 0 ? _file.Rewards[at] : null;
             r.TwitchId = before?.TwitchId ?? r.TwitchId;
             if (at >= 0) _file.Rewards[at] = r; else _file.Rewards.Add(r);
-            RememberTags(r.Tags.Concat(r.TagsOff));
-            RememberNames(_rules.KnownModes ??= new(), r.Modes.Concat(r.ModesOff));
+            RememberTags(r.Tags);
             RememberNames(_rules.KnownScenes ??= new(), r.Scenes.Concat(r.ScenesOff));
             SaveRewards();
         }

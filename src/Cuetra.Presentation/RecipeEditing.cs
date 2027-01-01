@@ -921,7 +921,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             .Concat(DevicesOrNone()).ToList(),
         _s.Host.Voices.All.Select(v => v.Name).ToList(),
         _s.Host.Voices.Sounds.Select(s => s.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
-        _s.Host.Rewards.ModesInUse(),
+        _s.Host.Modes.Names,
         _s.Host.Rewards.ScenesInUse(),
         _s.Host.Rewards.TagsInUse(),
         GoalChoices(),

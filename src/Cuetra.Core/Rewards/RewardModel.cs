@@ -22,9 +22,9 @@ public sealed class Reward
     /// <summary>A folder inside the category. Empty means the reward sits on the category itself.</summary>
     public string? Folder { get; set; }
 
-    /// <summary>Like-rewards share a tag, such as Sound Effect. A tag switch on the Rewards page turns every reward with that tag on or off.</summary>
+    /// <summary>Labels like Sound Effect, to find rewards and to let a stream mode turn off every reward with a tag.</summary>
     public List<string> Tags { get; set; } = new();
-    /// <summary>This reward stays off while any of these tags is on.</summary>
+    /// <summary>Before tags were plain labels: off while one of these tag switches was on. Read once when Cuetra starts, then empty.</summary>
     public List<string> TagsOff { get; set; } = new();
     /// <summary>Twitch games this reward is for. Empty means every game.</summary>
     public List<string> Games { get; set; } = new();
@@ -34,9 +34,9 @@ public sealed class Reward
     public List<string> Scenes { get; set; } = new();
     /// <summary>OBS scenes this reward stays off for.</summary>
     public List<string> ScenesOff { get; set; } = new();
-    /// <summary>Stream modes this reward is for. Empty means every mode.</summary>
+    /// <summary>Before stream modes: the reward modes it was for. Moved to Modes once, then always empty.</summary>
     public List<string> Modes { get; set; } = new();
-    /// <summary>Stream modes this reward stays off for.</summary>
+    /// <summary>Before stream modes: the reward modes it was off in. Moved to Modes once, then always empty.</summary>
     public List<string> ModesOff { get; set; } = new();
     /// <summary>Other rewards that stay off while this one is available, because they overlap.</summary>
     public List<string> Blocks { get; set; } = new();

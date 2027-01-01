@@ -3,30 +3,30 @@ namespace Cuetra.Core.Rewards;
 /// <summary>Saved in Rewards/rules.json. The live show state that turns rewards on and off.</summary>
 public sealed class RewardRulesFile
 {
-    /// <summary>The mode the stream is in. It is one of the names on the Rewards page.</summary>
+    /// <summary>Before stream modes: the reward mode. Read once to move it to Modes, then always Default.</summary>
     public string Mode { get; set; } = "Default";
     /// <summary>The Twitch game or category being streamed.</summary>
     public string Game { get; set; } = "";
     /// <summary>The OBS, Streamlabs or Meld scene on program, or a scene picked on the Rewards page.</summary>
     public string Scene { get; set; } = "";
-    /// <summary>Tag overrides: on or off. A tag that is not listed follows the reward rules.</summary>
+    /// <summary>Before tags were plain labels: the tag switches (on or off). Read once when Cuetra starts, then empty.</summary>
     public Dictionary<string, string> Tags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Tags shown on the Rewards page. Null means the starting set has not been saved yet. An empty list means the streamer removed them all.</summary>
+    /// <summary>Tags on Modes > Tags. Null means the starting set has not been saved yet. An empty list means the streamer removed them all.</summary>
     public List<string>? KnownTags { get; set; }
-    /// <summary>Modes shown on the Rewards page. Null means the starting set has not been saved yet. An empty list means the streamer removed them all.</summary>
+    /// <summary>Before stream modes: the reward modes. Read once to move them to Modes, then empty.</summary>
     public List<string>? KnownModes { get; set; }
     /// <summary>Scenes the streamer named, plus scenes Cuetra has seen. Null means none have been saved yet.</summary>
     public List<string>? KnownScenes { get; set; }
 }
 
 /// <summary>
-/// Gizmos-style availability: tags, the game being streamed, the scene, the stream mode, and
-/// rewards that block others because they overlap. A forced-on tag skips game, scene and mode.
-/// A forced-off tag turns off every reward that has that tag.
+/// Gizmos-style availability: the stream mode (from Modes), the game being streamed, the scene, and
+/// rewards that block others because they overlap. The stream mode comes first and nothing skips it.
+/// Tags are plain labels: a mode can turn off every reward with a tag, but a tag itself holds nothing.
 /// </summary>
 public static class RewardRules
 {
-    /// <summary>A starting set. The streamer can rename or remove these and add their own.</summary>
+    /// <summary>The starting set of the old reward modes, so moving them to stream modes can leave an untouched set behind.</summary>
     public static readonly string[] BuiltInModes = ["Default", "Lobby", "In-Game", "Event", "Ranked", "Shared Chat"];
     public static readonly string[] BuiltInTags =
     [
@@ -34,49 +34,24 @@ public static class RewardRules
     ];
 
     /// <summary>Why this reward is held right now, or null when the rules let it through.</summary>
-    public static string? HoldReason(Reward reward, IReadOnlyList<Reward> all, RewardRulesFile rules)
+    public static string? HoldReason(Reward reward, IReadOnlyList<Reward> all, RewardRulesFile rules, Func<Reward, string?>? mode = null)
     {
+        if (mode?.Invoke(reward) is { } byMode) return byMode;
         if (WhyHeld(reward, rules, skipBlocks: true) is { } own) return own;
         foreach (var other in all)
         {
             if (other.Id == reward.Id) continue;
             if (!other.Enabled) continue;
-            if (WhyHeld(other, rules, skipBlocks: true) is not null) continue;
+            if (mode?.Invoke(other) is not null || WhyHeld(other, rules, skipBlocks: true) is not null) continue;
             if (other.Blocks.Any(name => name.Equals(reward.Name, StringComparison.OrdinalIgnoreCase) || name.Equals(reward.Id, StringComparison.OrdinalIgnoreCase)))
                 return $"{reward.Name} is off while {other.Name} is available, because they overlap.";
         }
         return null;
     }
 
-    public static string TagState(RewardRulesFile rules, string tag)
-    {
-        foreach (var (name, state) in rules.Tags)
-            if (name.Equals(tag, StringComparison.OrdinalIgnoreCase))
-                return state.Equals("on", StringComparison.OrdinalIgnoreCase) ? "on" : state.Equals("off", StringComparison.OrdinalIgnoreCase) ? "off" : "auto";
-        return "auto";
-    }
-
     static string? WhyHeld(Reward reward, RewardRulesFile rules, bool skipBlocks)
     {
         _ = skipBlocks;
-        var tags = reward.Tags;
-        foreach (var tag in tags)
-            if (TagState(rules, tag) == "off")
-                return $"{reward.Name} is off because the {tag} tag is off.";
-
-        foreach (var tag in reward.TagsOff)
-            if (TagState(rules, tag) == "on")
-                return $"{reward.Name} is off while the {tag} tag is on.";
-
-        var forced = tags.Any(tag => TagState(rules, tag) == "on");
-        if (forced) return null;
-
-        var mode = string.IsNullOrWhiteSpace(rules.Mode) ? "Default" : rules.Mode.Trim();
-        if (reward.ModesOff.Any(m => m.Equals(mode, StringComparison.OrdinalIgnoreCase)))
-            return $"{reward.Name} is off in {mode} mode.";
-        if (reward.Modes.Count > 0 && !reward.Modes.Any(m => m.Equals(mode, StringComparison.OrdinalIgnoreCase)))
-            return $"{reward.Name} is for {Join(reward.Modes)} mode, and the stream is in {mode}.";
-
         var game = rules.Game.Trim();
         if (game.Length > 0 && reward.GamesOff.Any(g => g.Equals(game, StringComparison.OrdinalIgnoreCase)))
             return $"{reward.Name} is off while you stream {game}.";

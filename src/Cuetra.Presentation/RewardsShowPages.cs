@@ -1,6 +1,6 @@
 namespace Cuetra.Presentation;
 
-/// <summary>Rewards > Modes: create modes and scenes, pick the ones this show is using, and see the Twitch game.</summary>
+/// <summary>Rewards > Scenes: create scenes, pick the one this show is on, and see the Twitch game. Stream modes have their own page.</summary>
 public sealed class RewardsModesPage : PageViewModel, IPageMenu
 {
     public RewardsModesPage(RewardsPage rewards)
@@ -8,8 +8,8 @@ public sealed class RewardsModesPage : PageViewModel, IPageMenu
         Rewards = rewards;
         rewards.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(RewardsPage.ModeChips) or nameof(RewardsPage.SceneChips) or nameof(RewardsPage.NewModeText)
-                or nameof(RewardsPage.NewSceneText) or nameof(RewardsPage.Mode) or nameof(RewardsPage.Scene) or nameof(RewardsPage.HasScene)
+            if (e.PropertyName is nameof(RewardsPage.SceneChips)
+                or nameof(RewardsPage.NewSceneText) or nameof(RewardsPage.Scene) or nameof(RewardsPage.HasScene)
                 or nameof(RewardsPage.GameLine) or nameof(RewardsPage.GameHint) or nameof(RewardsPage.HeldLine)
                 or nameof(RewardsPage.TwitchLine) or nameof(RewardsPage.TwitchConnected) or nameof(RewardsPage.Note) or nameof(RewardsPage.HasNote))
                 Raise(e.PropertyName);
@@ -17,12 +17,11 @@ public sealed class RewardsModesPage : PageViewModel, IPageMenu
     }
 
     public RewardsPage Rewards { get; }
-    public override string Title => "Modes";
-    public override string? Subtitle => "Create modes and scenes, then pick the ones this show is using. The Twitch game is detected here.";
+    public override string Title => "Scenes";
+    public override string? Subtitle => "Create scenes, then pick the one this show is on. The Twitch game is detected here. Stream modes are on Modes.";
 
     public IReadOnlyList<MenuEntry> PageMenu() => new[]
     {
-        MenuEntry.Do("New mode...", () => Rewards.NewMode.Execute(null), Glyphs.Add),
         MenuEntry.Do("New scene...", () => Rewards.NewScene.Execute(null), Glyphs.Add),
         MenuEntry.Do("Sync with Twitch", () => Rewards.Sync.Execute(null), Glyphs.Twitch),
     };

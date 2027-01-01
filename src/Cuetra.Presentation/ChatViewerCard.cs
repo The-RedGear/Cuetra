@@ -253,7 +253,7 @@ public sealed class ViewerCard : ObservableObject, IRowMenus, IListMenus, IPageM
         var all = Core.Chat.QuickActions.For(_s.Host.Runtime, Core.Chat.QuickActions.Viewer).Where(q => q.On(_key.Platform)).ToList();
         _collapsed = all.Where(q => q.Collapsed).ToList();
         QuickActions = all.Where(q => !q.Collapsed)
-            .Select(q => new QuickButton(q.Label, IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color, new AsyncCommand(() => RunQuickAsync(q), Fail)) { IsQuick = true }).ToList();
+            .Select(q => new QuickButton(q.Label, IconImage.Resolve(q.Icon, _s.Host.Icons), q.Color, QuickButton.QuickCommand(() => RunQuickAsync(q), Fail)) { IsQuick = true }).ToList();
         Raise(nameof(QuickActions)); Raise(nameof(HasCollapsed)); Raise(nameof(HasQuickActions));
     }
 

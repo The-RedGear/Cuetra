@@ -50,7 +50,7 @@ The left menu is a list of places in groups (`ShellViewModel.Nav`). Each has one
 
 | Group | Place | A page goes here when |
 |---|---|---|
-| During the show | Home, Live | Home is the landing page. Live needs to be within reach while live. Nothing else goes in this group |
+| During the show | Home, Live, Modes | Home is the landing page. Live needs to be within reach while live. Modes switches what is turned off while live. Nothing else goes in this group |
 | Automate | Recipes | It makes recipes, or shows what they did |
 | Automate | Commands | Chat types something and gets an answer |
 | Automate | Timers | Time starts it |

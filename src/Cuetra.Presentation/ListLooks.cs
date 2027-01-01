@@ -73,7 +73,8 @@ public static class ListLooks
         yield return MenuEntry.Separator;
         // Pages with the Recipes list look give their own Category and Folder submenus instead.
         if (groupMenus) yield return MenuEntry.Sub("Group", Glyphs.Category, groupMenu);
-        yield return MenuEntry.Look(Image(look.Icon, defaultGlyph, host), look.Color, Picker);
+        foreach (var line in MenuEntry.Looks(Image(look.Icon, defaultGlyph, host), look.Icon, look.Color, Picker, (i, c) => Try(look with { Icon = i, Color = c })))
+            yield return line;
     }
 
     /// <summary>The icon a row shows: its own, or the page's default glyph. No default glyph means no icon at all.</summary>
