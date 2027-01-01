@@ -8,6 +8,7 @@ Not released yet.
 
 - Variants recipes: each variant now has its own settings window. Press + to add one, or the gear (or double-click the tab) for the one shown. Pick any variable for it to look at, like %artist% or %userName%, how to compare (is, is not, contains, starts with, ends with) and its values. Different variants can look at different variables.
 - Variants recipes: Delete variant is now in the variant's settings window, as well as on the tab's right-click menu.
+- Fixed: the Chat button on a canvas's Test bar did nothing you could see. It now sends a practice chat line, so a chat overlay or your own chat page on the canvas shows it, and your chat recipes still run, simulated.
 
 ## 0.1.0-alpha.51
 

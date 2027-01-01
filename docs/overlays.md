@@ -107,7 +107,7 @@ Six steps in a recipe's Add menu, under Overlays, change a canvas on stream: Sho
 
 These changes show on stream at once but are never saved, so Reset canvas or a restart puts the canvas back as you made it. Turn off On open on a move that should wait for a step instead of playing when the browser source opens.
 
-To try it without going live, use the Test bar under the stage: Follow, Sub, Raid and the rest run your recipes simulated (nothing reaches chat), and the stage switches to Live to show what OBS shows. Press Esc or turn Live off to edit again.
+To try it without going live, use the Test bar under the stage: Follow, Sub, Raid and the rest run your recipes simulated (nothing reaches chat), and the stage switches to Live to show what OBS shows. Chat sends a practice chat line from TestViewer: your recipes see it, and a chat overlay or your own chat page on the canvas shows it. Practice lines go when you clear practice lines in the Chat window. Press Esc or turn Live off to edit again.
 
 Keys in the editor: V select, T text, U shape, Delete, Esc, Ctrl+Z and Ctrl+Y, Ctrl+J duplicate, Ctrl+C and Ctrl+V (also into another canvas), arrows nudge (Shift for 10 px), Ctrl+] and Ctrl+[ up and down (Shift for top and bottom), Shift+H and Shift+V flip, Ctrl+, hide, Ctrl+/ lock, Ctrl+0 fit, Ctrl+1 100%, Ctrl+wheel zoom. While dragging, Shift keeps the shape (or one line, or 15° turns) and Alt sizes from the middle.
 

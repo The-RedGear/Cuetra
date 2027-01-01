@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Cuetra.Core.Activity;
+using Cuetra.Core.Events;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Overlays;
 using Cuetra.Core.Recipes;
@@ -199,6 +200,19 @@ public class CanvasStepTests
             await page.TestAsync(OverlayTestKind.Follow);
             Assert.Contains("1 recipe ran, simulated", page.Message);
             Assert.Equal("TestViewer", host.Canvases.Live.Layer(c.Id, "who")!.Text);
+
+            // Chat goes in as a practice chat line: chat pages on the canvas draw it, and a chat recipe runs once.
+            var said = new Recipe { Id = "c", Name = "Chat echo", Steps = { Make.Step("canvas.text", ("canvas", "Alerts"), ("layer", "Latest follower"), ("text", "%message%")) } };
+            said.Triggers.Add(new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = EventTypes.ChatMessage });
+            host.Store.Save(said);
+            host.ReloadRecipes();
+            await page.TestAsync(OverlayTestKind.Chat);
+            Assert.Contains("ran, simulated", page.Message);
+            Assert.Single(host.Runtime.History.Recent(), r => r.RecipeName == "Chat echo" && r.Simulated);   // once, not twice
+            Assert.Equal("Great stream!", host.Canvases.Live.Layer(c.Id, "who")!.Text);
+            var line = Assert.Single(host.ChatOverlay.Lines, l => l.Kind == "chat");
+            Assert.Equal(("Great stream!", "testviewer"), (string.Concat(line.Parts.Select(p => p.Text)), line.Login));
+            Assert.Contains(host.Chat.Lines, e => e.Simulated && e.Message?.Text == "Great stream!");
 
             // Live is for looking: the stage and keys do not change the canvas.
             Assert.False(page.StagePress(200, 250));

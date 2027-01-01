@@ -1,3 +1,4 @@
+using Cuetra.Core.Chat;
 using Cuetra.Core.Overlays;
 using Cuetra.Core.Recipes;
 
@@ -35,7 +36,9 @@ public sealed partial class CanvasesPage
     public IReadOnlyList<CanvasTestButton> TestButtons { get; private set; } = [];
 
     void MakeTestButtons() => TestButtons = OverlayTestEvents.Kinds
-        .Select(k => new CanvasTestButton(k.Title(), $"Sends a test {k.Title().ToLowerInvariant()} to your recipes, simulated, and shows the canvas live",
+        .Select(k => new CanvasTestButton(k.Title(), k == OverlayTestKind.Chat
+                ? "Sends a practice chat line: your recipes see it, simulated, and chat on the canvas shows it live"
+                : $"Sends a test {k.Title().ToLowerInvariant()} to your recipes, simulated, and shows the canvas live",
             new RelayCommand(() => _ = TestAsync(k)))).ToList();
 
     /// <summary>Recipes with a canvas step for this canvas, so the Test bar can say which ones there are.</summary>
@@ -62,7 +65,12 @@ public sealed partial class CanvasesPage
         try { test = OverlayTestEvents.Build(kind, "TestViewer", amount, kind is OverlayTestKind.Chat or OverlayTestKind.Resub or OverlayTestKind.Cheer ? "Great stream!" : null); }
         catch (ArgumentException ex) { Message = ex.Message; return; }
         LiveView = true;
-        await _s.Host.Bus.PublishAsync(test.Event);
+        // A test chat goes in as a practice line of chat, the way Simulate on Recipes does it: recipes see it once,
+        // and chat pages on the canvas (the chat overlay, or your own page with cuetra.js) draw it.
+        if (kind == OverlayTestKind.Chat && test.Event.Actor is { } who)
+            await _s.Host.Chat.IngestAsync(new ChatMessage(test.Event.Id, test.Event.Source, test.Event.Channel ?? "simulated", who, test.Event.Text ?? "", test.Event.At, Simulated: true));
+        else
+            await _s.Host.Bus.PublishAsync(test.Event);
         await _s.Host.Runtime.DrainAsync();
         var runs = _s.Host.Runtime.History.Recent().Where(r => r.EventId == test.Event.Id).ToList();
         var what = kind.Title().ToLowerInvariant();
