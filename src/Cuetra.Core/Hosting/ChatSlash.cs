@@ -207,6 +207,22 @@ public sealed class ChatSlash(ShowHost host)
         return result.Success ? new(true, true, $"Deleted {message.Author.DisplayName}'s message.") : new(true, false, $"Could not delete it: {result.Error}");
     }
 
+    /// <summary>
+    /// Pins one Twitch chat message, anyone's, from the Chat window: for some seconds (30 to 1800) or, with
+    /// null, until the stream ends. It replaces whatever was pinned.
+    /// </summary>
+    public async Task<SlashResult> PinAsync(ChatMessage message, int? seconds)
+    {
+        if (message.Simulated) return new(true, false, "That is a simulated message, so there is nothing to pin on Twitch.");
+        if (!string.Equals(message.Platform, "twitch", StringComparison.OrdinalIgnoreCase)) return new(true, false, "Only Twitch messages can be pinned.");
+        if (string.IsNullOrEmpty(message.Id)) return new(true, false, "Twitch did not give this message an id, so it cannot be pinned.");
+        if (host.Twitch.Execute is null) return new(true, false, "Pinning needs Twitch signed in. Sign in under Connections first.");
+        var step = seconds is { } s ? S("twitch.pin", ("message", message.Id), ("seconds", s.ToString(System.Globalization.CultureInfo.InvariantCulture))) : S("twitch.pin", ("message", message.Id));
+        var result = await host.Runtime.RunStepsAsync("Pin from the Chat window", [step], null, simulated: false).ConfigureAwait(false);
+        return result.Success ? new(true, true, $"Pinned {message.Author.DisplayName}'s message" + (seconds is { } t ? $" for {(t >= 60 ? $"{t / 60} minutes" : $"{t} seconds")}." : " until the stream ends."))
+            : new(true, false, $"Could not pin it: {result.Error}");
+    }
+
     PlatformControl? Control(string platform) => platform.ToLowerInvariant() switch
     {
         "twitch" => host.Twitch,

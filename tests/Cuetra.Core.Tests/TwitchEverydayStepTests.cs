@@ -61,6 +61,33 @@ public class TwitchEverydayStepTests
     static string Logged(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
 
     [Fact]
+    public async Task Any_message_can_be_pinned_by_a_step_or_from_the_Chat_window()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var (helix, _) = Connect(host);
+
+        var result = await Run(host, Make.Step("twitch.pin", ("message", "viewer-7"), ("seconds", "300")), Log("UNTIL %pinnedUntil%"),
+            Make.Step("twitch.pin", ("message", "viewer-8")), Log("THEN %pinnedUntil%"));
+        Assert.True(result.Success, result.Error);
+        Assert.Contains(("PUT", "chat/pins?broadcaster_id=999&moderator_id=999&message_id=viewer-7&duration_seconds=300"), helix.Calls);
+        Assert.Contains(("PUT", "chat/pins?broadcaster_id=999&moderator_id=999&message_id=viewer-8"), helix.Calls);
+        Assert.Contains("THEN stream end", Logged(host));
+        foreach (var bad in new[] { "10", "1801" })
+            Assert.Contains("Seconds must be from 30 to 1800", (await Run(host, Make.Step("twitch.pin", ("message", "x"), ("seconds", bad)))).Error);
+
+        // The Chat window's Pin message, on a viewer's line.
+        var line = new ChatMessage("viewer-9", "twitch", "me", new Actor("twitch", "111", "ava", "Ava", Array.Empty<string>()), "Read the rules", DateTimeOffset.UtcNow);
+        var pinned = await host.Slash.PinAsync(line, 1800);
+        Assert.True(pinned.Ok, pinned.Message);
+        Assert.Equal("Pinned Ava's message for 30 minutes.", pinned.Message);
+        Assert.Contains(("PUT", "chat/pins?broadcaster_id=999&moderator_id=999&message_id=viewer-9&duration_seconds=1800"), helix.Calls);
+        Assert.Equal("Pinned Ava's message until the stream ends.", (await host.Slash.PinAsync(line, null)).Message);
+        Assert.Contains("Only Twitch", (await host.Slash.PinAsync(line with { Platform = "youtube" }, null)).Message);
+        Assert.Contains("simulated", (await host.Slash.PinAsync(line with { Simulated = true }, null)).Message);
+    }
+
+    [Fact]
     public async Task The_pinned_message_can_be_read_given_more_time_and_taken_down()
     {
         using var temp = new TempUserData();

@@ -317,6 +317,7 @@ public static class Catalog
         ("twitch.shield", "Twitch", "Chat"),
         ("twitch.delete-message", "Twitch", "Chat"),
         ("twitch.clear-chat", "Twitch", "Chat"),
+        ("twitch.pin", "Twitch", "Chat"),
         ("twitch.pin-get", "Twitch", "Chat"),
         ("twitch.pin-time", "Twitch", "Chat"),
         ("twitch.unpin", "Twitch", "Chat"),

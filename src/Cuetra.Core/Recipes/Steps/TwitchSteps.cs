@@ -54,6 +54,9 @@ internal sealed class TwitchStep(StepInfo info, PlatformControl? control) : ISte
             [Text("clip", "Clip", help: "A clip's id or its link. %clipId% is the clip from Create clip; give Twitch a few seconds to finish it first.", def: "%clipId%")]),
         // Chat
         new("twitch.pin-get", Cat, "Get pinned message", "The message your mods or you pinned in chat. Sets %pinnedFound%, %pinnedMessage%, %pinnedMessageId%, %pinnedUser%, %pinnedUserName%, %pinnedUserId%, %pinnedBy% and %pinnedUntil% (a time, or stream end).", []),
+        new("twitch.pin", Cat, "Pin message", "Pins any chat message, a viewer's too, at the top of your chat. %msgId% is the message that started this recipe. Sets %pinnedUntil% (a time, or stream end).",
+            [Text("message", "Message id", def: "%msgId%"),
+             new("seconds", "Seconds", ArgKind.Number, false, "From 30 to 1800 (30 minutes). Empty keeps it pinned until the stream ends.") { EmptyVariableStops = true }]),
         new("twitch.pin-time", Cat, "Change pinned message time", "How much longer the pinned message stays, counted from now. Sets %pinnedUntil%.",
             [new("seconds", "Seconds", ArgKind.Number, false, "From 30 to 1800 (30 minutes). Empty keeps it pinned until the stream ends.") { EmptyVariableStops = true }]),
         new("twitch.unpin", Cat, "Unpin message", "Takes the pinned message down. Sets %unpinned%, which is false when nothing was pinned.", []),
@@ -147,6 +150,8 @@ internal sealed class TwitchStep(StepInfo info, PlatformControl? control) : ISte
             throw new StepException("Pick random viewers: choose from 1 to 100.");
         if (Kind == "twitch.present-viewer" && long.Parse(args["index"]) is < 0 or > int.MaxValue)
             throw new StepException("Get viewer by number: Number in the list must be 0 or more.");
+        if (Kind == "twitch.pin" && args.TryGetValue("seconds", out var pinFor) && long.Parse(pinFor) is < 30 or > 1800)
+            throw new StepException("Pin message: Seconds must be from 30 to 1800, or empty for until the stream ends.");
         if (Kind == "twitch.pin-time" && args.TryGetValue("seconds", out var pin) && long.Parse(pin) is < 30 or > 1800)
             throw new StepException("Change pinned message time: Seconds must be from 30 to 1800, or empty for until the stream ends.");
         if (Kind == "twitch.ad" && long.Parse(args["length"]) is < 1 or > Ads.AdService.MaxLength)

@@ -144,7 +144,9 @@ public class ChatWindowViewTests
             Assert.Equal("Subscriber, 14 months", Assert.Single(first.Badges).Title);
             Assert.Empty(first.Actions);   // hover keeps room for quick actions; reply and moderation are in the menu
             var menu = shell.Chat.MenuFor(first)!.Select(e => e.Header).Where(h => h.Length > 0).ToList();
-            Assert.Equal(new[] { "Reply", "Delete message", "Time out", "Ban", "Twitch" }, menu.Take(5));
+            Assert.Equal(new[] { "Reply", "Delete message", "Pin message", "Time out", "Ban", "Twitch" }, menu.Take(6));
+            var pin = shell.Chat.MenuFor(first)!.Single(e => e.Header == "Pin message");
+            Assert.Equal(new[] { "For 1 minute", "For 5 minutes", "For 30 minutes", "Until the stream ends" }, pin.Children!.Select(e => e.Header));
         }
     }
 
@@ -163,6 +165,7 @@ public class ChatWindowViewTests
             for (var i = 1; i < menu.Count; i++) Assert.False(menu[i].IsSeparator && menu[i - 1].IsSeparator, "two lines in a row at " + i);
             var headers = menu.Select(e => e.Header).ToList();
             Assert.Contains("Delete message", headers);
+            Assert.Contains("Pin message", headers);   // you can pin your own too
             Assert.DoesNotContain("Time out", headers);
             Assert.DoesNotContain("Reply", headers);
         }

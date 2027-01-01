@@ -29,6 +29,7 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps, ITwitch
         ["twitch.marker"] = "channel:manage:broadcast",
         ["twitch.clip"] = "clips:edit",
         ["twitch.clip-download"] = "channel:manage:clips",
+        ["twitch.pin"] = "moderator:manage:chat_messages",
         ["twitch.pin-get"] = "moderator:manage:chat_messages",
         ["twitch.pin-time"] = "moderator:manage:chat_messages",
         ["twitch.unpin"] = "moderator:manage:chat_messages",
@@ -190,6 +191,12 @@ public sealed partial class TwitchApi : ITwitchRewards, ITwitchPowerUps, ITwitch
                     // The same wording Send message uses for %pinnedUntil%.
                     ["pinnedUntil"] = !found ? "" : DateTimeOffset.TryParse(Str(pin, "ends_at"), out var ends) ? ends.ToLocalTime().ToString("HH:mm:ss") : "stream end",
                 };
+            }
+            case "twitch.pin":
+            {
+                var seconds = a.TryGetValue("seconds", out var s) ? int.Parse(s) : (int?)null;
+                await Send(HttpMethod.Put, $"chat/pins?{mod}&message_id={Uri.EscapeDataString(a["message"])}" + (seconds is { } n ? $"&duration_seconds={n}" : ""), null, ct);
+                return new Dictionary<string, string> { ["pinnedUntil"] = seconds is { } left ? DateTimeOffset.Now.AddSeconds(left).ToString("HH:mm:ss") : "stream end" };
             }
             case "twitch.pin-time":
             {

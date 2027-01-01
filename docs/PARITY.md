@@ -15,7 +15,7 @@ Every Yes here is built and tested, but tested means against a local fake unless
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |
 |---|---|---|---|---|
-| Sub-actions (steps) | 434 | 270 | 20 | 144 |
+| Sub-actions (steps) | 434 | 271 | 19 | 144 |
 | Triggers that fire from the real platform | 439 | 179 | | 260 (simulate only) |
 | Integrations and stream apps | 31 | 3 (OBS, Streamlabs Desktop, Meld Studio) | 6 (Twitch; YouTube: chat and chat events; Kick: chat in and out; Discord: Basic Webhook only; StreamElements: tips; Streamlabs: donations) | 22 |
 | Servers (WebSocket, HTTP, UDP) | 3 | 2 (HTTP server: every documented request and shared folders; UDP server: DoAction) | 1 (WebSocket server: recipes, events, globals, chat, credits, password, in the documented request format) | 0 |
@@ -127,7 +127,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | | Create Stream Marker | `twitch.marker` |
 | Tags | Add, Remove, Set, Clear Channel Tags (4) | `twitch.tags` |
 | Chat | Send Message to Channel, Reply To Message | `chat.send`, with Send as bot and Fall back to broadcaster like Streamer.bot's switches |
-| | Pin Chat Message (Part) | `chat.send` with Pin it: pins the message it sends, for 30 seconds to 30 minutes or until the stream ends. Pinning a message someone else sent is not built |
+| | Pin Chat Message | `twitch.pin` pins any message by its id (%msgId% by default), for 30 seconds to 30 minutes or until the stream ends; `chat.send` with Pin it pins the message it sends; the Chat window's right-click Pin message does the same by hand (TwitchEverydayStepTests, ChatWindowTests) |
 | | Send Announcement to Channel | `twitch.announce` |
 | | Clear Chat Messages | `twitch.clear-chat` (and `twitch.delete-message` for one message) |
 | Moderation | Chat Modes | `twitch.chat-mode` |

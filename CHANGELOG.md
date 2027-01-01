@@ -22,6 +22,8 @@ Not released yet.
 - Step windows show where the step comes from under its name, with its logo or icon.
 - On and off settings in step windows are rows with the switch on the right. {x} appears when you point at a row.
 - Send message keeps all its switches in one card. Pin for shows just below it while Pin it is on.
+- Pin any Twitch chat message from the Chat window: right-click it, then Pin message, for 1, 5 or 30 minutes or until the stream ends.
+- New step: Pin message (Twitch). It pins any chat message by its id, the one that started the recipe by default.
 - Step windows list what they give the next steps in a folded section at the bottom. Click one to copy it.
 - Favorites in the Add step and Add trigger menus: Ctrl+click any step or trigger to keep it at the top. Ctrl+click it again to take it off.
 - The Add step menu starts with Building blocks: Group, If, Delay, Set variable, Run another recipe and Send message. The Add trigger menu starts with the most used triggers.

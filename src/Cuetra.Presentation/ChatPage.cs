@@ -1458,6 +1458,12 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
                 MenuEntry Slash(string header, string glyph, string line) => MenuEntry.Do(header, () => _ = RunSlash(line, on), glyph);
                 if (!m.IsSelf) list.Add(MenuEntry.Do("Reply", () => Draft = $"@{c.Author} " + Draft, "\uE97A"));
                 list.Add(MenuEntry.Do("Delete message", () => _ = Run(() => _s.Host.Slash.DeleteAsync(m)), Glyphs.Delete));
+                if (m.Platform == "twitch")
+                {
+                    MenuEntry Pin(string header, int? seconds) => MenuEntry.Do(header, () => _ = Run(() => _s.Host.Slash.PinAsync(m, seconds)), Glyphs.Pin);
+                    list.Add(MenuEntry.Sub("Pin message", Glyphs.Pin,
+                        Pin("For 1 minute", 60), Pin("For 5 minutes", 300), Pin("For 30 minutes", 1800), Pin("Until the stream ends", null)));
+                }
                 if (!m.IsSelf)
                 {
                     list.Add(MenuEntry.Sub("Time out", Glyphs.Timer,

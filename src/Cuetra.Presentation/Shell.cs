@@ -293,6 +293,7 @@ public static class Glyphs
     public const string Twitch = "";       // chat bubble
     public const string Services = "";     // tiles
     public const string Timer = "";        // stopwatch
+    public const string Pin = "\uE718";
     public const string Tips = "\uEB51";         // heart: tips
     public const string Coin = "";
     public const string Star = "\uE734";      // star: the Rewards page
