@@ -242,6 +242,19 @@ public sealed class OverlayLibrary
     public bool IsServed(OverlayEntry e) => Relative(FullPathOf(e)) is not null;
 
     /// <summary>
+    /// The folder a canvas should serve the page from, and the page's path inside it. A page in a folder of
+    /// UserData/Overlays gets that top folder, so files it shares with the pages beside it, like
+    /// ../shared/js/x.js, still load. Any other page gets its own folder.
+    /// </summary>
+    public (string Folder, string Start) ProjectFolder(OverlayEntry e)
+    {
+        var full = FullPathOf(e);
+        if (Relative(full) is { } rel && rel.IndexOf('/') is var cut and > 0)
+            return (System.IO.Path.Combine(_folder, rel[..cut]), rel[(cut + 1)..]);
+        return (System.IO.Path.GetDirectoryName(full) ?? _folder, System.IO.Path.GetFileName(full));
+    }
+
+    /// <summary>
     /// The address to open the page at, the same one OBS should use: Cuetra's /o/ address for a page in
     /// UserData/Overlays, a file:/// address for a page anywhere else.
     /// </summary>

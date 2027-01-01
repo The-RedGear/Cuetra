@@ -52,22 +52,44 @@ public sealed partial class CanvasesPage
     internal void OpenOwnPage(OverlayRow row)
     {
         if (!row.Exists) { Message = $"{row.Name}: {row.FullPath} is not there any more."; return; }
-        if (CanvasOf(row.FullPath) is { } on) { Open(on.Id); return; }
+        if (CanvasOf(row.FullPath) is { } on) { Widen(on, row); Open(on.Id); return; }
         Try(() =>
         {
             var names = _canvasStore.All.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var name = row.Name;
             for (var n = 2; names.Contains(name); n++) name = $"{row.Name} {n}";
             var c = _canvasStore.New(name, Math.Clamp(row.Entry.Width, CanvasStore.SmallestSide, CanvasStore.BiggestSide), Math.Clamp(row.Entry.Height, CanvasStore.SmallestSide, CanvasStore.BiggestSide));
+            var (folder, start) = _workspace is { } w ? w.Library.ProjectFolder(row.Entry)
+                : (Path.GetDirectoryName(row.FullPath), Path.GetFileName(row.FullPath));
             c.Layers.Add(new CanvasLayer
             {
                 Kind = CanvasKinds.Folder, Name = row.Name, X = 0, Y = 0, W = c.Width, H = c.Height,
-                Folder = Path.GetDirectoryName(row.FullPath), Start = Path.GetFileName(row.FullPath),
+                Folder = folder, Start = start,
             });
             if (_canvasStore.Save(c) is { } problem) { Message = problem; return; }
             Open(c.Id);
             Message = $"{row.Name} is on its own canvas now, filling it. Add layers around it, and use this canvas's link in OBS.";
         });
+    }
+
+    /// <summary>
+    /// A canvas made before pages got their top folder serves only the page's own folder, so files it shares
+    /// with the pages beside it do not load. Moves its layer up to the page's project folder.
+    /// </summary>
+    void Widen(CanvasFile canvas, OverlayRow row)
+    {
+        if (_workspace is not { } w) return;
+        var (folder, start) = w.Library.ProjectFolder(row.Entry);
+        var changed = false;
+        foreach (var l in canvas.Layers.Where(l => l.Kind == CanvasKinds.Folder && l.Folder is { Length: > 0 }))
+        {
+            if (!string.Equals(Path.GetFullPath(Path.Combine(l.Folder!, l.Start)), Path.GetFullPath(row.FullPath), StringComparison.OrdinalIgnoreCase)) continue;
+            if (string.Equals(Path.GetFullPath(l.Folder!), Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase)) continue;
+            l.Folder = folder;
+            l.Start = start;
+            changed = true;
+        }
+        if (changed && _canvasStore.Save(canvas) is { } problem) Message = problem;
     }
 
     /// <summary>Opens the old workspace view for a page: its test buttons and console.</summary>

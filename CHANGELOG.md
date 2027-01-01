@@ -2,6 +2,12 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.54
+
+Not released yet.
+
+- Fixed: one of your own pages on a canvas could not load files it shares with the pages beside it, like `../shared/js/...`, so a page that worked at its own address showed nothing in OBS through its canvas link. A page in a folder of UserData/Overlays now gets that whole top folder on its canvas. A canvas made before this is fixed the next time you Open the page from Your own pages.
+
 ## 0.1.0-alpha.53
 
 Released 1 January 2027.

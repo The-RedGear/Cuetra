@@ -1389,6 +1389,53 @@ public class CanvasTests
     }
 
     [Fact]
+    public async Task A_page_that_shares_files_with_the_pages_beside_it_still_loads_them_on_its_canvas()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            // Like the Gearworks pages: Kit/Combat/combat.html loads ../shared/js/bridge.js.
+            var library = shell.Overlays.Library;
+            var kit = Path.Combine(library.Folder, "Kit");
+            Directory.CreateDirectory(Path.Combine(kit, "Combat"));
+            Directory.CreateDirectory(Path.Combine(kit, "shared", "js"));
+            var html = Path.Combine(kit, "Combat", "combat.html");
+            File.WriteAllText(html, "<script src=\"../shared/js/bridge.js\"></script>");
+            File.WriteAllText(Path.Combine(kit, "shared", "js", "bridge.js"), "// bridge");
+            var entry = Assert.Single(library.AddFiles([html]));
+            Assert.Equal((kit, "Combat/combat.html"), library.ProjectFolder(entry));
+
+            var page = shell.Canvases;
+            shell.Go(shell.Find("Canvas"));
+            page.OwnPages.Single(p => p.Name == entry.Name).Open.Execute(null);
+            var c = page.Canvas!;
+            var layer = Assert.Single(c.Layers);
+            Assert.Equal(Path.GetFullPath(kit), Path.GetFullPath(layer.Folder!));
+            Assert.Equal("Combat/combat.html", layer.Start);
+            // The page and the file one folder up both load, and nothing outside the kit does.
+            Assert.Contains("bridge.js", Body(session.Host, $"/canvas/{c.Id}/folder/{layer.Id}/Combat/combat.html"));
+            Assert.Equal("// bridge", Body(session.Host, $"/canvas/{c.Id}/folder/{layer.Id}/shared/js/bridge.js"));
+            Assert.StartsWith("404", Status(session.Host, $"/canvas/{c.Id}/folder/{layer.Id}/../_overlays.json"));
+            page.Back.Execute(null);
+
+            // A canvas made before this served only the page's own folder. Opening the page again fixes it.
+            var old = session.Host.Canvases.Find(c.Id)!;
+            old.Layers[0].Folder = Path.Combine(kit, "Combat");
+            old.Layers[0].Start = "combat.html";
+            Assert.Null(session.Host.Canvases.Save(old));
+            Assert.StartsWith("404", Status(session.Host, $"/canvas/{c.Id}/folder/{layer.Id}/shared/js/bridge.js"));
+            page.OwnPages.Single(p => p.Name == entry.Name).Open.Execute(null);
+            Assert.Equal(c.Id, page.Canvas!.Id);
+            Assert.Equal("// bridge", Body(session.Host, $"/canvas/{c.Id}/folder/{layer.Id}/shared/js/bridge.js"));
+
+            // A page right in Overlays, with no folder of its own, keeps its own folder.
+            var plain = library.New("Plain", "<p>plain</p>");
+            Assert.Equal((Path.GetFullPath(library.Folder).TrimEnd('\\'), Path.GetFileName(library.FullPathOf(plain))),
+                (library.ProjectFolder(plain).Folder.TrimEnd('\\'), library.ProjectFolder(plain).Start));
+        }
+    }
+
+    [Fact]
     public async Task Themes_live_on_widgets_and_cuetras_own_overlays_pick_theirs_on_the_card()
     {
         var (session, shell, _, d) = await PresentationTests.Open();
