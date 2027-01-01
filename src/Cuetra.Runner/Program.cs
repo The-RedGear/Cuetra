@@ -34,7 +34,7 @@ await using var twitch = new TwitchIntegration(host);
 if (channel is not null)
 {
     var s = twitch.Settings;
-    twitch.SaveSettings(new TwitchSettings { Channel = channel, ClientId = s.ClientId, AutoConnect = s.AutoConnect, BotLogins = s.BotLogins });
+    twitch.SaveSettings(new TwitchSettings { Channel = channel, ClientId = s.ClientId, AutoConnect = s.AutoConnect, BotLogins = s.BotLogins, CatchUpMissed = s.CatchUpMissed, CatchUpLimit = s.CatchUpLimit });
 }
 
 host.Chat.MessageReceived += m =>

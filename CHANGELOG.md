@@ -2,6 +2,12 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.57
+
+Not released yet.
+
+- Follows and subs that come in while Cuetra is closed are no longer missed. At the next start Cuetra asks Twitch who followed or subscribed since it was last connected and runs your Follow, Subscription and Gift sub recipes for them, so a "give new followers Cog Coins" recipe still pays out. They carry caughtUp = true (and followedAt for follows) so a recipe can tell. Nobody is given twice, and the first start only notes where things stand. Turn it off or change the limit of 200 on Connections > Twitch; Activity says how many were caught up and names anyone left out. Twitch does not keep resub messages, sub months or gift bomb details, so those cannot be caught up.
+
 ## 0.1.0-alpha.56
 
 Released 1 January 2027.

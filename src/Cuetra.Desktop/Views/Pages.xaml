@@ -3026,6 +3026,20 @@
                 <Border Style="{StaticResource SettingRow}">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Up to" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource RowText}" />
+                            <TextBox Width="64" Text="{Binding CatchUpLimit, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CatchUpMissed}" VerticalAlignment="Center" Margin="0,0,16,0"
+                                     AutomationProperties.Name="Most follows and subs caught up at one start" ToolTip="{Binding CatchUpLimitProblem}" />
+                            <CheckBox IsChecked="{Binding CatchUpMissed}" VerticalAlignment="Center" AutomationProperties.Name="Catch up on follows and subs missed while closed" />
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Catch up on follows and subs missed while closed" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="When Cuetra starts, recipes run for follows and subs that came in while it was closed, with caughtUp set to true. Resub messages and months are not kept by Twitch, so they cannot be caught up." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="Settings" Command="{Binding ShowFirstWords}" Margin="0,0,8,0" ToolTip="Services > First Words: platforms, per-group rules, greetings" />
                             <Button Content="Reset" Command="{Binding ResetFirstWords}" />
                         </StackPanel>

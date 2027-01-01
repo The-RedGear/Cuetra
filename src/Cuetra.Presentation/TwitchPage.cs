@@ -126,6 +126,8 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits, IPageMenu
     string _clientId;
     string _botLogins;
     bool _autoConnect;
+    bool _catchUp;
+    string _catchUpLimit;
     bool _showAdvanced;
     string _connectionText = "";
     string _connectionLevel = "idle";
@@ -153,6 +155,8 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits, IPageMenu
         _channel = t.Channel;
         _clientId = t.ClientId;
         _autoConnect = t.AutoConnect;
+        _catchUp = t.CatchUpMissed;
+        _catchUpLimit = t.CatchUpLimit.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _botLogins = string.Join(", ", t.BotLogins);
 
         Streamer = new TwitchAccountCard(TwitchRole.Streamer, this);
@@ -200,6 +204,26 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits, IPageMenu
     public string ClientId { get => _clientId; set => Set(ref _clientId, value); }
     public string BotLogins { get => _botLogins; set => Set(ref _botLogins, value); }
     public bool AutoConnect { get => _autoConnect; set { if (Set(ref _autoConnect, value)) SaveEdits(); } }
+
+    /// <summary>Run recipes at startup for follows and subs missed while Cuetra was closed. Saves the moment it changes.</summary>
+    public bool CatchUpMissed { get => _catchUp; set { if (Set(ref _catchUp, value)) SaveEdits(); } }
+
+    /// <summary>Most caught up in one start. Saved as soon as it is a number from 1 to 5000.</summary>
+    public string CatchUpLimit
+    {
+        get => _catchUpLimit;
+        set
+        {
+            if (!Set(ref _catchUpLimit, value)) return;
+            if (ParseLimit(value) is not null) SaveEdits();
+            Raise(nameof(CatchUpLimitProblem));
+        }
+    }
+
+    public string? CatchUpLimitProblem => ParseLimit(_catchUpLimit) is null ? "Type a number from 1 to 5000." : null;
+
+    static int? ParseLimit(string text) =>
+        int.TryParse(text.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 5000 ? n : null;
 
     /// <summary>True only in a build of Cuetra that has no Twitch app built in yet (a developer build).</summary>
     public bool NeedsClientId => !_s.Twitch.HasClientId && string.IsNullOrWhiteSpace(_clientId);
@@ -339,6 +363,8 @@ public sealed class TwitchViewModel : PageViewModel, ISavesEdits, IPageMenu
             Channel = Channel,
             ClientId = ClientId,
             AutoConnect = AutoConnect,
+            CatchUpMissed = CatchUpMissed,
+            CatchUpLimit = ParseLimit(CatchUpLimit) ?? _s.Twitch.Settings.CatchUpLimit,
             BotLogins = BotLogins.Split(',', ' ', ';').Select(b => b.Trim()).Where(b => b.Length > 0).ToList(),
         });
         Channel = _s.Twitch.Settings.Channel;
