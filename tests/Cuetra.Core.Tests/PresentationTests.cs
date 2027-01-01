@@ -62,6 +62,12 @@ public class PresentationTests
         public List<string> Opened { get; } = new();
         public List<Action> Tickers { get; } = new();
         public void Post(Action action) { lock (this) action(); }
+        /// <summary>
+        /// Reads view model state the way the real window does: never while a posted action is halfway
+        /// through rebuilding a list. Posted work runs on background threads here, so a test that reads
+        /// a list without this can see it cleared and not yet filled again.
+        /// </summary>
+        public T Read<T>(Func<T> read) { lock (this) return read(); }
         public void OpenFolder(string path) => Opened.Add(path);
         public void OpenUrl(string url) => Opened.Add(url);
         public void OpenFile(string path) => Opened.Add(path);
@@ -109,9 +115,24 @@ public class PresentationTests
         // Up to 20 seconds by the clock: a full test run starts many hosts at once, and a busy PC can take
         // more than a few seconds. A passing test stops waiting as soon as the condition holds.
         bool Check() { try { return condition(); } catch (InvalidOperationException) { return false; } }
+        // The answer that ended the wait is the one that counts: asking again after it held can land in the
+        // middle of a list being rebuilt on another thread and fail a test that had already passed.
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (!Check() && clock.Elapsed < TimeSpan.FromSeconds(20)) await Task.Delay(20);
-        Assert.True(Check(), "condition not met in time");
+        bool met;
+        while (!(met = Check()) && clock.Elapsed < TimeSpan.FromSeconds(20)) await Task.Delay(20);
+        Assert.True(met, "condition not met in time");
+    }
+
+    [Fact]
+    public async Task Until_passes_on_the_check_that_held_even_if_the_next_one_would_not()
+    {
+        // A list rebuilt on another thread can be right on one read and empty on the next.
+        var reads = 0;
+        await Until(() => ++reads == 3);
+        Assert.Equal(3, reads);
+        reads = 0;
+        WaitHere(() => ++reads == 3);
+        Assert.Equal(3, reads);
     }
 
     /// <summary>
@@ -122,8 +143,9 @@ public class PresentationTests
     {
         bool Check() { try { return condition(); } catch (InvalidOperationException) { return false; } }
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (!Check() && clock.Elapsed < TimeSpan.FromSeconds(20)) Thread.Sleep(20);
-        Assert.True(Check(), "condition not met in time");
+        bool met;
+        while (!(met = Check()) && clock.Elapsed < TimeSpan.FromSeconds(20)) Thread.Sleep(20);
+        Assert.True(met, "condition not met in time");
     }
 
     internal static async Task<(AppSession Session, ShellViewModel Shell, FakeShell Ui, TempUserData Data)> Open()

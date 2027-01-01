@@ -64,31 +64,30 @@ public class VoicePagesTests
         Assert.True(player.Visible);
         Assert.Equal("hello chat", player.Text);
         Assert.Equal("Plankton", player.Who);
-        await Until(() =>
-        {
-            var upNext = speak.UpNext.ToArray();
-            return upNext.Length == 1 && upNext[0].StatusText == "Speaking";
-        });
-        Assert.Equal("Speaking", Assert.Single(speak.UpNext.ToArray()).StatusText);
+        // Lists are read through ui.Read: a refresh posted from the speech queue clears and refills them on
+        // another thread, and a bare read can see the list empty in between.
+        await Until(() => ui.Read(() => speak.UpNext.Count == 1 && speak.UpNext[0].StatusText == "Speaking"));
+        Assert.Equal("Speaking", ui.Read(() => Assert.Single(speak.UpNext).StatusText));
         // Filters and volume reach this message only, on top of the voice's own.
         Assert.Equal("echo", Assert.Single(host.Speech.Messages.Single().Filters!).Type);
         Assert.Equal(0, engine.Made.Single().Voice.Speed);
-        await Until(() => queue.Rows.Count == 1 && queue.Rows[0].StatusText == "Speaking");
+        await Until(() => ui.Read(() => queue.Rows.Count == 1 && queue.Rows[0].StatusText == "Speaking"));
         Assert.Equal("typed here", host.Speech.Messages.Single().Origin);
-        Assert.Equal("Plankton", queue.Rows[0].VoiceName);
-        Assert.Equal("typed here", queue.Rows[0].Viewer);
+        var speaking = ui.Read(() => queue.Rows.Single());
+        Assert.Equal("Plankton", speaking.VoiceName);
+        Assert.Equal("typed here", speaking.Viewer);
 
         // Two more wait; the toolbar moves the last one up, then removes it.
         speak.Text = "second";
         speak.Speak.Execute(null);
         speak.Text = "third";
         speak.Speak.Execute(null);
-        await Until(() => queue.Rows.Count == 3);
-        queue.Selected = queue.Rows.First(r => r.Text == "third");
+        await Until(() => ui.Read(() => queue.Rows.Count == 3));
+        queue.Selected = ui.Read(() => queue.Rows.First(r => r.Text == "third"));
         Assert.True(queue.MoveUp.CanExecute(null));
         queue.MoveUp.Execute(null);
         Assert.Equal(new[] { "third", "second" }, host.Speech.Messages.Where(m => m.IsOpen && m != host.Speech.Current).Reverse().Select(m => m.Text));
-        queue.Selected = queue.Rows.First(r => r.Text == "third");
+        queue.Selected = ui.Read(() => queue.Rows.First(r => r.Text == "third"));
         queue.Remove.Execute(null);
         Assert.Equal(SpeechStatus.Cleared, host.Speech.Messages.First(m => m.Text == "third").Status);
         Assert.Equal("1 waiting", player.WaitingText);
