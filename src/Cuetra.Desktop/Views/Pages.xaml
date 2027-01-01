@@ -2918,6 +2918,13 @@
                 <Setter TargetName="Line" Property="Foreground" Value="{DynamicResource MutedBrush}" />
                 <Setter TargetName="Msg" Property="ToolTip" Value="Deleted by a moderator" />
             </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsDeleted}" Value="True" />
+                    <Condition Binding="{Binding GoneLook}" Value="dim" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="Line" Property="Opacity" Value="0.4" />
+            </MultiDataTrigger>
 
             <DataTrigger Binding="{Binding EventKind}" Value="raid">
                 <Setter TargetName="Card" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
@@ -3686,11 +3693,25 @@
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <RadioButton Style="{StaticResource CsSegment}" GroupName="CsDeleted" Content="Crossed out" IsChecked="{Binding StrikeDeleted}" />
-                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsDeleted" Content="Removed" IsChecked="{Binding RemoveDeleted}" Margin="0" />
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsDeleted" Content="Dimmed" IsChecked="{Binding DimDeleted}" />
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsDeleted" Content="Hidden" IsChecked="{Binding RemoveDeleted}" Margin="0" />
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
                             <TextBlock Text="Deleted messages" Style="{StaticResource CsName}" />
-                            <TextBlock Text="Also from timed out or banned viewers" Style="{StaticResource CsNote}" />
+                            <TextBlock Text="Also timeouts and bans" Style="{StaticResource CsNote}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CsRow}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsCleared" Content="Crossed out" IsChecked="{Binding StrikeCleared}" />
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsCleared" Content="Dimmed" IsChecked="{Binding DimCleared}" />
+                            <RadioButton Style="{StaticResource CsSegment}" GroupName="CsCleared" Content="Hidden" IsChecked="{Binding RemoveCleared}" Margin="0" />
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                            <TextBlock Text="When a mod clears chat" Style="{StaticResource CsName}" />
+                            <TextBlock Text="Every message at once, with /clear" Style="{StaticResource CsNote}" />
                         </StackPanel>
                     </DockPanel>
                 </Border>

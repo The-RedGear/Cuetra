@@ -20,6 +20,8 @@ public sealed class ChatHistoryEntry
     public ChatMessage? Message { get; }
     public ShowEvent? Event { get; }
     public bool Deleted { get; internal set; }
+    /// <summary>Removed when a moderator cleared the whole chat, not one by one.</summary>
+    public bool Cleared { get; internal set; }
 
     public string Id => Message?.Id ?? Event!.Id;
     public string Platform => Message?.Platform ?? Event!.Source;

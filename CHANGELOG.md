@@ -11,6 +11,8 @@ Not released yet.
 - Every trigger, not just commands, can have its own cooldown.
 - A shared command can be edited right in the trigger window that shares it. The change is saved to the recipe that made it, and every recipe sharing it gets it.
 - Cheer now lists %bits% under Gives your steps.
+- Chat settings: deleted messages can be crossed out, dimmed or hidden, and a mod clearing chat gets its own choice of the same three. The OBS chat dock follows both.
+- The Chat window shows emoji in color, skin tones and families included.
 - Fixed: if a slow slash command or quick action finished while you were typing your next chat message, it erased what you typed.
 
 ## 0.1.0-alpha.45

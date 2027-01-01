@@ -1,0 +1,55 @@
+using System.Globalization;
+using System.Text;
+
+namespace Cuetra.Core.Chat;
+
+/// <summary>
+/// Splits chat text into plain words and emoji, one emoji per piece (a skin tone, a flag or a family
+/// made of several characters stays one piece), so the Chat window can draw emoji in color.
+/// </summary>
+public static class EmojiText
+{
+    public readonly record struct Piece(string Text, bool IsEmoji);
+
+    public static IReadOnlyList<Piece> Split(string text)
+    {
+        var pieces = new List<Piece>();
+        if (string.IsNullOrEmpty(text)) return pieces;
+        var words = new StringBuilder();
+        var e = StringInfo.GetTextElementEnumerator(text);
+        while (e.MoveNext())
+        {
+            var element = e.GetTextElement();
+            if (!IsEmoji(element)) { words.Append(element); continue; }
+            if (words.Length > 0) { pieces.Add(new(words.ToString(), false)); words.Clear(); }
+            pieces.Add(new(element, true));
+        }
+        if (words.Length > 0) pieces.Add(new(words.ToString(), false));
+        return pieces;
+    }
+
+    public static bool HasEmoji(string text) => !string.IsNullOrEmpty(text) && Split(text).Any(p => p.IsEmoji);
+
+    /// <summary>
+    /// One text element that shows as an emoji picture: anything from the emoji blocks, anything asking for
+    /// emoji style (U+FE0F), keycaps, and the older symbols that show as emoji by default (like a watch or a star).
+    /// </summary>
+    public static bool IsEmoji(string element)
+    {
+        if (string.IsNullOrEmpty(element)) return false;
+        var first = element.EnumerateRunes().First().Value;
+        foreach (var r in element.EnumerateRunes())
+            if (r.Value is 0xFE0F or 0x20E3) return first is not (>= '0' and <= '9') || element.Contains('\u20E3');
+        return first is >= 0x1F000 and <= 0x1FAFF || DefaultEmoji.Contains(first);
+    }
+
+    // Symbols under U+1F000 that show as emoji even without U+FE0F (Emoji_Presentation in Unicode's emoji data).
+    static readonly HashSet<int> DefaultEmoji =
+    [
+        0x231A, 0x231B, 0x23E9, 0x23EA, 0x23EB, 0x23EC, 0x23F0, 0x23F3, 0x25FD, 0x25FE, 0x2614, 0x2615,
+        0x2648, 0x2649, 0x264A, 0x264B, 0x264C, 0x264D, 0x264E, 0x264F, 0x2650, 0x2651, 0x2652, 0x2653,
+        0x267F, 0x2693, 0x26A1, 0x26AA, 0x26AB, 0x26BD, 0x26BE, 0x26C4, 0x26C5, 0x26CE, 0x26D4, 0x26EA,
+        0x26F2, 0x26F3, 0x26F5, 0x26FA, 0x26FD, 0x2705, 0x270A, 0x270B, 0x2728, 0x274C, 0x274E, 0x2753,
+        0x2754, 0x2755, 0x2757, 0x2795, 0x2796, 0x2797, 0x27B0, 0x27BF, 0x2B1B, 0x2B1C, 0x2B50, 0x2B55,
+    ];
+}

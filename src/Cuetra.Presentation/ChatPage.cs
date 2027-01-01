@@ -176,6 +176,13 @@ public sealed class ChatLine : ObservableObject
 
     /// <summary>Deleted by a moderator, or its sender was timed out or banned.</summary>
     public bool IsDeleted { get => _deleted; set => Set(ref _deleted, value); }
+    /// <summary>Removed when a moderator cleared the whole chat.</summary>
+    public bool IsCleared { get; set; }
+    /// <summary>How it shows once removed: "cross" (crossed out), "dim" or "hide". Empty while it is not removed.</summary>
+    public string GoneLook { get => _goneLook; set => Set(ref _goneLook, value); }
+    string _goneLook = "";
+    /// <summary>Removed and shown crossed out.</summary>
+    public bool IsCrossedOut => IsDeleted && GoneLook == "cross";
     /// <summary>From a bot, shown faded.</summary>
     public bool IsDimmed { get => _dimmed; set => Set(ref _dimmed, value); }
     public bool IsBot { get; init; }
@@ -670,7 +677,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         if (_tab == EventsTab) return line.IsEvent && InFeed(line);
         if (line.IsNote) return true;   // it answers a click on whichever tab you are on
         if (_tab != AllTab && !string.Equals(line.Platform, _tab, StringComparison.OrdinalIgnoreCase)) return false;
-        if (line.IsDeleted && _settings.RemoveDeleted) return false;
+        if (line.IsDeleted && line.GoneLook == "hide") return false;
         if (line.Message is { } m)
             return !(_settings.HideBots && line.IsBot) && !(_settings.HideCommands && ChatHighlights.IsCommand(m));
         return line.Event is { } ev && ChatEvents.InChat(_settings, Origin(ev).Source, Origin(ev).Type);
@@ -696,10 +703,18 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
                 _ => user is not null && (m.Author.UserId == user.UserId || string.Equals(m.Author.Login, user.Login, StringComparison.OrdinalIgnoreCase)),
             };
             if (!match) continue;
-            line.IsDeleted = true;
+            Gone(line, true, ev.Type == Cleared);
             hit = true;
         }
-        if (hit && _settings.RemoveDeleted) Rebuild();
+        if (hit && _settings.GoneLook(ev.Type == Cleared) == "hide") Rebuild();
+    }
+
+    /// <summary>Marks a line removed, with the look Chat settings give that kind of removal.</summary>
+    void Gone(ChatLine line, bool deleted, bool cleared)
+    {
+        line.IsCleared = deleted && cleared;
+        line.GoneLook = deleted ? _settings.GoneLook(line.IsCleared) : "";
+        line.IsDeleted = deleted;
     }
 
     void Rebuild()
@@ -720,6 +735,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         foreach (var line in _all)
         {
             line.Time = line.IsEvent ? "" : ChatRowLook.Time(line.At, _settings);
+            if (line.IsDeleted) line.GoneLook = _settings.GoneLook(line.IsCleared);
             if (line.Message is not { } m) continue;
             line.SetHighlight(HighlightFor(m));
             line.IsDimmed = _settings.DimBots && line.IsBot;
@@ -834,7 +850,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     ChatLine FromHistory(ChatHistoryEntry e)
     {
         var line = e.Message is { } m ? ToLine(m) : ToLine(e.Event!);
-        line.IsDeleted = e.Deleted;
+        Gone(line, e.Deleted, e.Cleared);
         return line;
     }
 
@@ -1250,7 +1266,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         foreach (var e in _s.Host.Chat.Lines.Where(e => Theirs(e.Message) && !ids.Contains(e.Message!.Id)))
         {
             var line = ToLine(e.Message!);
-            line.IsDeleted = e.Deleted;
+            Gone(line, e.Deleted, e.Cleared);
             shown.Add(line);
         }
         return shown.OrderBy(l => l.At);

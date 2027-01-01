@@ -80,8 +80,19 @@ public sealed class ChatLookSettings
     public bool Pronouns { get; set; }
     /// <summary>Show viewers' own name colors. Off: every name in your accent color.</summary>
     public bool OwnNameColors { get; set; } = true;
-    /// <summary>Deleted messages and messages from timed out or banned viewers: crossed out, or removed.</summary>
-    public bool RemoveDeleted { get; set; }
+    /// <summary>A message a moderator deleted, or from a timed out or banned viewer: "cross" (crossed out), "dim" or "hide".</summary>
+    public string DeletedLook { get; set; } = "cross";
+    /// <summary>Messages a moderator cleared all at once (/clear): "cross", "dim" or "hide".</summary>
+    public string ClearedLook { get; set; } = "cross";
+    /// <summary>From settings saved before the looks: on means hidden. Reads back whether deleted messages are hidden.</summary>
+    public bool RemoveDeleted
+    {
+        get => DeletedLook == "hide";
+        set { if (value) DeletedLook = "hide"; else if (DeletedLook == "hide") DeletedLook = "cross"; }
+    }
+
+    /// <summary>How a removed message shows: "cross", "dim" or "hide". Cleared means a moderator cleared the whole chat.</summary>
+    public string GoneLook(bool cleared) => (cleared ? ClearedLook : DeletedLook) switch { "dim" => "dim", "hide" => "hide", _ => "cross" };
 
     // Emotes
     /// <summary>Emotes from the platform itself: Twitch, Kick and YouTube.</summary>

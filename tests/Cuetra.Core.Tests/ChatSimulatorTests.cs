@@ -314,7 +314,7 @@ public class ChatSimulatorTests
             Assert.Contains(host.ChatOverlay.Lines, l => l.Id == real.Message!.Id);
             Assert.Equal(about != fake, host.ChatOverlay.Lines.Any(l => l.Id == fake.Message!.Id));
             var feed = await http.GetStringAsync("dock/feed?after=0");
-            Assert.DoesNotContain("\"cleared\"", feed);
+            Assert.DoesNotContain(JsonDocument.Parse(feed).RootElement.GetProperty("items").EnumerateArray(), i => i.GetProperty("t").GetString() == "cleared");
             Assert.DoesNotContain(JsonDocument.Parse(feed).RootElement.GetProperty("items").EnumerateArray(), i => i.GetProperty("t").GetString() == "gone" && i.ToString().Contains(real.Message!.Id));
 
             // The same event for real still does.

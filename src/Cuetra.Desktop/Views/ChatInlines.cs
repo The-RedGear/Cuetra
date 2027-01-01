@@ -114,6 +114,21 @@ public static class ChatInlines
     /// <summary>Pictures that could not be downloaded: their emotes stay as text, their badges as glyph tiles.</summary>
     static readonly HashSet<string> Failed = new();
 
+    /// <summary>Words, with emoji drawn in color (WPF alone draws them in one color).</summary>
+    static void Words(TextBlock block, string text, double size)
+    {
+        if (!Core.Chat.EmojiText.HasEmoji(text)) { block.Inlines.Add(new Run(text)); return; }
+        foreach (var piece in Core.Chat.EmojiText.Split(text))
+        {
+            if (piece.IsEmoji && ColorEmoji.Picture(piece.Text) is { } emoji)
+            {
+                var image = new Image { Source = emoji, Height = ColorEmoji.HeightFor(size), Stretch = Stretch.Uniform, Margin = new Thickness(0.5, 0, 0.5, 0) };
+                block.Inlines.Add(new InlineUIContainer(image) { BaselineAlignment = BaselineAlignment.Center });
+            }
+            else block.Inlines.Add(new Run(piece.Text));
+        }
+    }
+
     static void OnLineChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not TextBlock block) return;
@@ -127,7 +142,7 @@ public static class ChatInlines
         }
         PropertyChangedEventHandler handler = (_, a) =>
         {
-            if (a.PropertyName is nameof(ChatLine.Parts) or nameof(ChatLine.Badges) or nameof(ChatLine.IsDeleted) or nameof(ChatLine.Time) or nameof(ChatLine.HighlightLabel) or nameof(ChatLine.HighlightColor) or nameof(ChatLine.Pronouns))
+            if (a.PropertyName is nameof(ChatLine.Parts) or nameof(ChatLine.Badges) or nameof(ChatLine.IsDeleted) or nameof(ChatLine.GoneLook) or nameof(ChatLine.Time) or nameof(ChatLine.HighlightLabel) or nameof(ChatLine.HighlightColor) or nameof(ChatLine.Pronouns))
                 Build(block, line);
         };
         line.PropertyChanged += handler;
@@ -242,10 +257,10 @@ public static class ChatInlines
                 AnimatedImage.SetUrl(image, url);   // plays it when it is an animated GIF
                 block.Inlines.Add(new InlineUIContainer(image) { BaselineAlignment = BaselineAlignment.Center });
             }
-            else block.Inlines.Add(new Run(p.Text));
+            else Words(block, p.Text, line.Look.TextSize);
         }
         // Deleted, or its sender timed out or banned: the words crossed out (the row is faded too).
-        if (line.IsDeleted)
+        if (line.IsCrossedOut)
             foreach (var run in block.Inlines.Skip(words).OfType<Run>()) run.TextDecorations = TextDecorations.Strikethrough;
         // MENTIONS YOU, FIRST CHAT: small, after the words, in the highlight's color made readable.
         if (line.HighlightTag is { Length: > 0 } tag)

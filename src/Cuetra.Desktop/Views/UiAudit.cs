@@ -393,14 +393,14 @@ static class UiAudit
             new Cuetra.Core.Chat.ChatMessage("a1", "twitch", "redgear", Who("twitch", "bo", "subscriber"), "that jump was clean Kappa", now, "#7FB4FF",
                 Badges: new[] { new Cuetra.Core.Chat.ChatBadge("subscriber", "12", "Subscriber, 14 months") },
                 Emotes: Cuetra.Core.Chat.ChatLook.ParseTwitchEmotes("25:20-24", "that jump was clean Kappa")),
-            new Cuetra.Core.Chat.ChatMessage("a2", "youtube", "Stream", Who("youtube", "priya", "subscriber"), "hi from YouTube! first time here", now, null,
+            new Cuetra.Core.Chat.ChatMessage("a2", "youtube", "Stream", Who("youtube", "priya", "subscriber"), "hi from YouTube! first time here \U0001F640\U0001F44B\U0001F3FD \U0001F1EF\U0001F1F5", now, null,
                 Badges: new[] { new Cuetra.Core.Chat.ChatBadge("member", Title: "Member"), new Cuetra.Core.Chat.ChatBadge("verified") }, FirstTime: true),
             new Cuetra.Core.Chat.ChatMessage("a3", "twitch", "redgear", Who("twitch", "cy_plays", "moderator", "vip"), "!so ava please, that raid was huge", now, "#4CC38A",
                 Badges: new[] { new Cuetra.Core.Chat.ChatBadge("moderator"), new Cuetra.Core.Chat.ChatBadge("vip") }),
             new Cuetra.Core.Chat.ChatMessage("a4", "kick", "redgear", Who("kick", "dex_k", "og"), "@RedGear what keyboard is that? KEKW", now, "#53FC18",
                 Badges: new[] { new Cuetra.Core.Chat.ChatBadge("og", Title: "OG") },
                 Emotes: new[] { new Cuetra.Core.Chat.ChatEmote(32, 4, "KEKW", "https://files.kick.com/emotes/37226/fullsize") }),
-            new Cuetra.Core.Chat.ChatMessage("a5", "twitch", "redgear", Who("twitch", "redgear", "broadcaster"), "thanks everyone, giveaway at 9", now, "#FF6B4A", IsSelf: true,
+            new Cuetra.Core.Chat.ChatMessage("a5", "twitch", "redgear", Who("twitch", "redgear", "broadcaster"), "thanks everyone, giveaway at 9 \u2764\uFE0F\U0001F389 \U0001F468\u200D\U0001F469\u200D\U0001F467 \u2B50", now, "#FF6B4A", IsSelf: true,
                 Badges: new[] { new Cuetra.Core.Chat.ChatBadge("broadcaster") }),
         };
         var window = new PopoutWindow(chat, "Cuetra Chat", 460, 760);

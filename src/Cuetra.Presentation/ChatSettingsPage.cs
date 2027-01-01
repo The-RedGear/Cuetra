@@ -687,8 +687,14 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
     public bool Pronouns { get => _x.Pronouns; set => Change(x => x.Pronouns = value); }
     public bool OwnNameColors { get => _x.OwnNameColors; set => Change(x => x.OwnNameColors = value); }
     public bool OneNameColor { get => !_x.OwnNameColors; set { if (value) Change(x => x.OwnNameColors = false); } }
-    public bool StrikeDeleted { get => !_x.RemoveDeleted; set { if (value) Change(x => x.RemoveDeleted = false); } }
-    public bool RemoveDeleted { get => _x.RemoveDeleted; set { if (value) Change(x => x.RemoveDeleted = true); } }
+    /// <summary>Deleted messages and messages from timed out or banned viewers: crossed out, dimmed or hidden.</summary>
+    public bool StrikeDeleted { get => _x.GoneLook(false) == "cross"; set { if (value) Change(x => x.DeletedLook = "cross"); } }
+    public bool DimDeleted { get => _x.GoneLook(false) == "dim"; set { if (value) Change(x => x.DeletedLook = "dim"); } }
+    public bool RemoveDeleted { get => _x.GoneLook(false) == "hide"; set { if (value) Change(x => x.DeletedLook = "hide"); } }
+    /// <summary>Messages a moderator cleared all at once with /clear.</summary>
+    public bool StrikeCleared { get => _x.GoneLook(true) == "cross"; set { if (value) Change(x => x.ClearedLook = "cross"); } }
+    public bool DimCleared { get => _x.GoneLook(true) == "dim"; set { if (value) Change(x => x.ClearedLook = "dim"); } }
+    public bool RemoveCleared { get => _x.GoneLook(true) == "hide"; set { if (value) Change(x => x.ClearedLook = "hide"); } }
 
     // Emotes
     public bool NativeEmotes { get => _x.NativeEmotes; set => Change(x => x.NativeEmotes = value); }
@@ -903,7 +909,7 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
             nameof(EventCount), nameof(OverlayMax), nameof(OverlayFade), nameof(OverlaySize), nameof(OverlayBadges), nameof(OverlayPlatform), nameof(OverlayBackground), nameof(OverlayEvents), nameof(OverlayEnterIndex),
             nameof(OverlayFadeText), nameof(OverlayPreviewSize), nameof(DimBots), nameof(SubEvents), nameof(RaidEvents), nameof(MoneyEvents), nameof(FollowEvents), nameof(MembershipEvents), nameof(RewardEvents),
             nameof(Font), nameof(AlternateRows), nameof(AnimateEmotes), nameof(NewestFirst), nameof(TextSize), nameof(SpacingCompact), nameof(SpacingComfortable), nameof(SpacingRoomy), nameof(TimeOff), nameof(Time24), nameof(Time12),
-            nameof(PlatformIcon), nameof(Badges), nameof(OwnNameColors), nameof(OneNameColor), nameof(StrikeDeleted), nameof(RemoveDeleted),
+            nameof(PlatformIcon), nameof(Badges), nameof(OwnNameColors), nameof(OneNameColor), nameof(StrikeDeleted), nameof(DimDeleted), nameof(RemoveDeleted), nameof(StrikeCleared), nameof(DimCleared), nameof(RemoveCleared),
             nameof(NativeEmotes), nameof(Bttv), nameof(Ffz), nameof(SevenTv), nameof(BttvCount), nameof(FfzCount), nameof(SevenTvCount),
             nameof(DockModeration), nameof(DockQuickActions), nameof(EmoteSmall), nameof(EmoteMedium), nameof(EmoteLarge), nameof(GifAnimated), nameof(GifStill), nameof(GifName), nameof(HideBots), nameof(HideCommands), nameof(SendAsBot), nameof(EnterChosen), nameof(EnterAll),
             nameof(ShowPlayer), nameof(AlwaysOnTop), nameof(MotionOff), nameof(MotionGlow), nameof(MotionLift), nameof(MotionPulse), nameof(MotionOn), nameof(SpeedSlow), nameof(SpeedNormal), nameof(SpeedFast),

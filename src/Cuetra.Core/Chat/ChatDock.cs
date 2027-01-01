@@ -105,6 +105,8 @@ public sealed class ChatDock : IDisposable
         IReadOnlyList<DockBadge> Badges, long At, bool Self, bool Simulated, string? Tag, string? TagColor, string? EventKind)
     {
         public bool Deleted { get; init; }
+        /// <summary>Removed when a moderator cleared the whole chat.</summary>
+        public bool Cleared { get; init; }
     }
 
     /// <summary>The saved history, so a dock opened after a restart shows the chat from before.</summary>
@@ -117,7 +119,7 @@ public sealed class ChatDock : IDisposable
             {
                 if (s.HideBots && ChatHighlights.IsBot(s, m)) continue;
                 if (s.HideCommands && ChatHighlights.IsCommand(m)) continue;
-                Keep(LineFor(m, s) with { Deleted = e.Deleted }, m, null);
+                Keep(LineFor(m, s) with { Deleted = e.Deleted, Cleared = e.Cleared }, m, null);
             }
             else if (e.Event is { } ev && EventLine(ev, s) is { } line) Keep(line, null, ev);
         }
@@ -162,8 +164,7 @@ public sealed class ChatDock : IDisposable
                 if (ev.Actor is { } who) Gone(l => l.Kind == "chat" && About(l) && string.Equals(l.Login, who.Login, StringComparison.OrdinalIgnoreCase));
                 return;
             case "moderation.chat-cleared":
-                if (ev.Simulated) Gone(l => l.Kind == "chat" && About(l));
-                else Push(new { t = "cleared", platform = ev.Source });
+                Gone(l => l.Kind == "chat" && About(l), cleared: true);
                 return;
         }
         if (EventLine(ev, _host.Look.Settings) is { } line) Add(line, null, ev);
@@ -205,16 +206,16 @@ public sealed class ChatDock : IDisposable
         }
     }
 
-    void Gone(Func<DockLine, bool> match)
+    void Gone(Func<DockLine, bool> match, bool cleared = false)
     {
         List<string> ids;
         lock (_gate)
         {
             ids = new();
             for (var n = _lines.First; n is not null; n = n.Next)
-                if (match(n.Value)) { n.Value = n.Value with { Deleted = true }; ids.Add(n.Value.Id); }
+                if (!n.Value.Deleted && match(n.Value)) { n.Value = n.Value with { Deleted = true, Cleared = cleared }; ids.Add(n.Value.Id); }
         }
-        if (ids.Count > 0) Push(new { t = "gone", ids, remove = _host.Look.Settings.RemoveDeleted });
+        if (ids.Count > 0) Push(new { t = "gone", ids, cleared });
     }
 
     void OnLook()
@@ -258,7 +259,7 @@ public sealed class ChatDock : IDisposable
             look = new
             {
                 newestFirst = s.NewestFirst, textSize = s.TextSize, timeStamps = s.TimeStamps, platformIcon = s.PlatformIcon, badges = s.Badges,
-                ownNameColors = s.OwnNameColors, alternateRows = s.AlternateRows, removeDeleted = s.RemoveDeleted, animateEmotes = s.AnimateEmotes,
+                ownNameColors = s.OwnNameColors, alternateRows = s.AlternateRows, deletedLook = s.GoneLook(false), clearedLook = s.GoneLook(true), animateEmotes = s.AnimateEmotes,
                 nativeEmotes = s.NativeEmotes, sevenTv = s.SevenTv, bttv = s.Bttv, ffz = s.Ffz, sendAsBot = s.SendAsBot, enterSendsToAll = s.EnterSendsToAll,
                 hideBots = s.HideBots, hideCommands = s.HideCommands,
                 showPlayer = s.ShowPlayer, inputMotion = ChatInputMotion.NormalStyle(s.InputMotion), inputMotionSpeed = ChatInputMotion.NormalSpeed(s.InputMotionSpeed),
@@ -552,6 +553,11 @@ public sealed class ChatDock : IDisposable
             case "ownNameColors": s.OwnNameColors = B(); break;
             case "alternateRows": s.AlternateRows = B(); break;
             case "removeDeleted": s.RemoveDeleted = B(); break;
+            case "deletedLook" or "clearedLook":
+                var gone = value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+                if (gone is not ("cross" or "dim" or "hide")) throw new FormatException("Removed messages are cross, dim or hide.");
+                if (name == "deletedLook") s.DeletedLook = gone; else s.ClearedLook = gone;
+                break;
             case "animateEmotes": s.AnimateEmotes = B(); break;
             case "nativeEmotes": s.NativeEmotes = B(); break;
             case "sevenTv": s.SevenTv = B(); break;

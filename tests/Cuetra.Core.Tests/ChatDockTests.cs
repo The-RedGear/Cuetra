@@ -183,4 +183,20 @@ public sealed class ChatDockTests : IAsyncLifetime
         Assert.Contains(feed.GetProperty("items").EnumerateArray(), i => i.GetProperty("t").GetString() == "state");
         Assert.True(_host.Dock.IsOpen);
     }
+
+    [Fact]
+    public async Task A_cleared_chat_and_a_deleted_message_each_show_the_way_the_dock_is_told()
+    {
+        Assert.True((await Post("look", new { name = "clearedLook", value = "dim" })).GetProperty("ok").GetBoolean());
+        Assert.Contains("cross, dim or hide", (await Post("look", new { name = "deletedLook", value = "blink" })).GetProperty("error").GetString());
+        Assert.Equal(("cross", "dim"), (_host.Look.Settings.DeletedLook, _host.Look.Settings.ClearedLook));
+        var look = (await Get("state")).GetProperty("look");
+        Assert.Equal(("cross", "dim"), (look.GetProperty("deletedLook").GetString(), look.GetProperty("clearedLook").GetString()));
+
+        await _host.Chat.IngestAsync(Make.Chat("bo", "hello"));
+        await _host.Bus.PublishAsync(new Cuetra.Core.Events.ShowEvent { Source = "twitch", Type = "moderation.chat-cleared" });
+        var gone = (await Get("feed?after=0")).GetProperty("items").EnumerateArray().Where(i => i.GetProperty("t").GetString() == "gone").ToList();
+        Assert.NotEmpty(gone);
+        Assert.All(gone, g => Assert.True(g.GetProperty("cleared").GetBoolean()));
+    }
 }

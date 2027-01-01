@@ -347,6 +347,7 @@ public sealed class ChatHub
                 };
                 if (!match) continue;
                 e.Deleted = true;
+                e.Cleared = ev.Type == Cleared;
                 gone.Add(e);
             }
             _store?.AppendGone(gone);

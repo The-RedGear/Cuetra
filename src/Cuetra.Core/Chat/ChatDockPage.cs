@@ -58,6 +58,7 @@ svg.i { width:16px; height:16px; display:block; }
 .gif { display:block; height:112px; margin:4px 0 2px; }
 .gif img, .gif canvas { height:112px; width:auto; max-width:100%; object-fit:contain; border-radius:6px; }
 .m.del .gif { opacity:.4; }
+.m.dim { opacity:.4; }
 .tag { margin-left:6px; font-size:9.5px; font-weight:700; letter-spacing:.06em; }
 .m.del .words { color:var(--faint); text-decoration:line-through; }
 .m.del .emote { opacity:.4; }
@@ -383,7 +384,7 @@ async function poll() {
     else {
       for (const it of f.items) {
         if (it.t === 'line') addLine(it.line);
-        else if (it.t === 'gone') gone(it.ids, it.remove);
+        else if (it.t === 'gone') gone(it.ids, it.cleared);
         else if (it.t === 'cleared') { S.lines = S.lines.filter(l => l.platform !== it.platform); drawAll(); }
         else if (it.t === 'wipe') { S.lines = []; drawAll(); }
         else if (it.t === 'state') stateSoon();
@@ -419,9 +420,10 @@ function drawTabs() {
 }
 
 // ---------- lines ----------
-function shown(l) { if (l.deleted && S.state && S.state.look.removeDeleted) return false; return S.tab === 'all' || (l.kind === 'note' && S.tab !== 'events') ? true : S.tab === 'events' ? l.kind === 'event' : (l.platform || '').toLowerCase() === S.tab; }
+function goneLook(l) { return !l.deleted || !S.state ? '' : (l.cleared ? S.state.look.clearedLook : S.state.look.deletedLook) || 'cross'; }
+function shown(l) { if (goneLook(l) === 'hide') return false; return S.tab === 'all' || (l.kind === 'note' && S.tab !== 'events') ? true : S.tab === 'events' ? l.kind === 'event' : (l.platform || '').toLowerCase() === S.tab; }
 function lineEl(l, fresh) {
-  const d = el('div', 'm' + (fresh ? ' fresh' : '') + (l.self ? ' self' : '') + (l.deleted ? ' del' : '') + (l.kind === 'note' ? ' note' : ''));
+  const d = el('div', 'm' + (fresh ? ' fresh' : '') + (l.self ? ' self' : '') + (goneLook(l) === 'cross' ? ' del' : goneLook(l) === 'dim' ? ' dim' : '') + (l.kind === 'note' ? ' note' : ''));
   d.dataset.id = l.id;
   const look = S.state.look;
   if (l.kind === 'event') {
@@ -472,12 +474,14 @@ function addLine(l) {
   while (list.children.length > 300) (S.state.look.newestFirst ? list.lastChild : list.firstChild).remove();
   if (keep) toNewest(); else { S.unseen++; drawPill(); }
 }
-function gone(ids, remove) {
-  for (const l of S.lines) if (ids.includes(l.id)) l.deleted = true;
-  if (remove) S.lines = S.lines.filter(l => !ids.includes(l.id));
+function gone(ids, cleared) {
+  for (const l of S.lines) if (ids.includes(l.id)) { l.deleted = true; l.cleared = !!cleared; }
+  const look = goneLook({ deleted: true, cleared: !!cleared });
   for (const id of ids) {
     const e = list.querySelector('[data-id="' + CSS.escape(id) + '"]');
-    if (e) { if (remove) e.remove(); else { e.classList.add('del'); e.title = 'Deleted by a moderator'; } }
+    if (!e) continue;
+    if (look === 'hide') e.remove();
+    else { e.classList.add(look === 'dim' ? 'dim' : 'del'); e.title = cleared ? 'Chat was cleared by a moderator' : 'Deleted by a moderator'; }
   }
 }
 function drawPill() {
@@ -930,7 +934,13 @@ function drawSettings() {
     v.appendChild(head('What shows', back));
     pg.appendChild(toggleRow('Hide bots', 'Nightbot, StreamElements and the bots in Chat settings', look.hideBots, x => setLook('hideBots', x)));
     pg.appendChild(toggleRow('Hide commands', 'Messages that start with !', look.hideCommands, x => setLook('hideCommands', x)));
-    pg.appendChild(toggleRow('Remove deleted messages', 'Off crosses them out instead', look.removeDeleted, x => setLook('removeDeleted', x)));
+    const gonePick = (title, name, now) => {
+      const d = el('div', 'row'); d.appendChild(el('div', 'lbl', title));
+      const sel = el('select'); for (const [k, t] of [['cross', 'Crossed out'], ['dim', 'Dimmed'], ['hide', 'Hidden']]) { const o = el('option', null, t); o.value = k; o.selected = now === k; sel.appendChild(o); }
+      sel.onchange = () => setLook(name, sel.value).then(() => drawAll()); d.appendChild(sel); pg.appendChild(d);
+    };
+    gonePick('Deleted messages', 'deletedLook', look.deletedLook);
+    gonePick('When a mod clears chat', 'clearedLook', look.clearedLook);
   } else if (S.page === 'box') {
     v.appendChild(head('Message box', back));
     pg.appendChild(toggleRow('Player buttons', 'Pause, skip and stop speech from under the box', look.showPlayer, x => setLook('showPlayer', x)));

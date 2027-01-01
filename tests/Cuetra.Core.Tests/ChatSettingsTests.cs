@@ -177,6 +177,49 @@ public class ChatSettingsTests
     }
 
     [Fact]
+    public async Task Deleted_and_cleared_messages_can_be_crossed_out_dimmed_or_hidden_on_their_own()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var chat = shell.Chat;
+            await host.Chat.IngestAsync(Make.Chat("bo", "hello") with { Id = "m1" });
+            await host.Chat.IngestAsync(Make.Chat("cy", "hi") with { Id = "m2" });
+            await PresentationTests.Until(() => chat.Messages.Count == 2);
+            var page = (ChatSettingsViewModel)shell.Find("Chat settings").Page;
+            page.DimCleared = true;
+            Assert.True(page.StrikeDeleted && page.DimCleared && !page.StrikeCleared);
+
+            await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "moderation.chat-message-deleted", Data = new Dictionary<string, object?> { ["targetMessageId"] = "m1" } });
+            await PresentationTests.Until(() => chat.Messages[0].IsDeleted);
+            Assert.True(chat.Messages[0].IsCrossedOut);
+            await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "moderation.chat-cleared" });
+            await PresentationTests.Until(() => chat.Messages[1].IsDeleted);
+            Assert.Equal(("dim", false), (chat.Messages[1].GoneLook, chat.Messages[1].IsCrossedOut));
+            Assert.True(chat.Messages[1].IsCleared && !chat.Messages[0].IsCleared);   // the one deleted first stays deleted
+            Assert.True(host.Chat.Lines.Last().Cleared);
+
+            // Hidden for a clear takes only the cleared one away; deleted ones keep their own look.
+            page.RemoveCleared = true;
+            await PresentationTests.Until(() => chat.Messages.Count == 1);
+            Assert.Equal("hello", chat.Messages[0].Text);
+            page.DimDeleted = true;
+            await PresentationTests.Until(() => chat.Messages[0].GoneLook == "dim");
+        }
+    }
+
+    [Fact]
+    public void Chat_settings_saved_before_the_looks_keep_removing_deleted_messages()
+    {
+        var old = System.Text.Json.JsonSerializer.Deserialize<ChatLookSettings>("{\"RemoveDeleted\":true}")!;
+        Assert.Equal(("hide", "cross"), (old.DeletedLook, old.ClearedLook));
+        var now = System.Text.Json.JsonSerializer.Deserialize<ChatLookSettings>(System.Text.Json.JsonSerializer.Serialize(new ChatLookSettings { DeletedLook = "dim" }))!;
+        Assert.Equal("dim", now.GoneLook(false));
+        Assert.Equal("cross", new ChatLookSettings { ClearedLook = "odd" }.GoneLook(true));
+    }
+
+    [Fact]
     public async Task The_OBS_dock_card_copies_the_real_link_never_shows_the_key_and_New_link_asks_first()
     {
         var (session, shell, _, d) = await PresentationTests.Open();
