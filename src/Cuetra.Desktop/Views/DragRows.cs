@@ -127,7 +127,8 @@ public static class DragRows
         e.Effects = DragDropEffects.None;
         if (!e.Data.GetDataPresent(Format) || list.DataContext is not IDragRows page) { ClearAdorner(); return; }
         var dragged = e.Data.GetData(Format);
-        if (!drop) AutoScroll(list, e);
+        var pointer = e.GetPosition(list);
+        if (!drop) { AutoScroll(list, e); Track(pointer.Y); }
 
         // The row under the mouse, or the last row when below the end of the list.
         var hit = list.InputHitTest(e.GetPosition(list)) as DependencyObject;
@@ -155,10 +156,55 @@ public static class DragRows
         if (drop)
         {
             ClearAdorner();
+            var speed = Speed();
             // After the drag finishes, so the list can rebuild its rows freely.
-            list.Dispatcher.BeginInvoke(new Action(() => page.Drop(dragged, target, place)));
+            list.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                page.Drop(dragged, target, place);
+                if (!GetTiles(list)) Settle(list, dragged, pointer.Y, speed);
+            }));
         }
         else ShowAdorner(container, place, GetTiles(list));
+    }
+
+    // ---- The drop: the row carries on at the speed it was moving and springs into its slot (the owner's pick) ----
+
+    static readonly Queue<(DateTime At, double Y)> _trail = new();
+
+    /// <summary>Where the pointer was over the last moments of the drag, to tell how fast it moved at the end.</summary>
+    static void Track(double y)
+    {
+        var now = DateTime.UtcNow;
+        _trail.Enqueue((now, y));
+        while (_trail.Count > 0 && (now - _trail.Peek().At).TotalMilliseconds > 100) _trail.Dequeue();
+    }
+
+    /// <summary>How fast the pointer moved down at the end of the drag, in pixels a second (up is below 0).</summary>
+    static double Speed()
+    {
+        var trail = _trail.ToArray();
+        _trail.Clear();
+        if (trail.Length < 2) return 0;
+        var seconds = (trail[^1].At - trail[0].At).TotalSeconds;
+        return seconds > 0.005 ? (trail[^1].Y - trail[0].Y) / seconds : 0;
+    }
+
+    /// <summary>Once the list has its new order, the dropped row starts where it was let go and springs into its slot.</summary>
+    static void Settle(ItemsControl list, object dragged, double droppedAt, double speed)
+    {
+        if (!Motion.On) return;
+        list.Dispatcher.BeginInvoke(() =>
+        {
+            // Rebuilt lists may hold a new row for the same thing; the row is found by the thing it shows.
+            if (list.ItemContainerGenerator.ContainerFromItem(dragged) is not FrameworkElement row || !row.IsVisible) return;
+            var top = row.TranslatePoint(new Point(), list).Y - OpenClose.Parts(row).Move.Y;
+            var from = droppedAt - row.ActualHeight / 2 - top;
+            if (Math.Abs(from) < 1) return;
+            // The spring's starting speed is how fast it was moving toward its slot, in whole distances a second.
+            var spring = MotionCurves.Drop(Math.Clamp(-speed / from, -40, 40));
+            OpenClose.Parts(row).Move.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(from, 0, spring.Duration) { EasingFunction = Motion.For(spring) });
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     static DateTime _lastScroll;

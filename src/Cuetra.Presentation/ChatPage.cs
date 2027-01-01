@@ -290,6 +290,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         s.Host.Subathon.Changed += () => ui.Post(RefreshToasts);
         _ = ui.Every(TimeSpan.FromMilliseconds(250), RefreshToasts);
         _ = ui.Every(TimeSpan.FromSeconds(1), HeaderTick);
+        SyncDots();
         _events = s.Host.Bus.Subscribe("chat-window", (ev, _) =>
         {
             if (ev.Type != EventTypes.ChatMessage) ui.Post(() => { _toasts.See(ev); RefreshToasts(); });
@@ -405,8 +406,17 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public bool HeaderPaging => Header.Pages.Count > 1 && !HeaderTakenOver;
     /// <summary>More than one page, even under a recipe's line: the dots keep their room, so the strip keeps one height.</summary>
     public bool HeaderHasPages => Header.Pages.Count > 1;
-    /// <summary>One dot per page, true for the one showing.</summary>
-    public IReadOnlyList<bool> HeaderDots => Header.Pages.Select((_, i) => i == Math.Clamp(_headerIndex, 0, Header.Pages.Count - 1)).ToList();
+    /// <summary>One dot per page, on for the one showing. The same dots stay and only change, so the window can glide the on dot.</summary>
+    public ObservableCollection<HeaderDot> HeaderDots { get; } = new();
+
+    void SyncDots()
+    {
+        var count = Header.Pages.Count;
+        while (HeaderDots.Count > count) HeaderDots.RemoveAt(HeaderDots.Count - 1);
+        while (HeaderDots.Count < count) HeaderDots.Add(new HeaderDot());
+        var on = Math.Clamp(_headerIndex, 0, Math.Max(0, count - 1));
+        for (var i = 0; i < count; i++) HeaderDots[i].IsOn = i == on;
+    }
     public string HeaderPageName => HeaderPage is { } p ? $"Page {Math.Clamp(_headerIndex, 0, Header.Pages.Count - 1) + 1} of {Header.Pages.Count}" : "";
     public RelayCommand HeaderNext => _headerNext ??= new RelayCommand(() => MoveHeader(1));
     public RelayCommand HeaderPrevious => _headerPrevious ??= new RelayCommand(() => MoveHeader(-1));
@@ -420,7 +430,21 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         _headerIndex = ((Math.Clamp(_headerIndex, 0, count - 1) + by) % count + count) % count;
         _headerSeconds = 0;
         _headerKey = Header.Pages[_headerIndex].Key;
+        Turned(Math.Sign(by));
         RaiseHeader(keepView: true);
+    }
+
+    /// <summary>Goes up by one each time another page takes the strip, so the window slides it in; the once-a-second refresh of the same page leaves it alone.</summary>
+    public int HeaderTurn { get; private set; }
+    /// <summary>Which way the last turn went: 1 to the next page (it comes in from the right), -1 back.</summary>
+    public int HeaderWay { get; private set; } = 1;
+
+    void Turned(int way)
+    {
+        HeaderWay = way == 0 ? 1 : way;
+        HeaderTurn++;
+        Raise(nameof(HeaderWay));
+        Raise(nameof(HeaderTurn));
     }
 
     void HeaderTick()
@@ -440,6 +464,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     void FollowHeaderPages()
     {
         var pages = Header.Pages;
+        var was = _headerKey;
         var at = _headerKey is null ? -1 : pages.ToList().FindIndex(p => p.Key == _headerKey);
         if (at >= 0) _headerIndex = at;
         var fresh = pages.Select((p, i) => (p, i)).FirstOrDefault(x => x.p.Jump && !_headerSeen.Contains(x.p.Key));
@@ -450,6 +475,8 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         }
         _headerSeen = pages.Select(p => p.Key).ToHashSet();
         _headerKey = pages.Count == 0 ? null : pages[Math.Clamp(_headerIndex, 0, pages.Count - 1)].Key;
+        // A page that jumped in, or the one showing went away: another page took the strip.
+        if (was is not null && _headerKey is not null && was != _headerKey) Turned(1);
     }
 
     void RaiseHeader(bool keepView)
@@ -459,7 +486,8 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
             _header = null;
             FollowHeaderPages();
         }
-        foreach (var n in new[] { nameof(Header), nameof(HeaderShown), nameof(HeaderPage), nameof(HeaderTakeover), nameof(HeaderTakenOver), nameof(HeaderPaging), nameof(HeaderHasPages), nameof(HeaderDots), nameof(HeaderPageName),
+        SyncDots();
+        foreach (var n in new[] { nameof(Header), nameof(HeaderShown), nameof(HeaderPage), nameof(HeaderTakeover), nameof(HeaderTakenOver), nameof(HeaderPaging), nameof(HeaderHasPages), nameof(HeaderPageName),
             nameof(HeaderTakeoverIcon), nameof(HeaderPageIcon), nameof(HeaderDoneTip) })
             Raise(n);
     }
@@ -1536,4 +1564,11 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         }
         catch (Exception ex) { _ui.Post(() => Error = ex.Message); }
     }
+}
+
+/// <summary>One page's dot under the Chat window header strip.</summary>
+public sealed class HeaderDot : ObservableObject
+{
+    bool _on;
+    public bool IsOn { get => _on; set => Set(ref _on, value); }
 }

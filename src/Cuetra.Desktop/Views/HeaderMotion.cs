@@ -10,7 +10,7 @@ namespace Cuetra.Desktop.Views;
 /// <summary>
 /// Plays how a recipe's text comes into the Chat window header strip: slide in, fade, pop, typewriter
 /// or scroll across. Set on the TextBlock; it shows the text itself. A new takeover (by its Id) plays
-/// again; the once-a-second refresh of the same one does not. With Windows animations off, it just shows.
+/// again; the once-a-second refresh of the same one does not. With Reduce motion or Windows animations off, it just shows.
 /// </summary>
 public static class HeaderMotion
 {
@@ -43,7 +43,8 @@ public static class HeaderMotion
         text.Text = t.Text;
         text.TextWrapping = TextWrapping.Wrap;
         text.TextTrimming = TextTrimming.None;
-        if (!SystemParameters.ClientAreaAnimation || t.Animation == HeaderAnimations.None) return;
+        // Reduce motion turns these off too, not only Windows' own setting.
+        if (!Motion.On || t.Animation == HeaderAnimations.None) return;
 
         var ease = Motion.Enter;
         DoubleAnimation From(double from, double to, int ms, IEasingFunction? easing = null) =>

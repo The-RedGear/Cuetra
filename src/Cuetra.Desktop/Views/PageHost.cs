@@ -34,6 +34,7 @@ public sealed class PageHost : ContentControl
     protected override void OnContentChanged(object oldContent, object newContent)
     {
         if (newContent is null) { Show(null); return; }
+        var before = _shown is null ? null : PageTransition.Before(this);
         var at = _kept.FindIndex(k => ReferenceEquals(k.Page, newContent));
         ContentPresenter view;
         if (at >= 0)
@@ -45,6 +46,7 @@ public sealed class PageHost : ContentControl
         _kept.Insert(0, (newContent, view));
         if (_kept.Count > Keep) _kept.RemoveRange(Keep, _kept.Count - Keep);
         Show(view);
+        PageTransition.Play(this, view, before);
     }
 
     void Show(ContentPresenter? view)

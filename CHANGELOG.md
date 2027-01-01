@@ -2,6 +2,15 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.48
+
+Not released yet.
+
+- The voice player is now a small card floating over the bottom of the page, so it no longer pushes the page up when someone starts talking. Hide it from the card, and show or hide it on any page with the speaker button on the Activity bar. A dot on that button means something is being said while the player is hidden.
+- The Chat window header moves: its pages slide in from the arrow you pressed, the page dots glide, a recipe's line drops in, and the strip opens and closes smoothly instead of jumping.
+- A new look for how Cuetra moves, chosen in the motion lab: pages and tabs slide the way you went, drop-downs grow out of their box and right-click menus out of the spot you clicked, dialogs rise into place, buttons press in deeper and spring back, switches spring across, new chat lines push the older ones up, the top bar message drops in from the top, a wrong entry shakes its message, and a dragged row keeps its speed as it settles.
+- Reduce motion now also turns off the Chat window header's animations.
+
 ## 0.1.0-alpha.47
 
 Released 31 December 2026.

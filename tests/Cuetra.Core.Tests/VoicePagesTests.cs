@@ -5,7 +5,7 @@ using static Cuetra.Core.Tests.PresentationTests;
 
 namespace Cuetra.Core.Tests;
 
-/// <summary>The Voice place: the Queue page, adding a voice, the Output page and the docked player.</summary>
+/// <summary>The Voice place: the Queue page, adding a voice, the Output page and the player at the bottom of the window.</summary>
 public class VoicePagesTests
 {
     [Fact]
@@ -113,6 +113,32 @@ public class VoicePagesTests
         Assert.Equal("Nothing has failed.", queue.EmptyText);
         queue.CopyCaptions.Execute(null);
         Assert.EndsWith("/voice/captions", ui.Clipboard);
+
+        // The Voice player button shows the player on every page, even with nothing to play, and hides it again.
+        Assert.False(player.Visible);
+        Assert.Equal("Show the voice player", player.ShowTip);
+        player.ToggleShown.Execute(null);
+        Assert.True(player.Visible);
+        Assert.Equal("Hide the voice player", player.ShowTip);
+        player.Hide.Execute(null);
+        Assert.False(player.Visible);
+        player.OnVoicePage = true;
+        Assert.False(player.Visible);     // hidden stays hidden, on the Voice pages too
+        player.OnVoicePage = false;
+
+        // Hidden while quiet, the next speech brings it back. Hidden while speaking, the button says something is being said.
+        speak.Text = "fourth";
+        speak.Speak.Execute(null);
+        await Until(() => player.Speaking && player.Visible);
+        player.Hide.Execute(null);
+        Assert.False(player.Visible);
+        Assert.True(player.SpeakingUnseen);
+        player.ToggleShown.Execute(null);
+        Assert.True(player.Visible);
+        Assert.False(player.SpeakingUnseen);
+        player.StopAll.Execute(null);
+        await Until(() => !player.Active);
+        Assert.True(player.Visible);      // shown with the button, it stays after the speech ends
     }
 
     [Fact]

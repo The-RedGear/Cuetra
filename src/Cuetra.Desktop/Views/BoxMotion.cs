@@ -168,9 +168,17 @@ public static class BoxMotion
                 press.BeginAnimation(ScaleTransform.ScaleYProperty, dip);
                 break;
             case ChatInputMotion.Pulse when GetRing(d) is { } ring:
-                ring.BeginAnimation(FrameworkElement.MarginProperty, new ThicknessAnimation(new Thickness(0), new Thickness(-7), time) { EasingFunction = Ease });
+            {
+                // The ring grows 7 px past the box on each side by scaling, never by its margin, so nothing is laid out again.
+                var (_, grow) = OpenClose.Parts(ring);
+                ring.RenderTransformOrigin = new Point(0.5, 0.5);
+                var w = Math.Max(1, ring.RenderSize.Width);
+                var h = Math.Max(1, ring.RenderSize.Height);
+                grow.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, (w + 14) / w, time) { EasingFunction = Ease });
+                grow.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, (h + 14) / h, time) { EasingFunction = Ease });
                 ring.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.8, 0, time) { EasingFunction = Ease });
                 break;
+            }
         }
     }
 

@@ -2329,7 +2329,7 @@
             </DockPanel>
             <ListBox DockPanel.Dock="Top" Style="{StaticResource SegmentList}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab}" Margin="0,0,0,12"
                      HorizontalAlignment="Left" AutomationProperties.Name="Profile tabs" />
-            <Grid>
+            <Grid views:Reveal.Tabs="True">
                 <!-- Stats -->
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" views:Reveal.Tab="{Binding OnStats}">
                     <StackPanel>
@@ -2529,7 +2529,7 @@
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0" />
                 <TextBox Style="{StaticResource SearchBox}" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=150}" Tag="Filter timers" MinHeight="30" AutomationProperties.Name="Filter timers" />
             </DockPanel>
-            <TextBlock DockPanel.Dock="Top" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
+            <TextBlock views:Motion.Shake="{Binding Error}" DockPanel.Dock="Top" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
                        Foreground="{DynamicResource WarnBrush}" FontSize="12.5" Margin="0,0,0,8" TextWrapping="Wrap" />
 
             <Border Style="{StaticResource Panel}" Padding="0">
@@ -2566,7 +2566,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="24,18,24,18">
             <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-            <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
+            <TextBlock views:Motion.Shake="{Binding Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
                        Foreground="{DynamicResource WarnBrush}" FontSize="12.5" Margin="0,0,0,10" TextWrapping="Wrap" />
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -2700,7 +2700,7 @@
                         <TextBox Text="{Binding NewPlural, UpdateSourceTrigger=PropertyChanged}" Tag="Plural, like Gems" Width="180" Margin="0,0,14,0" />
                         <Button Command="{Binding Add}" Style="{StaticResource PrimaryButton}" Content="Add currency" />
                     </WrapPanel>
-                    <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
+                    <TextBlock views:Motion.Shake="{Binding Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
                                Foreground="{DynamicResource WarnBrush}" FontSize="12.5" Margin="0,8,0,0" />
                 </StackPanel>
             </Border>
@@ -4257,7 +4257,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Error}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"
+            <TextBlock views:Motion.Shake="{Binding Error}" DockPanel.Dock="Bottom" Text="{Binding Error}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"
                        Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}" />
             <TextBlock DockPanel.Dock="Bottom" Text="{Binding Notice}" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"
                        Visibility="{Binding Notice, Converter={StaticResource NullToCollapsed}}" />
@@ -4425,7 +4425,7 @@
                            Visibility="{Binding ModerationNote, Converter={StaticResource NullToCollapsed}}" />
                 <TextBlock DockPanel.Dock="Top" Text="{Binding Result}" FontSize="12.5" Foreground="{DynamicResource OkTextBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
                            Visibility="{Binding Result, Converter={StaticResource NullToCollapsed}}" AutomationProperties.LiveSetting="Polite" />
-                <TextBlock DockPanel.Dock="Top" Text="{Binding Error}" FontSize="12.5" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
+                <TextBlock views:Motion.Shake="{Binding Error}" DockPanel.Dock="Top" Text="{Binding Error}" FontSize="12.5" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
                            Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}" AutomationProperties.LiveSetting="Assertive" />
 
                 <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,1" Padding="0,8,0,6" Margin="0,8,0,8">
@@ -4433,7 +4433,7 @@
                              AutomationProperties.Name="Viewer card tabs" />
                 </Border>
 
-                <Grid>
+                <Grid views:Reveal.Tabs="True">
                     <!-- Messages, newest first. The date sits on its own line, and the clock stays in a quiet column. -->
                     <Border Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="8" Padding="4,4"
                             views:Reveal.Tab="{Binding OnMessages}">
@@ -4809,13 +4809,13 @@
                     <!-- The header strip: one page at a time with arrows and dots, or what a recipe put there for a while.
                          The mouse wheel over it also moves between pages. -->
                     <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="8,8,8,8" views:HeaderWheel.Enabled="True"
-                            Visibility="{Binding HeaderShown, Converter={StaticResource BoolToVisible}}">
+                            views:Reveal.Unfold="True" views:Reveal.Shown="{Binding HeaderShown}">
                         <Grid>
                             <!-- A recipe's line: Show in chat header. -->
                             <!-- One height for every page and for a recipe's line, so the chat never jumps when the header changes:
                                  the pages keep their place while a recipe's line covers them. -->
                             <Border CornerRadius="7" Background="{DynamicResource RowHoverBrush}" Padding="0" MinHeight="36"
-                                    Visibility="{Binding HeaderTakenOver, Converter={StaticResource BoolToVisible}}" AutomationProperties.LiveSetting="Polite">
+                                    views:Reveal.Toast="True" views:Reveal.Shown="{Binding HeaderTakenOver}" AutomationProperties.LiveSetting="Polite">
                                 <DockPanel>
                                     <Border DockPanel.Dock="Left" Width="4" CornerRadius="7,0,0,7">
                                         <Border.Style>
@@ -4843,8 +4843,8 @@
                                     </Border>
                                 </DockPanel>
                             </Border>
-                            <!-- The pages. -->
-                            <Grid>
+                            <!-- The pages. A new page slides in from the arrow you pressed, inside the strip. -->
+                            <Grid ClipToBounds="True">
                                 <Grid.Style>
                                     <Style TargetType="Grid">
                                         <Style.Triggers>
@@ -4867,7 +4867,8 @@
                                         ToolTip="Last page" AutomationProperties.Name="Last header page" Visibility="{Binding HeaderPaging, Converter={StaticResource BoolToVisible}}">
                                     <TextBlock Text="&#xE76B;" Style="{StaticResource Glyph}" FontSize="10" />
                                 </Button>
-                                <Grid Grid.Column="1" Height="36" Margin="4,0" ToolTip="{Binding HeaderPageName}">
+                                <Grid Grid.Column="1" Height="36" Margin="4,0" ToolTip="{Binding HeaderPageName}"
+                                      views:Reveal.TurnWay="{Binding HeaderWay}" views:Reveal.PageTurn="{Binding HeaderTurn}">
                                     <StackPanel VerticalAlignment="Center" Visibility="{Binding HeaderPage.IsBar, Converter={StaticResource BoolToVisible}, FallbackValue=Collapsed}">
                                         <DockPanel>
                                             <TextBlock DockPanel.Dock="Right" views:RollingText.Text="{Binding HeaderPage.Value}" Typography.NumeralAlignment="Tabular" FontWeight="SemiBold" FontSize="13" />
@@ -4925,26 +4926,23 @@
                                     <TextBlock Text="&#xE76C;" Style="{StaticResource Glyph}" FontSize="10" />
                                 </Button>
                                 <ItemsControl Grid.Row="1" Grid.Column="1" ItemsSource="{Binding HeaderDots}" Focusable="False" HorizontalAlignment="Center" Margin="0,6,0,0"
-                                              Visibility="{Binding HeaderHasPages, Converter={StaticResource BoolToVisible}}">
+                                              Visibility="{Binding HeaderHasPages, Converter={StaticResource BoolToVisible}}" views:Glide.Scope="True">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
+                                        <!-- The page showing gets the long accent dot, which glides from the last one. -->
                                         <DataTemplate>
-                                            <Border Height="5" CornerRadius="2.5" Margin="2,0">
-                                                <Border.Style>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="Width" Value="5" />
-                                                        <Setter Property="Background" Value="{DynamicResource LineBrush}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding}" Value="True">
-                                                                <Setter Property="Width" Value="12" />
-                                                                <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Border.Style>
-                                            </Border>
+                                            <Grid Height="5" Margin="2,0">
+                                                <Border x:Name="Dot" Width="5" CornerRadius="2.5" Background="{DynamicResource LineBrush}" />
+                                                <Border x:Name="On" Width="12" CornerRadius="2.5" Background="{DynamicResource AccentBrush}" Visibility="Collapsed" views:Glide.Key="dot" />
+                                            </Grid>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsOn}" Value="True">
+                                                    <Setter TargetName="Dot" Property="Visibility" Value="Collapsed" />
+                                                    <Setter TargetName="On" Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -4953,7 +4951,7 @@
                     </Border>
                     <!-- Live status under the header strip: hype train, timers, polls. Does not cover the chat lines. -->
                     <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,0,0,1" Padding="8,6,8,4"
-                            views:Reveal.Shown="{Binding HasToasts}">
+                            views:Reveal.Unfold="True" views:Reveal.Shown="{Binding HasToasts}">
                         <ItemsControl ItemsSource="{Binding Toasts}" Focusable="False" AutomationProperties.Name="Chat status">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -4978,7 +4976,7 @@
                     </Border>
                     <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Padding="10,8,10,8">
                         <StackPanel>
-                            <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
+                            <TextBlock views:Motion.Shake="{Binding Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
                                        Foreground="{DynamicResource WarnBrush}" FontSize="12.5" Margin="2,0,0,6" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding Notice}" Visibility="{Binding Notice, Converter={StaticResource NullToCollapsed}}"
                                        Foreground="{DynamicResource OkBrush}" FontSize="12.5" Margin="2,0,0,6" TextWrapping="Wrap" />
@@ -6860,7 +6858,7 @@
                 </TextBlock>
                 <TextBlock Text="Getting the icon..." Style="{StaticResource OptionText}" Margin="0,4,0,0"
                            Visibility="{Binding ImportBusy, Converter={StaticResource BoolToVisible}}" />
-                <TextBlock Text="{Binding ImportError}" Visibility="{Binding ImportError, Converter={StaticResource NullToCollapsed}}"
+                <TextBlock views:Motion.Shake="{Binding ImportError}" Text="{Binding ImportError}" Visibility="{Binding ImportError, Converter={StaticResource NullToCollapsed}}"
                            Foreground="{DynamicResource ErrorBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
             </StackPanel>
             <TextBlock Text="No icons match. Try another word, or import one." Style="{StaticResource OptionText}" Margin="2,4,0,8"
@@ -8098,7 +8096,7 @@
     <!-- ===================== Variables (own window) ===================== -->
     <DataTemplate DataType="{x:Type vm:VariablesViewModel}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="22,18,22,22">
+            <StackPanel views:Reveal.Tabs="True" Margin="22,18,22,22">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
 
                 <!-- The basics: what a variable is and the three kinds. Hide is remembered. -->
@@ -8336,7 +8334,7 @@
                                 </StackPanel>
                             </DockPanel>
 
-                            <Grid>
+                            <Grid views:Reveal.Tabs="True">
                                 <!-- Global: remembered (tab 0) and until restart (tab 1) share one table -->
                                 <StackPanel views:Reveal.Tab="{Binding OnGlobalsTab}">
                                     <DockPanel Margin="12,0,12,10">
@@ -9084,7 +9082,7 @@
 
                 <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
                            Foreground="{DynamicResource OkBrush}" FontSize="13" TextWrapping="Wrap" Margin="2,0,0,10" />
-                <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
+                <TextBlock views:Motion.Shake="{Binding Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
                            Foreground="{DynamicResource ErrorBrush}" FontSize="13" TextWrapping="Wrap" Margin="2,0,0,10" />
 
                 <!-- Channel -->
@@ -9209,7 +9207,7 @@
 
                 <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
                            Foreground="{DynamicResource OkBrush}" FontSize="13" TextWrapping="Wrap" Margin="2,0,0,10" />
-                <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
+                <TextBlock views:Motion.Shake="{Binding Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
                            Foreground="{DynamicResource ErrorBrush}" FontSize="13" TextWrapping="Wrap" Margin="2,0,0,10" />
 
                 <!-- Chat -->
@@ -10181,7 +10179,7 @@
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
                     <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"
                                Foreground="{DynamicResource OkBrush}" FontSize="13" TextWrapping="Wrap" Margin="2,0,0,10" />
-                    <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
+                    <TextBlock views:Motion.Shake="{Binding Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"
                                Foreground="{DynamicResource ErrorBrush}" FontSize="13" TextWrapping="Wrap" Margin="2,0,0,10" />
 
                     <Border Style="{StaticResource SettingRow}">
@@ -14149,6 +14147,41 @@
         </Button>
     </DataTemplate>
 
+    <!--
+        The small speech player that floats over the bottom of every page: who is speaking and what, the
+        controls, a thin progress line along its foot, and hide. It rises into place and sinks away, and never
+        pushes the page up. The full player is on Voice > Queue and in its own window (pop out).
+    -->
+    <DataTemplate x:Key="PlayerToast">
+        <Border Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12" MaxWidth="560" MinWidth="360"
+                AutomationProperties.Name="Voice player">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.3" Color="{DynamicResource ShadowColor}" />
+            </Border.Effect>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <DockPanel Height="56" Margin="6,0,6,0">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding WaitingText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="4,0,6,0" />
+                        <Button Style="{StaticResource IconButton}" Command="{Binding PopOut}" ToolTip="Open the player in its own window" AutomationProperties.Name="Pop out the player">
+                            <TextBlock Text="&#xE8A7;" Style="{StaticResource Glyph}" FontSize="12" />
+                        </Button>
+                        <Button Style="{StaticResource IconButton}" Command="{Binding Hide}" ToolTip="Hide the voice player. The button on the Activity bar brings it back." AutomationProperties.Name="Hide the voice player">
+                            <TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="11" />
+                        </Button>
+                    </StackPanel>
+                    <ContentPresenter DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource PlayerControls}" VerticalAlignment="Center" Margin="8,0" />
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PlayerNowPlaying}" VerticalAlignment="Center" />
+                </DockPanel>
+                <ProgressBar Grid.Row="1" Value="{Binding Progress, Mode=OneWay}" Maximum="1" Height="3" Margin="12,0,12,6" BorderThickness="0"
+                             Background="{DynamicResource RowHoverBrush}" Foreground="{DynamicResource AccentBrush}" AutomationProperties.Name="How far through" />
+            </Grid>
+        </Border>
+    </DataTemplate>
+
     <!-- The speech player, like Yaploq's: now playing, the controls over a progress bar, then clear, stop and pop out. -->
     <DataTemplate DataType="{x:Type vm:SpeechPlayer}">
         <Grid Height="68" Margin="14,0,12,0">
@@ -14918,7 +14951,7 @@
                                                 <TextBlock Grid.Column="2" Text="{Binding Viewer}" Style="{StaticResource RowText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
                                                 <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,10,0">
                                                     <TextBlock Text="{Binding Text}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text}" />
-                                                    <TextBlock Text="{Binding Error}" Visibility="{Binding HasError, Converter={StaticResource BoolToVisible}}" Foreground="{DynamicResource ErrorBrush}"
+                                                    <TextBlock views:Motion.Shake="{Binding Error}" Text="{Binding Error}" Visibility="{Binding HasError, Converter={StaticResource BoolToVisible}}" Foreground="{DynamicResource ErrorBrush}"
                                                                FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
@@ -17143,7 +17176,7 @@
                             </StackPanel>
                             <Button Content="Save" Command="{Binding Rewards.SaveCommands}" Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom" MinWidth="80" />
                         </WrapPanel>
-                        <TextBlock Text="{Binding Rewards.CommandError}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"
+                        <TextBlock views:Motion.Shake="{Binding Rewards.CommandError}" Text="{Binding Rewards.CommandError}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"
                                    Visibility="{Binding Rewards.HasCommandError, Converter={StaticResource BoolToVisible}}" />
                         <TextBlock Text="{Binding Rewards.Note}" Foreground="{DynamicResource AccentTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0"
                                    Visibility="{Binding Rewards.HasNote, Converter={StaticResource BoolToVisible}}" />
@@ -17400,7 +17433,7 @@
                     </StackPanel>
                 </Button>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0" />
-                <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}" Foreground="{DynamicResource WarnBrush}" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock views:Motion.Shake="{Binding Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}" Foreground="{DynamicResource WarnBrush}" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center" />
             </DockPanel>
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -18025,7 +18058,7 @@
                                     <TextBlock Text="Check it" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <Button Style="{StaticResource PrimaryButton}" Command="{Binding Save}" Content="{Binding SaveText}" HorizontalAlignment="Left" MinHeight="36" Padding="16,0" />
-                                <TextBlock Text="{Binding Error}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0"
+                                <TextBlock views:Motion.Shake="{Binding Error}" Text="{Binding Error}" Foreground="{DynamicResource ErrorBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0"
                                            Visibility="{Binding HasError, Converter={StaticResource BoolToVisible}}" />
                             </StackPanel>
                         </Grid>
