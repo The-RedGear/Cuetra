@@ -13,7 +13,7 @@ internal sealed class SpeechStep(StepInfo info, SpeechQueue? queue, VoiceStore? 
     public static readonly string[] SwapActions = ["start", "end"];
     public const string StreamOutput = SpeechFrom.StreamOutput, PreviewOutput = SpeechFrom.PreviewOutput;
 
-    const string WaitAllHelp = "Also waits for more messages from this same step that line up meanwhile, so a character on screen stays up until the last one is read. On a queue that runs one at a time, the next run starts while this one waits, so its message lines up too. Other voices and steps are not waited for.";
+    internal const string WaitAllHelp = "Also waits for more messages from this same step that line up meanwhile, so a character on screen stays up until the last one is read. On a queue that runs one at a time, the next run starts while this one waits, so its message lines up too. Other voices and steps are not waited for.";
 
     public static readonly StepInfo[] Definitions =
     [

@@ -614,6 +614,7 @@ public static class Catalog
             new("speak", "Read it aloud", ArgKind.Bool, Help: "Also says the answer in the speech queue on the Voice page."),
             new("speakVoice", "Read it aloud with", ArgKind.Text, Help: "A voice from Voice > Voices. Empty: your default voice.") { ShownWhen = "speak" },
             new("wait", "Wait until it ends", ArgKind.Bool, Default: "false", Help: "On: the next step waits until the answer has been said. Off: the recipe carries on while it is read.") { ShownWhen = "speak" },
+            new("waitAll", "Wait for its whole queue", ArgKind.Bool, Default: "false", Help: global::Cuetra.Core.Recipes.Steps.SpeechStep.WaitAllHelp) { ShownWhen = "wait" },
         }),
         new("ai.ask", "AI", "Ask AI", "Asks Claude or ChatGPT anything and keeps the answer in a variable for later steps. Sends nothing by itself. Sets %aiReply% (or the name you pick).", new ArgSpec[]
         {

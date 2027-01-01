@@ -115,6 +115,63 @@ public class TwitchConnectionTests
         await WaitUntil(() => host.Chat.History.Any(m => m.IsSelf && m.Text == "Hi Alice, welcome in!"));
     }
 
+    static async Task<(FakeTwitchServer Server, TwitchChatConnection Conn)> JoinedAsync(ShowHost host, FakeTwitchServer server)
+    {
+        var conn = new TwitchChatConnection(host.Activity, server.Uri);
+        host.Chat.Register(conn);
+        conn.MessageReceived += m => host.Chat.IngestAsync(m);
+        await conn.StartAsync("TheRedGear", new TwitchAccount { Login = "cuetrabot", UserId = "500", AccessToken = "tok" });
+        for (var i = 0; i < 4; i++) await server.NextLineAsync();
+        await server.SendAsync(":tmi.twitch.tv 001 cuetrabot :Welcome\r\n@room-id=1 :tmi.twitch.tv ROOMSTATE #theredgear");
+        await WaitUntil(() => conn.Status.State == ConnectionState.Connected);
+        return (server, conn);
+    }
+
+    [Fact]
+    public async Task A_reply_to_a_line_sent_from_Cuetra_goes_out_as_a_plain_message_and_says_why()
+    {
+        // Your own messages typed in Cuetra only have an id Cuetra made up. Twitch refused replies to
+        // them with "Message cannot be replied to" and the answer never reached chat.
+        await using var server = await FakeTwitchServer.StartAsync();
+        using var data = new TempUserData();
+        await using var host = new ShowHost(data.Paths, writeLogFiles: false);
+        var (_, conn) = await JoinedAsync(host, server);
+        await using var _c = conn;
+
+        Assert.True((await conn.SendAsync("theredgear", "what song is this?", null, default)).Ok);
+        Assert.Equal("PRIVMSG #theredgear :what song is this?", await server.NextLineAsync());
+        await WaitUntil(() => host.Chat.History.Any(m => m.IsSelf));
+        var mine = host.Chat.History.Single(m => m.IsSelf);
+        Assert.True(ChatMessage.IsLocalId(mine.Id));
+
+        var sent = await host.Chat.SendAsync("twitch", "theredgear", "Pusher, by Justice.", replyTo: mine.Id);
+        Assert.True(sent.Ok);
+        Assert.Equal("PRIVMSG #theredgear :Pusher, by Justice.", await server.NextLineAsync());
+        Assert.NotNull(sent.ReplyProblem);
+        Assert.Contains(host.Activity.Snapshot(), e => e.Message.Contains("as a plain message, not as a reply"));
+    }
+
+    [Fact]
+    public async Task When_Twitch_refuses_a_reply_the_message_is_sent_again_without_it()
+    {
+        await using var server = await FakeTwitchServer.StartAsync();
+        using var data = new TempUserData();
+        await using var host = new ShowHost(data.Paths, writeLogFiles: false);
+        var (_, conn) = await JoinedAsync(host, server);
+        await using var _c = conn;
+
+        Assert.True((await conn.SendAsync("theredgear", "Nice try.", "m-9", default)).Ok);
+        Assert.Equal("@reply-parent-msg-id=m-9 PRIVMSG #theredgear :Nice try.", await server.NextLineAsync());
+        await server.SendAsync("@msg-id=invalid_reply_parent :tmi.twitch.tv NOTICE #theredgear :Message cannot be replied to.");
+
+        Assert.Equal("PRIVMSG #theredgear :Nice try.", await server.NextLineAsync());
+        await WaitUntil(() => host.Activity.Snapshot().Any(e => e.Message.Contains("would not take the message as a reply")));
+
+        // A second refusal with no reply waiting is only passed on, nothing is sent again.
+        await server.SendAsync(":tmi.twitch.tv NOTICE #theredgear :Message cannot be replied to.");
+        await WaitUntil(() => host.Activity.Snapshot().Any(e => e.Message == "Twitch says: Message cannot be replied to."));
+    }
+
     [Fact]
     public async Task Your_own_messages_carry_your_badges_and_your_channels_emotes()
     {

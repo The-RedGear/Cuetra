@@ -581,7 +581,12 @@ internal sealed class TwitchChannel : IChatConnection
         else if (options.Fallback) asBot = false;
         else return SendResult.Fail("No bot account is in chat, and Fall back to broadcaster is off. Sign in the bot on Connections > Twitch, or turn the fallback on.");
 
-        if (options.Pin) return await _pin(asBot, channel, text, replyToMessageId, options, ct).ConfigureAwait(false);
+        if (options.Pin)
+        {
+            if (!ChatMessage.IsLocalId(replyToMessageId)) return await _pin(asBot, channel, text, replyToMessageId, options, ct).ConfigureAwait(false);
+            var pinned = await _pin(asBot, channel, text, null, options, ct).ConfigureAwait(false);
+            return pinned.Ok ? pinned with { ReplyProblem = "the message it answers was sent from Cuetra, and Twitch only lets you reply to messages it gave an id to." } : pinned;
+        }
         var result = await (asBot ? _writer : _reader).SendAsync(channel, text, replyToMessageId, ct).ConfigureAwait(false);
         return result with { SentAs = asBot ? "bot" : "broadcaster" };
     }

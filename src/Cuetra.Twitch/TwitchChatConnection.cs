@@ -272,6 +272,21 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
                     SetStatus(ConnectionState.AuthFailed, "Twitch rejected the sign-in. Sign in again.");
                     return LineOutcome.AuthFailed;
                 }
+                if (IsReplyRefused(msg, notice) && TakeLastReply() is { } refused)
+                {
+                    // The reply never reached chat. Send the same words as a plain message so chat still gets them.
+                    _activity.Warn("twitch", $"Twitch would not take the message as a reply (Twitch says: {notice}), so it was sent to #{refused.Channel} as a plain message.");
+                    try
+                    {
+                        await WaitForRateLimitAsync(ct).ConfigureAwait(false);
+                        await SendRawAsync($"PRIVMSG #{refused.Channel} :{refused.Text}", ct, log: false).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is WebSocketException or InvalidOperationException or IOException)
+                    {
+                        _activity.Error("twitch", $"The message could not be sent again as a plain message either: {ex.Message}");
+                    }
+                    return LineOutcome.None;
+                }
                 _activity.Warn("twitch", $"Twitch says: {notice}");
                 return LineOutcome.None;
 
@@ -322,7 +337,7 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
         if (text.StartsWith("\u0001ACTION ", StringComparison.Ordinal) && text.EndsWith('\u0001')) text = text[8..^1];
         var channel = msg.Params.Count > 0 ? msg.Params[0].TrimStart('#') : _channel;
         return new ChatMessage(
-            NullIfEmpty(msg.Tag("id")) ?? Guid.NewGuid().ToString("n"),
+            NullIfEmpty(msg.Tag("id")) ?? ChatMessage.NewLocalId(),
             PlatformName,
             channel,
             new Actor(PlatformName, userId, login, display, msg.Roles()),
@@ -528,10 +543,20 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
         if (clean.Length > MaxMessageLength) clean = clean[..(MaxMessageLength - 3)] + "...";
         if (clean.Length == 0) return SendResult.Fail("Message is empty.");
 
+        // A line Cuetra made itself, like your own message sent from Cuetra, has an id Twitch never saw.
+        // Twitch would refuse the reply and drop the message, so it goes out as a plain message instead.
+        string? replyProblem = null;
+        if (ChatMessage.IsLocalId(replyToMessageId))
+        {
+            replyToMessageId = null;
+            replyProblem = "the message it answers was sent from Cuetra, and Twitch only lets you reply to messages it gave an id to. Reply to it from Twitch chat, or reply to a viewer's message.";
+        }
+
         try
         {
             await WaitForRateLimitAsync(ct).ConfigureAwait(false);
             var line = (replyToMessageId is null ? "" : $"@reply-parent-msg-id={replyToMessageId} ") + $"PRIVMSG #{target} :{clean}";
+            lock (_replyGate) _lastReply = replyToMessageId is null ? null : new SentReply(target, clean, DateTimeOffset.UtcNow);
             await SendRawAsync(line, ct, log: false).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is WebSocketException or InvalidOperationException or IOException)
@@ -540,11 +565,34 @@ public sealed class TwitchChatConnection : IChatConnection, IAsyncDisposable
         }
 
         // Twitch does not echo our own messages back, so show them locally.
-        if (EchoSends) await RaiseMessageAsync(new ChatMessage(Guid.NewGuid().ToString("n"), PlatformName, target,
+        if (EchoSends) await RaiseMessageAsync(new ChatMessage(ChatMessage.NewLocalId(), PlatformName, target,
             new Actor(PlatformName, _account.UserId, _account.Login, _selfDisplay.Length > 0 ? _selfDisplay : _account.Login, _selfRoles),
             clean, DateTimeOffset.UtcNow, _selfColor, IsSelf: true, Badges: _selfBadges)).ConfigureAwait(false);
-        return SendResult.Success;
+        return replyProblem is null ? SendResult.Success : SendResult.Success with { ReplyProblem = replyProblem };
     }
+
+    /// <summary>The last reply sent, so a refusal from Twitch a moment later can send it again as a plain message.</summary>
+    sealed record SentReply(string Channel, string Text, DateTimeOffset At);
+    readonly object _replyGate = new();
+    SentReply? _lastReply;
+
+    /// <summary>How long after a reply Twitch's refusal is still taken to be about it.</summary>
+    internal static readonly TimeSpan ReplyRefusalWindow = TimeSpan.FromSeconds(10);
+
+    SentReply? TakeLastReply()
+    {
+        lock (_replyGate)
+        {
+            var last = _lastReply;
+            _lastReply = null;
+            return last is not null && DateTimeOffset.UtcNow - last.At <= ReplyRefusalWindow ? last : null;
+        }
+    }
+
+    /// <summary>Twitch's NOTICE when a reply's parent message cannot be replied to: deleted, too old, from another channel, or an id it does not know.</summary>
+    static bool IsReplyRefused(IrcMessage msg, string notice) =>
+        msg.Tag("msg-id").Contains("reply", StringComparison.OrdinalIgnoreCase)
+        || notice.Contains("replied to", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Twitch allows 20 messages per 30 seconds (100 when the account is a mod or the broadcaster).</summary>
     async Task WaitForRateLimitAsync(CancellationToken ct)

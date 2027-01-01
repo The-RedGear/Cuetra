@@ -464,6 +464,56 @@ public class AiServiceTests
         Assert.Equal(3, output.Played.Count);
     }
 
+    [Fact]
+    public async Task AI_reply_can_wait_for_its_whole_queue_so_the_recipe_carries_on_after_the_last_answer()
+    {
+        // A puppet on a one at a time queue: the next viewer's answer lines up while this one is read,
+        // and nothing after the step runs until the last answer has been said.
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        Wire(host);
+        var output = new FakeOutput { AutoFinish = false };
+        host.Speech.AddEngine(new FakeVoices());
+        host.Speech.Output = output;
+        var puppet = R("puppet", Make.Step("ai.reply", ("send", "false"), ("speak", "true"), ("wait", "true"), ("waitAll", "true")),
+            Make.Step("log", ("message", "hide after %rawInput%")));
+        puppet.Queue = "TTS";
+        host.Runtime.Load([puppet]);
+        host.Runtime.SetBlocking("TTS", true);
+
+        var first = host.Runtime.RunAsync("puppet", new() { ["rawInput"] = "one" });
+        await Until(() => output.Played.Count == 1, "the first answer to start");
+        var second = host.Runtime.RunAsync("puppet", new() { ["rawInput"] = "two" });
+        await Until(() => host.Speech.Messages.Count == 2, "the second answer to line up while the first is read");
+
+        output.Played.ElementAt(0).Finish();
+        await Until(() => output.Played.Count == 2, "the second answer to start");
+        await Task.Delay(100);
+        Assert.False(first.IsCompleted);   // the second answer is still being read
+        Assert.DoesNotContain("hide after", Logged(host));
+
+        output.Played.ElementAt(1).Finish();
+        var done = await first.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(done.Success, done.Error);
+        Assert.True((await second.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+        Assert.Contains("hide after one", Logged(host));
+    }
+
+    [Fact]
+    public async Task AI_reply_says_when_wait_for_its_whole_queue_is_not_true_or_false()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        Wire(host);
+        host.Speech.AddEngine(new FakeVoices());
+        host.Speech.Output = new FakeOutput();
+        host.Runtime.Load([R("bad", Make.Step("ai.reply", ("send", "false"), ("speak", "true"), ("wait", "true"), ("waitAll", "maybe")))]);
+
+        var run = await host.Runtime.RunAsync("bad", new() { ["rawInput"] = "hi" });
+        Assert.False(run.Success);
+        Assert.Contains("Wait for its whole queue should be true or false, not \"maybe\"", run.Error);
+    }
+
     static string Logged(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
 
     static async Task Until(Func<bool> condition, string what)

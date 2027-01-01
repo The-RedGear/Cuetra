@@ -24,6 +24,19 @@ public sealed record ChatMessage(
 {
     /// <summary>What a run from simulated chat did not really do. Shows in the Chat window and the OBS dock, never on the chat overlay.</summary>
     public bool Note { get; init; }
+
+    /// <summary>
+    /// Starts the id of a line Cuetra made itself, like your own message that Twitch does not send back.
+    /// The platform never saw that id, so it cannot be replied to or deleted.
+    /// </summary>
+    public const string LocalIdPrefix = "local-";
+
+    /// <summary>A new id for a line Cuetra made itself.</summary>
+    public static string NewLocalId() => LocalIdPrefix + Guid.NewGuid().ToString("n");
+
+    /// <summary>True for ids the platform never gave out: lines Cuetra made itself and simulated ones.</summary>
+    public static bool IsLocalId(string? id) => id is not null
+        && (id.StartsWith(LocalIdPrefix, StringComparison.Ordinal) || id.StartsWith("sim-", StringComparison.Ordinal) || id.StartsWith("simulated-", StringComparison.Ordinal));
 }
 
 /// <summary>Simulated lines that left chat. All: every one there is, so a view drops whatever it still has marked simulated.</summary>
@@ -54,6 +67,8 @@ public sealed record SendResult(bool Ok, string? Error = null)
     public bool Pinned { get; init; }
     /// <summary>Sent, but the pin did not take, and why.</summary>
     public string? PinProblem { get; init; }
+    /// <summary>Sent, but as a plain message instead of a reply, and why.</summary>
+    public string? ReplyProblem { get; init; }
 }
 
 /// <summary>
@@ -426,6 +441,7 @@ public sealed class ChatHub
         if (result.Ok) _activity.Info("chat.send", $"{platform}/{channel}{who}{pin}: {text}", runId);
         else _activity.Warn("chat.send", $"Could not send to {platform}/{channel}: {result.Error}", runId);
         if (result.Ok && result.PinProblem is { } why) _activity.Warn("chat.send", $"Sent to {platform}/{channel}, but it was not pinned: {why}", runId);
+        if (result.Ok && result.ReplyProblem is { } notReply) _activity.Warn("chat.send", $"Sent to {platform}/{channel} as a plain message, not as a reply: {notReply}", runId);
         return result;
     }
 

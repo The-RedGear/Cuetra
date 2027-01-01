@@ -23,11 +23,11 @@ sealed class AiReplyStep(AiReplies? replies, Voice.SpeechQueue? speech = null, V
         step.Arg(name) is { Length: > 0 } v ? !v.Equals("false", StringComparison.OrdinalIgnoreCase) : fallback;
 
     /// <summary>Wait until it ends: off unless the step turns it on. A %variable% is already true or false here.</summary>
-    static bool Wait(Step step)
+    static bool Wait(Step step, string name = "wait", string title = "Wait until it ends")
     {
-        var raw = step.Arg("wait")?.Trim();
+        var raw = step.Arg(name)?.Trim();
         if (string.IsNullOrEmpty(raw)) return false;
-        return bool.TryParse(raw, out var on) ? on : throw new StepException($"AI reply: Wait until it ends should be true or false, not \"{raw}\".");
+        return bool.TryParse(raw, out var on) ? on : throw new StepException($"AI reply: {title} should be true or false, not \"{raw}\".");
     }
 
     /// <summary>
@@ -150,15 +150,22 @@ sealed class AiReplyStep(AiReplies? replies, Voice.SpeechQueue? speech = null, V
             {
                 if (speech is null) throw new StepException("AI reply: Read it aloud is on, but speech is not available here.");
                 string? Var(string key) => ctx.Vars.TryGetValue(key, out var v) && v?.ToString() is { Length: > 0 } s ? s : null;
+                var wait = Wait(step);
+                var waitAll = wait && Wait(step, "waitAll", "Wait for its whole queue");
+                // The same batch for every run of this step, so Wait for its whole queue also waits for
+                // answers from later runs that lined up while this one was read.
+                var batch = $"{ctx.Recipe.Id}#{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(step)}";
                 try
                 {
                     var said = speech.Speak(new Voice.SpeechAsk(answer, string.IsNullOrEmpty(voice) ? null : voice,
-                        Var("user") ?? Var("userName"), Var("platform"), $"AI reply in {ctx.Recipe.Name}", From: Voice.SpeechFrom.Ai));
+                        Var("user") ?? Var("userName"), Var("platform"), $"AI reply in {ctx.Recipe.Name}", From: Voice.SpeechFrom.Ai, Batch: batch));
                     ctx.Vars["speechId"] = said.Id;
-                    if (Wait(step))
+                    if (wait)
                     {
+                        if (waitAll) ctx.LetQueueMoveOn?.Invoke();   // the next run in line may add its answer to this wait
                         try { await said.Spoken.WaitAsync(ctx.CancellationToken).ConfigureAwait(false); }
                         catch (InvalidOperationException ex) { throw new StepException($"AI reply: the answer was ready but could not be read aloud: {ex.Message}"); }
+                        if (waitAll) await speech.WaitForBatchAsync(batch, ctx.CancellationToken).ConfigureAwait(false);
                     }
                 }
                 catch (InvalidOperationException ex) { throw new StepException($"AI reply: the answer was ready but could not be read aloud: {ex.Message}"); }
