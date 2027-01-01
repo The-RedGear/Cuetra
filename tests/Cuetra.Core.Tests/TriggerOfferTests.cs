@@ -54,7 +54,8 @@ public class TriggerOfferTests
             Assert.False(ad.ShowsEventPicker);
             Assert.False(ad.ShowsPlatform);
             Assert.False(ad.HasViewer);
-            Assert.False(ad.HasOnlyWhen);
+            Assert.False(ad.HasFilters);                  // Only when holds just "Only while you are live"
+            Assert.True(ad.HasOnlyWhen && ad.ShowsOnlyLive);
             Assert.IsType<TriggerHeader>(ad.HeaderExtra);
             Assert.NotEmpty(ad.Gives);
             Assert.All(ad.Gives, g => Assert.Matches("^%[^%]+%$", g.Token));
@@ -196,6 +197,33 @@ public class TriggerOfferTests
             Assert.False(((FieldRow)after).IsShown);   // only while Pin it is on
             card.Fields.Single(f => f.Spec.Name == "pin").BoolValue = true;
             Assert.True(((FieldRow)after).IsShown);
+        }
+    }
+
+    [Fact]
+    public async Task A_trigger_window_offers_only_while_live_and_a_cooldown()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            TriggerEditorDialog Open(string id) => shell.Recipes.TriggerEditorFor(Catalog.AllTriggers.First(t => t.Id == id));
+            var follow = Open("twitch:channel.follow");
+            Assert.True(follow.ShowsOnlyLive && follow.ShowsTriggerCooldown && follow.HasOnlyWhen);
+            follow.OnlyLive = true;
+            follow.GlobalCooldown = "30";
+            follow.Ok.Execute(null);
+            Assert.True(follow.Result!.OnlyLive);
+            Assert.Equal(30, follow.Result.Cooldown!.GlobalSeconds);
+
+            var bad = Open("twitch:channel.follow");
+            bad.GlobalCooldown = "soon";
+            bad.Ok.Execute(null);
+            Assert.Contains("whole number of seconds", bad.Error);
+
+            Assert.False(Open("twitch:channel.stream-online").ShowsOnlyLive);   // going live is never "while live"
+            var command = Open("command");
+            Assert.False(command.ShowsTriggerCooldown);                          // commands keep theirs under Cooldown and counting
+            Assert.True(command.ShowsOnlyLive);
         }
     }
 }

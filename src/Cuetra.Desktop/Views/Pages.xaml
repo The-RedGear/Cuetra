@@ -7443,6 +7443,16 @@
                         <ComboBox ItemsSource="{Binding GifChoices}" SelectedItem="{Binding Gif}" AutomationProperties.Name="GIFs" />
                     </StackPanel>
                 </Grid>
+                <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Margin="0,14,0,10"
+                        Visibility="{Binding HasFilters, Converter={StaticResource BoolToVisible}}" />
+                <DockPanel Visibility="{Binding ShowsOnlyLive, Converter={StaticResource BoolToVisible}}" MinHeight="40">
+                    <CheckBox DockPanel.Dock="Right" IsChecked="{Binding OnlyLive}" VerticalAlignment="Center" AutomationProperties.Name="Only while you are live" />
+                    <TextBlock Text="&#xE714;" Style="{StaticResource Glyph}" FontSize="15" Width="20" Margin="0,0,14,0" VerticalAlignment="Center" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Only while you are live" Style="{StaticResource OptionTitle}" />
+                        <TextBlock Text="Skipped while you are offline" Style="{StaticResource OptionText}" />
+                    </StackPanel>
+                </DockPanel>
                 </StackPanel>
                 </Border>
             </StackPanel>
@@ -7481,6 +7491,28 @@
                         </DockPanel>
                     </StackPanel>
                 </Border>
+            </StackPanel>
+
+            <!-- Any other trigger: a wait between runs, folded -->
+            <StackPanel Visibility="{Binding ShowsTriggerCooldown, Converter={StaticResource BoolToVisible}}">
+                <ToggleButton x:Name="TriggerCooldownFold" Style="{StaticResource FoldButton}" Content="Cooldown" Tag="{Binding CooldownSummary}" AutomationProperties.Name="Cooldown" />
+                <StackPanel Margin="18,0,0,12" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsChecked, ElementName=TriggerCooldownFold}">
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Wait between runs (seconds)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                            <TextBox Text="{Binding GlobalCooldown, UpdateSourceTrigger=PropertyChanged}" Tag="None" MinHeight="34" AutomationProperties.Name="Wait between runs, in seconds" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Visibility="{Binding HasViewer, Converter={StaticResource BoolToVisible}}">
+                            <TextBlock Text="For each viewer (seconds)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                            <TextBox Text="{Binding UserCooldown, UpdateSourceTrigger=PropertyChanged}" Tag="None" MinHeight="34" AutomationProperties.Name="Cooldown for each viewer, in seconds" />
+                        </StackPanel>
+                    </Grid>
+                    <DockPanel Visibility="{Binding HasViewer, Converter={StaticResource BoolToVisible}}">
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding ModsSkipCooldown}" VerticalAlignment="Center" AutomationProperties.Name="Moderators skip the cooldown" />
+                        <TextBlock Text="Moderators skip the cooldown" Style="{StaticResource OptionTitle}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </StackPanel>
             </StackPanel>
 
             <!-- A new command's finer settings, folded -->

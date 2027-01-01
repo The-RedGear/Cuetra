@@ -315,10 +315,14 @@ public sealed class Trigger
     public string? Name { get; set; }
 
     /// <summary>
-    /// Command triggers: a cooldown for this command alone, on top of the recipe's own. Null or zero
-    /// seconds means none. Kept apart per command, so !hi and !hello on one recipe cool down separately.
+    /// A cooldown for this trigger alone, on top of the recipe's own. Null or zero seconds means none.
+    /// Kept apart per trigger, so !hi and !hello on one recipe cool down separately, and a Follow trigger
+    /// can wait 30 seconds between alerts while the recipe's other triggers do not.
     /// </summary>
     public Cooldown? Cooldown { get; set; }
+
+    /// <summary>Only fires while a platform says you are live. Off by default.</summary>
+    public bool OnlyLive { get; set; }
 
     /// <summary>Command triggers, display only: the group it is listed under on the Commands page it is listed under. Empty means no group.</summary>
     public string? Group { get; set; }

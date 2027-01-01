@@ -205,6 +205,44 @@ public class RuntimeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_trigger_can_fire_only_while_live_and_cool_down_on_its_own()
+    {
+        var live = false;
+        _runtime.IsLive = () => live;
+        var alert = new Recipe
+        {
+            Id = "alert", Name = "Follow alert",
+            Triggers =
+            {
+                new Trigger { Kind = TriggerKind.Event, Type = "follow", OnlyLive = true, Cooldown = new Cooldown { GlobalSeconds = 30 } },
+                new Trigger { Kind = TriggerKind.Event, Type = "raid" },
+            },
+            Steps = { Make.Step("log", ("message", "ALERT %eventType%")) },
+        };
+        _runtime.Load(new[] { alert });
+        async Task Fire(string type, bool simulated = false)
+        {
+            await _runtime.HandleEventAsync(new ShowEvent { Source = "twitch", Type = type, Actor = Make.Viewer("ava"), Simulated = simulated });
+            await _runtime.DrainAsync();
+        }
+        int Alerts(string type) => _log.Snapshot().Count(e => e.Message == "ALERT " + type);
+
+        await Fire("follow");                   // offline: nothing
+        Assert.Equal(0, Alerts("follow"));
+        await Fire("follow", simulated: true);  // a test says why, even without Log skips
+        Assert.Contains(_log.Snapshot(), e => e.Message.Contains("only works while you are live"));
+        live = true;
+        await Fire("follow");
+        await Fire("follow");                   // the trigger's own cooldown
+        Assert.Equal(1, Alerts("follow"));
+        await Fire("raid");                     // the recipe's other trigger does not share it
+        Assert.Equal(1, Alerts("raid"));
+        _time.Advance(TimeSpan.FromSeconds(31));
+        await Fire("follow");
+        Assert.Equal(2, Alerts("follow"));
+    }
+
+    [Fact]
     public async Task A_command_can_listen_on_several_platforms()
     {
         _runtime.Load(new[] { Make.Command("p", "!p", Make.Step("log", ("message", "ran on %eventSource%"))) });

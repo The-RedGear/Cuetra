@@ -6,6 +6,8 @@ Every update, newest first. The next update's section is filled in as work lands
 
 Not released yet.
 
+- Triggers can be set to Only while you are live, under Only when. Tests while you are offline say in Activity why they were skipped.
+- Every trigger, not just commands, can have its own cooldown, under Cooldown at the bottom of the trigger window. Good for follow alerts during a follow train.
 - Fixed: if a slow slash command or quick action finished while you were typing your next chat message, it erased what you typed.
 
 ## 0.1.0-alpha.45

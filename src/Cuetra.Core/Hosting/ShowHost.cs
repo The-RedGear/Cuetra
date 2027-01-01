@@ -175,6 +175,7 @@ public sealed class ShowHost : IAsyncDisposable
         {
             Groups = Groups, Counters = new CommandCounters(Path.Combine(Paths.Services, "CommandCounters")),
             StateBook = new RecipeStateBook(Path.Combine(Paths.Services, "recipe-states.json")),
+            IsLive = () => WatchTime.IsLive,
         };
         FakeChat = new ChatSimulator(Chat, Look, WatchTime, Bus, Activity,
             new SavedChat(Chat, Paths.Chat, ViewerHistory, WatchTime, Look, Activity, filtered: text => Spam.Catches(text)))

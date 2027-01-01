@@ -2151,6 +2151,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
         _gif = trigger.Gif switch { "with" => GifChoices[1], "without" => GifChoices[2], _ => GifChoices[0] };
         _enabled = trigger.Enabled;
         _ignoreBots = trigger.IgnoreBots;
+        _onlyLive = trigger.OnlyLive;
         if (trigger.Cooldown is { } cd)
         {
             _globalCooldown = cd.GlobalSeconds > 0 ? cd.GlobalSeconds.ToString(CultureInfo.InvariantCulture) : "";
@@ -2349,7 +2350,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
             _pickedCommand = value;
             Raise();
             foreach (var n in new[] { nameof(SharesCommand), nameof(MakesCommand), nameof(SharedWords), nameof(SharedWho), nameof(SharedCooldown), nameof(SharedRuns),
-                nameof(HasViewer), nameof(ShowsPlatform), nameof(HasMessageFilter), nameof(HasOnlyWhen) }) Raise(n);
+                nameof(HasViewer), nameof(ShowsPlatform), nameof(HasMessageFilter), nameof(HasOnlyWhen), nameof(ShowsOnlyLive), nameof(HasFilters) }) Raise(n);
         }
     }
     CommandChoice? _pickedCommand;
@@ -2404,7 +2405,16 @@ public sealed class TriggerEditorDialog : DialogViewModel
     }
 
     /// <summary>The Only when section shows when it has anything in it.</summary>
-    public bool HasOnlyWhen => ShowsPlatform || HasMessageFilter || HasGif;
+    public bool HasOnlyWhen => HasFilters || ShowsOnlyLive;
+    public bool HasFilters => ShowsPlatform || HasMessageFilter || HasGif;
+
+    /// <summary>Only fires while a platform says you are live. Not offered where it makes no sense: going live and going offline.</summary>
+    public bool OnlyLive { get => _onlyLive; set => Set(ref _onlyLive, value); }
+    bool _onlyLive;
+    public bool ShowsOnlyLive => !SharesCommand && _type.Trim() is not ("channel.stream-online" or "channel.stream-offline");
+
+    /// <summary>Any trigger but a command (which has its own, under Cooldown and counting) can wait between runs.</summary>
+    public bool ShowsTriggerCooldown => !IsCommand;
 
     /// <summary>Enabled sits in the title bar.</summary>
     public override object? HeaderExtra => _header ??= new TriggerHeader(this);
@@ -2567,7 +2577,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
     public string Gesture { get; set; } = "";
-    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsGoal)); Raise(nameof(AtHint)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(EventNameChoices)); Raise(nameof(IsAudioLevel)); Raise(nameof(HasCount)); Raise(nameof(CountLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel)); Raise(nameof(HasGif)); Raise(nameof(ShowsPlatform)); Raise(nameof(HasMessageFilter)); Raise(nameof(HasOnlyWhen));
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsGoal)); Raise(nameof(AtHint)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(EventNameChoices)); Raise(nameof(IsAudioLevel)); Raise(nameof(HasCount)); Raise(nameof(CountLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel)); Raise(nameof(HasGif)); Raise(nameof(ShowsPlatform)); Raise(nameof(HasMessageFilter)); Raise(nameof(HasOnlyWhen)); Raise(nameof(ShowsOnlyLive)); Raise(nameof(HasFilters));
                     RefreshVoiceList(); } } }
     public string Source { get => _source; set { if (Set(ref _source, value)) Raise(nameof(PlatformChoice)); } }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }
@@ -2595,6 +2605,13 @@ public sealed class TriggerEditorDialog : DialogViewModel
             t.Cooldown = null;
             Result = t;
             return true;
+        }
+        t.OnlyLive = ShowsOnlyLive && OnlyLive;
+        if (ShowsTriggerCooldown)
+        {
+            if (!Seconds(GlobalCooldown, "Cooldown for everyone", out var wait, out var waitError) || !Seconds(HasViewer ? UserCooldown : "", "Cooldown for each viewer", out var each, out waitError))
+            { Error = waitError; return false; }
+            t.Cooldown = wait > 0 || each > 0 ? new Cooldown { GlobalSeconds = wait, UserSeconds = each, ModsBypass = HasViewer && ModsSkipCooldown } : null;
         }
         if (IsCommand)
         {

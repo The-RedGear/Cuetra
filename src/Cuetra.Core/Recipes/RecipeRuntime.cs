@@ -50,6 +50,9 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
     public Viewers.ViewerGroups? Groups { get; init; }
     public CommandCounters Counters { get; init; } = new();
+    /// <summary>True while you are live on any platform. Set by the host; null means every trigger fires.</summary>
+    public Func<bool>? IsLive { get; set; }
+
     public static string CounterKey(string recipeId, Trigger t) => recipeId + ":" + (t.Options?.Id ?? t.Command);
 
     /// <summary>How many times a command has run: its %counter% now, without counting a use.</summary>
@@ -233,6 +236,13 @@ public sealed class RecipeRuntime : IAsyncDisposable
                 if (result.Verdict == TriggerMatcher.Verdict.Filtered)
                 {
                     if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, {result.Reason}.", data: SkipData(recipe, ev), simulated: ev.Simulated);
+                    continue;
+                }
+
+                if (trigger.OnlyLive && IsLive?.Invoke() == false)
+                {
+                    // A test while offline says why nothing happened, even without Log skips.
+                    if (recipe.LogSkips || ev.Simulated) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, this trigger only works while you are live.", data: SkipData(recipe, ev), simulated: ev.Simulated);
                     continue;
                 }
 
@@ -447,6 +457,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
         }
         if (withRecipe) Add(recipe.Id, recipe.Cooldown);
         if (trigger.Kind == TriggerKind.Command && !trigger.SharesCommand) Add(CommandCooldownKey(recipe.Id, trigger), trigger.Cooldown);
+        else if (trigger.Kind != TriggerKind.Command) Add($"trigger|{recipe.Id}:{recipe.Triggers.IndexOf(trigger)}", trigger.Cooldown);
         if (checks.Count == 0) return true;
 
         var now = _time.GetUtcNow();
