@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.53
 
-Not released yet.
+Released 1 January 2027.
 
 - Pages can bring their own test buttons. Put a `cuetra-tests.json` file beside a page in UserData/Overlays, and Overlays > Canvas > Test and console shows its tests in a This page list, each with its own fields (typed in, or picked from a list). A test sends an overlay event, a WebSocket broadcast or runs one of your recipes simulated, and %names% in it are filled from its fields, your global variables and the test user. A field left empty leaves that setting out, so the page uses its own default. Saving the file updates the list.
 
