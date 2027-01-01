@@ -1779,16 +1779,20 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
             Others.Add(new ArgRow(k, v));
         // Pin for shows under Pin it, and hides again while Until the stream ends is on.
         // A rule is a switch's name ("pin"), or a choice and the value it must have ("read=line number"),
-        // or one of several values ("change=Twitch price|points price").
+        // or one of several values ("change=Twitch price|points price"). Hidden when may list several rules
+        // split by ; and hides it when any holds. A setting that is hidden itself never holds, so Ends under
+        // scroll across hides For (seconds) only while scroll across is picked.
         ArgField? Named(string? rule) => rule is null ? null : Fields.FirstOrDefault(f => f.Spec.Name == rule.Split('=')[0]);
-        static bool Holds(ArgField field, string rule) => field.UseVariable ||
-            (rule.Contains('=') ? rule[(rule.IndexOf('=') + 1)..].Split('|').Any(v => string.Equals(field.Value.Trim() is { Length: > 0 } picked ? picked : field.Spec.Default, v, StringComparison.OrdinalIgnoreCase)) : field.BoolValue);
+        static bool Holds(ArgField field, string rule) => field.IsShown && (field.UseVariable ||
+            (rule.Contains('=') ? rule[(rule.IndexOf('=') + 1)..].Split('|').Any(v => string.Equals(field.Value.Trim() is { Length: > 0 } picked ? picked : field.Spec.Default, v, StringComparison.OrdinalIgnoreCase)) : field.BoolValue));
         foreach (var f in Fields.Where(f => f.Spec.ShownWhen is not null || f.Spec.HiddenWhen is not null))
         {
-            var (on, off) = (Named(f.Spec.ShownWhen), Named(f.Spec.HiddenWhen));
-            var (onRule, offRule) = (f.Spec.ShownWhen, f.Spec.HiddenWhen);
-            f.ShowOnlyWhen(() => (on is null || Holds(on, onRule!)) && (off is null || off.UseVariable || !Holds(off, offRule!)));
-            foreach (var c in new[] { on, off }.OfType<ArgField>()) c.PropertyChanged += (_, _) => f.Recheck();
+            var on = Named(f.Spec.ShownWhen);
+            var onRule = f.Spec.ShownWhen;
+            var offs = (f.Spec.HiddenWhen ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(r => (Field: Named(r), Rule: r)).Where(o => o.Field is not null).Select(o => (Field: o.Field!, o.Rule)).ToList();
+            f.ShowOnlyWhen(() => (on is null || Holds(on, onRule!)) && offs.All(o => o.Field.UseVariable || !Holds(o.Field, o.Rule)));
+            foreach (var c in offs.Select(o => o.Field).Prepend(on).OfType<ArgField>()) c.PropertyChanged += (_, _) => f.Recheck();
         }
         AddOther = new RelayCommand(() => Others.Add(new ArgRow("", "")));
         foreach (var f in Fields.Where(f => f.Spec.Browse is not null && ui is not null))

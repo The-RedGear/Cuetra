@@ -168,6 +168,8 @@ public sealed record HeaderTakeover(string Text, string? Color, DateTimeOffset? 
     public string Icon { get; init; } = "";
     /// <summary>The name a recipe gave it, so Mark chat header done can find it. Empty: none.</summary>
     public string Name { get; init; } = "";
+    /// <summary>How the animation plays: its speed, direction and, for scroll across, when it ends.</summary>
+    public HeaderMotionOptions Motion { get; init; } = HeaderMotionOptions.Default;
     public bool Reminder => Until is null;
     public bool HasIcon => Icon.Length > 0;
     /// <summary>"2 more" when others wait behind it, or empty.</summary>
@@ -185,6 +187,95 @@ public static class HeaderAnimations
 
     /// <summary>The animation by its name, any case. Null when there is none by that name.</summary>
     public static string? Find(string? name) => All.FirstOrDefault(a => string.Equals(a, (name ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>
+/// The settings of each animation. Slide in, fade and pop: Speed. Slide in: From. Pop: Bounce.
+/// Typewriter: Letters a second and Cursor. Scroll across: ScrollSpeed (pixels a second), the way it
+/// moves, and Passes: 0 scrolls until its time is up, 1 to 3 end it once the text has gone by that often.
+/// </summary>
+public sealed record HeaderMotionOptions
+{
+    public const string Slow = "slow", Normal = "normal", Fast = "fast";
+    public static readonly IReadOnlyList<string> Speeds = [Slow, Normal, Fast];
+    public const string FromBelow = "from below", FromAbove = "from above", FromLeft = "from the left", FromRight = "from the right";
+    public static readonly IReadOnlyList<string> Froms = [FromBelow, FromAbove, FromLeft, FromRight];
+    public const string RightToLeft = "right to left", LeftToRight = "left to right";
+    public static readonly IReadOnlyList<string> Ways = [RightToLeft, LeftToRight];
+    public const string UntilTimeUp = "when its time is up", Once = "after 1 pass", Twice = "after 2 passes", Three = "after 3 passes";
+    public static readonly IReadOnlyList<string> Endings = [UntilTimeUp, Once, Twice, Three];
+    public const int MinLetters = 5, MaxLetters = 100, MinScroll = 20, MaxScroll = 400;
+
+    public static readonly HeaderMotionOptions Default = new();
+
+    public string Speed { get; init; } = Normal;
+    public string From { get; init; } = FromBelow;
+    public bool Bounce { get; init; } = true;
+    public int Letters { get; init; } = 30;
+    public bool Cursor { get; init; }
+    public int ScrollSpeed { get; init; } = 70;
+    public string Way { get; init; } = RightToLeft;
+    public int Passes { get; init; }
+
+    /// <summary>How much longer than normal slide in, fade and pop take: 2 for slow, 0.5 for fast.</summary>
+    public double Stretch => Speed switch { Slow => 2, Fast => 0.5, _ => 1 };
+
+    /// <summary>
+    /// The longest a scroll across that ends after its passes can take, for text of this length. The
+    /// Chat window ends it as soon as the text has really gone by; this only ends it when no Chat window
+    /// is open to say so. It counts on a wide strip, so it never cuts one short.
+    /// </summary>
+    public TimeSpan LongestScroll(string text)
+    {
+        var onePass = (1600 + 9.0 * text.Length) / ScrollSpeed;
+        return TimeSpan.FromSeconds(Math.Min(3600, Math.Ceiling(Passes * onePass + 1)));
+    }
+
+    /// <summary>
+    /// Reads the settings the animation uses, with variables filled in. Settings the animation does not
+    /// use are not read, so a leftover value never stops the step. Throws ArgumentException that says what to fix.
+    /// </summary>
+    public static HeaderMotionOptions Read(string animation, Func<string, string?> arg)
+    {
+        string Pick(string name, string label, IReadOnlyList<string> choices, string fallback)
+        {
+            var raw = (arg(name) ?? "").Trim();
+            if (raw.Length == 0) return fallback;
+            return choices.FirstOrDefault(c => c.Equals(raw, StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArgumentException($"{label} is {string.Join(", ", choices)}, not \"{raw}\".");
+        }
+        int Number(string name, string label, int min, int max, int fallback)
+        {
+            var raw = (arg(name) ?? "").Trim();
+            if (raw.Length == 0) return fallback;
+            if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) || n < min || n > max)
+                throw new ArgumentException($"{label} is {min} to {max}, not \"{raw}\".");
+            return (int)Math.Round(n);
+        }
+        bool Switch(string name, string label, bool fallback) => (arg(name) ?? "").Trim().ToLowerInvariant() switch
+        {
+            "" => fallback,
+            "false" or "no" or "off" or "0" => false,
+            "true" or "yes" or "on" or "1" => true,
+            var other => throw new ArgumentException($"{label} is true or false, not \"{other}\"."),
+        };
+
+        var d = Default;
+        return animation switch
+        {
+            HeaderAnimations.Slide => d with { Speed = Pick("speed", "Speed", Speeds, Normal), From = Pick("from", "Comes in", Froms, FromBelow) },
+            HeaderAnimations.Fade => d with { Speed = Pick("speed", "Speed", Speeds, Normal) },
+            HeaderAnimations.Pop => d with { Speed = Pick("speed", "Speed", Speeds, Normal), Bounce = Switch("bounce", "Bounce", true) },
+            HeaderAnimations.Type => d with { Letters = Number("letters", "Letters a second", MinLetters, MaxLetters, 30), Cursor = Switch("cursor", "Show a cursor", false) },
+            HeaderAnimations.Scroll => d with
+            {
+                ScrollSpeed = Number("scrollSpeed", "Scroll speed", MinScroll, MaxScroll, 70),
+                Way = Pick("scrollWay", "Scrolls", Ways, RightToLeft),
+                Passes = Endings.ToList().IndexOf(Pick("scrollEnds", "Ends", Endings, UntilTimeUp)),
+            },
+            _ => d,
+        };
+    }
 }
 
 /// <summary>What the Chat window draws in the header strip right now.</summary>
@@ -231,7 +322,7 @@ public sealed class ChatHeader : IDisposable
     readonly IDisposable _subscription;
     readonly EventBus _bus;
     int? _twitch, _youtube, _kick;
-    sealed record Pending(string Text, string? Color, TimeSpan For, string Animation, string Icon, string Name, long Id);
+    sealed record Pending(string Text, string? Color, TimeSpan For, string Animation, string Icon, string Name, long Id, HeaderMotionOptions Motion);
     readonly Queue<Pending> _waiting = new();
     readonly List<HeaderTakeover> _reminders = new();
     HeaderTakeover? _takeover;
@@ -281,24 +372,28 @@ public sealed class ChatHeader : IDisposable
     /// another shows waits its turn, unless <paramref name="now"/> puts it on right away.
     /// With no <paramref name="duration"/> it is a reminder: it stays until it is marked done, under
     /// any timed text. A reminder with the same <paramref name="name"/> as one showing replaces it.
-    /// Returns its Id.
+    /// A scroll across that ends after its passes ignores <paramref name="duration"/>: the Chat window
+    /// calls <see cref="Played"/> when the text has gone by, and <see cref="HeaderMotionOptions.LongestScroll"/>
+    /// ends it when no Chat window is open. Returns its Id.
     /// </summary>
     public long TakeOver(string text, TimeSpan? duration, string? color = null, bool now = false, string animation = HeaderAnimations.Slide,
-        string? icon = null, string? name = null)
+        string? icon = null, string? name = null, HeaderMotionOptions? motion = null)
     {
+        motion ??= HeaderMotionOptions.Default;
         animation = HeaderAnimations.Find(animation) ?? throw new ArgumentException($"There is no animation called {animation}. Use {string.Join(", ", HeaderAnimations.All)}.");
         var iconName = RecipeIcons.Usable(icon, Icons) ?? throw new ArgumentException($"There is no icon called {icon}. Pick one in Icon and color, or add your own there.");
         text = (text ?? "").Trim();
         if (text.Length == 0) throw new ArgumentException("There is no text to show.");
         if (text.Length > 300) text = text[..300];
         if (duration is { } d && (d <= TimeSpan.Zero || d > TimeSpan.FromHours(1))) throw new ArgumentException("Show it for 1 second to 1 hour, or leave the time empty to keep it until it is marked done.");
+        if (duration is not null && animation == HeaderAnimations.Scroll && motion.Passes > 0) duration = motion.LongestScroll(text);
         var label = (name ?? "").Trim();
         long id;
         lock (_gate)
         {
             if (duration is null)
             {
-                var reminder = new HeaderTakeover(text, color, null, 0, animation, id = ++_nextId) { Length = TimeSpan.FromSeconds(10), Icon = iconName, Name = label };
+                var reminder = new HeaderTakeover(text, color, null, 0, animation, id = ++_nextId) { Length = TimeSpan.FromSeconds(10), Icon = iconName, Name = label, Motion = motion };
                 var same = label.Length == 0 ? -1 : _reminders.FindIndex(r => r.Name.Equals(label, StringComparison.OrdinalIgnoreCase));
                 if (same >= 0) _reminders[same] = reminder;
                 else
@@ -310,7 +405,7 @@ public sealed class ChatHeader : IDisposable
             else
             {
                 if (now) _waiting.Clear();
-                _waiting.Enqueue(new Pending(text, color, duration.Value, animation, iconName, label, id = ++_nextId));
+                _waiting.Enqueue(new Pending(text, color, duration.Value, animation, iconName, label, id = ++_nextId, motion));
                 if (now || _takeover is null) NextLocked();
             }
         }
@@ -333,6 +428,22 @@ public sealed class ChatHeader : IDisposable
         }
         Raise();
         return gone;
+    }
+
+    /// <summary>
+    /// The Chat window says a scroll across that ends after its passes has gone by. The timed one with
+    /// this Id ends, as when its time is up: the next one or the pages come back. A reminder stays, the
+    /// window just stops scrolling it. False when it is not showing or does not end that way.
+    /// </summary>
+    public bool Played(long id)
+    {
+        lock (_gate)
+        {
+            if (_takeover is not { } t || t.Id != id || t.Animation != HeaderAnimations.Scroll || t.Motion.Passes == 0) return false;
+            NextLocked();
+        }
+        Raise();
+        return true;
     }
 
     /// <summary>The Done button: marks the line with this Id done. False when it is gone already.</summary>
@@ -414,7 +525,7 @@ public sealed class ChatHeader : IDisposable
         _takeoverTimer = null;
         if (_waiting.Count == 0) { _takeover = null; return; }
         var p = _waiting.Dequeue();
-        _takeover = new HeaderTakeover(p.Text, p.Color, _time.GetUtcNow() + p.For, _waiting.Count, p.Animation, p.Id) { Length = p.For, Icon = p.Icon, Name = p.Name };
+        _takeover = new HeaderTakeover(p.Text, p.Color, _time.GetUtcNow() + p.For, _waiting.Count, p.Animation, p.Id) { Length = p.For, Icon = p.Icon, Name = p.Name, Motion = p.Motion };
         _takeoverTimer = _time.CreateTimer(_ => { lock (_gate) NextLocked(); Raise(); }, null, p.For, Timeout.InfiniteTimeSpan);
     }
 

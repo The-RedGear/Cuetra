@@ -996,11 +996,19 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
         if (Catalog.Step(s.Kind) is not { } info)
             return string.Join(", ", s.Args.Values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(Short).Take(3));
         string Picked(string name) => (s.Arg(name) is { Length: > 0 } v ? v : info.Args.FirstOrDefault(a => a.Name == name)?.Default) ?? "";
-        bool Holds(string rule) => rule.IndexOf('=') is var i and > 0
-            ? rule[(i + 1)..].Split('|').Any(v => string.Equals(Picked(rule[..i]).Trim(), v, StringComparison.OrdinalIgnoreCase))
-            : Picked(rule) == "true";
+        // A setting that is hidden itself never holds; Hidden when may list several rules split by ;.
+        bool Holds(string rule)
+        {
+            var i = rule.IndexOf('=');
+            var name = i > 0 ? rule[..i] : rule;
+            if (info.Args.FirstOrDefault(a => a.Name == name)?.ShownWhen is { } shown && !Holds(shown)) return false;
+            return i > 0
+                ? rule[(i + 1)..].Split('|').Any(v => string.Equals(Picked(name).Trim(), v, StringComparison.OrdinalIgnoreCase))
+                : Picked(rule) == "true";
+        }
+        bool AnyHolds(string rules) => rules.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Any(Holds);
         var modes = info.Args.SelectMany(a => new[] { a.ShownWhen, a.HiddenWhen }).OfType<string>()
-            .Select(r => r.Split('=')[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .SelectMany(r => r.Split(';')).Select(r => r.Trim().Split('=')[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var parts = new List<string>();
         foreach (var a in info.Args)
         {
@@ -1008,7 +1016,7 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
             if (a.Name == "connection" || a.Kind is ArgKind.Color or ArgKind.Icon or ArgKind.Filters or ArgKind.FolderSounds) continue;
             if (modes.Contains(a.Name)) continue;
             if (a.ShownWhen is { } on && !Holds(on)) continue;
-            if (a.HiddenWhen is { } off && Holds(off)) continue;
+            if (a.HiddenWhen is { } off && AnyHolds(off)) continue;
             if (a.Default is { } d && string.Equals(v, d, StringComparison.OrdinalIgnoreCase)) continue;
             if (a.Kind == ArgKind.Bool) { if (v == "true") parts.Add(a.Label.ToLowerInvariant()); continue; }
             // A bare number says little, so it keeps its name: "volume 80".

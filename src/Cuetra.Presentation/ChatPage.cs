@@ -398,6 +398,9 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public IconImage HeaderPageIcon => IconImage.ResolveOrNone(HeaderPage?.Icon, _s.Host.Icons);
     /// <summary>The check mark on a recipe's line: marks it done, so the next one or the pages come back.</summary>
     public RelayCommand HeaderDone => _headerDone ??= new RelayCommand(() => { if (Header.Takeover is { } t) _s.Host.Header.Done(t.Id); });
+    /// <summary>The strip says a scroll across that ends after its passes has gone by (its Id as the parameter), so it ends.</summary>
+    public RelayCommand HeaderPlayed => _headerPlayed ??= new RelayCommand(id => { if (id is long n) _s.Host.Header.Played(n); });
+    RelayCommand? _headerPlayed;
     RelayCommand? _headerDone;
     public string HeaderDoneTip => Header.Takeover is { Reminder: true } ? "Mark done" : "Dismiss";
     string? _headerKey;

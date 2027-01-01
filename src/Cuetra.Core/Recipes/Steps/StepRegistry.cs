@@ -55,7 +55,7 @@ public sealed class StepRegistry
         r.Register(new Scripting.CSharpMethodStep(csharp));
         r.Register(new Scripting.JavaScriptStep());
         r.Register(new Scripting.ProgramStep());
-        r.Register(new AiReplyStep(ai, speech));
+        r.Register(new AiReplyStep(ai, speech, history, watch, groups));
         foreach (var h in AiSteps.All(ai)) r.Register(h);
         foreach (var h in GroupSteps.All(groups)) r.Register(h);
         foreach (var h in ToolSteps.All(tools)) r.Register(h);

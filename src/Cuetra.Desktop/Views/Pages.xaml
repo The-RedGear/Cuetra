@@ -4838,7 +4838,7 @@
                                     <views:IconView DockPanel.Dock="Left" Icon="{Binding HeaderTakeoverIcon}" Size="15" VerticalAlignment="Center" Margin="10,0,0,0"
                                                Visibility="{Binding HeaderTakeover.HasIcon, Converter={StaticResource BoolToVisible}, FallbackValue=Collapsed}" />
                                     <Border ClipToBounds="True" Margin="10,6,4,6">
-                                        <TextBlock views:HeaderMotion.Takeover="{Binding HeaderTakeover}" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"
+                                        <TextBlock views:HeaderMotion.Played="{Binding HeaderPlayed}" views:HeaderMotion.Takeover="{Binding HeaderTakeover}" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextBrush}" AutomationProperties.Name="{Binding HeaderTakeover.Text}" />
                                     </Border>
                                 </DockPanel>

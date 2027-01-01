@@ -1,6 +1,7 @@
 using System.Globalization;
 using Cuetra.Core.Ai;
 using Cuetra.Core.Chat;
+using Cuetra.Core.Viewers;
 
 namespace Cuetra.Core.Recipes.Steps;
 
@@ -9,8 +10,10 @@ namespace Cuetra.Core.Recipes.Steps;
 /// to chat. Sets %aiReply%. Only runs when a recipe reaches it, so a !ask command spends tokens and a
 /// plain chat message does not. Simulated runs never call Claude. Read it aloud also puts the answer in
 /// the speech queue, in the voice picked. Wait until it ends holds the recipe until that line has been said.
+/// The AI also sees the streamer's global variables, the asking viewer's Leaderboard stats, the top of
+/// each board and the last chat lines, and is told to work them into what it says (see <see cref="AiContext"/>).
 /// </summary>
-sealed class AiReplyStep(AiReplies? replies, Voice.SpeechQueue? speech = null) : IStepHandler
+sealed class AiReplyStep(AiReplies? replies, Voice.SpeechQueue? speech = null, ViewerHistory? history = null, WatchTimeService? watch = null, ViewerGroups? groups = null) : IStepHandler
 {
     public string Kind => "ai.reply";
     public string Summary => "Ask AI and reply in chat";
@@ -25,6 +28,63 @@ sealed class AiReplyStep(AiReplies? replies, Voice.SpeechQueue? speech = null) :
         var raw = step.Arg("wait")?.Trim();
         if (string.IsNullOrEmpty(raw)) return false;
         return bool.TryParse(raw, out var on) ? on : throw new StepException($"AI reply: Wait until it ends should be true or false, not \"{raw}\".");
+    }
+
+    /// <summary>
+    /// The message for the AI: the question, with the streamer's variables, the asking viewer's
+    /// Leaderboard stats and the top of each board, and recent chat, each when the step lets it see them
+    /// (all on unless turned off, so older recipes get them too). Also a few words for Activity saying
+    /// what it was shown, like " with 3 variables, your stats and 12 chat lines".
+    /// </summary>
+    (string Message, string Knows, bool Told) Context(Step step, RunContext ctx, string question)
+    {
+        var variables = On(step, "knowVars", true) && ctx.Runtime.Variables is { } store
+            ? AiContext.Variables(store.Globals, ctx.OptionalArg(step, "onlyVars"))
+            : Array.Empty<(string, string)>();
+
+        var lines = AiContext.DefaultChatLines;
+        if (ctx.OptionalArg(step, "chatMemory") is { Length: > 0 } raw)
+        {
+            if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out lines) || lines < 0 || lines > AiContext.MaxChatLines)
+                throw new StepException($"AI reply: Recent chat to remember is \"{raw}\". It needs to be a whole number from 0 to {AiContext.MaxChatLines}.");
+        }
+        var chat = AiContext.Chat(ctx.Chat.History, lines, ctx.Now, ctx.Vars.GetValueOrDefault("msgId")?.ToString(), ctx.Simulated);
+
+        var asker = ctx.Vars.GetValueOrDefault("user")?.ToString() ?? ctx.Vars.GetValueOrDefault("userName")?.ToString();
+        IReadOnlyList<string> viewer = Array.Empty<string>(), boards = Array.Empty<string>();
+        if (On(step, "knowStats", true) && history is not null)
+        {
+            var rows = ViewerBoard.Build(history, ctx.Points, watch, groups, history.Now);
+            var currencies = ctx.Points.Currencies.ToList();
+            viewer = AiContext.Viewer(Asker(rows, ctx, asker), rows, currencies);
+            boards = AiContext.Boards(rows, currencies);
+        }
+
+        var parts = new List<string>();
+        if (variables.Count > 0) parts.Add(variables.Count == 1 ? "1 variable" : $"{variables.Count} variables");
+        if (viewer.Count > 0) parts.Add(string.IsNullOrWhiteSpace(asker) ? "the viewer's stats" : asker + "'s stats");
+        if (boards.Count > 0) parts.Add("the leaderboards");
+        if (chat.Count > 0) parts.Add(chat.Count == 1 ? "1 chat line" : $"{chat.Count} chat lines");
+        var knows = parts.Count switch
+        {
+            0 => "",
+            1 => " with " + parts[0],
+            _ => " with " + string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[^1],
+        };
+        var facts = new AiContext.Facts(variables, viewer, boards, chat);
+        return (AiContext.Message(question, facts, asker), knows, facts.Any);
+    }
+
+    /// <summary>The asking viewer's Leaderboard row: by their id, else by their name on the same platform.</summary>
+    static BoardRow? Asker(IReadOnlyList<BoardRow> rows, RunContext ctx, string? asker)
+    {
+        if (ctx.Viewer is { } who && rows.FirstOrDefault(r => r.Key == who.Key) is { } byId) return byId;
+        var platform = ctx.Vars.GetValueOrDefault("platform")?.ToString();
+        var names = new[] { ctx.Vars.GetValueOrDefault("userName")?.ToString(), ctx.Vars.GetValueOrDefault("userLogin")?.ToString(), asker }
+            .Where(n => !string.IsNullOrWhiteSpace(n)).ToList();
+        if (names.Count == 0) return null;
+        return rows.FirstOrDefault(r => (string.IsNullOrEmpty(platform) || r.Key.Platform == platform)
+            && names.Any(n => string.Equals(r.Login, n, StringComparison.OrdinalIgnoreCase) || string.Equals(r.Name, n, StringComparison.OrdinalIgnoreCase)));
     }
 
     public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
@@ -53,19 +113,21 @@ sealed class AiReplyStep(AiReplies? replies, Voice.SpeechQueue? speech = null) :
         }
 
         var service = AiSteps.Service(replies, step, ctx, "AI reply");
+        var (message, knows, told) = Context(step, ctx, question);
+        if (told) personality += "\n\n" + AiContext.Weave;
         string answer;
         if (ctx.Simulated)
         {
             answer = $"(simulated AI reply to: {question})";
-            ctx.Activity.Info("ai", $"[simulated] AI reply: asked \"{question}\". No AI was called, so no tokens were spent.", ctx.RunId, simulated: true);
+            ctx.Activity.Info("ai", $"[simulated] AI reply: asked \"{question}\"{knows}. No AI was called, so no tokens were spent.", ctx.RunId, simulated: true);
         }
         else
         {
             AiAnswer result;
-            try { result = await replies.AskAsync(personality, question, longest, ct: ctx.CancellationToken, service: service).ConfigureAwait(false); }
+            try { result = await replies.AskAsync(personality, message, longest, ct: ctx.CancellationToken, service: service).ConfigureAwait(false); }
             catch (AiReplyException ex) { throw new StepException("AI reply: " + ex.Message); }
             answer = result.Text;
-            ctx.Activity.Info("ai", $"AI reply: asked \"{question}\", {result.Model} answered \"{answer}\" ({result.InputTokens} in, {result.OutputTokens} out{(result.Cut ? ", cut to fit" : "")}).", ctx.RunId);
+            ctx.Activity.Info("ai", $"AI reply: asked \"{question}\"{knows}, {result.Model} answered \"{answer}\" ({result.InputTokens} in, {result.OutputTokens} out{(result.Cut ? ", cut to fit" : "")}).", ctx.RunId);
         }
         ctx.Vars["aiReply"] = answer;
 

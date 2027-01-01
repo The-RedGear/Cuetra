@@ -25,7 +25,10 @@ public sealed record ArgSpec(string Name, string Label, ArgKind Kind, bool Requi
     public string? Unit { get; init; }
     /// <summary>Only shown in the editor while this switch is on, like Pin for under Pin it.</summary>
     public string? ShownWhen { get; init; }
-    /// <summary>Hidden in the editor while this switch is on, like Pin for while Until the stream ends is on.</summary>
+    /// <summary>
+    /// Hidden in the editor while this switch is on, like Pin for while Until the stream ends is on.
+    /// Several rules split by ; hide it when any of them holds. A setting that is itself hidden never holds.
+    /// </summary>
     public string? HiddenWhen { get; init; }
     /// <summary>A short choice shown as side-by-side buttons instead of a list.</summary>
     public bool Segmented { get; init; }
@@ -594,13 +597,17 @@ public static class Catalog
             new("optional", "Keep going if sending fails", ArgKind.Bool),
             new("channel", "Channel", ArgKind.Text, Help: "Leave empty for your own channel."),
         }),
-        new("ai.reply", "AI", "AI reply", "Asks Claude or ChatGPT to answer in your bot's personality and sends it to chat. Only runs when a recipe gets here, like on !ask. Read it aloud can wait until the answer has been said. Sets %aiReply%.", new ArgSpec[]
+        new("ai.reply", "AI", "AI reply", "Asks Claude or ChatGPT to answer in your bot's personality and sends it to chat. It knows your variables, the viewer's stats, the leaderboards and recent chat, and works them into its answer. Only runs when a recipe gets here, like on !ask. Read it aloud can wait until the answer has been said. Sets %aiReply%.", new ArgSpec[]
         {
             new("ask", "What to answer", ArgKind.Text, Help: "Empty: what the viewer typed after the command (%rawInput%).", Default: "%rawInput%"),
             new("service", "AI service", ArgKind.Choice, Help: "Claude, ChatGPT or OpenRouter. Default: the one picked on Connections > AI services.", Default: "Default", Choices: new[] { "Default", "Claude", "ChatGPT", "OpenRouter" }),
             new("personality", "Personality", ArgKind.Personality, Help: "A saved personality from Connections > AI services. Empty: your default. Takes a %variable% with its name."),
             new("extra", "Add for this step", ArgKind.LongText, Help: "Added to the personality for this step only, like Mention the raid count."),
             new("longest", "Longest reply", ArgKind.Number, Help: "Characters, 50 to 500. Empty: the personality's limit."),
+            new("knowVars", "Let it see your variables", ArgKind.Bool, Default: "true", Help: "The AI gets your global variables, like the song playing, so it can answer \"what song is this?\". Names with token, secret or password in them are never sent."),
+            new("onlyVars", "Only these variables", ArgKind.Text, Help: "Names, comma separated, like song, artist. Empty: all of them (the newest 80).") { ShownWhen = "knowVars" },
+            new("knowStats", "Let it see viewer stats", ArgKind.Bool, Default: "true", Help: "The AI gets what the Leaderboard knows about the viewer asking (points, watch time, how many times they redeemed each reward or used each command, their place on each board) and the top 5 of each board, so it can answer \"how many times have I redeemed Hydrate?\" or \"who has the most points?\"."),
+            new("chatMemory", "Recent chat to remember", ArgKind.Number, Default: "20", Help: "The last chat messages from the past 2 hours, so it knows what chat is talking about. 0: none.") { Min = 0, Max = Ai.AiContext.MaxChatLines, Step = 5, Unit = "messages" },
             new("send", "Send it to chat", ArgKind.Bool, Default: "true", Help: "Off: only sets %aiReply% for a later step."),
             new("bot", "Send as bot", ArgKind.Bool, Default: "true") { ShownWhen = "send" },
             new("reply", "Reply to the viewer", ArgKind.Bool) { ShownWhen = "send" },
