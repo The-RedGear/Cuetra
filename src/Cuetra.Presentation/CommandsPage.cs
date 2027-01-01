@@ -280,6 +280,16 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
         row.TriggerIndex < recipe.Triggers.Count && recipe.Triggers[row.TriggerIndex] is { Kind: TriggerKind.Command } t && string.Equals(t.Command, row.Command, StringComparison.Ordinal)
             ? t : throw new InvalidOperationException($"{recipe.Name} changed since the list was drawn. Try again.");
 
+    /// <summary>Edits one command from somewhere else, like a recipe that shares it.</summary>
+    internal void EditCommandOf(string recipeId, Trigger command)
+    {
+        Refresh();
+        var row = Items.FirstOrDefault(r => r.RecipeId == recipeId && (ReferenceEquals(r.Trigger, command)
+            || command.Options?.Id is { Length: > 0 } id && r.Trigger.Options?.Id == id || r.Trigger.Command == command.Command));
+        if (row is null) { Message = $"{command.Command} is not on the Commands page any more."; _s.Host.Activity.Error("ui", Message); return; }
+        EditCommand(row);
+    }
+
     internal void EditCommand(CommandRow row)
     {
         var dialog = Editor(row.Trigger, row.RecipeId, row, isNew: false);

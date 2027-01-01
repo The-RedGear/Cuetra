@@ -82,4 +82,44 @@ public class TriggerOfferTests
             Assert.Equal($"Copied {copied.Token}.", shell.Recipes.LastResult);
         }
     }
+
+    [Fact]
+    public async Task A_command_trigger_can_share_a_command_made_in_another_recipe()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            session.Host.Store.Save(new Recipe { Id = "sound", Name = "Hug sound", Steps = { new Step { Kind = "log", Args = { ["message"] = "hug sound" } } } });
+            session.Host.ReloadRecipes();
+            await PresentationTests.Until(() => shell.Recipes.Items.Any(r => r.Id == "sound"));
+            shell.Recipes.Selected = shell.Recipes.Items.Single(r => r.Id == "sound");
+
+            var editor = shell.Recipes.TriggerEditorFor(Catalog.Triggers.First(t => t.Kind == TriggerKind.Command));
+            Assert.True(editor.ShowsCommandPicker && editor.MakesCommand);
+            Assert.Equal("New command", editor.CommandChoices[0].Label);
+            var coins = editor.CommandChoices.Single(c => c.Label == "!coins");
+            editor.PickedCommand = coins;
+            Assert.True(editor.SharesCommand);
+            Assert.False(editor.HasViewer || editor.ShowsPlatform);     // its settings live with the command
+            Assert.Contains("!coins", editor.SharedWords);
+            Assert.Equal("Everyone", editor.SharedWho);
+            editor.Ok.Execute(null);
+            Assert.Null(editor.Error);
+            Assert.Equal(coins.Id, editor.Result!.UsesCommand);
+            Assert.Null(editor.Result.Command);
+
+            // The command's own recipe now has that id written down, so the link survives a restart.
+            var saved = session.Host.Store.LoadAll().Recipes.Single(r => r.Triggers.Any(t => t.Command == "!coins"));
+            Assert.Equal(coins.Id, saved.Triggers.First(t => t.Command == "!coins").Options!.Id);
+
+            // A new command gets its own id (it used to be "!" for every one) and a cooldown from this window.
+            var fresh = shell.Recipes.TriggerEditorFor(Catalog.Triggers.First(t => t.Kind == TriggerKind.Command));
+            fresh.Command = "!hug";
+            fresh.UserCooldown = "10";
+            fresh.Ok.Execute(null);
+            Assert.NotEqual("!", fresh.Result!.Options!.Id);
+            Assert.Equal(10, fresh.Result.Cooldown!.UserSeconds);
+            Assert.Equal("10 s each", fresh.CooldownSummary);
+        }
+    }
 }

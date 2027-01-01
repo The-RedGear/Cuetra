@@ -934,7 +934,45 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         Reset = reset,
         CopyText = text => { _ui.CopyText(text); LastResult = $"Copied {text}."; },
         ModBadge = info is { Via: "mod" } ? ModBadgeFor(info.Group) : null,
+        MadeCommands = trigger.Kind == TriggerKind.Command ? MadeCommands() : [],
+        EditCommandOf = c => { if (c.RecipeId is { } id && c.Command is { } t) OpenCommandEditor?.Invoke(id, t); },
+        KeepCommandId = KeepCommandId,
     };
+
+    /// <summary>Opens the Commands page's editor for one command. Set by the shell.</summary>
+    internal Action<string, Trigger>? OpenCommandEditor { get; set; }
+
+    /// <summary>Commands made in other recipes, to share in this one: by their words, with the recipe that made them.</summary>
+    IReadOnlyList<CommandChoice> MadeCommands() => _s.Host.Runtime.Recipes
+        .Where(r => r.Id != Selected?.Id)
+        .SelectMany(r => r.Triggers.Where(t => t.Kind == TriggerKind.Command && !t.SharesCommand && !string.IsNullOrWhiteSpace(t.Command))
+            .Select(t => new CommandChoice(t.Options?.Id is { Length: > 0 } id ? id : Guid.NewGuid().ToString("N"), t.Command!, r.Name, r.Id, t)))
+        .OrderBy(c => c.Label, StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>
+    /// Writes the shared command's id into its own recipe, so the link survives a restart (older commands
+    /// have none saved). Returns a problem to show, or null.
+    /// </summary>
+    string? KeepCommandId(CommandChoice c)
+    {
+        if (c.RecipeId is not { } recipeId || c.Command is not { } command || c.Id is not { } id) return "That command is not there any more.";
+        try
+        {
+            var recipe = _s.Host.Store.LoadAll().Recipes.FirstOrDefault(r => r.Id == recipeId)
+                ?? throw new InvalidOperationException($"its recipe {c.Detail} is not there any more.");
+            var t = recipe.Triggers.FirstOrDefault(x => x.Kind == TriggerKind.Command && string.Equals(x.Command, command.Command, StringComparison.Ordinal))
+                ?? throw new InvalidOperationException($"{c.Label} is no longer in {c.Detail}.");
+            t.Options ??= new CommandOptions();
+            t.Options.Id = id;
+            _s.Host.Store.Save(recipe);
+            return null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            _s.Host.Activity.Error("ui", $"Could not share {c.Label}: {ex.Message}");
+            return $"Could not share {c.Label}: {ex.Message}";
+        }
+    }
 
     DialogBadge? ModBadgeFor(string? modName)
     {
@@ -1899,6 +1937,16 @@ public sealed record EventChoice(string Type, string Label, string Where)
     public override string ToString() => Label;
 }
 
+/// <summary>
+/// A command made in another recipe, offered in a Command trigger so this recipe can share it. Id is the
+/// command's id (Options.Id); Command is null for New command, or for a shared command that was deleted.
+/// </summary>
+public sealed record CommandChoice(string? Id, string Label, string Detail, string? RecipeId, Trigger? Command)
+{
+    public bool IsNew => Id is null;
+    public bool HasDetail => Detail.Length > 0;
+}
+
 /// <summary>The trigger window's title bar: its Enabled switch.</summary>
 public sealed class TriggerHeader(TriggerEditorDialog dialog)
 {
@@ -1962,11 +2010,13 @@ public sealed class TriggerEditorDialog : DialogViewModel
     readonly TriggerInfo? _info;
     readonly bool _isNew;
     string _command, _aliases, _timer, _type, _source, _textContains;
-    public bool Deny { get; set; }
+    public bool Deny { get => _deny; set { if (Set(ref _deny, value)) Raise(nameof(ViewersSummary)); } }
     public bool PersistTotal { get; set; }
     public bool PersistUsers { get; set; }
-    public string UserList { get; set; } = "";
-    public string GroupList { get; set; } = "";
+    public string UserList { get => _userList; set { if (Set(ref _userList, value)) Raise(nameof(ViewersSummary)); } }
+    public string GroupList { get => _groupList; set { if (Set(ref _groupList, value)) Raise(nameof(ViewersSummary)); } }
+    bool _deny;
+    string _userList = "", _groupList = "";
     public Action<bool>? Reset { get; init; }
     public RelayCommand ResetTotal => new(() => ClearCounts(false), () => Reset != null);
     public RelayCommand ResetUsers => new(() => ClearCounts(true), () => Reset != null);
@@ -2009,6 +2059,12 @@ public sealed class TriggerEditorDialog : DialogViewModel
         _gif = trigger.Gif switch { "with" => GifChoices[1], "without" => GifChoices[2], _ => GifChoices[0] };
         _enabled = trigger.Enabled;
         _ignoreBots = trigger.IgnoreBots;
+        if (trigger.Cooldown is { } cd)
+        {
+            _globalCooldown = cd.GlobalSeconds > 0 ? cd.GlobalSeconds.ToString(CultureInfo.InvariantCulture) : "";
+            _userCooldown = cd.UserSeconds > 0 ? cd.UserSeconds.ToString(CultureInfo.InvariantCulture) : "";
+            _modsSkip = cd.ModsBypass;
+        }
         var roles = trigger.Roles ?? new();
         _mod = roles.Contains(Roles.Moderator, StringComparer.OrdinalIgnoreCase);
         _vip = roles.Contains(Roles.Vip, StringComparer.OrdinalIgnoreCase);
@@ -2159,14 +2215,101 @@ public sealed class TriggerEditorDialog : DialogViewModel
     bool FromChat => !IsTimer && !IsHotkey && !IsSubathon && !IsVoice && !IsWatcher && !IsGoal && !IsAudioLevel && !Cuetra.Core.Hosting.ShowWatch.IsType(Type.Trim()) && !IsWindow && _info is not { Via: "streamelements-astro" or "streamlabs-socket" };
 
     /// <summary>Who can set it off, and Ignore bots: only for triggers a viewer sets off (a command, a chat message, a sub, a redeem).</summary>
-    public bool HasViewer => FromChat
+    public bool HasViewer => FromChat && !SharesCommand
         && (IsCommand || _info is null || _info.Type == "*" || _info.Shared.Any(s => s.EndsWith("User", StringComparison.Ordinal)) || _type is "chat.message" or "chat.first");
 
     /// <summary>The Event list, only for a type typed by hand or imported. One picked from the Add menu already says what it is.</summary>
     public bool ShowsEventPicker => IsEvent && (_info is null || _info.Type == "*" && _type.Trim() != "*");
 
     /// <summary>The message filter, for chat messages and commands. Speech has its own beside the voice.</summary>
-    public bool HasMessageFilter => HasText && !IsSpeechMessage;
+    public bool HasMessageFilter => HasText && !IsSpeechMessage && !SharesCommand;
+
+    // ---- Command triggers: share a command made in another recipe, or make a new one here
+
+    static readonly CommandChoice NewCommandChoice = new(null, "New command", "", null, null);
+
+    /// <summary>Commands made in other recipes. Set by the Recipes page.</summary>
+    public IReadOnlyList<CommandChoice> MadeCommands { get; init; } = [];
+
+    /// <summary>Opens the Commands page's editor for a shared command. Set by the Recipes page.</summary>
+    public Action<CommandChoice>? EditCommandOf { get; init; }
+
+    /// <summary>Makes sure the shared command keeps its id on disk. Set by the Recipes page; a problem comes back as text.</summary>
+    public Func<CommandChoice, string?>? KeepCommandId { get; init; }
+
+    public IReadOnlyList<CommandChoice> CommandChoices => _commandChoices ??= MadeCommands
+        .Concat(_original.SharesCommand && !MadeCommands.Any(c => string.Equals(c.Id, _original.UsesCommand, StringComparison.OrdinalIgnoreCase))
+            ? [new CommandChoice(_original.UsesCommand, "A deleted command", "The command this shared is gone", null, null)] : [])
+        .Prepend(NewCommandChoice).ToList();
+    IReadOnlyList<CommandChoice>? _commandChoices;
+
+    /// <summary>The command picker shows when there is something to pick.</summary>
+    public bool ShowsCommandPicker => IsCommand && CommandChoices.Count > 1;
+
+    public CommandChoice PickedCommand
+    {
+        get => _pickedCommand ??= _original.SharesCommand
+            ? CommandChoices.First(c => string.Equals(c.Id, _original.UsesCommand, StringComparison.OrdinalIgnoreCase))
+            : NewCommandChoice;
+        set
+        {
+            if (value is null || ReferenceEquals(value, _pickedCommand)) return;
+            _pickedCommand = value;
+            Raise();
+            foreach (var n in new[] { nameof(SharesCommand), nameof(MakesCommand), nameof(SharedWords), nameof(SharedWho), nameof(SharedCooldown), nameof(SharedRuns),
+                nameof(HasViewer), nameof(ShowsPlatform), nameof(HasMessageFilter), nameof(HasOnlyWhen) }) Raise(n);
+        }
+    }
+    CommandChoice? _pickedCommand;
+
+    /// <summary>This recipe shares a command made elsewhere: its settings live with that command.</summary>
+    public bool SharesCommand => IsCommand && !PickedCommand.IsNew;
+    public bool MakesCommand => IsCommand && PickedCommand.IsNew;
+
+    Trigger? Shared => PickedCommand.Command;
+    public string SharedWords => Shared is { } c ? string.Join("   ", (c.Aliases ?? new()).Prepend(c.Command ?? "")) : "";
+    public string SharedWho => Shared is not { } c ? "" : WhoText(c);
+    public string SharedCooldown => Shared?.Cooldown is { } cd && (cd.GlobalSeconds > 0 || cd.UserSeconds > 0)
+        ? string.Join(", ", new[] { cd.GlobalSeconds > 0 ? $"{cd.GlobalSeconds} s for everyone" : null, cd.UserSeconds > 0 ? $"{cd.UserSeconds} s for each viewer" : null }.OfType<string>())
+        : "No cooldown";
+    public string SharedRuns => PickedCommand.Command is null ? PickedCommand.Detail : $"Made in {PickedCommand.Detail}. Both recipes run when someone uses it.";
+
+    static string WhoText(Trigger c)
+    {
+        var who = (c.Options?.Groups ?? new()).Concat((c.Roles ?? new()).Select(r => r switch { Roles.Moderator => "Moderators", Roles.Vip => "VIPs", Roles.Subscriber => "Subscribers", _ => r }))
+            .Concat((c.Options?.Users ?? new()).Select(u => "@" + u.TrimStart('@'))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (who.Count == 0) return c.Options?.Deny == true ? "Everyone" : "Everyone";
+        return (c.Options?.Deny == true ? "Everyone except " : "") + string.Join(", ", who);
+    }
+
+    public RelayCommand EditSharedCommand => new(() => { if (!PickedCommand.IsNew && PickedCommand.Command is not null) EditCommandOf?.Invoke(PickedCommand); },
+        () => EditCommandOf is not null && PickedCommand.Command is not null);
+
+    // ---- Cooldown for a new command
+
+    public string GlobalCooldown { get => _globalCooldown; set { if (Set(ref _globalCooldown, value)) Raise(nameof(CooldownSummary)); } }
+    public string UserCooldown { get => _userCooldown; set { if (Set(ref _userCooldown, value)) Raise(nameof(CooldownSummary)); } }
+    public bool ModsSkipCooldown { get => _modsSkip; set => Set(ref _modsSkip, value); }
+    string _globalCooldown = "", _userCooldown = "";
+    bool _modsSkip = true;
+    public string CooldownSummary => (GlobalCooldown.Trim(), UserCooldown.Trim()) switch
+    {
+        ("" or "0", "" or "0") => "None",
+        (var g, "" or "0") => $"{g} s",
+        ("" or "0", var u) => $"{u} s each",
+        var (g, u) => $"{g} s, {u} s each",
+    };
+    public string MatchingSummary => $"{ModeNames[(int)Mode]}, {LocationNames[(int)Location].ToLowerInvariant()}";
+
+    static bool Seconds(string text, string what, out int value, out string? error)
+    {
+        error = null;
+        value = 0;
+        if (text.Trim().Length == 0) return true;
+        if (int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value) && value is >= 0 and <= 86400) return true;
+        error = $"{what}: type a whole number of seconds, 0 to 86400 (a day).";
+        return false;
+    }
 
     /// <summary>The Only when section shows when it has anything in it.</summary>
     public bool HasOnlyWhen => ShowsPlatform || HasMessageFilter || HasGif;
@@ -2179,7 +2322,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     /// Platform shows only when more than one platform can send this trigger (Command, Chat message, Any event).
     /// A Twitch-only trigger keeps its platform without asking.
     /// </summary>
-    public bool ShowsPlatform => FromChat && (IsCommand || _info is null || string.IsNullOrEmpty(_info.Source) || _info.Source == "*");
+    public bool ShowsPlatform => FromChat && !SharesCommand && (IsCommand || _info is null || string.IsNullOrEmpty(_info.Source) || _info.Source == "*");
 
     /// <summary>The platforms by name, Any first. Picking one sets Source to its code.</summary>
     public IReadOnlyList<string> PlatformChoices => PlatformCodes.Select(PlatformName).Distinct().ToList();
@@ -2312,8 +2455,22 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Aliases { get => _aliases; set => Set(ref _aliases, value); }
     public CommandMode[] Modes => Enum.GetValues<CommandMode>();
     public CommandLocation[] Locations => Enum.GetValues<CommandLocation>();
-    public CommandMode Mode { get; set; }
-    public CommandLocation Location { get; set; }
+
+    /// <summary>The same names the Commands page uses: Words, Pattern (regex); At the start, The whole message, Anywhere.</summary>
+    public IReadOnlyList<string> ModeNames => CommandEditorDialog.ModeNames;
+    public IReadOnlyList<string> LocationNames => CommandEditorDialog.LocationNames;
+    public int ModeIndex { get => (int)Mode; set { Mode = (CommandMode)Math.Clamp(value, 0, 1); Raise(); } }
+    public int LocationIndex { get => (int)Location; set { Location = (CommandLocation)Math.Clamp(value, 0, 2); Raise(); } }
+    public string ViewersSummary => (Deny, UserList.Trim().Length + GroupList.Trim().Length > 0) switch
+    {
+        (_, false) => "Anyone",
+        (false, true) => "Only these",
+        (true, true) => "Everyone except these",
+    };
+    public CommandMode Mode { get => _mode; set { if (Set(ref _mode, value)) Raise(nameof(MatchingSummary)); } }
+    public CommandLocation Location { get => _location; set { if (Set(ref _location, value)) Raise(nameof(MatchingSummary)); } }
+    CommandMode _mode;
+    CommandLocation _location;
     public bool CaseSensitive { get; set; }
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
@@ -2338,8 +2495,20 @@ public sealed class TriggerEditorDialog : DialogViewModel
             Kind = _original.Kind, Enabled = Enabled, IgnoreBots = IgnoreBots,
             Name = _original.Name, Cooldown = _original.Cooldown, Group = _original.Group, Icon = _original.Icon, Color = _original.Color, Node = _original.Node,
         };
+        if (SharesCommand)
+        {
+            if (PickedCommand.Command is null) { Error = "The command this shared was deleted. Pick another one, or New command."; return false; }
+            if (KeepCommandId?.Invoke(PickedCommand) is { } problem) { Error = problem; return false; }
+            t.UsesCommand = PickedCommand.Id;
+            t.Cooldown = null;
+            Result = t;
+            return true;
+        }
         if (IsCommand)
         {
+            if (!Seconds(GlobalCooldown, "Cooldown for everyone", out var global, out var cdError) || !Seconds(UserCooldown, "Cooldown for each viewer", out var user, out cdError))
+            { Error = cdError; return false; }
+            t.Cooldown = global > 0 || user > 0 ? new Cooldown { GlobalSeconds = global, UserSeconds = user, ModsBypass = ModsSkipCooldown } : null;
             var cmd = Command.Trim();
             if (cmd.Length == 0 || cmd == "!") { Error = "Type the command, like !hello."; return false; }
             t.Mode = Mode;
@@ -2353,7 +2522,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
             const StringSplitOptions split = StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries;
             t.Options = new CommandOptions
             {
-                Id = _original.Options?.Id ?? _original.Command ?? Guid.NewGuid().ToString("N"),
+                // A new command gets an id of its own, so recipes can share it (it used to be "!" for every new one).
+                Id = _original.Options?.Id ?? (_isNew || _original.Command is null or "!" ? Guid.NewGuid().ToString("N") : _original.Command),
                 Deny = Deny, Users = UserList.Split(',', split).ToList(), Groups = GroupList.Split(',', split).ToList(),
                 PersistCounter = PersistTotal, PersistUserCounter = PersistUsers
             };

@@ -357,6 +357,17 @@ public sealed class Trigger
 
     /// <summary>For Command triggers: "!hello". Aliases also match.</summary>
     public string? Command { get; set; }
+
+    /// <summary>
+    /// For Command triggers that share a command made elsewhere: that command's id (its Options.Id).
+    /// The recipe runs whenever that command runs, with its cooldown, who can use it and counters.
+    /// Such a trigger has no command words of its own.
+    /// </summary>
+    public string? UsesCommand { get; set; }
+
+    /// <summary>True for a Command trigger that shares another recipe's command.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SharesCommand => Kind == TriggerKind.Command && !string.IsNullOrWhiteSpace(UsesCommand);
     public List<string>? Aliases { get; set; }
     public CommandOptions? Options { get; set; }
     public CommandMode Mode { get; set; } = CommandMode.Basic;

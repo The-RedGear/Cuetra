@@ -6252,6 +6252,19 @@
         <TextBlock Text="{Binding Message}" Style="{StaticResource RowText}" FontSize="13.5" TextWrapping="Wrap" />
     </DataTemplate>
 
+    <!-- Edit recipe: like Streamer.bot's Edit Action window. -->
+    <!-- An option row in Edit recipe: title and one line on the left, toggle on the right. -->
+    <Style x:Key="OptionTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style x:Key="OptionText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
     <!-- A section heading in a trigger or step window. -->
     <Style x:Key="FoldTitle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="13" />
@@ -6322,29 +6335,17 @@
                             <ColumnDefinition Width="Auto" SharedSizeGroup="Chip" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Button Style="{StaticResource VarChip}" Command="{Binding Copy}" HorizontalAlignment="Left" Margin="0,0,12,0"
+                        <Button Style="{StaticResource VarChip}" Command="{Binding Copy}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,0,12,0"
                                 ToolTip="Click to copy" AutomationProperties.Name="{Binding Token}">
                             <TextBlock Text="{Binding Token}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
                         </Button>
-                        <TextBlock Grid.Column="1" Text="{Binding Meaning}" Style="{StaticResource OptionText}" FontSize="12" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Meaning}" Style="{StaticResource OptionText}" FontSize="12" VerticalAlignment="Top" Margin="0,4,0,0" />
                     </Grid>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
     </DataTemplate>
 
-    <!-- Edit recipe: like Streamer.bot's Edit Action window. -->
-    <!-- An option row in Edit recipe: title and one line on the left, toggle on the right. -->
-    <Style x:Key="OptionTitle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-    </Style>
-    <Style x:Key="OptionText" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="11.5" />
-        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-        <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
 
     <!-- The color half of IconColorDialog: named colors, any color, and the hue picker. Power Up rewards
          use this without the icon grid, because Twitch gives a Custom Power-up a color and no icon. -->
@@ -7208,47 +7209,74 @@
     <DataTemplate DataType="{x:Type vm:TriggerEditorDialog}">
         <StackPanel>
             <StackPanel Visibility="{Binding IsCommand, Converter={StaticResource BoolToVisible}}">
-                <Grid Margin="0,0,0,10">
+                <!-- Share a command made in another recipe, or make a new one -->
+                <StackPanel Visibility="{Binding ShowsCommandPicker, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,16">
+                    <TextBlock Text="Command" Style="{StaticResource FoldTitle}" />
+                    <ComboBox ItemsSource="{Binding CommandChoices}" SelectedItem="{Binding PickedCommand}" MaxDropDownHeight="360" AutomationProperties.Name="Command">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="16,0,0,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
+
+                <!-- A shared command: its settings live with it, so this shows what they are -->
+                <Border Visibility="{Binding SharesCommand, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,20"
+                        Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Padding="16,12">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Command="{Binding EditSharedCommand}" Padding="12,4" MinHeight="30" VerticalAlignment="Center" AutomationProperties.Name="Edit command">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE70F;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" />
+                                    <TextBlock Text="Edit command" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Text="{Binding SharedWords}" FontFamily="{StaticResource MonoFont}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        </DockPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="6" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Who can use it" Style="{StaticResource Muted}" />
+                            <TextBlock Grid.Column="2" Text="{Binding SharedWho}" Style="{StaticResource RowText}" Margin="0" />
+                            <TextBlock Grid.Row="2" Text="Cooldown" Style="{StaticResource Muted}" />
+                            <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding SharedCooldown}" Style="{StaticResource RowText}" Margin="0" />
+                        </Grid>
+                        <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,10" />
+                        <DockPanel>
+                            <TextBlock Text="&#xE71B;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,2,8,0" VerticalAlignment="Top" Foreground="{DynamicResource MutedBrush}" />
+                            <TextBlock Text="{Binding SharedRuns}" Style="{StaticResource OptionText}" FontSize="12" />
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- A new command: its words -->
+                <Grid Visibility="{Binding MakesCommand, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,20">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="Command *" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                        <TextBox Text="{Binding Command, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" MinHeight="34" />
+                        <TextBlock Text="What viewers type" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                        <TextBox Text="{Binding Command, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" MinHeight="34" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="What viewers type" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="Also answers to" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                        <TextBox Text="{Binding Aliases, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" MinHeight="34" />
+                        <TextBox Text="{Binding Aliases, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" MinHeight="34" Tag="!hi !hey" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Also answers to" />
                     </StackPanel>
                 </Grid>
-                <WrapPanel Margin="0,8,0,4">
-                    <TextBlock Text="Mode" VerticalAlignment="Center" />
-                    <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode, Mode=TwoWay}" Width="100" Margin="6,0,12,0" />
-                    <TextBlock Text="Location" VerticalAlignment="Center" />
-                    <ComboBox ItemsSource="{Binding Locations}" SelectedItem="{Binding Location, Mode=TwoWay}" Width="120" Margin="6,0,12,0" />
-                    <CheckBox Content="Case Sensitive" IsChecked="{Binding CaseSensitive}" />
-                </WrapPanel>
-                <TextBlock Text="Separate Basic aliases with spaces. Enter one Regex alias per line." Style="{StaticResource Muted}" />
-                <CheckBox Content="Deny instead of Allow (empty lists apply to everyone except broadcaster)" IsChecked="{Binding Deny}" />
-                <TextBlock Text="User logins, separated by commas" />
-                <TextBox Text="{Binding UserList, UpdateSourceTrigger=PropertyChanged}" />
-                <TextBlock Text="Viewer groups, separated by commas" />
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <TextBox Text="{Binding GroupList, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Viewer groups" />
-                    <ComboBox Grid.Column="1" ItemsSource="{Binding ViewerGroups}" SelectedItem="{Binding AddGroup}" Width="170" Margin="8,0,0,0"
-                              ToolTip="Add one of your viewer groups" AutomationProperties.Name="Add a viewer group" />
-                </Grid>
-                <WrapPanel>
-                    <CheckBox Content="Persist %counter%" IsChecked="{Binding PersistTotal}" />
-                    <CheckBox Content="Persist %userCounter%" IsChecked="{Binding PersistUsers}" />
-                </WrapPanel>
-                <WrapPanel>
-                    <Button Content="Reset command counter now" Command="{Binding ResetTotal}" />
-                    <Button Content="Reset user counters now" Command="{Binding ResetUsers}" />
-                </WrapPanel>
             </StackPanel>
 
             <StackPanel Visibility="{Binding IsReward, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
@@ -7435,6 +7463,88 @@
                         </DockPanel>
                     </StackPanel>
                 </Border>
+            </StackPanel>
+
+            <!-- A new command's finer settings, folded -->
+            <StackPanel Visibility="{Binding MakesCommand, Converter={StaticResource BoolToVisible}}">
+                <ToggleButton x:Name="PeopleFold" Style="{StaticResource FoldButton}" Content="Viewers and groups" Tag="{Binding ViewersSummary}" AutomationProperties.Name="Viewers and groups" />
+                <StackPanel Margin="18,0,0,12" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsChecked, ElementName=PeopleFold}">
+                    <DockPanel Margin="0,0,0,12">
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding Deny}" VerticalAlignment="Center" AutomationProperties.Name="Everyone except these" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Everyone except these" Style="{StaticResource OptionTitle}" />
+                            <TextBlock Text="Off: only these viewers and groups can use it" Style="{StaticResource OptionText}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock Text="Viewers" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <TextBox Text="{Binding UserList, UpdateSourceTrigger=PropertyChanged}" Tag="alice, bob" MinHeight="34" Margin="0,0,0,12" AutomationProperties.Name="Viewers" />
+                    <TextBlock Text="Viewer groups" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBox Text="{Binding GroupList, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" AutomationProperties.Name="Viewer groups" />
+                        <ComboBox Grid.Column="2" ItemsSource="{Binding ViewerGroups}" SelectedItem="{Binding AddGroup}" Width="160"
+                                  ToolTip="Add one of your viewer groups" AutomationProperties.Name="Add a viewer group" />
+                    </Grid>
+                </StackPanel>
+
+                <ToggleButton x:Name="CooldownFold" Style="{StaticResource FoldButton}" Content="Cooldown and counting" Tag="{Binding CooldownSummary}" AutomationProperties.Name="Cooldown and counting" />
+                <StackPanel Margin="18,0,0,12" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsChecked, ElementName=CooldownFold}">
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="For everyone (seconds)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                            <TextBox Text="{Binding GlobalCooldown, UpdateSourceTrigger=PropertyChanged}" Tag="None" MinHeight="34" AutomationProperties.Name="Cooldown for everyone, in seconds" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="For each viewer (seconds)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                            <TextBox Text="{Binding UserCooldown, UpdateSourceTrigger=PropertyChanged}" Tag="None" MinHeight="34" AutomationProperties.Name="Cooldown for each viewer, in seconds" />
+                        </StackPanel>
+                    </Grid>
+                    <DockPanel Margin="0,0,0,10">
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding ModsSkipCooldown}" VerticalAlignment="Center" AutomationProperties.Name="Moderators skip the cooldown" />
+                        <TextBlock Text="Moderators skip the cooldown" Style="{StaticResource OptionTitle}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding PersistTotal}" VerticalAlignment="Center" AutomationProperties.Name="Keep the count after a restart" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Keep the count after a restart" Style="{StaticResource OptionTitle}" />
+                            <TextBlock Text="%counter%: how many times it was used" Style="{StaticResource OptionText}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding PersistUsers}" VerticalAlignment="Center" AutomationProperties.Name="Keep each viewer's count after a restart" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Keep each viewer's count after a restart" Style="{StaticResource OptionTitle}" />
+                            <TextBlock Text="%userCounter%: how many times this viewer used it" Style="{StaticResource OptionText}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Start the count over" Command="{Binding ResetTotal}" Padding="12,4" MinHeight="30" Margin="0,0,8,0" />
+                        <Button Content="Start viewer counts over" Command="{Binding ResetUsers}" Padding="12,4" MinHeight="30" />
+                    </StackPanel>
+                </StackPanel>
+
+                <ToggleButton x:Name="MatchFold" Style="{StaticResource FoldButton}" Content="Matching" Tag="{Binding MatchingSummary}" AutomationProperties.Name="Matching" />
+                <StackPanel Margin="18,0,0,12" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsChecked, ElementName=MatchFold}">
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="It looks for" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding ModeNames}" SelectedIndex="{Binding ModeIndex}" AutomationProperties.Name="It looks for" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Where in the message" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding LocationNames}" SelectedIndex="{Binding LocationIndex}" AutomationProperties.Name="Where in the message" />
+                        </StackPanel>
+                    </Grid>
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding CaseSensitive}" VerticalAlignment="Center" AutomationProperties.Name="Capitals must match" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Capitals must match" Style="{StaticResource OptionTitle}" />
+                            <TextBlock Text="Patterns take one per line in Also answers to" Style="{StaticResource OptionText}" />
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
             </StackPanel>
 
             <!-- What it gives your steps: folded, it is reference, not a setting -->

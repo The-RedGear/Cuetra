@@ -215,9 +215,15 @@ public sealed class RecipeRuntime : IAsyncDisposable
     {
         var snap = _snapshot;
         ev = AppEcho(ev);
+        var queued = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var recipe in snap.Recipes.Values)
         {
-            if (!recipe.Enabled) continue;
+            if (!recipe.Enabled || queued.Contains(recipe.Id))
+            {
+                // A turned-off recipe's command still runs the recipes that share it.
+                if (!recipe.Enabled) RunShared(snap, recipe, null, ev, queued);
+                continue;
+            }
             foreach (var trigger in recipe.Triggers)
             {
                 var result = TriggerMatcher.Match(trigger, ev, Chat.BotLogins);
@@ -261,10 +267,54 @@ public sealed class RecipeRuntime : IAsyncDisposable
                 try { RecipeMatched?.Invoke(recipe, trigger, ev); }
                 catch (Exception ex) { Activity.Error("recipe", $"{recipe.Name}: could not note this run in viewer history: {ex.Message}", simulated: ev.Simulated); }
                 Enqueue(recipe, ev, vars, ev.Simulated);
+                queued.Add(recipe.Id);
+                FireShared(snap, recipe, trigger, ev, vars, queued);
+                // Its other commands may be shared too, even though this recipe runs once.
+                RunShared(snap, recipe, trigger, ev, queued);
                 break; // one run per recipe per event, even if several triggers match
             }
         }
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// The shared commands of a recipe that is off, or whose run came from another trigger: each one that
+    /// matches and passes its own checks (who can use it, its cooldown) runs the recipes that share it.
+    /// </summary>
+    void RunShared(Snapshot snap, Recipe recipe, Trigger? done, ShowEvent ev, HashSet<string> queued)
+    {
+        if (snap.Shared.Count == 0) return;
+        foreach (var trigger in recipe.Triggers)
+        {
+            if (ReferenceEquals(trigger, done) || trigger.Kind != TriggerKind.Command || trigger.SharesCommand
+                || trigger.Options?.Id is not { Length: > 0 } id || !snap.Shared.ContainsKey(id)) continue;
+            var result = TriggerMatcher.Match(trigger, ev, Chat.BotLogins);
+            if (result.Verdict != TriggerMatcher.Verdict.Match) continue;
+            if (trigger.Options?.Allows(ev.Actor, Groups) == false) continue;
+            if (!PassCooldowns(recipe, trigger, ev, out var wait, withRecipe: false)) { TellCooldown(recipe, trigger, ev, wait); continue; }
+            var vars = TriggerMatcher.BuildVars(ev, trigger, result.Hit);
+            try { Count(recipe.Id, trigger, ev, vars, ev.Simulated && (ev.Practice || !SimulationsAffectStats)); }
+            catch (Exception ex) { Activity.Error("recipe", $"{recipe.Name}: cannot update command counters: {ex.Message}", simulated: ev.Simulated); continue; }
+            FireShared(snap, recipe, trigger, ev, vars, queued);
+        }
+    }
+
+    /// <summary>Runs every recipe that shares this command, with the command's variables. Each runs once per event.</summary>
+    void FireShared(Snapshot snap, Recipe owner, Trigger command, ShowEvent ev, Dictionary<string, object?> vars, HashSet<string> queued)
+    {
+        if (command.Kind != TriggerKind.Command || command.Options?.Id is not { Length: > 0 } id || !snap.Shared.TryGetValue(id, out var sharing)) return;
+        foreach (var (recipe, link) in sharing)
+        {
+            if (!recipe.Enabled || !link.Enabled || recipe.Id == owner.Id || !queued.Add(recipe.Id)) continue;
+            if (!PassCooldowns(recipe, link, ev, out var wait))
+            {
+                if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {ev.Actor?.Login ?? ev.Source}, on cooldown for {wait.TotalSeconds:0}s more.", data: SkipData(recipe, ev), simulated: ev.Simulated);
+                continue;
+            }
+            try { RecipeMatched?.Invoke(recipe, link, ev); }
+            catch (Exception ex) { Activity.Error("recipe", $"{recipe.Name}: could not note this run in viewer history: {ex.Message}", simulated: ev.Simulated); }
+            Enqueue(recipe, ev, new Dictionary<string, object?>(vars, StringComparer.OrdinalIgnoreCase), ev.Simulated);
+        }
     }
 
     /// <summary>A trigger matched and the recipe is about to be queued for this event. Viewer history listens.</summary>
@@ -385,7 +435,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
     /// Checks the recipe's cooldown and, for a command, the command's own, then stamps both only when
     /// both pass, so a command on cooldown never uses up its recipe's cooldown (or the other way round).
     /// </summary>
-    bool PassCooldowns(Recipe recipe, Trigger trigger, ShowEvent ev, out TimeSpan wait)
+    bool PassCooldowns(Recipe recipe, Trigger trigger, ShowEvent ev, out TimeSpan wait, bool withRecipe = true)
     {
         wait = TimeSpan.Zero;
         var checks = new List<(string Key, Cooldown Cd)>(2);
@@ -395,8 +445,8 @@ public sealed class RecipeRuntime : IAsyncDisposable
             if (cd.ModsBypass && ev.Actor is { } a && (a.HasRole(Roles.Moderator) || a.HasRole(Roles.Broadcaster))) return;
             checks.Add((key, cd));
         }
-        Add(recipe.Id, recipe.Cooldown);
-        if (trigger.Kind == TriggerKind.Command) Add(CommandCooldownKey(recipe.Id, trigger), trigger.Cooldown);
+        if (withRecipe) Add(recipe.Id, recipe.Cooldown);
+        if (trigger.Kind == TriggerKind.Command && !trigger.SharesCommand) Add(CommandCooldownKey(recipe.Id, trigger), trigger.Cooldown);
         if (checks.Count == 0) return true;
 
         var now = _time.GetUtcNow();
@@ -963,7 +1013,25 @@ public sealed class RecipeRuntime : IAsyncDisposable
         _shutdown.Dispose();
     }
 
-    sealed record Snapshot(IReadOnlyDictionary<string, Recipe> Recipes, IReadOnlyDictionary<string, QueueDefinition> Queues);
+    sealed record Snapshot(IReadOnlyDictionary<string, Recipe> Recipes, IReadOnlyDictionary<string, QueueDefinition> Queues)
+    {
+        /// <summary>Recipes that share a command, by the command's id.</summary>
+        public IReadOnlyDictionary<string, List<(Recipe Recipe, Trigger Trigger)>> Shared { get; } = Recipes.Values
+            .SelectMany(r => r.Triggers.Where(t => t.SharesCommand).Select(t => (Recipe: r, Trigger: t)))
+            .GroupBy(x => x.Trigger.UsesCommand!.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The recipes that share this command, other than its own.</summary>
+    public IReadOnlyList<(Recipe Recipe, Trigger Trigger)> SharedBy(Trigger command) =>
+        command.Kind == TriggerKind.Command && command.Options?.Id is { Length: > 0 } id && _snapshot.Shared.TryGetValue(id, out var list) ? list : [];
+
+    /// <summary>The command a sharing trigger uses, with its recipe. Null when it was deleted.</summary>
+    public (Recipe Recipe, Trigger Trigger)? SharedCommand(Trigger link) =>
+        link.SharesCommand ? _snapshot.Recipes.Values.SelectMany(r => r.Triggers.Select(t => (Recipe: r, Trigger: t)))
+            .Cast<(Recipe Recipe, Trigger Trigger)?>()
+            .FirstOrDefault(x => x!.Value.Trigger.Kind == TriggerKind.Command && !x.Value.Trigger.SharesCommand
+                && string.Equals(x.Value.Trigger.Options?.Id, link.UsesCommand!.Trim(), StringComparison.OrdinalIgnoreCase)) : null;
 
     /// <summary>The state each recipe with states is in. ShowHost points it at a file so it lasts after a restart.</summary>
     public RecipeStateBook StateBook { get; set; } = new();

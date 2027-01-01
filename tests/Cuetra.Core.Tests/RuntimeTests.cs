@@ -170,6 +170,41 @@ public class RuntimeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_shared_command_runs_every_recipe_that_shares_it_with_one_set_of_rules()
+    {
+        var hug = Make.Command("hug", "!hug", Make.Step("chat.send", ("text", "hug %rawInput% %counter%")));
+        hug.Triggers[0].Options = new CommandOptions { Id = "cmd-hug" };
+        hug.Triggers[0].Roles = new() { Roles.Subscriber };
+        hug.Triggers[0].Cooldown = new Cooldown { GlobalSeconds = 30 };
+        var sound = new Recipe
+        {
+            Id = "sound", Name = "Hug sound",
+            Triggers = { new Trigger { Kind = TriggerKind.Command, UsesCommand = "cmd-hug" } },
+            Steps = { Make.Step("chat.send", ("text", "sound %rawInput% %counter%")) },
+        };
+        _runtime.Load(new[] { hug, sound });
+        Assert.Equal("sound", Assert.Single(_runtime.SharedBy(hug.Triggers[0])).Recipe.Id);
+        Assert.Equal("hug", _runtime.SharedCommand(sound.Triggers[0])!.Value.Recipe.Id);
+
+        await Chat("bob", "!hug alice");                       // not a subscriber: neither runs
+        Assert.Empty(_twitch.Sent);
+        await Chat("sue", "!hug alice", Roles.Subscriber);     // both run, with the command's variables and count
+        Assert.Equal(new[] { "hug alice 1", "sound alice 1" }, _twitch.Sent.Select(s => s.Text).Order());
+        await Chat("sue", "!hug again", Roles.Subscriber);     // the command's cooldown holds both
+        Assert.Equal(2, _twitch.Sent.Count);
+
+        // Turning off the recipe that made the command keeps the command working for the others.
+        hug.Enabled = false;
+        _time.Advance(TimeSpan.FromSeconds(31));
+        await Chat("sue", "!hug you", Roles.Subscriber);
+        Assert.Equal("sound you 2", _twitch.Sent.Last().Text);
+        Assert.Equal(3, _twitch.Sent.Count);
+
+        // A sharing trigger needs no words of its own to save.
+        Assert.Empty(new RecipeStore(_data.Paths.Recipes, StepRegistry.CreateDefault(), _log).Validate(sound));
+    }
+
+    [Fact]
     public async Task A_command_can_listen_on_several_platforms()
     {
         _runtime.Load(new[] { Make.Command("p", "!p", Make.Step("log", ("message", "ran on %eventSource%"))) });

@@ -196,6 +196,7 @@ Timers, Commands and Queues use the same list: category bars and folders that fo
 | `mode` | `basic` (default): one literal word. `regex`: a .NET pattern per entry, up to 512 characters each. In the editor, separate Basic aliases with spaces or commas and Regex aliases with new lines. Invalid patterns block saving. Empty matches and timeouts (50 ms per match attempt) do not fire. |
 | `location` | `start` (default): first whole word for Basic, anchored prefix for Regex. `exact`: entire trimmed message. `anywhere`: substring anywhere in the trimmed message. |
 | `caseSensitive` | `false` by default. Set `true` to distinguish `!Hi` from `!hi`. |
+| `usesCommand` | Shares a command made in another recipe: that command's `options.id`. The recipe runs whenever that command runs, with its words, cooldown, who can use it and counters. Leave out `command` when this is set. It still works while the recipe that made the command is turned off. |
 | `source` | Platform, for example `twitch`, or several separated by commas, like `twitch,kick`. Empty or `*` means any |
 | `name` | Command triggers, display only: a name for the Commands page, like `Spam bot catcher` |
 | `cooldown` | Command triggers: `globalSeconds`, `userSeconds` and `modsBypass` (default true) for this command alone, on top of the recipe's cooldown. Kept apart per command. A run needs both to be ready, and a skip uses up neither |

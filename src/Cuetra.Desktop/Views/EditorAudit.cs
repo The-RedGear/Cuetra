@@ -26,11 +26,13 @@ static class EditorAudit
     {
         Directory.CreateDirectory(folder);
         shell.IsDark = !light;
+        // Pictures of where things end up, not of a slide halfway through.
+        Motion.Reduce = true;
         var seen = new List<Seen>();
         var pictures = new Dictionary<string, string>();
         var n = 0;
 
-        async Task Look(DialogViewModel dlg, string kind, string title, string category)
+        async Task Look(DialogViewModel dlg, string kind, string title, string category, bool unfold = false)
         {
             n++;
             var w = new DialogWindow(dlg) { WindowStartupLocation = WindowStartupLocation.CenterScreen, ShowActivated = false };
@@ -38,6 +40,23 @@ static class EditorAudit
             {
                 w.Show();
                 await Settle();
+                if (unfold)
+                {
+                    // Every folded section open, to check what is inside them too.
+                    var fold = w.TryFindResource("FoldButton");
+                    var folds = Walk(w).OfType<System.Windows.Controls.Primitives.ToggleButton>().Where(t => t.Style == fold && t.IsVisible).ToList();
+                    foreach (var t in folds) t.IsChecked = true;
+                    w.UpdateLayout();
+                    await Settle();
+                    await Task.Delay(400);
+                    await Settle();
+                    var shown = folds.Select(t => t.Parent is Panel p && p.Children.IndexOf(t) + 1 < p.Children.Count && p.Children[p.Children.IndexOf(t) + 1] is FrameworkElement next
+                        ? $"{next.GetType().Name} vis={next.Visibility} h={next.ActualHeight:0} shown={Reveal.GetShown(next)}" : "?");
+                    File.AppendAllText(Path.Combine(folder, "progress.txt"), $"opened {folds.Count} folds in {title}: {string.Join("; ", shown)}\n");
+                    await Settle();
+                    await Task.Delay(400);
+                    await Settle();
+                }
                 var (findings, layout) = Check(w, dlg.Title);
                 seen.Add(new Seen(kind, title, category, findings, layout));
                 File.AppendAllText(Path.Combine(folder, "progress.txt"), $"{kind}\t{title}\t{category}\t{string.Join(" | ", findings)}\n");
@@ -63,6 +82,18 @@ static class EditorAudit
         // Only the triggers people can pick: the ones that do not work live yet are hidden.
         foreach (var info in Catalog.AllTriggers.Where(t => t.Live && Wanted(t.Title, t.Path)))
             await Look(shell.Recipes.TriggerEditorFor(info), "trigger", info.Title, info.Group is null ? info.Category : $"{info.Category} > {info.Group}");
+        // With a filter: the same editors with their folds open, and a Command trigger sharing a command.
+        if (words.Length > 0)
+        {
+            foreach (var info in Catalog.AllTriggers.Where(t => t.Live && Wanted(t.Title, t.Path)))
+                await Look(shell.Recipes.TriggerEditorFor(info), "trigger", info.Title + " (open)", info.Path, unfold: true);
+            if (Catalog.Triggers.First(t => t.Kind == TriggerKind.Command) is var command && Wanted(command.Title, command.Path)
+                && shell.Recipes.TriggerEditorFor(command) is { CommandChoices.Count: > 1 } sharing)
+            {
+                sharing.PickedCommand = sharing.CommandChoices[1];
+                await Look(sharing, "trigger", "Command (shared)", command.Path);
+            }
+        }
         foreach (var info in Catalog.Steps.Where(s => Wanted(s.Title, s.Path)))
             await Look(shell.Recipes.EditorFor(new Step { Kind = info.Kind }), "step", info.Title, info.Group is null ? info.Category : $"{info.Category} > {info.Group}");
 

@@ -555,7 +555,9 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         var groupsNode = new NavNode("Viewer Groups", Glyphs.Group, new ViewerGroupsViewModel(session, ui));
         TwitchNode = twitchNode;
 
-        var commandsNode = new NavNode("Commands", Glyphs.Command, new CommandsViewModel(session, ui, this, recipesNode));
+        var commandsPage = new CommandsViewModel(session, ui, this, recipesNode);
+        var commandsNode = new NavNode("Commands", Glyphs.Command, commandsPage);
+        Recipes.OpenCommandEditor = commandsPage.EditCommandOf;
         var obsNode = new NavNode("OBS Studio", Glyphs.Camera, session.Obs) { Mark = "obs studio" };
         var meldNode = new NavNode("Meld Studio", Glyphs.Monitor, session.Meld);
         var aiServicesNode = new NavNode("AI services", Glyphs.Ai, session.AiServices);
