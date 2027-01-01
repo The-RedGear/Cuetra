@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.46
 
-Not released yet.
+Released 31 December 2026.
 
 - The trigger window is now a rule builder: it shows only the rules you added, one line each, and a sentence at the top reads the trigger back. Add a rule lists the rest, and the two or three rules people use most on that trigger sit under it.
 - New trigger rules: a range for bits, raid viewers, sub months, tips and other amounts (at least, at most or between), sub tier (Tier 1, 2, 3 or Prime), first time only (this stream or ever), a chance, every Nth time, hours, days, only or never viewers in your groups, and only while you are live.
