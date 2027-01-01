@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.49
 
-Not released yet.
+Released 31 December 2026.
 
 - AI reply has Wait for its whole queue, under Wait until it ends, like Speak text. The recipe carries on only after the last answer from that step has been read, including answers from viewers who asked while it was talking. On a one at a time queue the next answer lines up right away instead of waiting its turn, so a puppet on screen stays up until chat has had all its answers.
 - Fixed: replies from AI reply and Send message never reached chat when they answered a message you typed in Cuetra. Twitch said "Message cannot be replied to." because it never saw that message's id. Those now go out as a plain message, and Activity says why. When Twitch refuses any other reply, Cuetra sends the same words again as a plain message so chat still gets them.
