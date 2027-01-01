@@ -181,4 +181,21 @@ public class TriggerOfferTests
             Assert.Equal("command", Assert.Single(picked).Id);
         }
     }
+
+    [Fact]
+    public async Task Send_message_keeps_its_switches_in_one_card_with_Pin_for_below_it()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var rows = shell.Recipes.EditorFor(new Step { Kind = "chat.send" }).Rows;
+            var card = Assert.Single(rows.OfType<FieldChipRow>());
+            Assert.Equal(new[] { "bot", "fallback", "pin", "pinUntilEnd", "reply", "optional" }, card.Fields.Select(f => f.Spec.Name));
+            var after = rows[rows.ToList().IndexOf(card) + 1];
+            Assert.Contains(((FieldRow)after).Fields, f => f.Spec.Name == "pinFor");
+            Assert.False(((FieldRow)after).IsShown);   // only while Pin it is on
+            card.Fields.Single(f => f.Spec.Name == "pin").BoolValue = true;
+            Assert.True(((FieldRow)after).IsShown);
+        }
+    }
 }

@@ -13,6 +13,7 @@ public static class StepLayout
 {
     public static IReadOnlyList<object> Rows(IReadOnlyList<ArgField> fields)
     {
+        fields = SwitchesTogether(fields);
         var rows = new List<object>();
         var looks = fields.Where(f => KindOf(f) == Shape.Look).ToList();
         if (looks.Count > 0) rows.Add(new FieldLookRow(looks));
@@ -45,6 +46,34 @@ public static class StepLayout
             i++;
         }
         return rows;
+    }
+
+    /// <summary>
+    /// A setting that only shows under a switch, like Pin for under Pin it, moves to just after the run of
+    /// switches it sits in, so the switches stay in one card and it appears right below them.
+    /// </summary>
+    internal static IReadOnlyList<ArgField> SwitchesTogether(IReadOnlyList<ArgField> fields)
+    {
+        var result = new List<ArgField>();
+        var i = 0;
+        while (i < fields.Count)
+        {
+            if (KindOf(fields[i]) != Shape.Switch) { result.Add(fields[i++]); continue; }
+            var run = new List<ArgField> { fields[i] };
+            var later = new List<ArgField>();
+            var j = i + 1;
+            for (; j < fields.Count && fields[j].Spec.Section is null; j++)
+            {
+                var next = fields[j];
+                if (KindOf(next) == Shape.Switch) run.Add(next);
+                else if (next.Spec.ShownWhen?.Split('=')[0] is { } on && run.Any(r => r.Spec.Name == on) && KindOf(next) != Shape.Look) later.Add(next);
+                else break;
+            }
+            result.AddRange(run);
+            result.AddRange(later);
+            i = j;
+        }
+        return result;
     }
 
     /// <summary>

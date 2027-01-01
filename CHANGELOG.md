@@ -21,6 +21,7 @@ Not released yet.
 - Fixed: every command made from a recipe's Add trigger got the same inside id.
 - Step windows show where the step comes from under its name, with its logo or icon.
 - On and off settings in step windows are rows with the switch on the right. {x} appears when you point at a row.
+- Send message keeps all its switches in one card. Pin for shows just below it while Pin it is on.
 - Step windows list what they give the next steps in a folded section at the bottom. Click one to copy it.
 - Favorites in the Add step and Add trigger menus: Ctrl+click any step or trigger to keep it at the top. Ctrl+click it again to take it off.
 - The Add step menu starts with Building blocks: Group, If, Delay, Set variable, Run another recipe and Send message. The Add trigger menu starts with the most used triggers.
