@@ -544,8 +544,9 @@ public class ModTests
         int Failures() => host.Activity.Snapshot().Count(e => e.Level == ActivityLevel.Warning && e.Message.Contains("Ticker: its regular check (every 1 s) failed: the player is not open."));
         await Until(() => Failures() == 1, 40);
         var file = Path.Combine(d.Paths.ModData, "ticker", "ticks.json");
-        var seen = int.Parse(File.ReadAllText(file));
-        await Until(() => int.Parse(File.ReadAllText(file)) >= seen + 2, 40);
+        var seen = 0;
+        await Until(() => (seen = Ticks(file)) >= 0, 40);
+        await Until(() => Ticks(file) >= seen + 2, 40);
         // It kept ticking, failing each time, and said so only once. The mod is still on.
         Assert.Equal(1, Failures());
         Assert.Equal(ModState.On, host.Mods.Find("ticker")!.State);
@@ -654,6 +655,13 @@ public class ModTests
         var steps = Fresh(Recipes.Scripting.CSharpWorker.CacheFolder, since).ToList();
         Assert.NotEmpty(steps);
         Assert.All(steps, f => Assert.StartsWith(build + "-", f));
+    }
+
+    /// <summary>The ticker's count, or -1 while the mod is in the middle of writing the file.</summary>
+    static int Ticks(string file)
+    {
+        try { return int.TryParse(File.ReadAllText(file), out var n) ? n : -1; }
+        catch (IOException) { return -1; }
     }
 
     internal static async Task Until(Func<bool> done, int seconds = 15)
