@@ -224,6 +224,17 @@ static class UiAudit
                 SaveWhole(rules, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
                 rules.Close();
             }
+            // A role group's settings and one of yours: a role group keeps its name.
+            foreach (var group in new[] { "Moderators" }.Concat(session.Host.Groups.Custom.Take(1).Select(g => g.Name)))
+            {
+                var name = $"Group settings for {group}";
+                var settings = new DialogWindow(new GroupSettingsDialog(session, ui, group)) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                settings.Show();
+                await Settle();
+                foreach (var f in Check(settings, name).Distinct()) { report.AppendLine($"[{f.Kind}] {theme} {name}: {f.Where}\n    {f.Detail}"); total++; }
+                SaveWhole(settings, Path.Combine(folder, $"{theme} {Safe(name)}.png"));
+                settings.Close();
+            }
             // A long step, the way the owner saw it: its description and hints wait behind ? icons.
             {
                 const string name = "Edit step Speak text";

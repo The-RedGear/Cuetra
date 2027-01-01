@@ -266,13 +266,21 @@ public sealed partial class ChatLook
     public IReadOnlyList<ChatBadge> BadgesFor(ChatMessage m)
     {
         if (!Settings.Badges) return Array.Empty<ChatBadge>();
-        var list = m.Badges ?? FromRoles(m.Author.Roles);
+        return Pictured(m.Platform, m.Badges ?? FromRoles(m.Author.Roles));
+    }
+
+    /// <summary>
+    /// Pictures and titles for badges that are not on a chat line, like a viewer's roles on the Leaderboard:
+    /// the channel's own art first, then the platform's. Shown whatever the chat's Badges setting says.
+    /// </summary>
+    public IReadOnlyList<ChatBadge> Pictured(string platform, IEnumerable<ChatBadge> list)
+    {
         lock (_gate)
             return list.Select(b =>
             {
-                var key = $"{m.Platform}/{b.Set}/{b.Version}";
+                var key = $"{platform}/{b.Set}/{b.Version}";
                 var url = b.ImageUrl ?? (_badgeImages.TryGetValue(key, out var u) ? u : null)
-                    ?? Nearest(m.Platform, b.Set, b.Version) ?? TwitchDefault(m.Platform, b.Set);
+                    ?? Nearest(platform, b.Set, b.Version) ?? TwitchDefault(platform, b.Set);
                 var title = b.Title ?? (_badgeTitles.TryGetValue(key, out var t) ? t : null);
                 return b with { ImageUrl = url, Title = title ?? Pretty(b.Set) };
             }).ToList();

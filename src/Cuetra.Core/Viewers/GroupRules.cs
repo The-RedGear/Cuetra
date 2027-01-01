@@ -223,11 +223,11 @@ public sealed class GroupRules : IDisposable
     public RulePreview Preview(string group, IReadOnlyList<GroupRule> rules, IReadOnlyList<ViewerFacts> everyone)
     {
         var (tests, problem) = Read(rules, Stats());
-        if (tests is null || _groups.Find(group) is not { IsAutomatic: false } g) return new(Array.Empty<RulePreviewRow>(), problem ?? $"{group} is not one of your groups any more.");
+        if (tests is null || _groups.Find(group) is not { IsEveryone: false } g) return new(Array.Empty<RulePreviewRow>(), problem ?? $"{group} is not one of your groups any more.");
         var now = _time.GetUtcNow();
         var stats = tests.Select(t => t.Stat).Distinct().ToList();
         var facts = new Dictionary<GroupMember, ViewerFacts>(ReferenceEqualityComparer.Instance);
-        foreach (var v in everyone) if (Matches(v, tests, now)) facts[v.Who] = v;
+        foreach (var v in everyone) if (g.Allows(v.Who.Platform) && Matches(v, tests, now)) facts[v.Who] = v;
         var plan = ViewerGroups.Plan(g, facts.Keys.ToList());
         // Someone leaving does not match, so their numbers are looked up apart, to show why.
         var known = plan.Leaves.Count == 0 ? null : new MemberLookup<ViewerFacts>(everyone.Select(v => (v.Who, v)));
@@ -270,7 +270,7 @@ public sealed class GroupRules : IDisposable
 
     void Check(Actor? only)
     {
-        var withRules = _groups.Custom.Where(g => g.HasRules).ToList();
+        var withRules = _groups.Editable.Where(g => g.HasRules).ToList();
         if (withRules.Count == 0) return;
         IReadOnlyList<RuleChange> changes;
         lock (_gate)
@@ -285,7 +285,7 @@ public sealed class GroupRules : IDisposable
                 var (tests, problem) = Read(rules, stats);
                 if (tests is null) { Tell(g.Name, problem!); continue; }
                 if (_problems.Remove(g.Name)) _activity.Info("groups", $"The rules of {g.Name} work again.");
-                results.Add(new RuleResult(rules, everyone.Where(v => Matches(v, tests, now)).Select(v => v.Who).ToList(), only is null ? null : everyone[0].Who));
+                results.Add(new RuleResult(rules, everyone.Where(v => g.Allows(v.Who.Platform) && Matches(v, tests, now)).Select(v => v.Who).ToList(), only is null ? null : everyone[0].Who));
             }
             changes = _groups.ApplyRules(results);
         }

@@ -150,7 +150,7 @@ The docs' sidebar badges give higher sub-action counts (622 in all) than the tit
 | User | Get User Info for Target | `twitch.user-info` |
 | User Groups | Add User To Group | `group.add` (the viewer who ran the recipe or any name; can create the group; tests in `GroupStepsTests`) |
 | | Remove User From Group | `group.remove` |
-| | User In Group | `group.if`, an If / else, role groups included for the run's own viewer |
+| | User In Group | `group.if`, an If / else, for any group; a named viewer counts by the platform's lists and hand adds, the run's own viewer by their badge too |
 | Rewards | Set Cost | `rewards.change` with Twitch price (or points price for Cuetra points). Tests in `RewardTests` and `TwitchRewardsTests` |
 | | Set Enabled, Set Paused | `rewards.change` with turn on, turn off, pause or resume |
 | | Update Redemption Status | `rewards.done` and `rewards.refund`, also the Done and Refund buttons on Rewards |

@@ -35,15 +35,19 @@ public sealed record Choice(string Title, string Value)
 /// <summary>One viewer line on the Leaderboard.</summary>
 public sealed class LeaderRow
 {
-    public LeaderRow(int rank, BoardRow row, string? currency, DateTimeOffset now)
+    public LeaderRow(int rank, BoardRow row, string? currency, DateTimeOffset now, IReadOnlyList<BadgeView>? badges = null)
     {
         Rank = rank;
+        Badges = badges ?? Array.Empty<BadgeView>();
         Board = row;
         Balance = currency is null ? 0 : row.Balances.GetValueOrDefault(currency);
         Seen = row.Present ? "In chat now" : Format.Ago(row.LastSeen, now);
     }
 
     public BoardRow Board { get; }
+    /// <summary>Broadcaster, Moderator, VIP, Subscriber: shown after the name.</summary>
+    public IReadOnlyList<BadgeView> Badges { get; }
+    public bool HasBadges => Badges.Count > 0;
     public int Rank { get; }
     public string Name => Board.Name;
     public string Login => Board.Login;
@@ -268,7 +272,7 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
         _shown = shown;
         Items.Clear();
         var rank = 0;
-        foreach (var r in shown) Items.Add(new LeaderRow(++rank, r, _currency, now));
+        foreach (var r in shown) Items.Add(new LeaderRow(++rank, r, _currency, now, ViewerBadges.For(_s.Host, r.Key, r.Login, r.Stats)));
         var here = rows.Count(r => r.Present);
         var periodTitle = PeriodChoices.FirstOrDefault(c => c.Value == _period)?.Title.ToLowerInvariant();
         Summary = (shown.Count == rows.Count ? (rows.Count == 1 ? "1 viewer" : $"{rows.Count:N0} viewers") : $"{shown.Count:N0} of {rows.Count:N0} viewers")
@@ -493,6 +497,9 @@ public sealed class ViewerProfilePage : PageViewModel, IRowMenus
     public bool Present { get; private set; }
     public string Groups { get; private set; } = "";
     public bool HasGroups => Groups.Length > 0;
+    /// <summary>Broadcaster, Moderator, VIP, Subscriber, under their name.</summary>
+    public IReadOnlyList<BadgeView> Badges { get; private set; } = Array.Empty<BadgeView>();
+    public bool HasBadges => Badges.Count > 0;
 
     public RelayCommand? BackCommand { get; }
     public bool CanGoBack => BackCommand is not null;
@@ -558,6 +565,7 @@ public sealed class ViewerProfilePage : PageViewModel, IRowMenus
         Login = numbers.Login;
         Present = numbers.Present;
         Groups = string.Join(", ", numbers.Groups);
+        Badges = ViewerBadges.For(host, _key, Login, host.ViewerHistory.Find(_key));
         Line = $"{Format.Platform(_key.Platform)}{(Login.Length > 0 && !Login.Equals(Name, StringComparison.OrdinalIgnoreCase) ? $", {Login}" : "")}, "
             + (Present ? "in chat now" : $"last seen {Format.Ago(numbers.LastSeen, now).ToLowerInvariant()}");
         Sections = numbers.Sections;
@@ -567,7 +575,7 @@ public sealed class ViewerProfilePage : PageViewModel, IRowMenus
         Variables = host.Variables.ViewerVariables.Where(v => v.Viewer == _key).OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase)
             .Select(v => new ProfileVariable(v.Name, v.Value, Format.Ago(v.UpdatedAt, now))).ToList();
 
-        foreach (var p in new[] { nameof(Name), nameof(Title), nameof(Login), nameof(Line), nameof(Subtitle), nameof(Present), nameof(Groups), nameof(HasGroups),
+        foreach (var p in new[] { nameof(Name), nameof(Title), nameof(Login), nameof(Line), nameof(Subtitle), nameof(Present), nameof(Groups), nameof(HasGroups), nameof(Badges), nameof(HasBadges),
                      nameof(Sections), nameof(Tops), nameof(Variables), nameof(NoVariables) }) Raise(p);
         Filter();
     }
@@ -633,9 +641,8 @@ public sealed class ViewerProfilePage : PageViewModel, IRowMenus
         list.Add(MenuEntry.Do("Copy user id", () => ui.CopyText(key.UserId), Glyphs.Copy));
         list.Add(MenuEntry.Do("Open on Twitch", () => ui.OpenUrl($"https://www.twitch.tv/{login.ToLowerInvariant()}"), Glyphs.Link, key.Platform == "twitch" && login.Length > 0));
         list.Add(MenuEntry.Separator);
-        list.Add(MenuEntry.Sub("Add to group", Glyphs.People, groups.Custom.Count == 0
-            ? new[] { MenuEntry.Do("Make a group on the Viewer Groups page first", () => { }, null, false) }
-            : groups.Custom.Select(g => MenuEntry.Check(g.Name, IsMember(g), () => Toggle(g.Name))).ToArray()));
+        // Your groups, then Broadcaster, Moderators, VIPs and Subscribers: ticked when you added them by hand.
+        list.Add(MenuEntry.Sub("Add to group", Glyphs.People, groups.Editable.Select(g => MenuEntry.Check(g.Name, IsMember(g), () => Toggle(g.Name))).ToArray()));
         list.Add(MenuEntry.Separator);
         list.Add(MenuEntry.Do("Remove from the Leaderboard", () => { if (AskToRemove(s, ui, key, login)) removed?.Invoke(); }, Glyphs.Delete));
         return list;

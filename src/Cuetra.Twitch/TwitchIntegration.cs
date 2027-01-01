@@ -423,6 +423,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
             var vips = await Api.ReadVipsAsync().ConfigureAwait(false);
             groups.SetRoleHolders(platform, Roles.Moderator, mods);
             groups.SetRoleHolders(platform, Roles.Vip, vips);
+            groups.RolesRead(platform, _host.Time.GetUtcNow());
             _host.Activity.Info("groups", $"Twitch says you have {Count(mods.Count, "moderator")} and {Count(vips.Count, "VIP")}. The Moderators and VIPs groups list them.");
         }
         catch (Exception ex) when (ex is StepException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
@@ -432,6 +433,10 @@ public sealed class TwitchIntegration : IAsyncDisposable
 
         static string Count(int n, string what) => n == 1 ? $"1 {what}" : $"{n} {what}s";
     }
+
+    /// <summary>Reads your moderators and VIPs from Twitch again now, for Viewer Groups > Read from Twitch again.</summary>
+    public Task ReadRolesAsync() => Streamer is { } streamer ? SyncRolesAsync(streamer)
+        : throw new InvalidOperationException("Sign in to Twitch on Connections first, then Cuetra reads your moderators and VIPs.");
 
     /// <summary>A mod or VIP added or removed on Twitch: the group follows at once.</summary>
     void FollowRoles(ShowEvent ev)

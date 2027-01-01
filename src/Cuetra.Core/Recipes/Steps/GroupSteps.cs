@@ -1,3 +1,4 @@
+using Cuetra.Core.Events;
 using Cuetra.Core.Viewers;
 
 namespace Cuetra.Core.Recipes.Steps;
@@ -30,8 +31,8 @@ static class GroupSteps
             groups.Create(name);
             return name;
         }
-        if (g.IsAutomatic && !allowAutomatic)
-            throw new StepException($"{title}: {g.Name} fills itself from viewers' roles, so recipes cannot change it. Use one of your own groups, like Regulars.");
+        if (g.IsEveryone && !allowAutomatic)
+            throw new StepException($"{title}: Everyone has every viewer in it, so recipes cannot change it. Use another group, like Regulars.");
         return g.Name;
     }
 
@@ -72,6 +73,10 @@ static class GroupSteps
             if (!char.IsAsciiLetterOrDigit(value[i]) && value[i] is not '-' and not '_') return false;
         return true;
     }
+
+    /// <summary>The viewer as groups see them: the run's own viewer with their roles, anyone else by name.</summary>
+    internal static Actor Actor((string Platform, string? UserId, string Login, bool IsRunViewer) who, RunContext ctx) =>
+        who.IsRunViewer && ctx.Event?.Actor is { } a ? a : new Actor(who.Platform, who.UserId ?? "", who.Login, who.Login, Array.Empty<string>());
 
     internal static void Say(RunContext ctx, string text) =>
         ctx.Activity.Info("groups", (ctx.StatsFrozen ? "[simulated] would have " : "") + text, ctx.RunId, simulated: ctx.Simulated);
@@ -148,14 +153,8 @@ sealed class GroupIfStep(ViewerGroups? groups) : IStepHandler
         var g = GroupSteps.Need(groups, "If viewer is in group");
         var name = GroupSteps.Group(g, step, ctx, "If viewer is in group", allowAutomatic: true);
         var who = GroupSteps.Who(step, ctx, "If viewer is in group");
-        bool inGroup;
-        if (g.Find(name) is { IsAutomatic: true } auto)
-        {
-            if (!who.IsRunViewer || ctx.Event?.Actor is not { } actor)
-                throw new StepException($"If viewer is in group: {auto.Name} goes by roles, and Cuetra only knows the roles of the viewer who started the recipe. Leave Viewer empty, or use one of your own groups.");
-            inGroup = g.IsIn(actor, name);
-        }
-        else inGroup = g.HasMember(name, who.Platform, who.UserId, who.Login);
+        // The run's own viewer brings their chat badges. Anyone else is checked by the platform's lists and who was added by hand.
+        var inGroup = g.IsIn(GroupSteps.Actor(who, ctx), name);
         ctx.Vars["inGroup"] = inGroup;
         ctx.Vars["groupName"] = name;
         ctx.Vars["groupUser"] = who.Login;

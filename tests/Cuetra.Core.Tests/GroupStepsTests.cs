@@ -1,6 +1,7 @@
 using Cuetra.Core.Events;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Recipes;
+using Cuetra.Core.Viewers;
 
 namespace Cuetra.Core.Tests;
 
@@ -69,14 +70,17 @@ public class GroupStepsTests
     }
 
     [Fact]
-    public async Task Role_groups_cannot_be_changed_and_missing_groups_fail_loudly_unless_created()
+    public async Task Everyone_cannot_be_changed_role_groups_can_and_missing_groups_fail_loudly_unless_created()
     {
         using var d = new TempUserData();
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
         var ev = Make.ChatEvent("alice", "!x");
 
+        var everyone = await Run(host, R(Make.Step("group.add", ("group", "Everyone"))), ev);
+        Assert.Contains("Everyone has every viewer in it", everyone.Error);
         var role = await Run(host, R(Make.Step("group.add", ("group", "Moderators"))), ev);
-        Assert.Contains("Moderators fills itself from viewers' roles", role.Error);
+        Assert.True(role.Success, role.Error);
+        Assert.Equal("alice", Assert.Single(host.Groups.MembersOf("Moderators")).Login);
 
         var missing = await Run(host, R(Make.Step("group.add", ("group", "Raiders"))), ev);
         Assert.Contains("there is no viewer group called Raiders", missing.Error);
@@ -88,8 +92,11 @@ public class GroupStepsTests
         var noViewer = await Run(host, R(Make.Step("group.add", ("group", "Raiders"))));
         Assert.Contains("this run has no viewer", noViewer.Error);
 
+        // Someone else is checked by the platform's lists and who was added by hand.
+        host.Groups.SetRoleHolders("twitch", Roles.Vip, [new GroupMember { UserId = "60", Login = "bob" }]);
         var roleOfOther = await Run(host, R(Make.Step("group.if", ("group", "VIPs"), ("user", "bob"))), ev);
-        Assert.Contains("only knows the roles of the viewer who started the recipe", roleOfOther.Error);
+        Assert.True(roleOfOther.Success, roleOfOther.Error);
+        Assert.True(Make.HasActivity(host.Activity, "bob is in VIPs"));
     }
 
     [Fact]

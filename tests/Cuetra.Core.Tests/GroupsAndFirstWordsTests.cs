@@ -19,7 +19,7 @@ public class ViewerGroupTests
             Assert.Throws<ArgumentException>(() => host.Groups.Create("regulars"));
             Assert.Throws<ArgumentException>(() => host.Groups.Create("Moderators"));
             host.Groups.Add("Regulars", "twitch", null, "@Alice");
-            Assert.Throws<ArgumentException>(() => host.Groups.Add("VIPs", "twitch", null, "bob"));
+            Assert.Throws<ArgumentException>(() => host.Groups.Add("Everyone", "twitch", null, "bob"));
 
             var alice = new Actor("twitch", "id-alice", "alice", "Alice", Array.Empty<string>());
             Assert.True(host.Groups.IsIn(alice, "Regulars"));
@@ -115,20 +115,42 @@ public class FirstWordsServiceTests
             groups.NewMember = "alice";
             groups.AddMember.Execute(null);
             await Until(() => groups.Members.Count == 1);
-            groups.Selected = groups.Groups.Single(g => g.Name == "VIPs");
+            groups.Selected = groups.Groups.Single(g => g.Name == "Everyone");
             Assert.False(groups.AddMember.CanExecute(null));
             Assert.NotNull(groups.AutomaticNote);
+            Assert.Empty(groups.Ways);
 
-            // Moderators lists who Twitch says are mods, the broadcaster first, to look at only.
+            // Moderators lists who Twitch says are mods, you first, and says how each one is in it.
             session.Host.Groups.SetRoleHolders("twitch", Roles.Broadcaster, [new GroupMember { UserId = "1", Login = "theredgear" }]);
-            session.Host.Groups.SetRoleHolders("twitch", Roles.Moderator, [new GroupMember { UserId = "50", Login = "CuetraBot" }]);
-            await Until(() => groups.Groups.Single(g => g.Name == "Moderators").Members == "2");
+            session.Host.Groups.SetRoleHolders("twitch", Roles.Moderator, [new GroupMember { UserId = "50", Login = "CuetraBot" }, new GroupMember { UserId = "51", Login = "alice" }]);
+            await Until(() => groups.Groups.Single(g => g.Name == "Moderators").Members == "3");
             groups.Selected = groups.Groups.Single(g => g.Name == "Moderators");
-            Assert.Equal(["cuetrabot", "theredgear"], groups.Members.Select(m => m.Login).Order());
-            Assert.All(groups.Members, m => Assert.Equal("From Twitch", m.Added));
-            Assert.Equal("Moderators: 2 member(s)", groups.MembersTitle);
-            Assert.Contains("from Twitch when you sign in", groups.AutomaticNote);
-            Assert.False(groups.CanEditMembers);
+            Assert.Equal("From Twitch roles", groups.Selected.Section);
+            Assert.Equal(["alice", "cuetrabot", "theredgear"], groups.Members.Select(m => m.Login).Order());
+            Assert.Equal("Broadcaster", groups.Members.Single(m => m.Login == "theredgear").Added);
+            Assert.Equal("Twitch list", groups.Members.Single(m => m.Login == "cuetrabot").Added);
+            Assert.Equal("Moderators: 3 member(s)", groups.MembersTitle);
+            Assert.True(groups.CanEditMembers);
+            Assert.Equal(["You, the broadcaster", "Twitch's moderator list", "The mod badge on a chat line", "Rules", "Added by you or a recipe"], groups.Ways.Select(w => w.Title));
+
+            // A friend who is not a mod on Twitch, by hand, and Alice kept out though Twitch still lists her.
+            groups.NewMember = "gearfriend";
+            groups.AddMember.Execute(null);
+            await Until(() => groups.Members.Any(m => m.Login == "gearfriend"));
+            Assert.Equal(("By hand", "not a mod on Twitch"), (groups.Members.Single(m => m.Login == "gearfriend").Added, groups.Members.Single(m => m.Login == "gearfriend").Note));
+            groups.MenuFor(groups.Members.Single(m => m.Login == "alice"))!.Single(m => m.Header == "Take alice out of Moderators").Command!.Execute(null);
+            await Until(() => groups.Members.All(m => m.Login != "alice"));
+            groups.Filter = "out";
+            var alice = Assert.Single(groups.Members);
+            Assert.Equal(("Kept out", "still a mod on Twitch"), (alice.Added, alice.Note));
+            Assert.Equal(["all", "twitch", "hand", "out"], groups.Filters.Select(f => f.Key));
+            groups.MenuFor(alice)!.Single(m => m.Header == "Let alice back in").Command!.Execute(null);
+            await Until(() => groups.Filter == "all" && groups.Members.Any(m => m.Login == "alice"));
+
+            // Turning a way off moves its people out at once, and is saved.
+            groups.Ways.Single(w => w.Title == "You, the broadcaster").On = false;
+            await Until(() => groups.Members.All(m => m.Login != "theredgear"));
+            Assert.False(session.Host.Groups.SettingsOf("Moderators")!.UseBroadcaster);
 
             var fw = shell.FirstWords;
             fw.AddRule.Execute(null);

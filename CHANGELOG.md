@@ -2,6 +2,15 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.51
+
+Not released yet.
+
+- A new Viewer Groups page. Broadcaster, Moderators, VIPs and Subscribers now work like your own groups: add anyone by hand (a friend who is not a mod on Twitch), take anyone out and they stay out even while Twitch still lists them, and give them rules. Each group shows its ways in with a switch and a count: Twitch's list, the badge on a chat line, you as broadcaster (Moderators), rules and by hand. The table says how each person is in the group, with filters for From Twitch, Badge, By rule, By hand and Kept out. Right-click someone to keep them in whatever Twitch says, let them back in, open their profile or add them to another group.
+- Group settings for every group but Everyone: icon and color, which platforms count, and whether people the rules added stay when they stop matching. Read from Twitch again reads your moderators and VIPs at once.
+- Recipes can now add and remove viewers in Broadcaster, Moderators, VIPs and Subscribers, and If viewer is in group works for any viewer name, not only the one who ran the recipe.
+- The Leaderboard and viewer profiles show each viewer's badges, the same pictures as in chat (your channel's own sub badges included). Hover one to see what it is. Your bot shows as a moderator when Twitch lists it.
+
 ## 0.1.0-alpha.50
 
 Released 1 January 2027.

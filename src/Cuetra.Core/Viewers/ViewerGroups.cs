@@ -77,10 +77,42 @@ public sealed class ViewerGroup
         return k.Index;
     }
 
-    /// <summary>Set for the automatic groups: the role that puts a viewer in it, or "*" for everyone.</summary>
-    [JsonIgnore] public string? Role { get; init; }
+    /// <summary>
+    /// Set for the groups that come with Cuetra: the role that puts a viewer in it (broadcaster, moderator, vip,
+    /// subscriber), or "*" for Everyone. They cannot be renamed or deleted, but every other setting works.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Role { get; set; }
     [JsonIgnore] public bool IsAutomatic => Role is not null;
+    /// <summary>Everyone: anybody in chat, with nothing to add or take out.</summary>
+    [JsonIgnore] public bool IsEveryone => Role == "*";
+
+    /// <summary>Optional, display only: an icon name or custom:name, and #RRGGBB.</summary>
+    public string? Icon { get; set; }
+    public string? Color { get; set; }
+
+    /// <summary>Only viewers on these platforms are in it. Null: every platform.</summary>
+    public List<string>? Platforms { get; set; }
+
+    /// <summary>Someone the rules put here stays when they stop matching, as if added by hand.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool StayWhenUnmatched { get; set; }
+
+    /// <summary>Role groups: leave out the platform's own list (like Twitch's moderators), the chat badge, or (Moderators) the broadcaster.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool NoList { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool NoBadge { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool NoBroadcaster { get; set; }
+
+    public bool Allows(string platform) => Platforms is not { Count: > 0 } p || p.Contains(platform, StringComparer.OrdinalIgnoreCase);
 }
+
+/// <summary>How someone is in a group, for the Viewer Groups page.</summary>
+public enum GroupWay { ByHand, ByRule, Broadcaster, List, Badge, KeptOut }
+
+/// <summary>One person in a group and how they got there.</summary>
+public sealed record GroupEntry(GroupMember Who, GroupWay Way);
+
+/// <summary>Everything about a group you can change on its settings, in one go.</summary>
+public sealed record GroupSettings(string Name, string? Icon, string? Color, IReadOnlyList<string>? Platforms, bool StayWhenUnmatched,
+    bool UseList = true, bool UseBadge = true, bool UseBroadcaster = true);
 
 /// <summary>What a group's rules do to the viewers who match them. The preview and the real check both use this.</summary>
 sealed record RulePlan(List<GroupMember> Joins, List<GroupMember> Leaves, List<GroupMember> Stays, List<GroupMember> ByHand, List<GroupMember> KeptOut);
@@ -112,7 +144,8 @@ public sealed class ViewerGroups
     readonly string _path, _rolesPath;
     readonly ActivityLog _activity;
     readonly object _gate = new();
-    List<ViewerGroup> _custom = new();
+    /// <summary>The groups you can change: the role groups (Broadcaster, Moderators, VIPs, Subscribers) and yours.</summary>
+    List<ViewerGroup> _list = new();
 
     /// <summary>
     /// Who each platform says is the broadcaster, a moderator or a VIP, by role, saved in Groups/roles.json
@@ -148,12 +181,24 @@ public sealed class ViewerGroups
         try { GroupChanged?.Invoke(what, group, who); } catch (Exception ex) { _activity.Warn("groups", $"Reacting to {group} changing failed: {ex.Message}"); }
     }
 
-    public IReadOnlyList<ViewerGroup> Custom { get { lock (_gate) return _custom.ToArray(); } }
+    /// <summary>The groups you made.</summary>
+    public IReadOnlyList<ViewerGroup> Custom { get { lock (_gate) return _list.Where(g => g.Role is null).ToArray(); } }
 
-    /// <summary>Your groups first, then the automatic ones, Everyone last.</summary>
-    public IReadOnlyList<ViewerGroup> All => Custom.Concat(Automatic).ToList();
+    /// <summary>Every group people can be added to or taken out of: yours, then the role groups. Not Everyone.</summary>
+    public IReadOnlyList<ViewerGroup> Editable { get { lock (_gate) return _list.Where(g => g.Role is null).Concat(_list.Where(g => g.Role is not null)).ToArray(); } }
+
+    /// <summary>Your groups first, then the role groups, Everyone last.</summary>
+    public IReadOnlyList<ViewerGroup> All => Editable.Append(Everyone).ToList();
+
+    static readonly ViewerGroup Everyone = Automatic.Single(a => a.Role == "*");
 
     public ViewerGroup? Find(string name) => All.FirstOrDefault(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A group people can be put in, by name. Call inside the lock.</summary>
+    ViewerGroup? Mine(string name) => _list.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    ViewerGroup Need(string name, string what) => Mine(name) ?? throw new ArgumentException(
+        string.Equals(name, Everyone.Name, StringComparison.OrdinalIgnoreCase) ? $"Everyone has everybody in it, so nobody can be {what} it." : $"There is no viewer group called {name}.");
 
     public bool IsIn(Actor actor, string groupName)
     {
@@ -162,14 +207,32 @@ public sealed class ViewerGroups
         if (g.Role == "*") return true;
         lock (_gate)
         {
-            if (g.Role is { } role)
-                return Holds(actor, role) || (role == Roles.Moderator && Holds(actor, Roles.Broadcaster));
-            return g.MemberIndex.Find(actor.Platform, actor.UserId, actor.Login) is not null;
+            if (!g.Allows(actor.Platform)) return false;
+            if (g.KeptOut is not null && g.KeptOutIndex.Find(actor.Platform, actor.UserId, actor.Login) is not null) return false;
+            if (g.MemberIndex.Find(actor.Platform, actor.UserId, actor.Login) is not null) return true;
+            return g.Role is { } role && ByRole(g, actor, role) is not null;
         }
     }
 
-    bool Holds(Actor actor, string role) =>
-        actor.HasRole(role) || RoleIndex(role)?.Find(actor.Platform, actor.UserId, actor.Login) is not null;
+    /// <summary>How a role group's own ways put this viewer in it, or null. Call inside the lock.</summary>
+    GroupWay? ByRole(ViewerGroup g, Actor actor, string role)
+    {
+        if (role == Roles.Moderator && !g.NoBroadcaster && (actor.HasRole(Roles.Broadcaster) || OnList(actor, Roles.Broadcaster))) return GroupWay.Broadcaster;
+        if (!g.NoList && OnList(actor, role)) return role == Roles.Broadcaster ? GroupWay.Broadcaster : GroupWay.List;
+        if (!g.NoBadge && actor.HasRole(role)) return GroupWay.Badge;
+        return null;
+    }
+
+    bool OnList(Actor actor, string role) => RoleIndex(role)?.Find(actor.Platform, actor.UserId, actor.Login) is not null;
+
+    /// <summary>
+    /// Does the platform say this viewer has the role, by their chat badge or its own list? The real role,
+    /// whatever the group's settings and whoever was added by hand. For badges on the Leaderboard and profiles.
+    /// </summary>
+    public bool HasRole(Actor actor, string role)
+    {
+        lock (_gate) return actor.HasRole(role) || OnList(actor, role);
+    }
 
     MemberLookup<GroupMember>? RoleIndex(string role)
     {
@@ -206,6 +269,18 @@ public sealed class ViewerGroups
             if (mine.Count == now.Count && mine.Zip(now).All(p => p.First.UserId == p.Second.UserId && p.First.Login == p.Second.Login)) return;
             SetRole(role, before.Where(m => m.Platform != platform).Concat(now).ToList());
         }
+        Raise();
+    }
+
+    readonly Dictionary<string, DateTimeOffset> _rolesRead = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>When a platform last gave Cuetra its lists of roles (since Cuetra started), or null.</summary>
+    public DateTimeOffset? RolesReadAt(string platform) { lock (_gate) return _rolesRead.TryGetValue(platform, out var at) ? at : null; }
+
+    /// <summary>A platform's lists were read just now, for the Viewer Groups page.</summary>
+    public void RolesRead(string platform, DateTimeOffset at)
+    {
+        lock (_gate) _rolesRead[platform] = at;
         Raise();
     }
 
@@ -258,7 +333,7 @@ public sealed class ViewerGroups
         if (name.Length == 0) throw new ArgumentException("Give the group a name, like Regulars.");
         if (Find(name) is not null) throw new ArgumentException($"There is already a group called {name}.");
         var g = new ViewerGroup { Name = name };
-        lock (_gate) { _custom.Add(g); Save(); }
+        lock (_gate) { _list.Add(g); Save(); }
         _activity.Info("groups", $"Created the viewer group {name}.");
         Raise();
         TellGroup("added", name);
@@ -271,7 +346,7 @@ public sealed class ViewerGroups
         if (to.Length == 0) throw new ArgumentException("Type a name.");
         lock (_gate)
         {
-            var g = _custom.FirstOrDefault(x => string.Equals(x.Name, from, StringComparison.OrdinalIgnoreCase)) ?? throw new ArgumentException($"{from} is not one of your groups.");
+            var g = Mine(from) is { Role: null } mine ? mine : throw new ArgumentException(Mine(from) is null ? $"{from} is not one of your groups." : $"{from} comes with Cuetra, so it keeps its name.");
             if (!string.Equals(from, to, StringComparison.OrdinalIgnoreCase) && Find(to) is not null) throw new ArgumentException($"There is already a group called {to}.");
             g.Name = to;
             Save();
@@ -283,7 +358,12 @@ public sealed class ViewerGroups
     public bool Delete(string name)
     {
         bool removed;
-        lock (_gate) { removed = _custom.RemoveAll(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)) > 0; if (removed) Save(); }
+        lock (_gate)
+        {
+            if (Mine(name) is { Role: not null } kept) throw new ArgumentException($"{kept.Name} comes with Cuetra, so it cannot be deleted. Turn off its ways in instead.");
+            removed = _list.RemoveAll(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)) > 0;
+            if (removed) Save();
+        }
         if (removed) { _activity.Info("groups", $"Deleted the viewer group {name}."); Raise(); TellGroup("removed", name); }
         return removed;
     }
@@ -297,7 +377,7 @@ public sealed class ViewerGroups
         login = (login ?? "").Trim().TrimStart('@');
         lock (_gate)
         {
-            var g = _custom.FirstOrDefault(x => string.Equals(x.Name, group, StringComparison.OrdinalIgnoreCase));
+            var g = Mine(group);
             return g is not null && Member(g, platform, userId, login) is not null;
         }
     }
@@ -310,17 +390,51 @@ public sealed class ViewerGroups
     static List<GroupMember> Swap(List<GroupMember> list, GroupMember old, GroupMember now) => list.Select(m => ReferenceEquals(m, old) ? now : m).ToList();
 
     /// <summary>
-    /// The members of one of your groups, by login, in the order they joined. For Broadcaster, Moderators and
-    /// VIPs: who the platforms say has that role (see RoleHolders). Everyone lists nobody.
+    /// Everyone Cuetra can list in a group, in the order they joined: those added by hand or by its rules, and
+    /// for a role group, who the platform lists (Moderators starts with the broadcaster). Not who is kept out,
+    /// and not viewers who are in only by the badge on their chat line (Cuetra checks that as they chat).
+    /// Everyone lists nobody.
     /// </summary>
-    public IReadOnlyList<GroupMember> MembersOf(string group)
+    public IReadOnlyList<GroupMember> MembersOf(string group) =>
+        Entries(group).Where(e => e.Way != GroupWay.KeptOut).Select(e => e.Who).ToList();
+
+    /// <summary>Who is in a group and how, the people kept out last. Badge-only viewers are not here: the page adds them from viewer history.</summary>
+    public IReadOnlyList<GroupEntry> Entries(string group)
     {
-        if (Automatic.FirstOrDefault(a => string.Equals(a.Name, group, StringComparison.OrdinalIgnoreCase)) is { Role: { } role })
-            return role == "*" || role == Roles.Subscriber ? new List<GroupMember>() : RoleHolders(role);
         lock (_gate)
-            return _custom.FirstOrDefault(x => string.Equals(x.Name, group, StringComparison.OrdinalIgnoreCase))?.Members
-                .Select(m => m.Copy()).ToList() ?? new List<GroupMember>();
+        {
+            if (Mine(group) is not { } g) return Array.Empty<GroupEntry>();
+            var list = new List<GroupEntry>();
+            var seen = new HashSet<(string, string)>();
+            bool Add(GroupMember m, GroupWay way)
+            {
+                if (!g.Allows(m.Platform)) return false;
+                if (!seen.Add((m.Platform, m.UserId.Length > 0 ? m.UserId : "@" + m.Login))) return false;
+                if (g.KeptOut is not null && g.KeptOutIndex.Find(m) is not null) return false;
+                list.Add(new GroupEntry(m.Copy(), way));
+                return true;
+            }
+            if (g.Role is { } role)
+            {
+                if (role == Roles.Moderator && !g.NoBroadcaster)
+                    foreach (var m in _roles.GetValueOrDefault(Roles.Broadcaster) ?? new()) Add(m, GroupWay.Broadcaster);
+                if (!g.NoList)
+                    foreach (var m in _roles.GetValueOrDefault(role) ?? new()) Add(m, role == Roles.Broadcaster ? GroupWay.Broadcaster : GroupWay.List);
+            }
+            // Someone on the list and added by hand shows as by hand: that is what keeps them if the list drops them.
+            foreach (var m in g.Members)
+            {
+                var i = list.FindIndex(e => Same(e.Who, m));
+                if (i >= 0) { if (!m.ByRule) list[i] = new GroupEntry(m.Copy(), GroupWay.ByHand); }
+                else Add(m, m.ByRule ? GroupWay.ByRule : GroupWay.ByHand);
+            }
+            foreach (var k in g.KeptOut ?? new()) list.Add(new GroupEntry(k.Copy(), GroupWay.KeptOut));
+            return list;
+        }
     }
+
+    static bool Same(GroupMember a, GroupMember b) => a.Platform == b.Platform &&
+        (a.UserId.Length > 0 && b.UserId.Length > 0 ? a.UserId == b.UserId : string.Equals(a.Login, b.Login, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Takes everyone out of one of your groups. Returns how many left. In a group with rules they stay out, like anyone taken out by hand.</summary>
     public int Clear(string group)
@@ -329,8 +443,7 @@ public sealed class ViewerGroups
         bool rules;
         lock (_gate)
         {
-            var g = _custom.FirstOrDefault(x => string.Equals(x.Name, group, StringComparison.OrdinalIgnoreCase))
-                    ?? throw new ArgumentException($"{group} is automatic: viewers are in it by their role.");
+            var g = Need(group, "taken out of");
             count = g.Members.Count;
             if (count == 0) return 0;
             if (g.Rules is not null) g.KeptOut = (g.KeptOut ?? new()).Concat(g.Members.Select(m => KeepOut(m))).ToList();
@@ -358,8 +471,7 @@ public sealed class ViewerGroups
         GroupMember? already;
         lock (_gate)
         {
-            var g = _custom.FirstOrDefault(x => string.Equals(x.Name, group, StringComparison.OrdinalIgnoreCase))
-                    ?? throw new ArgumentException($"{group} is automatic: viewers join it by their role.");
+            var g = Need(group, "added to");
             already = Member(g, platform, userId, login);
             if (already is { ByRule: false }) return false;
             if (already is not null) g.Members = Swap(g.Members, already, KeepOut(already));
@@ -380,27 +492,125 @@ public sealed class ViewerGroups
     static GroupMember? KeptOut(ViewerGroup g, string platform, string? userId, string login) =>
         g.KeptOut is null ? null : (string.IsNullOrEmpty(userId) ? null : g.KeptOutIndex.Find(platform, userId, login)) ?? g.KeptOutIndex.ByLogin(platform, login);
 
-    /// <summary>Takes a viewer out of one of your groups. False when they were not in it. Its rules do not put them back.</summary>
+    /// <summary>
+    /// Takes a viewer out of a group. False when they were not in it. Its rules do not put them back, and in a
+    /// role group, someone the platform lists (like a Twitch mod) is kept out so the list does not put them back.
+    /// </summary>
     public bool Remove(string group, string platform, string userIdOrLogin)
     {
         GroupMember? gone;
+        var listed = false;
         lock (_gate)
         {
-            var g = _custom.FirstOrDefault(x => string.Equals(x.Name, group, StringComparison.OrdinalIgnoreCase));
-            gone = g is null ? null : Member(g, platform, userIdOrLogin, userIdOrLogin);
-            if (gone is not null)
+            var g = Mine(group);
+            if (g is null) return false;
+            gone = Member(g, platform, userIdOrLogin, userIdOrLogin);
+            var onList = g.Role is { } role ? Listed(g, role, platform, userIdOrLogin) : null;
+            if (gone is null && onList is null) return false;
+            if (gone is not null) g.Members = Without(g.Members, gone);
+            if (onList is not null)
             {
-                g!.Members = Without(g.Members, gone);
-                if (g.Rules is not null) g.KeptOut = (g.KeptOut ?? new()).Append(KeepOut(gone)).ToList();
-                Save();
+                listed = true;
+                if (KeptOut(g, platform, onList.UserId, onList.Login) is null) g.KeptOut = (g.KeptOut ?? new()).Append(KeepOut(onList)).ToList();
+                gone ??= onList;
             }
+            else if (g.Rules is not null) g.KeptOut = (g.KeptOut ?? new()).Append(KeepOut(gone!)).ToList();
+            Save();
         }
-        if (gone is null) return false;
         var who = gone.Login.Length > 0 ? gone.Login : userIdOrLogin;
-        _activity.Info("groups", $"Took {who} out of {group}.");
+        _activity.Info("groups", listed ? $"Took {who} out of {group}. Twitch still lists them, so they stay out until you let them back in." : $"Took {who} out of {group}.");
         Raise();
         TellGroup("users-removed", group, new GroupMember { Platform = gone.Platform, UserId = gone.UserId, Login = who });
         return true;
+    }
+
+    /// <summary>The platform's entry for this viewer in a role group's list, when that list counts. Call inside the lock.</summary>
+    GroupMember? Listed(ViewerGroup g, string role, string platform, string userIdOrLogin)
+    {
+        GroupMember? In(string r) => RoleIndex(r) is { } index
+            ? index.Find(platform, userIdOrLogin, userIdOrLogin) ?? index.ByLogin(platform, userIdOrLogin) : null;
+        if (role == Roles.Moderator && !g.NoBroadcaster && In(Roles.Broadcaster) is { } me) return me;
+        return g.NoList ? null : In(role);
+    }
+
+    /// <summary>
+    /// Keeps a viewer out of a group, whatever puts them in (their badge, the platform's list, its rules). For
+    /// someone in only by their chat badge, whom Remove cannot find. False when they were kept out already.
+    /// </summary>
+    public bool KeepOutOf(string group, string platform, string? userId, string login)
+    {
+        login = (login ?? "").Trim().TrimStart('@').ToLowerInvariant();
+        lock (_gate)
+        {
+            var g = Need(group, "kept out of");
+            if (KeptOut(g, platform, userId, login) is not null) return false;
+            var who = new GroupMember { Platform = platform, UserId = userId ?? "", Login = login };
+            if (Member(g, platform, userId, login) is { } m) g.Members = Without(g.Members, m);
+            g.KeptOut = (g.KeptOut ?? new()).Append(who).ToList();
+            Save();
+        }
+        _activity.Info("groups", $"{login} stays out of {group} until you let them back in.");
+        Raise();
+        TellGroup("users-removed", group, new GroupMember { Platform = platform, UserId = userId ?? "", Login = login });
+        return true;
+    }
+
+    /// <summary>Lets someone who was kept out back in: their badge, the platform's list or the rules can put them in again.</summary>
+    public bool LetBackIn(string group, string platform, string userIdOrLogin)
+    {
+        GroupMember? back;
+        lock (_gate)
+        {
+            var g = Mine(group);
+            back = g is null ? null : KeptOut(g, platform, userIdOrLogin, userIdOrLogin);
+            if (back is null) return false;
+            g!.KeptOut = Without(g.KeptOut!, back);
+            Save();
+        }
+        _activity.Info("groups", $"{(back.Login.Length > 0 ? back.Login : userIdOrLogin)} can be in {group} again.");
+        Raise();
+        return true;
+    }
+
+    /// <summary>A group's settings as they are now, for its settings window. Null for Everyone and unknown names.</summary>
+    public GroupSettings? SettingsOf(string group)
+    {
+        lock (_gate)
+            return Mine(group) is not { } g ? null
+                : new GroupSettings(g.Name, g.Icon, g.Color, g.Platforms?.ToList(), g.StayWhenUnmatched, !g.NoList, !g.NoBadge, !g.NoBroadcaster);
+    }
+
+    /// <summary>Saves a group's settings. A role group keeps its name.</summary>
+    public void Set(string group, GroupSettings settings)
+    {
+        var name = (settings.Name ?? "").Trim();
+        string? renamedFrom = null;
+        lock (_gate)
+        {
+            var g = Need(group, "changed in");
+            if (g.Role is null && name.Length == 0) throw new ArgumentException("Type a name.");
+            if (g.Role is null && !string.Equals(name, g.Name, StringComparison.Ordinal))
+            {
+                if (!string.Equals(name, g.Name, StringComparison.OrdinalIgnoreCase) && Find(name) is not null) throw new ArgumentException($"There is already a group called {name}.");
+                renamedFrom = g.Name;
+                g.Name = name;
+            }
+            g.Icon = string.IsNullOrWhiteSpace(settings.Icon) ? null : settings.Icon;
+            g.Color = string.IsNullOrWhiteSpace(settings.Color) ? null : settings.Color;
+            var platforms = settings.Platforms?.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim().ToLowerInvariant()).Distinct().ToList();
+            if (platforms is { Count: 0 }) throw new ArgumentException("Pick at least one platform.");
+            g.Platforms = platforms;
+            g.StayWhenUnmatched = settings.StayWhenUnmatched;
+            if (g.Role is not null)
+            {
+                g.NoList = !settings.UseList;
+                g.NoBadge = !settings.UseBadge;
+                g.NoBroadcaster = !settings.UseBroadcaster;
+            }
+            Save();
+        }
+        Raise();
+        if (renamedFrom is not null) Renamed?.Invoke(renamedFrom, name);
     }
 
     // ------------------------------------------------------------------ rules
@@ -410,7 +620,7 @@ public sealed class ViewerGroups
     {
         lock (_gate)
         {
-            var g = _custom.FirstOrDefault(x => string.Equals(x.Name, group, StringComparison.OrdinalIgnoreCase)) ?? throw new ArgumentException($"{group} is not one of your groups any more.");
+            var g = Mine(group) ?? throw new ArgumentException($"{group} is not one of your groups any more.");
             if (rules.Count == 0 && !g.HasRules) return;
             g.Rules = rules.ToList();
             Save();
@@ -424,7 +634,7 @@ public sealed class ViewerGroups
     {
         lock (_gate)
         {
-            var g = _custom.FirstOrDefault(x => string.Equals(x.Name, group, StringComparison.OrdinalIgnoreCase));
+            var g = Mine(group);
             if (g is not { HasRules: true } || Member(g, platform, userIdOrLogin, userIdOrLogin) is not { ByRule: false } m) return false;
             var free = m.Copy();
             free.ByRule = true;
@@ -441,7 +651,7 @@ public sealed class ViewerGroups
         int count;
         lock (_gate)
         {
-            var g = _custom.FirstOrDefault(x => string.Equals(x.Name, group, StringComparison.OrdinalIgnoreCase));
+            var g = Mine(group);
             count = g?.KeptOut?.Count ?? 0;
             if (count == 0) return 0;
             g!.KeptOut = null;
@@ -462,7 +672,7 @@ public sealed class ViewerGroups
             if (members.Find(m) is { } member) { (member.ByRule ? plan.Stays : plan.ByHand).Add(m); staying.Add(member); }
             else (keptOut.Find(m) is null ? plan.Joins : plan.KeptOut).Add(m);
         }
-        plan.Leaves.AddRange(g.Members.Where(m => m.ByRule && !staying.Contains(m)));
+        if (!g.StayWhenUnmatched) plan.Leaves.AddRange(g.Members.Where(m => m.ByRule && !staying.Contains(m)));
         return plan;
     }
 
@@ -477,13 +687,13 @@ public sealed class ViewerGroups
         {
             foreach (var r in results)
             {
-                if (_custom.FirstOrDefault(x => ReferenceEquals(x.Rules, r.Rules)) is not { } g) continue;
+                if (_list.FirstOrDefault(x => ReferenceEquals(x.Rules, r.Rules)) is not { } g) continue;
                 List<GroupMember> joins, leaves;
                 if (r.Only is { } only)
                 {
                     var member = g.MemberIndex.Find(only);
                     joins = r.Matches.Count > 0 && member is null && g.KeptOutIndex.Find(only) is null ? new() { only } : new();
-                    leaves = r.Matches.Count == 0 && member is { ByRule: true } ? new() { member } : new();
+                    leaves = r.Matches.Count == 0 && member is { ByRule: true } && !g.StayWhenUnmatched ? new() { member } : new();
                 }
                 else (joins, leaves, _, _, _) = Plan(g, r.Matches);
                 if (joins.Count == 0 && leaves.Count == 0) continue;
@@ -525,7 +735,7 @@ public sealed class ViewerGroups
         var changed = false;
         lock (_gate)
         {
-            foreach (var g in _custom)
+            foreach (var g in _list)
             {
                 if (g.MemberIndex.Waiting(actor.Platform, actor.Login) is { } m) { g.Members = Swap(g.Members, m, Known(m)); changed = true; }
                 if (g.KeptOut is not null && g.KeptOutIndex.Waiting(actor.Platform, actor.Login) is { } k) { g.KeptOut = Swap(g.KeptOut, k, Known(k)); changed = true; }
@@ -544,16 +754,33 @@ public sealed class ViewerGroups
 
     public void Reload()
     {
-        try
-        {
-            var list = AtomicFile.ReadJson<List<ViewerGroup>>(_path) ?? new();
-            lock (_gate) _custom = list.Where(g => !string.IsNullOrWhiteSpace(g.Name) && !Automatic.Any(a => string.Equals(a.Name, g.Name, StringComparison.OrdinalIgnoreCase))).ToList();
-        }
+        List<ViewerGroup>? list = null;
+        try { list = AtomicFile.ReadJson<List<ViewerGroup>>(_path) ?? new(); }
         catch (JsonException ex) { _activity.Error("groups", $"Groups/groups.json could not be read: {ex.Message}"); }
+        lock (_gate)
+        {
+            // Unreadable: keep what is open, but never go without the role groups.
+            if (list is null) { if (_list.Count == 0) _list = RoleGroups(new()).ToList(); }
+            // Your groups, then one of each role group: as saved, or new. A group of yours with a role group's name is left out.
+            else _list = list.Where(g => g.Role is null && !string.IsNullOrWhiteSpace(g.Name) && !Automatic.Any(a => string.Equals(a.Name, g.Name, StringComparison.OrdinalIgnoreCase)))
+                .Concat(RoleGroups(list)).ToList();
+        }
         Raise();
     }
 
-    void Save() => AtomicFile.WriteJson(_path, _custom);
+    static IEnumerable<ViewerGroup> RoleGroups(List<ViewerGroup> saved) => Automatic.Where(a => a.Role != "*").Select(a =>
+    {
+        var g = saved.FirstOrDefault(x => string.Equals(x.Role, a.Role, StringComparison.OrdinalIgnoreCase)) ?? new ViewerGroup();
+        g.Name = a.Name;
+        g.Role = a.Role;
+        return g;
+    });
+
+    /// <summary>Your groups, then the role groups you changed. A role group left as it came is not written, so old files stay the same.</summary>
+    void Save() => AtomicFile.WriteJson(_path, _list.Where(g => g.Role is null || IsSet(g)).ToList());
+
+    static bool IsSet(ViewerGroup g) => g.Members.Count > 0 || g.KeptOut is { Count: > 0 } || g.Rules is not null || g.Icon is not null || g.Color is not null
+        || g.Platforms is not null || g.StayWhenUnmatched || g.NoList || g.NoBadge || g.NoBroadcaster;
 
     void Raise() { try { Changed?.Invoke(); } catch { } }
 }

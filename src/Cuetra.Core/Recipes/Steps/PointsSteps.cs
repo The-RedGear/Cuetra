@@ -453,8 +453,8 @@ public static class PointsSteps
 
         /// <summary>
         /// The highest multiplier among the viewer's groups that have one, and that group's name.
-        /// Role groups (Subscribers, Moderators) count only for the viewer who started the recipe,
-        /// because those are the only roles Cuetra knows.
+        /// A chat badge counts only for the viewer who started the recipe, because those are the only
+        /// badges Cuetra has. Anyone else counts by the platform's lists and who was added by hand.
         /// </summary>
         (double Value, string Group) Multiplier(Currency currency, Viewer who, RunContext ctx)
         {
@@ -464,9 +464,8 @@ public static class PointsSteps
             {
                 var g = groups.Find(group);
                 if (g is null) continue;
-                bool member;
-                if (g.IsAutomatic) member = who.IsRunViewer && ctx.Event?.Actor is { } actor && groups.IsIn(actor, g.Name);
-                else member = groups.HasMember(g.Name, who.Key.Platform, who.Key.UserId, who.Login);
+                var actor = who.IsRunViewer && ctx.Event?.Actor is { } a ? a : new Cuetra.Core.Events.Actor(who.Key.Platform, who.Key.UserId, who.Login, who.Login, Array.Empty<string>());
+                var member = groups.IsIn(actor, g.Name);
                 if (member && value > best.Value) best = (value, g.Name);
             }
             return best.Value == double.MinValue ? (1d, "") : best;

@@ -14,6 +14,9 @@ public sealed class ViewerProfileDialog : DialogViewModel
     public string Details { get; }
     public string Notes { get; set; } = "";
     public string Fields { get; set; } = "";
+    /// <summary>Broadcaster, Moderator, VIP, Subscriber, at the top.</summary>
+    public IReadOnlyList<BadgeView> Badges { get; }
+    public bool HasBadges => Badges.Count > 0;
 
     public ViewerProfileDialog(AppSession session, ViewerRow row)
     {
@@ -21,7 +24,10 @@ public sealed class ViewerProfileDialog : DialogViewModel
         _paths = host.Paths;
         _key = new(row.Platform, row.UserId);
         Title = $"Viewer profile: {row.Name}";
-        var actor = new Actor(row.Platform, row.UserId, row.Name, row.Name, Array.Empty<string>());
+        var stats = host.ViewerHistory.Find(_key);
+        // Their roles from their last chat line, so the badge groups count them too.
+        var actor = new Actor(row.Platform, row.UserId, row.Name, row.Name, stats?.Roles ?? new List<string>());
+        Badges = ViewerBadges.For(host, _key, row.Name, stats);
         var balances = host.Points.Currencies.Select(c => $"{c.Id}: {host.Points.Get(_key, c.Id)}");
         var variables = host.Variables.ViewerVariables.Where(v => v.Viewer == _key).Select(v => $"{v.Name}: {v.Value}");
         Details = $"{row.Platform} / {row.UserId}\n" + string.Join("\n", balances) +

@@ -405,7 +405,7 @@ public class GroupRulesTests
             host.Groups.Create("Regulars");
             Watch(host, "ava", 12); Watch(host, "bo", 3);
             var page = (ViewerGroupsViewModel)shell.Find("Viewer Groups").Page;
-            page.Selected = page.Groups.Single(g => g.Name == "VIPs");
+            page.Selected = page.Groups.Single(g => g.Name == "Everyone");
             Assert.False(page.EditRules.CanExecute(null));
             page.Selected = page.Groups.Single(g => g.Name == "Regulars");
             Assert.StartsWith("No rules", page.RulesText);
@@ -438,7 +438,7 @@ public class GroupRulesTests
             MenuEntry Pick(object row, string start) => page.MenuFor(row)!.Single(m => m.Header.StartsWith(start));
             Pick(page.Members.Single(m => m.Login == "bo"), "Always keep").Command!.Execute(null);
             await Until(() => page.Members.Single(m => m.Login == "bo").Added == "By hand");
-            Pick(page.Members.Single(m => m.Login == "ava"), "Remove").Command!.Execute(null);
+            Pick(page.Members.Single(m => m.Login == "ava"), "Take ava out").Command!.Execute(null);
             await Until(() => page.Members.Count == 1);
             Pick(page.Groups.Single(g => g.Name == "Regulars"), "Let rules add removed viewers (1)").Command!.Execute(null);
             await Until(() => page.Members.Count == 2);
