@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.48
 
-Not released yet.
+Released 31 December 2026.
 
 - Show in chat header's animations have their own settings. Slide in, fade and pop: slow, normal or fast. Slide in: comes in from below, above, the left or the right. Pop: bounce on or off. Typewriter: letters a second and a blinking cursor. Scroll across: scroll speed, right to left or left to right, and Ends: when its time is up, or after 1, 2 or 3 passes, so it leaves as soon as the text has gone all the way by. The step window only shows the settings of the animation you picked.
 - AI reply knows what is going on in your show. It sees your variables, so "what song is this?" gets the song from your song variable. It sees the Leaderboard too: the viewer asking's points, watch time, how many times they redeemed each reward or used each command, and their place on each board, plus the top 5 of each board, so "how many times have I redeemed Hydrate?" and "who has the most points?" get real answers. It reads the last 20 chat messages so it can join in on what chat is talking about. It works these into a natural sentence to the viewer instead of reading out values, and says it does not know rather than guessing a number. Each can be turned off or limited on the step (Let it see your variables, Only these variables, Let it see viewer stats, Recent chat to remember). Variables with token, secret or password in the name are never sent, and chat older than 2 hours is left out.
