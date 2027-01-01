@@ -2,6 +2,17 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.56
+
+Not released yet.
+
+- Right-clicking a row in a recipe's list of states opens its own menu again (Test, Turn off, Settings, Move up, Move down, Delete). Before, it only offered Add.
+- Cases, variants, cards, cues and goals each have an on and off switch in the list. An off one is skipped when the recipe picks by itself, and Test still runs it. A deck leaves off cards out of its count, like "2 of 2".
+- The new window button beside the list opens the recipe's states in their own window: a roomy list with a switch, Settings, Move up, Move down and Delete on every row, next to the picked one's steps. It follows the recipe you pick on the Recipes page.
+- New trigger, Core > Test: it never fires by itself and holds arguments, like rawInput = Mowbrizzle_, for trying a recipe out. Right-click it > Simulate this trigger, or Run this test for real. A user, userName or rawInput argument is also who the run is from.
+- Get profile image now works in simulations: a simulated viewer with a real name gets their real picture.
+- Dropdowns that showed text like "TriggerInfo { Id = ... }" when closed now show the name, like "Twitch > Channel Points". In Edit scenario the role switches sit two to a row so their labels no longer run into each other.
+
 ## 0.1.0-alpha.55
 
 Released 1 January 2027.

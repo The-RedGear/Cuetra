@@ -21,6 +21,8 @@ public sealed class TriggerItem : IHasMenu
         What = d.What;
         Source = d.Source;
         Criteria = trigger.Gesture ?? d.Criteria;
+        // A test trigger's criteria are its arguments, like Streamer.bot's list.
+        if (trigger.TestArgs is { Count: > 0 } args) Criteria = string.Join(", ", args.Select(a => $"{a.Key} = {a.Value}"));
         var info = Catalog.TriggerFor(trigger);
         Category = info?.Group is { } g ? $"{info.Category} > {g}" : info?.Category ?? "Core";
         Type = info?.Title ?? trigger.Type ?? d.Kind;
@@ -722,7 +724,12 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         }.Concat(DoesMenu(item)).Concat(new[]
         {
             MenuEntry.Do("Simulate this trigger", () => _ = SimulateTriggerAsync(item.Trigger), Glyphs.Play),
-            MenuEntry.Do("Simulate everything on this trigger", () => _ = SimulateEveryoneAsync(item.Trigger), Glyphs.Play),
+        }).Concat(IsTestTrigger(item.Trigger)
+            ? new[] { MenuEntry.Explained("Run this test for real", () => _ = SimulateTriggerAsync(item.Trigger, forReal: true), Glyphs.Live,
+                "Runs this recipe with this trigger's arguments, for real: chat messages post, OBS and Twitch change, and overlays show it.") }
+            : new[] { MenuEntry.Do("Simulate everything on this trigger", () => _ = SimulateEveryoneAsync(item.Trigger), Glyphs.Play) }
+        ).Concat(new[]
+        {
             MenuEntry.Separator,
             MenuEntry.Keyed("Edit...", () => EditTrigger(item), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
             MenuEntry.Check("Enabled", item.Enabled, () => ChangeSelected(_ => item.Trigger.Enabled = !item.Trigger.Enabled)),
@@ -730,6 +737,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         }).Concat(Edits.Lines(EditsFor("triggers")!, item, _ui))
           .Concat(HelpFor(Catalog.TriggerFor(item.Trigger)) is { } help ? [MenuEntry.Separator, help] : []).ToList();
     }
+
+    static bool IsTestTrigger(Trigger t) => t.Kind == TriggerKind.Event && string.Equals(t.Type, Simulation.TestType, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Right-click on empty space in the Triggers list.</summary>
     public IReadOnlyList<MenuEntry> TriggerListMenu() => Selected is null ? Array.Empty<MenuEntry>() : new[]
@@ -2109,7 +2118,7 @@ public sealed class TriggerHeader(TriggerEditorDialog dialog)
     public TriggerEditorDialog Dialog { get; } = dialog;
 }
 
-public sealed class TriggerEditorDialog : DialogViewModel
+public sealed class TriggerEditorDialog : DialogViewModel, IRowMenus
 {
     static readonly string[] EventTypeChoices = Catalog.Triggers.Where(t => t.Kind == TriggerKind.Event && t.Type is not null)
         .Select(t => t.Type!).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t => t == "*" ? "~" : t, StringComparer.OrdinalIgnoreCase).ToArray();
@@ -2207,6 +2216,9 @@ public sealed class TriggerEditorDialog : DialogViewModel
         Gesture = trigger.Gesture ?? "";
         _at = trigger.At ?? "";
         _eventName = trigger.EventName ?? "";
+        foreach (var (k, v) in trigger.TestArgs ?? new()) TestArgs.Add(new ArgRow(k, v));
+        if (_isNew && TestArgs.Count == 0) TestArgs.Add(new ArgRow("rawInput", ""));
+        AddTestArg = new RelayCommand(() => TestArgs.Add(new ArgRow("", "")));
         if (trigger.Level is { } level) _audioLevel = _count = level.ToString(CultureInfo.InvariantCulture);
         if (trigger.HoldMs is { } hold) _audioHold = hold.ToString(CultureInfo.InvariantCulture);
         _audioDirection = AudioDirections[trigger.LevelBelow ? 1 : 0];
@@ -2360,6 +2372,18 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public bool IsCommand => _original.Kind == TriggerKind.Command;
     public bool IsTimer => _original.Kind == TriggerKind.Timer;
     public bool IsEvent => _original.Kind == TriggerKind.Event;
+
+    /// <summary>Core > Test: the trigger is only its arguments, like Streamer.bot's test trigger.</summary>
+    public bool IsTest => IsEvent && string.Equals(Type.Trim(), Simulation.TestType, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Core > Test: each argument a test run gets, as Name and Value.</summary>
+    public ObservableCollection<ArgRow> TestArgs { get; } = new();
+    public RelayCommand AddTestArg { get; }
+
+    public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is not ArgRow arg ? null : new[]
+    {
+        MenuEntry.Do("Add argument", () => TestArgs.Add(new ArgRow("", "")), Glyphs.Add),
+        MenuEntry.Do("Delete", () => TestArgs.Remove(arg), Glyphs.Delete),
+    };
     public bool HasText => IsCommand || _type is "chat.message" or "chat.first" || IsSpeechMessage || IsTip;
     /// <summary>A tip comes with a message, from a name typed on a tip page instead of a viewer in chat.</summary>
     bool IsTip => IsEvent && Cuetra.Core.Events.TipEvents.Is(_original.Source, Type.Trim());
@@ -2500,7 +2524,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     /// <summary>Only fires while a platform says you are live. Not offered where it makes no sense: going live and going offline.</summary>
     public bool OnlyLive { get => _onlyLive; set => Set(ref _onlyLive, value); }
     bool _onlyLive;
-    public bool ShowsOnlyLive => !SharesCommand && _type.Trim() is not ("channel.stream-online" or "channel.stream-offline");
+    public bool ShowsOnlyLive => !SharesCommand && !IsTest && _type.Trim() is not ("channel.stream-online" or "channel.stream-offline");
 
     /// <summary>More rules: an amount, first time only, chance, every Nth time, hours, days and groups.</summary>
     public RuleList Rules => _rules ??= new(this, _original, TriggerFilters.NumbersFor(_type, _info?.AllVariables ?? []), ViewerGroups,
@@ -2681,7 +2705,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string Timer { get => _timer; set => Set(ref _timer, value); }
     public bool IsHotkey => IsEvent && string.Equals(Type.Trim(), Hotkey.Type, StringComparison.OrdinalIgnoreCase);
     public string Gesture { get; set; } = "";
-    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsGoal)); Raise(nameof(AtHint)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(EventNameChoices)); Raise(nameof(IsAudioLevel)); Raise(nameof(HasCount)); Raise(nameof(CountLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel)); Raise(nameof(HasGif)); Raise(nameof(ShowsPlatform)); Raise(nameof(HasMessageFilter)); Raise(nameof(HasOnlyWhen)); Raise(nameof(ShowsOnlyLive)); Raise(nameof(HasFilters));
+    public string Type { get => _type; set { if (Set(ref _type, value)) { Raise(nameof(HasText)); Raise(nameof(IsHotkey)); Raise(nameof(HasViewer)); Raise(nameof(HasAt)); Raise(nameof(AtLabel)); Raise(nameof(IsSubathon)); Raise(nameof(IsGoal)); Raise(nameof(AtHint)); Raise(nameof(IsReward)); Raise(nameof(IsCustomEvent)); Raise(nameof(IsTest)); Raise(nameof(IsWebhook)); Raise(nameof(IsWatcher)); Raise(nameof(EventNameLabel)); Raise(nameof(EventNameChoices)); Raise(nameof(IsAudioLevel)); Raise(nameof(HasCount)); Raise(nameof(CountLabel)); Raise(nameof(SelectedEvent)); Raise(nameof(IsSpeechMessage)); Raise(nameof(IsVoice)); Raise(nameof(TextContainsLabel)); Raise(nameof(HasGif)); Raise(nameof(ShowsPlatform)); Raise(nameof(HasMessageFilter)); Raise(nameof(HasOnlyWhen)); Raise(nameof(ShowsOnlyLive)); Raise(nameof(HasFilters));
                     RefreshVoiceList(); } } }
     public string Source { get => _source; set { if (Set(ref _source, value)) Raise(nameof(PlatformChoice)); } }
     public string TextContains { get => _textContains; set => Set(ref _textContains, value); }
@@ -2803,6 +2827,21 @@ public sealed class TriggerEditorDialog : DialogViewModel
             t.Level = db;
             t.HoldMs = ms;
             t.LevelBelow = AudioDirection == AudioDirections[1];
+        }
+        if (IsTest)
+        {
+            var args = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var a in TestArgs)
+            {
+                var key = a.Name.Trim().Trim('%');
+                if (key.Length == 0) continue;
+                if (!args.TryAdd(key, a.Value)) { Error = $"The argument {key} is listed twice."; return false; }
+            }
+            t.Source = Simulation.TestSource;
+            t.Type = Simulation.TestType;
+            t.TestArgs = args.Count > 0 ? args : null;
+            Result = t;
+            return true;
         }
         if (IsHotkey)
         {

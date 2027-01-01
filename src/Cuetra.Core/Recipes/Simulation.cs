@@ -6,6 +6,9 @@ namespace Cuetra.Core.Recipes;
 /// <summary>Builds the fake events behind Simulate: from a saved scenario, or from a trigger as it stands.</summary>
 public static class Simulation
 {
+    /// <summary>Core > Test: a trigger that only holds arguments for test runs. Nothing publishes this event, so it never fires by itself.</summary>
+    public const string TestType = "core.test", TestSource = "cuetra";
+
     /// <summary>How every made-up viewer's id starts. No platform gives out ids like it.</summary>
     public const string IdPrefix = "sim-";
 
@@ -16,7 +19,7 @@ public static class Simulation
     {
         var display = string.IsNullOrWhiteSpace(user) ? "Tester" : user.Trim();
         var login = new string(display.ToLowerInvariant().Where(c => !char.IsWhiteSpace(c)).ToArray());
-        return new Actor(platform, "sim-" + login, login, display, roles ?? Array.Empty<string>());
+        return new Actor(platform, IdPrefix + login, login, display, roles ?? Array.Empty<string>());
     }
 
     /// <summary>Who an event comes from: the platform's own name for Twitch, YouTube and Kick, Twitch otherwise.</summary>
@@ -49,6 +52,7 @@ public static class Simulation
         TriggerKind.Event when t.Type == Hotkey.Type && Hotkey.Parse(t.Gesture) is { } chord => chord.Pressed() with { Simulated = true },
 
         TriggerKind.Command => Chat("Tester", t.Roles, t.Command ?? "!test", new()),
+        TriggerKind.Event when string.Equals(t.Type, TestType, StringComparison.OrdinalIgnoreCase) => TestEvent(t),
         TriggerKind.Timer => new ShowEvent
         {
             Source = TimerService.Source, Type = TimerService.FinishedType, Simulated = true,
@@ -59,6 +63,21 @@ public static class Simulation
         _ when TipEvents.Is(t.Source, t.Type) => TipEvents.Sample(t.Source!, null, string.IsNullOrEmpty(t.TextContains) ? null : $"Great stream! {t.TextContains}"),
         _ => TriggerEvent(t),
     };
+
+    /// <summary>
+    /// A Core > Test trigger's run: its arguments become variables. A user, userName or rawInput argument
+    /// names the viewer, like Streamer.bot's test arguments, so %user% and profile pictures follow it.
+    /// </summary>
+    static ShowEvent TestEvent(Trigger t)
+    {
+        var data = (t.TestArgs ?? new()).Where(a => !string.IsNullOrWhiteSpace(a.Key))
+            .GroupBy(a => a.Key.Trim().Trim('%'), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => (object?)g.Last().Value, StringComparer.OrdinalIgnoreCase);
+        var who = new[] { "user", "userName", "rawInput" }.Select(k => data.GetValueOrDefault(k)?.ToString()?.Trim().TrimStart('@'))
+            .FirstOrDefault(v => !string.IsNullOrEmpty(v) && !v.Contains(' ')) ?? "Tester";
+        var text = data.GetValueOrDefault("message")?.ToString() ?? data.GetValueOrDefault("rawInput")?.ToString();
+        return new ShowEvent { Source = TestSource, Type = TestType, Actor = ActorFor(who, t.Roles), Channel = "simulated", Text = text, Simulated = true, Data = data };
+    }
 
     static ShowEvent TriggerEvent(Trigger t)
     {

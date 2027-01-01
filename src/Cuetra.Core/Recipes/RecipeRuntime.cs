@@ -1321,11 +1321,14 @@ public sealed class RecipeRuntime : IAsyncDisposable
             pick = cases.FindIndex(c => c.Name.Equals(does, StringComparison.OrdinalIgnoreCase));
             if (pick < 0) throw new StepException($"{recipe.Name} has no case \"{does}\". Its cases are {string.Join(", ", cases.Select(c => c.Name))}.");
         }
-        else pick = cases.FindIndex(c => RecipeStates.Matches(c, value));
+        else pick = cases.FindIndex(c => !RecipeStates.IsOff(c) && RecipeStates.Matches(c, value));
         ctx.Vars["route"] = value;
         if (pick < 0)
         {
-            Activity.Info("recipe", $"{recipe.Name}: no case takes \"{value}\", so nothing ran. Add a case for it, or one that matches * for anything else.", ctx.RunId, simulated: ctx.Simulated);
+            var off = cases.Where(c => RecipeStates.IsOff(c) && RecipeStates.Matches(c, value)).Select(c => c.Name).FirstOrDefault();
+            Activity.Info("recipe", off is not null
+                ? $"{recipe.Name}: \"{value}\" goes to {off}, which is off, so nothing ran. Turn it on in the list to use it again."
+                : $"{recipe.Name}: no case takes \"{value}\", so nothing ran. Add a case for it, or one that matches * for anything else.", ctx.RunId, simulated: ctx.Simulated);
             return null;
         }
         ctx.Vars["case"] = cases[pick].Name;
@@ -1409,11 +1412,17 @@ public sealed class RecipeRuntime : IAsyncDisposable
             }
             else
             {
-                var pool = Enumerable.Range(0, cards.Count).ToList();
+                var on = Enumerable.Range(0, cards.Count).Where(i => !RecipeStates.IsOff(cards[i])).ToList();
+                if (on.Count == 0)
+                {
+                    Activity.Warn("recipe", $"{recipe.Name}: every card is off, so nothing was drawn. Turn a card on in the list.", ctx.RunId, simulated: ctx.Simulated);
+                    return null;
+                }
+                var pool = on.ToList();
                 if (recipe.Draw == DeckDraw.Shuffle)
                 {
                     pool.RemoveAll(i => drawn.Contains(cards[i].Name, StringComparer.OrdinalIgnoreCase));
-                    if (pool.Count == 0) { drawn.Clear(); pool = Enumerable.Range(0, cards.Count).ToList(); shuffled = true; }
+                    if (pool.Count == 0) { drawn.Clear(); pool = on.ToList(); shuffled = true; }
                 }
                 var total = pool.Sum(i => (long)Math.Clamp(cards[i].Weight ?? 1, 1, RecipeStates.MaxWeight));
                 long ticket;
@@ -1427,7 +1436,9 @@ public sealed class RecipeRuntime : IAsyncDisposable
             }
             var card = cards[pick];
             if (recipe.Draw == DeckDraw.Shuffle && !drawn.Contains(card.Name, StringComparer.OrdinalIgnoreCase)) drawn.Add(card.Name);
-            var left = recipe.Draw == DeckDraw.Shuffle ? cards.Count - drawn.Count : cards.Count;
+            // Only cards that are on count: an off card is never drawn, so it is not "left" either.
+            var inPlay = cards.Count(c => !RecipeStates.IsOff(c));
+            var left = recipe.Draw == DeckDraw.Shuffle ? inPlay - cards.Count(c => !RecipeStates.IsOff(c) && drawn.Contains(c.Name, StringComparer.OrdinalIgnoreCase)) : inPlay;
             if (ctx.Simulated) _practiceDrawn[recipe.Id] = recipe.Draw == DeckDraw.Shuffle ? drawn : new List<string>();
             else
             {
@@ -1438,7 +1449,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
             ctx.Vars["card"] = card.Name;
             ctx.Vars["cardNumber"] = pick + 1;
             ctx.Vars["cardsLeft"] = left;
-            var note = recipe.Draw == DeckDraw.Shuffle ? $", {left} of {cards.Count} left{(shuffled ? " (every card was drawn, so it shuffled first)" : "")}" : "";
+            var note = recipe.Draw == DeckDraw.Shuffle ? $", {left} of {inPlay} left{(shuffled ? " (every card was drawn, so it shuffled first)" : "")}" : "";
             Activity.Info("recipe", $"{recipe.Name} drew {card.Name}{note}{(ctx.Simulated ? " (simulated: the real deck did not change)" : "")}.", ctx.RunId, simulated: ctx.Simulated);
             return card.Steps;
         }
@@ -1483,8 +1494,8 @@ public sealed class RecipeRuntime : IAsyncDisposable
                     RecipeStates.Subtract => from - amount,
                     _ => from + amount,
                 };
-                var passed = goals.Where(g => g.Goal.At > from && g.Goal.At <= to).ToList();
-                run = tabs.Where(t => t.At is null).Concat(passed.Select(g => g.Goal)).ToList();
+                var passed = goals.Where(g => g.Goal.At > from && g.Goal.At <= to && !RecipeStates.IsOff(g.Goal)).ToList();
+                run = tabs.Where(t => t.At is null && !RecipeStates.IsOff(t)).Concat(passed.Select(g => g.Goal)).ToList();
                 var saved = to;
                 var top = goals.Count > 0 ? goals[^1].Goal.At!.Value : (double?)null;
                 var restart = recipe.CountResets && top is { } t && to >= t;
@@ -1567,6 +1578,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
             if (one.Cue is null) throw new StepException($"{recipe.Name} has no cue \"{does}\". Its cues are {string.Join(", ", order.Select(c => c.Cue.Name))}.");
             order = new[] { one };
         }
+        else order = order.Where(c => !RecipeStates.IsOff(c.Cue)).ToList();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ctx.CancellationToken);
         if (!ctx.Simulated)
         {

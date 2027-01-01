@@ -40,25 +40,31 @@ internal sealed class ProfileImageStep(TwitchControl? twitch, PlatformControl? y
         if (platform is not ("twitch" or "youtube" or "kick"))
             throw new StepException($"Get profile image: Platform must be twitch, youtube or kick, not \"{platform}\".");
 
-        if (ctx.Simulated) return StepOutcome.Continue;
-
+        // Simulations look the picture up too: it only reads a web address, and a test run with a real
+        // viewer's name should show their picture the way a live one does.
         var (control, signIn) = platform switch
         {
             "youtube" => ((PlatformControl?)youtube, "sign in to YouTube on Connections > YouTube first."),
             "kick" => (kick, "connect Kick on Connections > Kick first."),
             _ => (twitch, "sign in with Twitch on Connections > Twitch first."),
         };
-        var execute = control?.Execute ?? throw new StepException($"Get profile image: {signIn}");
+        if (control?.Execute is not { } execute)
+        {
+            if (!ctx.Simulated) throw new StepException($"Get profile image: {signIn}");
+            ctx.Activity.Info("recipe", $"Get profile image: could not look up {user}'s picture in this simulation: {signIn} %profileImage% is empty.", ctx.RunId, simulated: true);
+            return StepOutcome.Continue;
+        }
 
         var args = new Dictionary<string, string> { ["user"] = user, ["platform"] = platform };
-        if (SameViewer(ctx, user) && ctx.Vars.GetValueOrDefault("userId")?.ToString() is { Length: > 0 } id)
+        // A simulated viewer has a made-up id (sim-name), so the name is what finds them.
+        if (SameViewer(ctx, user) && ctx.Vars.GetValueOrDefault("userId")?.ToString() is { Length: > 0 } id && !id.StartsWith(Simulation.IdPrefix, StringComparison.Ordinal))
             args["userId"] = id;
 
         var produced = await execute(KindName, args, ctx.CancellationToken).ConfigureAwait(false);
         var image = produced.GetValueOrDefault("profileImage") ?? "";
         ctx.Vars["profileImage"] = image;
         if (image.Length == 0)
-            ctx.Activity.Info("recipe", $"Get profile image: {platform} has no picture for {user}. %profileImage% is empty.", ctx.RunId);
+            ctx.Activity.Info("recipe", $"Get profile image: {platform} has no picture for {user}. %profileImage% is empty.", ctx.RunId, simulated: ctx.Simulated);
         return StepOutcome.Continue;
     }
 

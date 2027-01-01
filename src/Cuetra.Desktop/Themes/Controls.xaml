@@ -701,6 +701,8 @@
         <Setter Property="ItemContainerStyle">
             <Setter.Value>
                 <Style TargetType="ListBoxItem">
+                    <!-- Right-click a row: its own menu (Test, Turn off, Settings, Move, Delete), not the list's. -->
+                    <Setter Property="views:RowMenu.Enabled" Value="True" />
                     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                     <Setter Property="Cursor" Value="Hand" />
                     <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingInset}" />
@@ -1093,7 +1095,8 @@
                     <Grid>
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6" />
                         <ContentPresenter x:Name="Shown" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" IsHitTestVisible="False"
-                                          Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" />
+                                          Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                          ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" />
                         <TextBlock x:Name="HintText" Text="{TemplateBinding views:Hint.Text}" Margin="{TemplateBinding Padding}"
                                    VerticalAlignment="Center" Foreground="{DynamicResource FaintBrush}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
                         <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="1,1,26,1" BorderThickness="0" Background="Transparent" MinHeight="0"
@@ -1145,7 +1148,8 @@
                     <Grid>
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6" />
                         <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" IsHitTestVisible="False"
-                                          Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" />
+                                          Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                          ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" />
                         <TextBlock x:Name="HintText" Text="{TemplateBinding views:Hint.Text}" Margin="{TemplateBinding Padding}"
                                    VerticalAlignment="Center" Foreground="{DynamicResource FaintBrush}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
                         <ToggleButton Style="{StaticResource ComboToggle}" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />

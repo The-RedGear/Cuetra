@@ -174,6 +174,12 @@ public sealed class RecipeState
 
     /// <summary>Variants: how the value is compared with Match: is (the default), is not, contains, starts with or ends with.</summary>
     public string? How { get; set; }
+
+    /// <summary>
+    /// True: switched off. A router, variants recipe, deck, timeline or counter skips it when it picks
+    /// by itself; Test and a trigger or Set state that names it still run it. Null means on.
+    /// </summary>
+    public bool? Off { get; set; }
 }
 
 /// <summary>
@@ -327,6 +333,12 @@ public sealed class Trigger
 {
     /// <summary>Command triggers, display only: a name for the Commands page, like "Spam bot catcher". Empty shows the command.</summary>
     public string? Name { get; set; }
+
+    /// <summary>
+    /// Core > Test triggers: the arguments a test run gets, by name, like rawInput = Mowbrizzle_. A test
+    /// trigger never fires by itself; Simulate and Run for real use these. Null on every other trigger.
+    /// </summary>
+    public Dictionary<string, string>? TestArgs { get; set; }
 
     /// <summary>
     /// A cooldown for this trigger alone, on top of the recipe's own. Null or zero seconds means none.

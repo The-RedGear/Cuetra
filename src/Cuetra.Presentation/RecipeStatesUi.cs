@@ -22,13 +22,24 @@ public sealed class StateTab : IHasMenu
         var variant = recipe.Type == RecipeType.Variants && index > 0;
         var count = variant ? RecipeVariants.Count(state) : state.Steps.Count;
         Count = count == 0 ? "" : variant ? (count == 1 ? "1 change" : $"{count} changes") : (count == 1 ? "1 step" : $"{count} steps");
-        Detail = DetailOf(recipe, states, state, index, drawn);
+        CanTurnOff = RecipeStates.CanTurnOff(recipe.Type, index);
+        var editable = RecipeStates.CanAddStates(recipe.Type);
+        var isBase = recipe.Type == RecipeType.Variants && index == 0;
+        HasSettings = editable && !isBase;
+        CanMoveUp = editable && !isBase && index > (recipe.Type == RecipeType.Variants ? 1 : 0);
+        CanMoveDown = editable && !isBase && index < states.Count - 1;
+        CanDelete = editable && !isBase && states.Count > RecipeStates.MinStates(recipe.Type);
+        IsOff = CanTurnOff && RecipeStates.IsOff(state);
+        Detail = IsOff ? "Off, skipped" : DetailOf(recipe, states, state, index, drawn);
         if (recipe.Type == RecipeType.Deck)
         {
-            Share = (double)(state.Weight ?? 1) / Math.Max(1, states.Sum(x => x.Weight ?? 1));
+            Share = IsOff ? 0 : (double)(state.Weight ?? 1) / Math.Max(1, OnWeight(states));
             Drawn = drawn?.Contains(state.Name, StringComparer.OrdinalIgnoreCase) == true;
         }
     }
+
+    /// <summary>Deck: the weights of the cards that are on, the ones a draw picks from.</summary>
+    internal static int OnWeight(IEnumerable<RecipeState> cards) => cards.Where(c => !RecipeStates.IsOff(c)).Sum(c => c.Weight ?? 1);
 
     static string DetailOf(Recipe r, List<RecipeState> states, RecipeState st, int index, IReadOnlyCollection<string>? drawn) => r.Type switch
     {
@@ -37,7 +48,7 @@ public sealed class StateTab : IHasMenu
         RecipeType.Stages => "Waits for a trigger",
         RecipeType.Timeline => (st.At ?? 0) == 0 ? "At the start" : $"At {RecipesViewModel.CueTime(st.At ?? 0)}",
         RecipeType.Counter => st.At is { } goal ? $"At {RecipeStates.Number(goal)}" : "Every change",
-        RecipeType.Deck => $"{100.0 * (st.Weight ?? 1) / Math.Max(1, states.Sum(x => x.Weight ?? 1)):0}%"
+        RecipeType.Deck => $"{100.0 * (st.Weight ?? 1) / Math.Max(1, OnWeight(states)):0}%"
             + (r.Draw != DeckDraw.Shuffle ? "" : drawn?.Contains(st.Name, StringComparer.OrdinalIgnoreCase) == true ? ", drawn" : ", in the deck"),
         RecipeType.Router when (st.Match ?? "").Split(',').Any(x => x.Trim() == "*") => "Anything else",
         RecipeType.Router => string.Join(", ", (string.IsNullOrWhiteSpace(st.Match) ? st.Name : st.Match).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
@@ -60,8 +71,23 @@ public sealed class StateTab : IHasMenu
     public bool HasShare => Share >= 0;
     /// <summary>Shuffle decks: the card was drawn already and waits for the deck to shuffle.</summary>
     public bool Drawn { get; }
+    /// <summary>Cases, variants (not Base), cards, cues and goals have an on/off switch.</summary>
+    public bool CanTurnOff { get; }
+    /// <summary>Switched off: the recipe skips it when it picks by itself. Setting it saves the recipe.</summary>
+    public bool IsOff { get; }
+    /// <summary>The row's switch shows on as true. Its command flips it and saves the recipe, which rebuilds the rows.</summary>
+    public bool IsOn => !IsOff;
+    public RelayCommand ToggleCommand => new(() => _page.SetStateOff(this, !IsOff), () => CanTurnOff);
     /// <summary>Double-click: the row's settings, where it has any.</summary>
     public RelayCommand EditCommand => new(() => _page.OpenStateSettings(this));
+    /// <summary>The States window's row buttons. Base, and the states of the on/off kinds, have none.</summary>
+    public bool HasSettings { get; }
+    public bool CanMoveUp { get; }
+    public bool CanMoveDown { get; }
+    public bool CanDelete { get; }
+    public RelayCommand MoveUpCommand => new(() => _page.MoveStateBy(this, -1), () => CanMoveUp);
+    public RelayCommand MoveDownCommand => new(() => _page.MoveStateBy(this, +1), () => CanMoveDown);
+    public RelayCommand DeleteCommand => new(() => _page.DeleteStateRow(this), () => CanDelete);
     public override string ToString() => Detail.Length > 0 ? $"{Title}, {Detail}" : Title;
     public IReadOnlyList<MenuEntry> BuildMenu() => _page.StateTabMenu(this);
 }
@@ -99,7 +125,9 @@ public sealed partial class RecipesViewModel
                 RecipeType.Stages => "Waits here for a trigger. Right-click it in the list > Settings to make it move on by itself.",
                 RecipeType.Counter when st.At is { } goal => $"Runs when the count reaches {RecipeStates.Number(goal)}, going up. Right-click it in the list > Settings to change the goal.",
                 RecipeType.Counter => "Runs every time the count changes, before any goal it reaches. Right-click it in the list > Settings to give it a goal.",
-                RecipeType.Deck => $"Weight {st.Weight ?? 1}: comes up about {100.0 * (st.Weight ?? 1) / s.Sum(x => x.Weight ?? 1):0}% of the time{(row.Recipe.Draw == DeckDraw.Shuffle ? " while every card is still in the deck" : "")}. Right-click it in the list > Settings to change it.",
+                _ when RecipeStates.CanTurnOff(row.Recipe.Type, _stateTab) && RecipeStates.IsOff(st) =>
+                    $"{st.Name} is off: the recipe skips it when it picks by itself. Test still runs it. Turn it on with its switch or right-click it in the list.",
+                RecipeType.Deck => $"Weight {st.Weight ?? 1}: comes up about {100.0 * (st.Weight ?? 1) / Math.Max(1, StateTab.OnWeight(s)):0}% of the time{(row.Recipe.Draw == DeckDraw.Shuffle ? " while every card is still in the deck" : "")}. Right-click it in the list > Settings to change it.",
                 RecipeType.Timeline => $"Runs {CueTime(st.At ?? 0)} after the start, cue {RecipeStates.CueOrder(row.Recipe).ToList().FindIndex(c => c.Index == _stateTab) + 1} of {s.Count}. Right-click it in the list > Settings to change the time.",
                 RecipeType.Variants when _stateTab == 0 =>
                     "The steps every run uses. A variant changes some of their settings when its rule matches. Add one with +.",
@@ -130,9 +158,10 @@ public sealed partial class RecipesViewModel
     internal IReadOnlyCollection<string> DrawnCards(Recipe r)
     {
         if (r.Type != RecipeType.Deck || r.Draw != DeckDraw.Shuffle || r.States is not { Count: > 0 } cards) return Array.Empty<string>();
-        var drawn = _s.Host.Runtime.StateBook.Drawn(r.Id).Where(n => cards.Any(c => c.Name.Equals(n, StringComparison.OrdinalIgnoreCase)))
+        var on = cards.Where(c => !RecipeStates.IsOff(c)).ToList();
+        var drawn = _s.Host.Runtime.StateBook.Drawn(r.Id).Where(n => on.Any(c => c.Name.Equals(n, StringComparison.OrdinalIgnoreCase)))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return drawn.Count >= cards.Count ? Array.Empty<string>() : drawn;
+        return drawn.Count >= on.Count ? Array.Empty<string>() : drawn;
     }
 
     internal static string ShortSeconds(int s) => s % 60 == 0 && s >= 60 ? $"{s / 60} min" : $"{s} s";
@@ -368,6 +397,8 @@ public sealed partial class RecipesViewModel
         {
             MenuEntry.Do(TestLabel(row.Recipe, tab.Index), () => { StateTabIndex = tab.Index; TestState!.Execute(null); }, Glyphs.Play),
         };
+        if (tab.CanTurnOff)
+            list.Add(tab.IsOff ? MenuEntry.Do("Turn on", () => SetStateOff(tab, false), Glyphs.Play) : MenuEntry.Do("Turn off", () => SetStateOff(tab, true), ""));
         if (!RecipeStates.CanAddStates(row.Recipe.Type)) return list;
         var count = row.Recipe.States!.Count;
         var word = StateWord(row.Recipe.Type);
@@ -399,6 +430,21 @@ public sealed partial class RecipesViewModel
 
     static string TestLabel(Recipe r, int index) =>
         RecipeStates.IsOnOff(r.Type) ? (index == 0 ? "Test on" : "Test off") : "Test " + r.States![index].Name;
+
+    /// <summary>Switches a case, variant, card, cue or goal on or off, and saves the recipe.</summary>
+    internal void SetStateOff(StateTab tab, bool off)
+    {
+        if (Selected is not { } row || row.Recipe.States is not { } states || tab.Index >= states.Count || !RecipeStates.CanTurnOff(row.Recipe.Type, tab.Index)) return;
+        if (RecipeStates.IsOff(states[tab.Index]) == off) return;
+        var keep = _stateTab;
+        ChangeSelected(r => r.States![tab.Index].Off = off ? true : null);
+        _stateTab = keep;
+        ShowStates();
+        var word = StateWord(row.Recipe.Type);
+        LastResult = off
+            ? $"Turned off the {word} {tab.Name}. {row.Recipe.Name} skips it when it picks by itself; Test still runs it."
+            : $"Turned on the {word} {tab.Name}.";
+    }
 
     void AddOrderedState()
     {
@@ -517,6 +563,18 @@ public sealed partial class RecipesViewModel
         _stateTab = row.Recipe.Type == RecipeType.Timeline ? Math.Max(0, _s.Host.Runtime.Find(row.Id)?.States?.FindIndex(s => s.Name == dialog.Name) ?? tab.Index) : tab.Index;
     }
 
+    internal void MoveStateBy(StateTab tab, int by) => MoveState(tab, by);
+    internal void DeleteStateRow(StateTab tab) => DeleteState(tab);
+
+    RecipeStatesWindow? _statesWindow;
+
+    /// <summary>Opens the States window for the selected recipe, or brings it to the front.</summary>
+    public RelayCommand OpenStatesWindow => new(() =>
+    {
+        _statesWindow ??= new RecipeStatesWindow(this);
+        _ui.ShowWindow(_statesWindow, RecipeStatesWindow.WindowTitle, 980, 680, () => _statesWindow = null);
+    });
+
     void MoveState(StateTab tab, int by)
     {
         var to = tab.Index + by;
@@ -598,7 +656,7 @@ public sealed partial class RecipesViewModel
             ? $"{RecipeStates.Number(_s.Host.Runtime.StateBook.Count(r.Id))} of {RecipeStates.Number(next.At!.Value)}"
             : RecipeStates.Number(_s.Host.Runtime.StateBook.Count(r.Id)),
         RecipeType.Deck when r.Draw == DeckDraw.Shuffle && r.States is { Count: > 0 } cards =>
-            $"{cards.Count - DrawnCards(r).Count} of {cards.Count}",
+            cards.Count(c => !RecipeStates.IsOff(c)) is var on and > 0 ? $"{on - DrawnCards(r).Count} of {on}" : "All off",
         RecipeType.Deck => _s.Host.Runtime.StateBook.Saved(r.Id) is { } last ? "Drew " + last : "Not drawn yet",
         _ when RecipeStates.RemembersState(r.Type) => _s.Host.Runtime.StateBook.NameOf(r) ?? "Not started",
         _ => null,

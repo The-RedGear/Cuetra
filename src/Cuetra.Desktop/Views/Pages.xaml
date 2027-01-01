@@ -1643,6 +1643,11 @@
                                             AutomationProperties.Name="Variant settings" Visibility="{Binding IsVariantTab, Converter={StaticResource BoolToVisible}}">
                                         <TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" FontSize="12" />
                                     </Button>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding OpenStatesWindow}" Margin="4,0,0,0"
+                                            ToolTip="Open them in their own window: bigger, with a switch and buttons on every row" AutomationProperties.Name="Open in a window"
+                                            Visibility="{Binding HasStateList, Converter={StaticResource BoolToVisible}}">
+                                        <TextBlock Text="&#xE8A7;" Style="{StaticResource Glyph}" FontSize="12" />
+                                    </Button>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding AddState}" Margin="4,0,0,0" ToolTip="Add one"
                                             AutomationProperties.Name="Add" Visibility="{Binding ShowAddBesidePicker, Converter={StaticResource BoolToVisible}}">
                                         <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="12" />
@@ -1699,6 +1704,9 @@
                                                     <DataTemplate>
                                                         <StackPanel Background="Transparent" views:DoubleClick.Command="{Binding EditCommand}">
                                                             <DockPanel>
+                                                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IsOn, Mode=OneWay}" Command="{Binding ToggleCommand}"
+                                                                          Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="On: the recipe can pick it. Off: it is skipped, but Test still runs it."
+                                                                          AutomationProperties.Name="{Binding Title, StringFormat=On: {0}}" Visibility="{Binding CanTurnOff, Converter={StaticResource BoolToVisible}}" />
                                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
                                                                 <TextBlock x:Name="Name" Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                             </DockPanel>
@@ -1716,6 +1724,10 @@
                                                             <!-- A drawn card waits for the shuffle: dimmed until then. -->
                                                             <DataTrigger Binding="{Binding Drawn}" Value="True">
                                                                 <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsOff}" Value="True">
+                                                                <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                                                <Setter TargetName="Name" Property="TextDecorations" Value="Strikethrough" />
                                                             </DataTrigger>
                                                         </DataTemplate.Triggers>
                                                     </DataTemplate>
@@ -7773,6 +7785,17 @@
                 <ComboBox ItemsSource="{Binding Subathons}" SelectedItem="{Binding Subathon}" Width="200" HorizontalAlignment="Left" AutomationProperties.Name="Which subathon" />
             </StackPanel>
 
+            <!-- Core > Test: only arguments, like Streamer.bot's test trigger. Simulate and Run for real use them. -->
+            <StackPanel Visibility="{Binding IsTest, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
+                <DockPanel Margin="0,0,0,4">
+                    <Button DockPanel.Dock="Right" Content="Add argument" Command="{Binding AddTestArg}" Padding="10,2" MinHeight="26" FontSize="12" />
+                    <TextBlock Text="Arguments" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                </DockPanel>
+                <ContentPresenter Content="{Binding TestArgs}" ContentTemplate="{StaticResource ArgRows}" />
+                <TextBlock Style="{StaticResource OptionText}" TextWrapping="Wrap" Margin="0,6,0,0"
+                           Text="Each one becomes a variable in the run, like %rawInput%. A user, userName or rawInput with one word in it is also who the run is from, so %user% and profile pictures follow it. This trigger never fires by itself: right-click it > Simulate this trigger, or Run this test for real. Right-click an argument to delete it." />
+            </StackPanel>
+
             <StackPanel Visibility="{Binding IsCustomEvent, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
                 <TextBlock Text="{Binding EventNameLabel}" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                 <ComboBox IsEditable="True" ItemsSource="{Binding EventNameChoices}" Text="{Binding EventName, UpdateSourceTrigger=PropertyChanged}" Tag="round-won" Width="280" HorizontalAlignment="Left" AutomationProperties.Name="Event name" />
@@ -8137,11 +8160,12 @@
             </Grid>
             <TextBlock Text="Their roles" Style="{StaticResource Muted}" Margin="0,0,0,4" />
             <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4" Padding="12,6" Margin="0,0,0,10">
-                <UniformGrid Columns="4">
-                    <CheckBox IsChecked="{Binding IsBroadcaster}" Content="Broadcaster" Margin="0,4" />
-                    <CheckBox IsChecked="{Binding IsMod}" Content="Moderator" Margin="0,4" />
-                    <CheckBox IsChecked="{Binding IsVip}" Content="VIP" Margin="0,4" />
-                    <CheckBox IsChecked="{Binding IsSub}" Content="Subscriber" Margin="0,4" />
+                <!-- Two to a row: a label and its switch need about 160 wide, so four across ran into each other. -->
+                <UniformGrid Columns="2">
+                    <CheckBox IsChecked="{Binding IsBroadcaster}" Content="Broadcaster" Margin="0,4,16,4" />
+                    <CheckBox IsChecked="{Binding IsMod}" Content="Moderator" Margin="0,4,16,4" />
+                    <CheckBox IsChecked="{Binding IsVip}" Content="VIP" Margin="0,4,16,4" />
+                    <CheckBox IsChecked="{Binding IsSub}" Content="Subscriber" Margin="0,4,16,4" />
                 </UniformGrid>
             </Border>
             <DockPanel Margin="0,0,0,4">
@@ -14546,6 +14570,108 @@
             </DockPanel>
             <views:OverlayPreview DataContext="{Binding Workspace}" IsPopout="True" CornerRadius="6" Background="{DynamicResource ChromeBrush}" />
         </DockPanel>
+    </DataTemplate>
+
+    <!-- The States window: the selected recipe's states in a roomy list, a switch and buttons on every row, beside the picked one's steps. -->
+    <DataTemplate DataType="{x:Type vm:RecipeStatesWindow}">
+        <Border Background="{DynamicResource ChromeBrush}" Padding="18,14">
+            <Grid DataContext="{Binding Page}">
+                <TextBlock Text="Pick a recipe with cases, cards, variants, cues or goals on the Recipes page. This window follows the recipe you pick there."
+                           Style="{StaticResource FieldHint}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" TextAlignment="Center"
+                           Visibility="{Binding HasStateList, Converter={StaticResource InverseBoolToVisible}}" />
+                <DockPanel Visibility="{Binding HasStateList, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding TestState}" Padding="12,4" MinHeight="32" Margin="8,0,0,0" ToolTip="Runs the picked one for real">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                                <TextBlock Text="{Binding TestStateText}" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Button>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Command="{Binding AddState}" Padding="12,4" MinHeight="32"
+                                Visibility="{Binding CanAddState, Converter={StaticResource BoolToVisible}}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0" />
+                                <TextBlock Text="Add" />
+                            </StackPanel>
+                        </Button>
+                        <StackPanel>
+                            <TextBlock Text="{Binding Selected.Name}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding StateListTitle}" Style="{StaticResource FieldHint}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding StateNote}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,0,0,10"
+                               Visibility="{Binding HasStateNote, Converter={StaticResource BoolToVisible}}" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="460" MinWidth="320" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Margin="0,0,12,0" Padding="0,0,10,0" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource PanelLineBrush}">
+                            <ListBox Style="{StaticResource StateList}" ItemsSource="{Binding StateTabs}" SelectedItem="{Binding ShownStateTab}"
+                                     views:RowMenu.List="states" AutomationProperties.Name="{Binding StateListTitle}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Background="Transparent" views:DoubleClick.Command="{Binding EditCommand}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IsOn, Mode=OneWay}" Command="{Binding ToggleCommand}" Margin="0,0,12,0" VerticalAlignment="Center"
+                                                      ToolTip="On: the recipe can pick it. Off: it is skipped, but Test still runs it." AutomationProperties.Name="{Binding Title, StringFormat=On: {0}}"
+                                                      Visibility="{Binding CanTurnOff, Converter={StaticResource BoolToVisible}}" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                    <TextBlock x:Name="Name" Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                           Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisible}}" />
+                                                <Grid Height="3" Margin="0,5,0,0" IsHitTestVisible="False" Visibility="{Binding HasShare, Converter={StaticResource BoolToVisible}}">
+                                                    <Border CornerRadius="1.5" Background="{DynamicResource PanelLineBrush}" />
+                                                    <Border CornerRadius="1.5" Background="{DynamicResource AccentBrush}" RenderTransformOrigin="0,0.5">
+                                                        <Border.RenderTransform><ScaleTransform ScaleX="{Binding Share, Mode=OneWay}" /></Border.RenderTransform>
+                                                    </Border>
+                                                </Grid>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                <Button Style="{StaticResource IconButton}" Command="{Binding EditCommand}" ToolTip="Settings" AutomationProperties.Name="Settings"
+                                                        Visibility="{Binding HasSettings, Converter={StaticResource BoolToVisible}}">
+                                                    <TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" FontSize="12" />
+                                                </Button>
+                                                <Button Style="{StaticResource IconButton}" Command="{Binding MoveUpCommand}" ToolTip="Move up" AutomationProperties.Name="Move up" Margin="2,0,0,0"
+                                                        Visibility="{Binding HasSettings, Converter={StaticResource BoolToVisible}}">
+                                                    <TextBlock Text="&#xE70E;" Style="{StaticResource Glyph}" FontSize="12" />
+                                                </Button>
+                                                <Button Style="{StaticResource IconButton}" Command="{Binding MoveDownCommand}" ToolTip="Move down" AutomationProperties.Name="Move down" Margin="2,0,0,0"
+                                                        Visibility="{Binding HasSettings, Converter={StaticResource BoolToVisible}}">
+                                                    <TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="12" />
+                                                </Button>
+                                                <Button Style="{StaticResource IconButton}" Command="{Binding DeleteCommand}" ToolTip="Delete" AutomationProperties.Name="Delete" Margin="2,0,0,0"
+                                                        Visibility="{Binding HasSettings, Converter={StaticResource BoolToVisible}}">
+                                                    <TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" FontSize="12" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Drawn}" Value="True">
+                                                <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsOff}" Value="True">
+                                                <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                                <Setter TargetName="Name" Property="TextDecorations" Value="Strikethrough" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                        <ListBox Grid.Column="1" ItemsSource="{Binding Steps}" Style="{StaticResource StepList}" views:RowMenu.List="steps" views:DragRows.List="True"
+                                 SelectedItem="{Binding FocusedStep}" SelectionMode="Extended" views:ScrollSelected.Enabled="True" />
+                    </Grid>
+                </DockPanel>
+            </Grid>
+        </Border>
     </DataTemplate>
 
     <!-- The player in its own window. -->

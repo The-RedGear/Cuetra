@@ -144,6 +144,7 @@ public static class RecipeVariants
         var states = r.States ?? new();
         for (var i = 1; i < states.Count; i++)
         {
+            if (RecipeStates.IsOff(states[i])) continue;
             var value = render(WatchOf(r, states[i]));
             if (Matches(states[i], value)) return (i, value);
         }

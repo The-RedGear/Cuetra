@@ -1141,6 +1141,7 @@ public static class Catalog
         yield return new("timer", "Core", "Timer finished", "A countdown reaches zero or a schedule fires.", TriggerKind.Timer)
             { Variables = new[] { "timerId", "timerName" }, StreamerBotCode = 701 };
         yield return new("any", "Core", "Any event", "Everything that happens. Use with care.", TriggerKind.Event, "*");
+        yield return new(Simulation.TestType, "Core", "Test", "Never fires by itself. It holds arguments for trying the recipe out, like rawInput = Mowbrizzle_: right-click it > Simulate this trigger, or Run this test for real. Add one per case you want to try.", TriggerKind.Event, Simulation.TestType, Simulation.TestSource);
         yield return new("chat.message", "Chat", "Chat message", "Every chat message, on every platform.", TriggerKind.Event, "chat.message")
             { Variables = global::Cuetra.Core.Chat.ChatGifs.VariableNames, Shared = chat, StreamerBotCode = 133 };
         yield return new("chat.first", "Chat", "First Words", "A viewer's first message this session.", TriggerKind.Event, "chat.first")

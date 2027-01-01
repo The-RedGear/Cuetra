@@ -82,6 +82,15 @@ public static class RecipeStates
     /// <summary>Types whose states the streamer adds, names, moves and deletes (everything but the on/off kinds).</summary>
     public static bool CanAddStates(RecipeType t) => t != RecipeType.Normal && !IsOnOff(t);
 
+    /// <summary>
+    /// States that can be switched off: cases, variants (not Base), cards, cues and goals. Stages and
+    /// cycles move through every state, and the on/off kinds always have both, so theirs cannot.
+    /// </summary>
+    public static bool CanTurnOff(RecipeType t, int index) =>
+        t is RecipeType.Router or RecipeType.Deck or RecipeType.Timeline or RecipeType.Counter || (t == RecipeType.Variants && index > 0);
+
+    public static bool IsOff(RecipeState s) => s.Off == true;
+
     /// <summary>Router: does this case take this value?</summary>
     public static bool Matches(RecipeState state, string value)
     {
@@ -165,6 +174,8 @@ public static class RecipeStates
                 if (string.IsNullOrWhiteSpace(states[i].Name))
                     states[i].Name = UniqueName(states, $"{char.ToUpperInvariant(Noun(r.Type)[0])}{Noun(r.Type)[1..]} {i + 1}");
         }
+        for (var i = 0; i < states.Count; i++)
+            if (states[i].Off != true || !CanTurnOff(r.Type, i)) states[i].Off = null;
         foreach (var s in states)
         {
             s.Steps ??= new List<Step>();

@@ -78,4 +78,44 @@ public class ProfileImageTests
         Assert.False(result.Success);
         Assert.Contains("twitch, youtube or kick", result.Error);
     }
+
+    [Fact]
+    public async Task A_simulated_run_looks_the_picture_up_by_name_and_never_sends_the_made_up_id()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        var asked = new List<IReadOnlyDictionary<string, string>>();
+        host.Twitch.Execute = (_, args, _) =>
+        {
+            lock (asked) asked.Add(new Dictionary<string, string>(args));
+            return Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string> { ["profileImage"] = "https://img/" + args["user"] + ".png" });
+        };
+        host.Runtime.Load([new Recipe
+        {
+            Id = "pic", Name = "Picture", Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!pic" } },
+            Steps = { new Step { Kind = "viewer.profile-image" }, new Step { Kind = "log", Args = { ["message"] = "PIC=%profileImage%" } } },
+        }]);
+        var result = await host.Runtime.SimulateAsync("pic", new SimScenario { Trigger = "command", User = "UberNick", Message = "!pic" });
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("PIC=https://img/ubernick.png", Logged(host));
+        var args = Assert.Single(asked);
+        Assert.False(args.ContainsKey("userId"));
+    }
+
+    [Fact]
+    public async Task A_simulated_run_without_a_sign_in_leaves_the_picture_empty_and_keeps_going()
+    {
+        using var temp = new TempUserData();
+        await using var host = new ShowHost(temp.Paths, writeLogFiles: false);
+        host.Twitch.Execute = null;
+        host.Runtime.Load([new Recipe
+        {
+            Id = "pic", Name = "Picture", Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!pic" } },
+            Steps = { new Step { Kind = "viewer.profile-image" }, new Step { Kind = "log", Args = { ["message"] = "PIC=[%profileImage%]" } } },
+        }]);
+        var result = await host.Runtime.SimulateAsync("pic", new SimScenario { Trigger = "command", User = "UberNick", Message = "!pic" });
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("PIC=[]", Logged(host));
+        Assert.True(Logged(host).Contains("could not look up ubernick's picture in this simulation"), Logged(host));
+    }
 }
