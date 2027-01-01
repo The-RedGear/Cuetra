@@ -155,6 +155,37 @@ That view lists every page in `UserData/Overlays` (pages in subfolders are group
 - Live passes your real show events to the preview too.
 - The console shows what the page logs, script errors with the file and line, pages that failed to load, and every message the preview and the page send each other. DevTools opens Chromium's own tools.
 
+### Test buttons that come with a page
+
+A page can bring its own tests. Put `cuetra-tests.json` beside it (or `page-name.tests.json`, when a folder has more than one page), and Test and console shows a This page list above the other tests. Pick a test, change its fields, and press Run. Saving the file updates the list. A mistake in the file shows in the console and Activity, naming the file and the test.
+
+```json
+{
+  "tests": [
+    {
+      "name": "Throw an attack",
+      "group": "Attacks",
+      "tip": "Throws one attack at a viewer.",
+      "event": "CombatEngine",
+      "data": { "type": "combatAttack", "attackId": "%attack%", "actor": { "displayName": "%user%" },
+                "options": { "count": "%count%", "variant": "%variant%" } },
+      "args": [
+        { "name": "attack", "title": "Attack", "value": "egg", "choices": ["egg", "anvil", "dodgeball"] },
+        { "name": "count", "title": "Count", "value": "3" },
+        { "name": "variant", "title": "Variant", "value": "" }
+      ]
+    },
+    { "name": "Through my recipe", "recipe": "Throw attack", "args": [ { "name": "attack", "value": "anvil" } ] }
+  ]
+}
+```
+
+- `event` and `data` send an overlay event, the same as Send to overlay. Data is JSON, or `key: value` lines as text.
+- `broadcast` sends a WebSocket broadcast instead, which a Streamer.bot style page gets as `General.Custom`.
+- `recipe` runs one of your recipes, simulated, with the fields as its variables (`%attack%` above). What it sends to overlays reaches the preview only.
+- `args` are the fields. `value` is what a field starts with and can use variables, like `%user%`. `choices` makes it a list you can still type into. `title` and `tip` are optional.
+- `%name%` anywhere in the test is filled from its fields, then from your global variables and the test user. A value that is only `"%count%"` keeps its type, so `3` arrives as the number 3 and `true` as true. When that field is empty, the setting is left out, so the page uses its own default.
+
 Pages written for Streamer.bot work as they are: any WebSocket the page opens is answered by the preview, which acts like Streamer.bot (Hello, GetEvents, Subscribe, GetActions, DoAction runs a recipe simulated, GetGlobals). A request it does not answer shows as a warning in the console. `/cuetra.js` pages get their events from the preview instead of from Cuetra's live list.
 
 ## Getting events

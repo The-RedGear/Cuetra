@@ -528,4 +528,169 @@ public class OverlayWorkspaceTests
         Assert.Null(typeof(OverlaysWorkspace).GetProperty(nameof(OverlaysWorkspace.AddressText))!.SetMethod);
         Assert.Null(typeof(OverlayPreviewWindow).GetProperty(nameof(OverlayPreviewWindow.AddressText))!.SetMethod);
     }
+
+    // ------------------------------------------------------------------ test buttons that come with a page
+
+    const string CombatTests = """
+        {
+          // Comments are fine in a tests file.
+          "tests": [
+            {
+              "name": "Throw an attack", "group": "Attacks", "tip": "Throws one attack at a target.",
+              "event": "CombatEngine",
+              "data": { "type": "combatAttack", "attackId": "%attack%", "count": "%count%", "debug": "%debug%",
+                        "actor": { "displayName": "%user%" }, "note": "%attack% x%count%", "list": ["%attack%", 7, "%variant%"],
+                        "options": { "variant": "%variant%", "tag": "v:%variant%" } },
+              "args": [
+                { "name": "attack", "title": "Attack", "value": "egg", "choices": ["egg", "anvil", "dodgeball"] },
+                { "name": "count", "value": "3" },
+                { "name": "debug", "value": "true" },
+                { "name": "variant", "value": "" }
+              ]
+            },
+            { "name": "Lines", "event": "hello", "data": "who: %who%\nspins: %spins%", "args": [ { "name": "who", "value": "%user%" } ] },
+            { "name": "Broadcast", "broadcast": { "context": "CombatEngine", "event": "clearCombat", "data": {} } },
+            { "name": "Via recipe", "recipe": "Attack recipe", "args": [ { "name": "attack", "value": "anvil" } ] },
+            { "name": "Broken: nothing to do" },
+            { "name": "Broken: data only", "data": { "a": 1 } },
+            { "name": "", "event": "x" },
+            { "name": "Broken: arg", "event": "x", "args": [ { "value": "1" } ] },
+          ],
+        }
+        """;
+
+    [Fact]
+    public void A_tests_file_fills_arguments_and_variables_and_keeps_numbers_as_numbers()
+    {
+        using var d = new TempUserData();
+        var dir = Path.Combine(d.Paths.Overlays, "Gearworks", "CombatEngine");
+        Directory.CreateDirectory(dir);
+        var page = Path.Combine(dir, "Combat.html");
+        File.WriteAllText(page, "<p>combat</p>");
+        Assert.Null(PageTests.FileFor(page));
+        Assert.Empty(PageTests.Load(page, out var none));
+        Assert.Empty(none);
+
+        File.WriteAllText(Path.Combine(dir, PageTestFile.FileName), CombatTests);
+        var tests = PageTests.Load(page, out var problems);
+        Assert.Equal(new[] { "Attacks: Throw an attack", "Lines", "Broadcast", "Via recipe" }, tests.Select(t => t.Label));
+        Assert.Equal(4, problems.Count);
+        Assert.All(problems, p => Assert.StartsWith("cuetra-tests.json: ", p));
+        Assert.Contains(problems, p => p.Contains("\"Broken: nothing to do\" does nothing"));
+        Assert.Contains(problems, p => p.Contains("has data but no event"));
+        Assert.Contains(problems, p => p.Contains("Test 7 has no name"));
+        Assert.Contains(problems, p => p.Contains("argument with no name"));
+
+        (bool, object?) Globals(string n) => n switch { "user" => (true, "Pal"), "spins" => (true, "5"), _ => (false, null) };
+        var run = PageTests.Fill(tests[0], new Dictionary<string, string> { ["attack"] = "anvil" }, Globals);
+        Assert.Empty(run.Missing);
+        Assert.Equal("CombatEngine", run.Event);
+        var data = run.Data!.AsObject();
+        Assert.Equal("anvil", data["attackId"]!.GetValue<string>());
+        Assert.Equal(3m, data["count"]!.GetValue<decimal>());        // "%count%" alone keeps its type
+        Assert.True(data["debug"]!.GetValue<bool>());
+        Assert.Equal("Pal", data["actor"]!["displayName"]!.GetValue<string>());
+        Assert.Equal("anvil x3", data["note"]!.GetValue<string>());   // mixed with text stays text
+        Assert.Equal("anvil", data["list"]![0]!.GetValue<string>());
+        Assert.Equal(7, data["list"]![1]!.GetValue<int>());
+        Assert.Equal(2, data["list"]!.AsArray().Count);              // an empty argument alone is left out
+        Assert.False(data["options"]!.AsObject().ContainsKey("variant"));
+        Assert.Equal("v:", data["options"]!["tag"]!.GetValue<string>());   // but not when there is text around it
+        var withVariant = PageTests.Fill(tests[0], new Dictionary<string, string> { ["variant"] = "plasma" }, Globals);
+        Assert.Equal("plasma", withVariant.Data!["options"]!["variant"]!.GetValue<string>());
+        Assert.Equal("%attack%", tests[0].Data!["attackId"]!.GetValue<string>());   // the test itself is untouched
+
+        // key: value lines, with an argument that uses a variable, and a missing one reported.
+        var lines = PageTests.Fill(tests[1], null, n => n == "user" ? (true, "Pal") : (false, null));
+        Assert.Equal("Pal", lines.Data!["who"]!.GetValue<string>());
+        Assert.Equal(new[] { "spins" }, lines.Missing);
+
+        var broadcast = PageTests.Fill(tests[2], null, Globals);
+        Assert.Null(broadcast.Event);
+        Assert.Contains("\"event\":\"clearCombat\"", broadcast.Broadcast);
+
+        var recipe = PageTests.Fill(tests[3], null, Globals);
+        Assert.Equal("Attack recipe", recipe.Recipe);
+        Assert.Equal("anvil", recipe.Args["attack"]);
+
+        // A file that is not JSON gives no tests and one problem that names it.
+        File.WriteAllText(Path.Combine(dir, "Combat.tests.json"), "{ not json");
+        Assert.Empty(PageTests.Load(page, out var bad));
+        Assert.StartsWith("Combat.tests.json could not be read", Assert.Single(bad));
+    }
+
+    [Fact]
+    public async Task The_workspace_shows_a_pages_own_tests_and_runs_them_with_what_is_typed()
+    {
+        using var d = new TempUserData();
+        var dir = Path.Combine(d.Paths.Overlays, "Gearworks", "CombatEngine");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "Combat.html"), "<script src=\"/cuetra.js\"></script>");
+        File.WriteAllText(Path.Combine(dir, PageTestFile.FileName), CombatTests);
+        await using var session = new AppSession(new ShowHost(d.Paths, writeLogFiles: false));
+        session.Host.Variables.SetGlobal("spins", "5");
+        session.Host.Store.Save(new Recipe
+        {
+            Id = "atk", Name = "Attack recipe",
+            Steps = { Make.Step("overlay.send", ("event", "CombatEngine"), ("data", "type: combatAttack\nattackId: %attack%\nby: %user%")) },
+        });
+        session.Host.ReloadRecipes();
+        var ui = new PresentationTests.FakeShell();
+        using var ws = new OverlaysWorkspace(session, ui);
+
+        // A page without a tests file has none.
+        ws.OpenPage(ws.Items.Single(i => i.Name == "example"));
+        Assert.False(ws.HasPageTests);
+        Assert.False(ws.RunPageTest.CanExecute(null));
+
+        ws.OpenPage(ws.Items.Single(i => i.Name == "Combat"));
+        Assert.True(ws.HasPageTests);
+        Assert.Equal(4, ws.PageTestList.Count);
+        Assert.Contains(ws.Lines, l => l.Line.Kind == OverlayLineKind.Warning && l.Text.Contains("does nothing"));
+        Assert.Equal("Attacks: Throw an attack", ws.PickedTest!.Label);
+        Assert.Equal("Throws one attack at a target.", ws.PickedTestTip);
+        Assert.Equal(new[] { "Attack", "count", "debug", "variant" }, ws.PageTestArgs.Select(a => a.Title));
+        Assert.True(ws.PageTestArgs[0].HasChoices);
+        Assert.Equal("egg", ws.PageTestArgs[0].Value);
+
+        await using var page = await Page.Open(ws.PreviewServer!, OverlayPreviewServer.CuetraPath);
+        await Until(() => ws.PreviewServer!.Connected.Cuetra == 1);
+        ws.PageTestArgs[0].Value = "dodgeball";
+        ws.PageTestArgs[1].Value = "5";
+        ws.TestUser = "Pal";
+        await ws.RunPageTestAsync();
+        var got = await page.Next();
+        Assert.Equal("CombatEngine", got["event"]!.ToString());
+        Assert.Equal("dodgeball", got["data"]!["attackId"]!.ToString());
+        Assert.Equal(5, (int)got["data"]!["count"]!);
+        Assert.Equal("Pal", got["data"]!["actor"]!["displayName"]!.ToString());
+
+        // What was typed stays when switching tests and back, and the test without its own tip says what it does.
+        ws.PickedTest = ws.PageTestList.Single(t => t.Name == "Via recipe");
+        Assert.Equal("Runs Attack recipe, simulated.", ws.PickedTestTip);
+        ws.PageTestArgs.Single().Value = "egg";
+        await ws.RunPageTestAsync();
+        var viaRecipe = await page.Next();
+        Assert.Equal("egg", viaRecipe["data"]!["attackId"]!.ToString());
+        Assert.Equal("Pal", viaRecipe["data"]!["by"]!.ToString());
+        Assert.Contains(ws.Lines, l => l.Text.Contains("Attack recipe ran, simulated, with attack = egg"));
+        Assert.DoesNotContain("CombatEngine", session.Host.Overlay.EventsAfter(0));   // nothing reached OBS
+
+        ws.PickedTest = ws.PageTestList[0];
+        Assert.Equal("dodgeball", ws.PageTestArgs[0].Value);
+
+        // A recipe name that is wrong says so instead of doing nothing.
+        session.Host.Store.Delete(session.Host.Runtime.Find("atk")!);
+        session.Host.ReloadRecipes();
+        ws.PickedTest = ws.PageTestList.Single(t => t.Name == "Via recipe");
+        await ws.RunPageTestAsync();
+        Assert.Contains(ws.Lines, l => l.Line.Kind == OverlayLineKind.Warning && l.Text.Contains("no recipe called Attack recipe"));
+
+        // Saving the tests file reloads the list.
+        File.WriteAllText(Path.Combine(dir, PageTestFile.FileName), """{ "tests": [ { "name": "Only one", "event": "x" } ] }""");
+        ws.Reload.Execute(null);
+        Assert.Equal("Only one", Assert.Single(ws.PageTestList).Name);
+        Assert.Equal("Only one", ws.PickedTest!.Name);
+        Assert.Empty(ws.PageTestArgs);
+    }
 }

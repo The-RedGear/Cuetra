@@ -8900,6 +8900,34 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <!-- This page's own tests, from cuetra-tests.json beside it -->
+                            <Border Visibility="{Binding HasPageTests, Converter={StaticResource BoolToVisible}}" BorderBrush="{DynamicResource LineBrush}"
+                                    BorderThickness="0,0,0,1" Padding="0,0,0,8" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Command="{Binding RunPageTest}" Content="Run" Style="{StaticResource PrimaryButton}" Padding="14,2" MinHeight="30" Margin="8,0,0,0"
+                                                ToolTip="Runs this test with the values below. Only the preview gets it." />
+                                        <TextBlock DockPanel.Dock="Left" Text="This page" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <ComboBox ItemsSource="{Binding PageTestList}" SelectedItem="{Binding PickedTest}" DisplayMemberPath="Label" MinHeight="30"
+                                                  AutomationProperties.Name="Page test" ToolTip="Tests that come with this page, from its cuetra-tests.json file" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding PickedTestTip}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="12" />
+                                    <ItemsControl ItemsSource="{Binding PageTestArgs}" Margin="0,6,0,0" Visibility="{Binding HasPageTestArgs, Converter={StaticResource BoolToVisible}}">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,12,4" ToolTip="{Binding Tip}">
+                                                    <TextBlock Text="{Binding Title}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                    <ComboBox IsEditable="True" ItemsSource="{Binding Choices}" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MinWidth="130" MinHeight="28"
+                                                              AutomationProperties.Name="{Binding Title}" Visibility="{Binding HasChoices, Converter={StaticResource BoolToVisible}}" />
+                                                    <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MinWidth="110" MinHeight="28" AutomationProperties.Name="{Binding Title}"
+                                                             Visibility="{Binding HasChoices, Converter={StaticResource InverseBoolToVisible}}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
                             <WrapPanel Margin="0,0,0,6">
                                 <TextBlock Text="User" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
                                 <TextBox Text="{Binding TestUser, UpdateSourceTrigger=PropertyChanged}" Width="120" Margin="0,0,12,4" AutomationProperties.Name="Test user" />

@@ -78,7 +78,7 @@ public sealed record CanvasSize(string Label, int Width, int Height)
 /// message between it and Cuetra. The desktop app shows the preview in a browser control and passes
 /// its console messages to <see cref="FromBrowser"/>.
 /// </summary>
-public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, IListMenus, IDragRows, IDisposable
+public sealed partial class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, IListMenus, IDragRows, IDisposable
 {
     public const int MostLines = 1000;
 
@@ -157,6 +157,7 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
         Open = new RelayCommand(p => { if (p is OverlayRow r) OpenPage(r); });
         PopOut = new RelayCommand(p => PopOutPage(p as OverlayRow));
         NewCategoryCommand = new RelayCommand(() => List.NewCategory());
+        RunPageTest = new RelayCommand(() => _ = RunPageTestAsync(), () => _pickedTest is not null);
         Rebuild();
     }
 
@@ -321,6 +322,7 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
         DevTools.NotifyCanExecuteChanged();
         _previewWindow?.RaisePage();
         Add(new(DateTimeOffset.Now, OverlayLineKind.Note, $"Opened {row.Name}.", null, PreviewAddress));
+        LoadPageTests();
         if (!row.IsServed && PageUsesCuetraScript(row.FullPath))
             Add(new(DateTimeOffset.Now, OverlayLineKind.Warning, "This page loads /cuetra.js but is not in UserData/Overlays, so OBS cannot find that script. Copy the page into UserData/Overlays, or load it from Cuetra's address."));
         Watch();
@@ -347,6 +349,7 @@ public sealed class OverlaysWorkspace : PageViewModel, IRowMenus, IPageMenu, ILi
         if (_open is null) return;
         _server?.DisconnectAll();
         Add(new(DateTimeOffset.Now, OverlayLineKind.Note, why));
+        LoadPageTests();
         PreviewChanged?.Invoke();
     }
 

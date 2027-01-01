@@ -170,7 +170,7 @@ sealed class OverlaySendStep(ShowKit? kit) : IStepHandler
     }
 
     /// <summary>Numbers and true/false keep their type, so a page can do math on them. "007" stays text.</summary>
-    static object Value(string value)
+    internal static object Value(string value)
     {
         var leadingZero = value.Length > 1 && value[0] == '0' && value[1] != '.';
         if (!leadingZero && decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var n)) return n;
