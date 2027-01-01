@@ -2,6 +2,18 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.48
+
+Not released yet.
+
+- The arrow keys work while you type in a search box or a drop-down: Up and Down move the highlight through the list, the cursor stays in the box, and Enter picks the highlighted row. This covers Search to add step or trigger, drop-downs you can type in, and drop-downs with a search box.
+- OBS scene and viewer group rules are picked from a list, never typed. Each pick shows as a chip you can take off. Without OBS connected, the scene rule says to connect it to get your scenes. Viewers and skip words are added with Enter and show as chips too.
+- The Not while rule reads top to bottom: pick what to wait for, then "If one is going: skip it or wait".
+- Empty drop-downs say what to pick, like "Add a viewer group".
+- Gives your steps in the trigger window folds away like it does in step windows.
+- Long window titles stay on one line: they get a little smaller and end in "..." if they still do not fit, with the whole title on hover.
+- The sentence at the top of the trigger window stays short with many rules: it says the first two and how many more, and Show all reads the whole thing.
+
 ## 0.1.0-alpha.47
 
 Released 31 December 2026.

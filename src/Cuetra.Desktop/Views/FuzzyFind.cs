@@ -12,16 +12,21 @@ namespace Cuetra.Desktop.Views;
 /// that look like what you typed, closest first (any word, the start of a word, initials, small typos),
 /// instead of jumping to the first name that starts with the same letters. Nothing you type is changed
 /// or completed for you. Typing over a pick replaces it. The full list comes back once the list closes.
+/// Up and Down move a highlight through the list without touching what you typed; Enter picks it.
 /// </summary>
 public static class FuzzyFind
 {
+    // A class handler: an editable dropdown takes the arrow keys itself, before any handler added to it sees them.
+    static FuzzyFind() => EventManager.RegisterClassHandler(typeof(ComboBox), UIElement.PreviewKeyDownEvent,
+        new System.Windows.Input.KeyEventHandler((s, e) => { if (s is ComboBox box && GetOn(box) && !e.Handled) Keys(box, e); }));
+
     public static readonly DependencyProperty OnProperty = DependencyProperty.RegisterAttached(
         "On", typeof(bool), typeof(FuzzyFind), new PropertyMetadata(false, (d, e) =>
         {
             if (d is not ComboBox box || e.NewValue is not true) return;
             box.IsTextSearchEnabled = false;
             box.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => Typed(box)));
-            box.DropDownClosed += (_, _) => Clear(box);
+            box.DropDownClosed += (_, _) => { SearchDrop.Clear(SearchDrop.ComboRows(box)); Clear(box); };
             // The first click into a box that shows its pick selects the whole name, so typing replaces it.
             box.PreviewMouseLeftButtonDown += (_, click) =>
             {
@@ -42,6 +47,7 @@ public static class FuzzyFind
     {
         // Only while you type: a pick from the list or a value loaded into the box changes nothing.
         if (!box.IsKeyboardFocusWithin || (bool)box.GetValue(BusyProperty) || box.ItemsSource is not IEnumerable items) return;
+        SearchDrop.Clear(SearchDrop.ComboRows(box));   // new words, new list: the highlight starts over
         if (CollectionViewSource.GetDefaultView(items) is not ListCollectionView view) return;
         var typed = TypedFilter.For(view.SourceCollection.OfType<string>(), box.SelectedItem as string, box.Text);
         if (typed.DropPick) DropPick(box);
@@ -77,6 +83,41 @@ public static class FuzzyFind
             if (field is not null) field.Select(Math.Min(caret, field.Text.Length), 0);
         }
         finally { box.SetValue(BusyProperty, false); }
+    }
+
+    static void Keys(ComboBox box, System.Windows.Input.KeyEventArgs e)
+    {
+        var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+        if (key is System.Windows.Input.Key.Down or System.Windows.Input.Key.Up)
+        {
+            if (!box.IsDropDownOpen)
+            {
+                // Down on a closed box opens its list; it never changes the pick on its own.
+                if (key != System.Windows.Input.Key.Down) return;
+                var field = Field(box);
+                var caret = field?.CaretIndex ?? 0;
+                box.IsDropDownOpen = true;
+                field?.Select(Math.Min(caret, field.Text.Length), 0);
+                e.Handled = true;
+                return;
+            }
+            var rows = SearchDrop.ComboRows(box);
+            if (rows.Count == 0) return;
+            var picked = box.SelectedItem is null ? null : box.ItemContainerGenerator.ContainerFromItem(box.SelectedItem) as FrameworkElement;
+            SearchDrop.Step(rows, key == System.Windows.Input.Key.Down, picked is { Visibility: Visibility.Visible } ? picked : null);
+            e.Handled = true;
+        }
+        else if (key == System.Windows.Input.Key.Enter && box.IsDropDownOpen && SearchDrop.CurrentOf(SearchDrop.ComboRows(box)) is { } row)
+        {
+            var item = box.ItemContainerGenerator.ItemFromContainer(row);
+            if (item == DependencyProperty.UnsetValue) return;
+            box.SetValue(BusyProperty, true);
+            try { box.SelectedItem = item; }
+            finally { box.SetValue(BusyProperty, false); }
+            box.IsDropDownOpen = false;
+            if (Field(box) is { } field) field.Select(field.Text.Length, 0);
+            e.Handled = true;
+        }
     }
 
     static TextBox? Field(ComboBox box) => box.Template?.FindName("PART_EditableTextBox", box) as TextBox;

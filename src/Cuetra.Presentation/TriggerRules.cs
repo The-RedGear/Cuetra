@@ -234,41 +234,6 @@ public sealed class DaysRule : RuleRow
     }
 }
 
-public sealed class GroupsRule : RuleRow
-{
-    readonly bool _skip;
-    string _groups;
-    public GroupsRule(RuleOption o, Trigger t, bool skip, IReadOnlyList<string> choices) : base(o)
-    {
-        _skip = skip;
-        Choices = choices;
-        _groups = string.Join(", ", (skip ? t.SkipGroups : t.InGroups) ?? new());
-    }
-    public IReadOnlyList<string> Choices { get; }
-    public string Groups { get => _groups; set => Edit(ref _groups, value); }
-    public string? AddGroup
-    {
-        get => null;
-        set
-        {
-            if (value?.Trim() is not { Length: > 0 } g) return;
-            var have = List();
-            if (!have.Contains(g, StringComparer.OrdinalIgnoreCase)) have.Add(g);
-            Groups = string.Join(", ", have);
-            Raise();
-        }
-    }
-    List<string> List() => Groups.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-    public override string? Phrase => List() is { Count: > 0 } g ? (_skip ? "not from " : "only from ") + RuleSentence.Join(g, "or") : null;
-    public override bool Apply(Trigger t, out string? error)
-    {
-        error = null;
-        if (List() is not { Count: > 0 } g) { error = $"{Title}: pick a group, or take the rule off."; return false; }
-        if (_skip) t.SkipGroups = g; else t.InGroups = g;
-        return true;
-    }
-}
-
 public sealed class LiveRule : RuleRow
 {
     readonly TriggerEditorDialog _d;
@@ -318,6 +283,7 @@ public sealed class NotWhileRule : RuleRow
         : new(entry, entry.StartsWith(TriggerBlocks.RecipePrefix, StringComparison.OrdinalIgnoreCase) ? "A deleted recipe" : entry);
 
     public ObservableCollection<Item> Items { get; } = new();
+    public bool HasItems => Items.Count > 0;
 
     /// <summary>What the Add box lists: what is not on the list yet.</summary>
     public IReadOnlyList<Choice> Choices => _all.Where(c => Items.All(i => !i.Choice.Entry.Equals(c.Entry, StringComparison.OrdinalIgnoreCase))).ToList();
@@ -332,6 +298,7 @@ public sealed class NotWhileRule : RuleRow
             Items.Add(new Item(value, Take));
             Raise();
             Raise(nameof(Choices));
+            Raise(nameof(HasItems));
             Changed?.Invoke();
         }
     }
@@ -340,6 +307,7 @@ public sealed class NotWhileRule : RuleRow
     {
         Items.Remove(item);
         Raise(nameof(Choices));
+        Raise(nameof(HasItems));
         Changed?.Invoke();
     }
 
@@ -571,21 +539,51 @@ public sealed class FlagRule(RuleOption o, string phrase, Action<Trigger> apply)
 }
 
 /// <summary>A list of names, typed with commas or picked from a list: viewers, scenes, words.</summary>
+/// <summary>
+/// A list of names: scenes, viewer groups, viewers or words. You add from a list of what Cuetra knows
+/// (scenes from OBS, your groups), or, for viewers and words, type one and press Enter. Each one picked
+/// shows as a chip with its own remove button.
+/// </summary>
 public sealed class NamesRule : RuleRow
 {
+    /// <summary>One name on the list, with its remove button.</summary>
+    public sealed class Pick
+    {
+        public Pick(string name, Action<Pick> remove) { Name = name; Remove = new RelayCommand(() => remove(this)); }
+        public string Name { get; }
+        public RelayCommand Remove { get; }
+    }
+
+    readonly Func<IReadOnlyList<string>> _choices;
     readonly Func<IReadOnlyList<string>, string> _phrase;
     readonly Action<Trigger, List<string>> _apply;
     readonly string _empty;
-    string _names;
-    public NamesRule(RuleOption o, IEnumerable<string>? now, IReadOnlyList<string> choices, string hint, Func<IReadOnlyList<string>, string> phrase, Action<Trigger, List<string>> apply, string empty) : base(o)
+    string _typed = "";
+
+    public NamesRule(RuleOption o, IEnumerable<string>? now, Func<IReadOnlyList<string>> choices, bool canType, string addHint, string noChoices,
+        Func<IReadOnlyList<string>, string> phrase, Action<Trigger, List<string>> apply, string empty) : base(o)
     {
-        (_phrase, _apply, _empty, Choices, Hint) = (phrase, apply, empty, choices, hint);
-        _names = string.Join(", ", now ?? []);
+        (_choices, CanType, AddHint, NoChoices, _phrase, _apply, _empty) = (choices, canType, addHint, noChoices, phrase, apply, empty);
+        foreach (var n in now ?? []) Put(n);
+        AddTyped = new RelayCommand(() => { foreach (var n in Split(Typed)) Put(n); Typed = ""; Changed?.Invoke(); });
     }
-    public IReadOnlyList<string> Choices { get; }
+
+    public ObservableCollection<Pick> Picked { get; } = new();
+    public bool HasPicked => Picked.Count > 0;
+
+    /// <summary>What the Add list offers: what Cuetra knows that is not picked yet.</summary>
+    public IReadOnlyList<string> Choices => _choices().Where(c => !Picked.Any(p => p.Name.Equals(c, StringComparison.OrdinalIgnoreCase))).ToList();
     public bool HasChoices => Choices.Count > 0;
-    public string Hint { get; }
-    public string Names { get => _names; set => Edit(ref _names, value); }
+    /// <summary>A search box at the top of the list once it is long.</summary>
+    public bool ManyChoices => Choices.Count > 8;
+    /// <summary>Viewers and words: not every one is in a list, so you can type one.</summary>
+    public bool CanType { get; }
+    /// <summary>Shown in the Add list or box, like "Add a scene".</summary>
+    public string AddHint { get; }
+    /// <summary>Said when there is nothing to pick from and nothing to type, like "Connect OBS to pick a scene."</summary>
+    public string NoChoices { get; }
+    public bool ShowNoChoices => !CanType && !HasChoices;
+
     /// <summary>Picking one from the list adds it, once.</summary>
     public string? AddName
     {
@@ -593,18 +591,53 @@ public sealed class NamesRule : RuleRow
         set
         {
             if (value?.Trim() is not { Length: > 0 } n) return;
-            var have = List();
-            if (!have.Contains(n, StringComparer.OrdinalIgnoreCase)) have.Add(n);
-            Names = string.Join(", ", have);
+            Put(n);
             Raise();
+            Changed?.Invoke();
         }
     }
-    List<string> List() => Names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-    public override string? Phrase => List() is { Count: > 0 } n ? _phrase(n) : null;
+
+    public string Typed { get => _typed; set => Set(ref _typed, value); }
+    public RelayCommand AddTyped { get; }
+
+    /// <summary>All the names as one line, comma separated. Setting it replaces the list.</summary>
+    public string Names
+    {
+        get => string.Join(", ", Picked.Select(p => p.Name));
+        set
+        {
+            Picked.Clear();
+            foreach (var n in Split(value)) Put(n);
+            Changed?.Invoke();
+        }
+    }
+
+    static IEnumerable<string> Split(string text) => text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    void Put(string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0 || Picked.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) return;
+        Picked.Add(new Pick(name, Take));
+        Lists();
+    }
+
+    void Take(Pick pick)
+    {
+        Picked.Remove(pick);
+        Lists();
+        Changed?.Invoke();
+    }
+
+    void Lists() { Raise(nameof(Choices)); Raise(nameof(HasChoices)); Raise(nameof(ManyChoices)); Raise(nameof(ShowNoChoices)); Raise(nameof(HasPicked)); Raise(nameof(Names)); }
+
+    // A name typed but not added with Enter still counts.
+    List<string> All() => Picked.Select(p => p.Name).Concat(Split(Typed)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    public override string? Phrase => All() is { Count: > 0 } n ? _phrase(n) : null;
     public override bool Apply(Trigger t, out string? error)
     {
         error = null;
-        if (List() is not { Count: > 0 } n) { error = _empty; return false; }
+        if (All() is not { Count: > 0 } n) { error = _empty; return false; }
         _apply(t, n);
         return true;
     }
@@ -822,8 +855,10 @@ public sealed class RuleList : ObservableObject, IListMenus
         "gif" => new GifRule(o, _d),
         "platform" => new PlatformRule(o, _d),
         "roles" => new RolesRule(o, _d),
-        "in-groups" => new GroupsRule(o, _t, skip: false, _groups),
-        "skip-groups" => new GroupsRule(o, _t, skip: true, _groups),
+        "in-groups" => new NamesRule(o, _t.InGroups, () => _groups, false, "Add a viewer group", "Make a group on Viewers > Viewer Groups first.",
+            g => "only from " + RuleSentence.Join(g, "or"), (t, g) => t.InGroups = g, "Only these groups: pick a group, or take the rule off."),
+        "skip-groups" => new NamesRule(o, _t.SkipGroups, () => _groups, false, "Add a viewer group", "Make a group on Viewers > Viewer Groups first.",
+            g => "not from " + RuleSentence.Join(g, "or"), (t, g) => t.SkipGroups = g, "Skip these groups: pick a group, or take the rule off."),
         "first-time" => new FirstTimeRule(o, _t),
         "bots" => new BotsRule(o, _d),
         "live" => new LiveRule(o, _d),
@@ -833,8 +868,8 @@ public sealed class RuleList : ObservableObject, IListMenus
         "every-nth" => new EveryNthRule(o, _t),
         "not-while" => new NotWhileRule(o, _t, _d.RecipeNames, _d.RecipeCategories),
         "cooldown" => new CooldownRule(o, _d, this, eachViewer: Rows.OfType<CooldownRule>().Any(c => !c.EachViewer)),
-        "only-viewers" => new NamesRule(o, _t.OnlyViewers, [], "Viewer names", n => "only from " + RuleSentence.Join(n, "or"), (t, n) => t.OnlyViewers = n, "Only these viewers: type a name, or take the rule off."),
-        "skip-viewers" => new NamesRule(o, _t.SkipViewers, [], "Viewer names", n => "not from " + RuleSentence.Join(n, "or"), (t, n) => t.SkipViewers = n, "Skip these viewers: type a name, or take the rule off."),
+        "only-viewers" => new NamesRule(o, _t.OnlyViewers, () => [], true, "Add a viewer, then Enter", "", n => "only from " + RuleSentence.Join(n, "or"), (t, n) => t.OnlyViewers = n, "Only these viewers: add a name, or take the rule off."),
+        "skip-viewers" => new NamesRule(o, _t.SkipViewers, () => [], true, "Add a viewer, then Enter", "", n => "not from " + RuleSentence.Join(n, "or"), (t, n) => t.SkipViewers = n, "Skip these viewers: add a name, or take the rule off."),
         "followers" => new FlagRule(o, "only from followers", t => t.FollowersOnly = true),
         "skip-self" => new FlagRule(o, "not from you", t => t.SkipSelf = true),
         "ads" => new FlagRule(o, "not during ads", t => t.SkipDuringAds = true),
@@ -844,8 +879,8 @@ public sealed class RuleList : ObservableObject, IListMenus
         "points" => new ChoiceNumberRule(o, _d.CurrencyChoices.Count > 0 ? _d.CurrencyChoices : new[] { "points" }, _t.Currency ?? _d.CurrencyChoices.FirstOrDefault() ?? "points", _t.MinPoints ?? 100, null, "or more",
             (c, n, _) => $"from viewers with {Plain(n)} {c} or more",
             (t, c, n, _) => { (t.MinPoints, t.Currency) = ((long)n, _d.CurrencyChoices.Count > 0 && c != _d.CurrencyChoices[0] ? c : null); return null; }),
-        "skip-words" => new NamesRule(o, (_t.SkipWords ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), [], "Words", n => "without " + RuleSentence.Join(n.Select(w => $"\"{w}\"").ToList(), "or"), (t, n) => t.SkipWords = string.Join(", ", n), "Skip words: type a word, or take the rule off."),
-        "scene" => new NamesRule(o, _t.Scenes, _d.Names?.Invoke(NameList.Scene) ?? [], "Scene names", n => "while OBS is on " + RuleSentence.Join(n, "or"), (t, n) => t.Scenes = n, "OBS scene: pick a scene, or take the rule off."),
+        "skip-words" => new NamesRule(o, (_t.SkipWords ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), () => [], true, "Add a word, then Enter", "", n => "without " + RuleSentence.Join(n.Select(w => $"\"{w}\"").ToList(), "or"), (t, n) => t.SkipWords = string.Join(", ", n), "Skip words: add a word, or take the rule off."),
+        "scene" => new NamesRule(o, _t.Scenes, () => _d.Names?.Invoke(NameList.Scene) ?? [], false, "Add a scene", "Connect OBS on Connections to pick from your scenes.", n => "while OBS is on " + RuleSentence.Join(n, "or"), (t, n) => t.Scenes = n, "OBS scene: pick a scene, or take the rule off."),
         "viewer-count" => new ChoiceNumberRule(o, AmountRule.Compares, _t is { MinViewers: not null, MaxViewers: not null } ? "between" : _t.MaxViewers is not null ? "at most" : "at least",
             _t.MinViewers ?? _t.MaxViewers ?? 10, _t is { MinViewers: not null, MaxViewers: { } mv } ? mv : null, "viewers",
             (c, n, m) => c == "between" && m is { } hi ? $"with {Plain(n)} to {Plain(hi)} viewers" : c == "at most" ? $"with {Plain(n)} viewers or fewer" : $"with {Plain(n)} viewers or more",
@@ -920,9 +955,35 @@ public sealed class RuleList : ObservableObject, IListMenus
         }
     }
 
+    /// <summary>More than this many rules and the sentence shows the first ones and how many more, since each rule has its own card below.</summary>
+    public const int SentenceRules = 3;
+    bool _wholeSentence;
+
+    public bool SentenceIsLong => Rows.Count(r => r.Phrase is not null) > SentenceRules;
+
+    /// <summary>What the top of the window shows: the whole sentence, or its start and "and 9 more rules".</summary>
+    public string ShownSentence
+    {
+        get
+        {
+            var parts = Rows.Select(r => r.Phrase).OfType<string>().ToList();
+            if (parts.Count <= SentenceRules || _wholeSentence) return Sentence;
+            var more = parts.Count - 2;
+            return $"Runs on {_d.SentenceSubject} {string.Join(", ", parts.Take(2))}, and {more} more rules.";
+        }
+    }
+
+    public bool WholeSentence
+    {
+        get => _wholeSentence;
+        set { if (Set(ref _wholeSentence, value)) { Raise(nameof(ShownSentence)); Raise(nameof(SentenceToggle)); } }
+    }
+    public string SentenceToggle => _wholeSentence ? "Show less" : "Show all";
+    public RelayCommand ToggleSentence => new(() => WholeSentence = !WholeSentence);
+
     void Refresh()
     {
-        foreach (var n in new[] { nameof(Sentence), nameof(HasRows), nameof(Available), nameof(AvailableGroups), nameof(CanAddMore), nameof(Suggestions) }) Raise(n);
+        foreach (var n in new[] { nameof(Sentence), nameof(ShownSentence), nameof(SentenceIsLong), nameof(HasRows), nameof(Available), nameof(AvailableGroups), nameof(CanAddMore), nameof(Suggestions) }) Raise(n);
     }
 
     /// <summary>The Add a rule menu: search, then the rules in their groups, each with a line on what it does.</summary>

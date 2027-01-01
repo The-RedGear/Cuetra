@@ -8,7 +8,8 @@ namespace Cuetra.Desktop.Views;
 /// <summary>
 /// The Recipes search boxes for adding a trigger or a step. The results list closes when you click
 /// anywhere else, or move focus away, even if the box still has the words you typed. Clicking the
-/// box again, or typing more, shows the list if those words still match.
+/// box again, or typing more, shows the list if those words still match. Up and Down move a highlight
+/// through the results while the cursor stays in the box, so you can keep typing; Enter picks it.
 /// </summary>
 public static class SearchDrop
 {
@@ -26,6 +27,57 @@ public static class SearchDrop
 
     static readonly DependencyProperty HostProperty = DependencyProperty.RegisterAttached(
         "Host", typeof(Window), typeof(SearchDrop));
+
+    /// <summary>
+    /// On a result row: the one the arrow keys are on while the cursor is still in the search box.
+    /// The SearchResult and ComboBoxItem styles show it. ComboSearch sets it on its lists too.
+    /// </summary>
+    public static readonly DependencyProperty CurrentProperty = DependencyProperty.RegisterAttached(
+        "Current", typeof(bool), typeof(SearchDrop), new PropertyMetadata(false));
+
+    public static bool GetCurrent(DependencyObject o) => (bool)o.GetValue(CurrentProperty);
+    public static void SetCurrent(DependencyObject o, bool value) => o.SetValue(CurrentProperty, value);
+
+    /// <summary>
+    /// Moves the highlight one row up or down among <paramref name="rows"/> (wrapping around) and
+    /// shows it. With nothing highlighted yet, Down starts at <paramref name="start"/> or the first row.
+    /// </summary>
+    public static FrameworkElement? Step(IReadOnlyList<FrameworkElement> rows, bool down, FrameworkElement? start = null)
+    {
+        if (rows.Count == 0) return null;
+        var at = -1;
+        for (var i = 0; i < rows.Count; i++) if (GetCurrent(rows[i])) { at = i; break; }
+        foreach (var r in rows) r.ClearValue(CurrentProperty);
+        int next;
+        if (at < 0)
+        {
+            var s = start is null ? -1 : IndexOf(rows, start);
+            next = s >= 0 ? s : down ? 0 : rows.Count - 1;
+        }
+        else next = ((down ? at + 1 : at - 1) + rows.Count) % rows.Count;
+        SetCurrent(rows[next], true);
+        rows[next].BringIntoView();
+        return rows[next];
+    }
+
+    public static FrameworkElement? CurrentOf(IEnumerable<FrameworkElement> rows) => rows.FirstOrDefault(GetCurrent);
+
+    public static void Clear(IEnumerable<FrameworkElement> rows) { foreach (var r in rows) r.ClearValue(CurrentProperty); }
+
+    /// <summary>A dropdown's rows you can pick, top to bottom, as the list shows them now.</summary>
+    public static List<FrameworkElement> ComboRows(ComboBox box)
+    {
+        var rows = new List<FrameworkElement>();
+        foreach (var item in box.Items)
+            if (box.ItemContainerGenerator.ContainerFromItem(item) is ComboBoxItem { Visibility: Visibility.Visible, IsEnabled: true } row) rows.Add(row);
+        return rows;
+    }
+
+    static int IndexOf(IReadOnlyList<FrameworkElement> rows, FrameworkElement row)
+    {
+        for (var i = 0; i < rows.Count; i++) if (ReferenceEquals(rows[i], row)) return i;
+        return -1;
+    }
 
     static readonly List<TextBox> Boxes = new();
     static readonly HashSet<Window> Windows = new();
@@ -46,6 +98,8 @@ public static class SearchDrop
         box.Unloaded += OnUnloaded;
         box.GotKeyboardFocus += OnGotFocus;
         box.LostKeyboardFocus += OnLostFocus;
+        box.PreviewKeyDown += OnKey;
+        box.TextChanged += (_, _) => Clear(Rows(box));
         if (box.IsLoaded) OnLoaded(box, new RoutedEventArgs());
     }
 
@@ -86,6 +140,44 @@ public static class SearchDrop
             if (GetResults(box) is { } results && results.IsKeyboardFocusWithin) return;
             GetDismiss(box)?.Execute(null);
         });
+    }
+
+    // Up and Down move the highlight, Enter picks it. Before the box's own Enter binding, which picks the first match.
+    static void OnKey(object sender, KeyEventArgs e)
+    {
+        if (sender is not TextBox box || GetResults(box) is not { IsVisible: true }) return;
+        var rows = Rows(box);
+        if (e.Key is Key.Down or Key.Up)
+        {
+            if (rows.Count == 0) return;
+            Step(rows, e.Key == Key.Down);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && CurrentOf(rows) is System.Windows.Controls.Primitives.ButtonBase { Command: { } pick } row
+                 && pick.CanExecute(row.CommandParameter))
+        {
+            pick.Execute(row.CommandParameter);
+            Clear(rows);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>The result buttons shown under the box, top to bottom.</summary>
+    static List<FrameworkElement> Rows(TextBox box)
+    {
+        var rows = new List<FrameworkElement>();
+        if (GetResults(box) is not { } results) return rows;
+        void Walk(DependencyObject d)
+        {
+            for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(d); i++)
+            {
+                var c = System.Windows.Media.VisualTreeHelper.GetChild(d, i);
+                if (c is System.Windows.Controls.Primitives.ButtonBase { IsVisible: true } b) { rows.Add(b); continue; }
+                Walk(c);
+            }
+        }
+        Walk(results);
+        return rows;
     }
 
     static void OnWindowDown(object sender, MouseButtonEventArgs e)

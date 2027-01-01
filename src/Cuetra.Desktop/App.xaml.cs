@@ -171,6 +171,12 @@ public partial class App : Application
             await Views.ObsPickerAudit.RunAsync(shell, _session, _services, pickersAudit);
             return;
         }
+        // --ui-audit-search-keys folder: the arrow keys in each kind of search box with a list, and Enter picking the highlighted row.
+        if (ArgValue(e.Args, "--ui-audit-search-keys") is { } keysAudit)
+        {
+            await Views.SearchKeysAudit.RunAsync(shell, _session, keysAudit);
+            return;
+        }
         // --ui-audit-name-pickers folder: step editors whose settings name something, each list dropped open, both themes.
         if (ArgValue(e.Args, "--ui-audit-name-pickers") is { } namesAudit)
         {
@@ -337,7 +343,8 @@ sealed class DialogWindow : Window
         var root = new DockPanel { LastChildFill = true };
 
         // A title with a line under it (a trigger's "Twitch") gets a taller bar, so neither touches the edges.
-        // A long title wraps onto two lines and the bar grows with it, so it is never cut off.
+        // A title stays on one line: a long one gets a little smaller, and one that still does not fit
+        // ends in "..." with the whole title on hover, so the header never grows into two big lines.
         var header = new DockPanel { MinHeight = dialog.Subtitle is { Length: > 0 } ? 68 : 56, Margin = new Thickness(24, 0, 12, 0) };
         header.SizeChanged += (_, _) => chrome.CaptionHeight = header.ActualHeight;
         var close = new Button { Content = "\uE711", ToolTip = "Close", Command = dialog.Cancel, Width = 32, Height = 32, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
@@ -354,8 +361,13 @@ sealed class DialogWindow : Window
             DockPanel.SetDock(tile, Dock.Left);
             header.Children.Add(tile);
         }
-        var titleText = new TextBlock { FontSize = dialog.Title.Length > 26 ? 16 : 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        var titleText = new TextBlock
+        {
+            FontSize = dialog.Title.Length > 30 ? 15 : dialog.Title.Length > 20 ? 16 : 18,
+            FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis,
+        };
         titleText.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.Title)));
+        titleText.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.Title)));
         FrameworkElement title = titleText;
         if (dialog.Subtitle is { Length: > 0 } subtitle)
         {
@@ -375,7 +387,7 @@ sealed class DialogWindow : Window
             help.ToolTip = "What this does";
             System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(help, true);
             help.VerticalAlignment = VerticalAlignment.Center;
-            // The ? stays beside the title's last word, and the title wraps before it would push the ? out.
+            // The ? stays right after the title, and the title is cut with "..." before it would push the ? out.
             var group = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
             group.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             group.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

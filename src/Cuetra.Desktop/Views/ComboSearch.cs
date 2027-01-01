@@ -8,7 +8,8 @@ namespace Cuetra.Desktop.Views;
 
 /// <summary>
 /// The search box at the top of a SearchCombo's list. Typing hides the rows whose text does not match;
-/// the list itself never changes, so what is picked stays picked. Enter picks the first match, Down moves into the list.
+/// the list itself never changes, so what is picked stays picked. Up and Down move a highlight through the
+/// rows while the cursor stays in the box, so you can keep typing; Enter picks it, or the first match.
 /// The box empties when the list closes.
 /// </summary>
 public static class ComboSearch
@@ -51,19 +52,21 @@ public static class ComboSearch
             if (!(bool)search.GetValue(HookedProperty))
             {
                 search.SetValue(HookedProperty, true);
-                search.TextChanged += (_, _) => Filter(box, search.Text.Trim());
+                search.TextChanged += (_, _) => { Filter(box, search.Text.Trim()); SearchDrop.Clear(Shown(box)); };
                 search.PreviewKeyDown += (_, e) =>
                 {
-                    var first = FirstShown(box);
-                    if (e.Key == Key.Enter && first is not null)
+                    var rows = Shown(box);
+                    if (e.Key == Key.Enter && (SearchDrop.CurrentOf(rows) ?? rows.FirstOrDefault()) is { } pick)
                     {
-                        box.SelectedItem = box.ItemContainerGenerator.ItemFromContainer(first);
+                        box.SelectedItem = box.ItemContainerGenerator.ItemFromContainer(pick);
                         box.IsDropDownOpen = false;
                         e.Handled = true;
                     }
-                    else if (e.Key == Key.Down && first is not null)
+                    else if (e.Key is Key.Down or Key.Up && rows.Count > 0)
                     {
-                        first.Focus();
+                        // From the picked row when there is one, so Down goes on from where you are.
+                        var picked = box.ItemContainerGenerator.ContainerFromItem(box.SelectedItem) as FrameworkElement;
+                        SearchDrop.Step(rows, e.Key == Key.Down, picked is { Visibility: Visibility.Visible } ? picked : null);
                         e.Handled = true;
                     }
                 };
@@ -83,6 +86,7 @@ public static class ComboSearch
         box.DropDownClosed += (_, _) =>
         {
             if (box.Template?.FindName("Search", box) is TextBox search) search.Text = "";
+            SearchDrop.Clear(Shown(box));
         };
     }
 
@@ -95,12 +99,7 @@ public static class ComboSearch
         }
     }
 
-    static ComboBoxItem? FirstShown(ComboBox box)
-    {
-        foreach (var item in box.Items)
-            if (box.ItemContainerGenerator.ContainerFromItem(item) is ComboBoxItem { Visibility: Visibility.Visible } row) return row;
-        return null;
-    }
+    static List<FrameworkElement> Shown(ComboBox box) => SearchDrop.ComboRows(box);
 
     /// <summary>True when any text the row shows looks like the search: a word, a start of a word, initials or a small typo.</summary>
     static bool Shows(DependencyObject node, string query)

@@ -266,6 +266,61 @@ public class TriggerOfferTests
     }
 
     [Fact]
+    public void Scenes_and_groups_are_picked_from_lists_and_viewers_are_added_with_Enter()
+    {
+        var info = Catalog.AllTriggers.First(t => t.Id == "raid");
+        TriggerEditorDialog Open(Trigger t) => new(t, info, new EditorChoices([], [], [], Groups: ["Regulars", "Artists"]), isNew: false)
+        {
+            Names = l => l == NameList.Scene ? ["Game", "BRB", "Starting Soon"] : [],
+        };
+        var d = Open(info.Create());
+        RuleOption Option(string id) => d.Rules.Available.Single(o => o.Id == id);
+
+        var scene = (NamesRule)d.Rules.AddRule(Option("scene"));
+        Assert.False(scene.CanType);                                              // never typed: picked from OBS's scenes
+        Assert.Equal(new[] { "Game", "BRB", "Starting Soon" }, scene.Choices);
+        scene.AddName = "BRB";
+        Assert.Equal(new[] { "Game", "Starting Soon" }, scene.Choices);           // a picked one leaves the list
+        Assert.Equal("BRB", Assert.Single(scene.Picked).Name);
+
+        var groups = (NamesRule)d.Rules.AddRule(Option("in-groups"));
+        Assert.Equal(new[] { "Regulars", "Artists" }, groups.Choices);
+        groups.AddName = "Artists";
+
+        var viewers = (NamesRule)d.Rules.AddRule(Option("skip-viewers"));
+        Assert.True(viewers.CanType);
+        viewers.Typed = "@Ava, Bo";
+        viewers.AddTyped.Execute(null);
+        Assert.Equal(new[] { "@Ava", "Bo" }, viewers.Picked.Select(p => p.Name));
+        Assert.Equal("", viewers.Typed);
+        viewers.Picked[1].Remove.Execute(null);
+        viewers.Typed = "Cy";                                                     // typed but not added with Enter still counts
+        Assert.Contains("while OBS is on BRB", d.Rules.Sentence);
+        Assert.Contains("not from @Ava or Cy", d.Rules.Sentence);
+
+        d.Ok.Execute(null);
+        Assert.Null(d.Error);
+        var t = d.Result!;
+        Assert.Equal(new[] { "BRB" }, t.Scenes);
+        Assert.Equal(new[] { "Artists" }, t.InGroups);
+        Assert.Equal(new[] { "@Ava", "Cy" }, t.SkipViewers);
+
+        // Reopened, the saved scene is a chip and the list still comes from OBS.
+        var again = Open(t);
+        var back = (NamesRule)again.Rules.Rows.Single(r => r.Option.Id == "scene");
+        Assert.Equal("BRB", Assert.Single(back.Picked).Name);
+        Assert.Equal(new[] { "Game", "Starting Soon" }, back.Choices);
+
+        // With OBS not connected there is nothing to pick, and the rule says how to get the list.
+        var none = new TriggerEditorDialog(info.Create(), info, new EditorChoices([], [], []), isNew: true) { Names = _ => [] };
+        var empty = (NamesRule)none.Rules.AddRule(none.Rules.Available.Single(o => o.Id == "scene"));
+        Assert.True(empty.ShowNoChoices);
+        Assert.Contains("Connect OBS", empty.NoChoices);
+        none.Ok.Execute(null);
+        Assert.Contains("pick a scene", none.Error);
+    }
+
+    [Fact]
     public async Task The_trigger_window_offers_the_show_rules_and_saves_and_reopens_them()
     {
         var (session, shell, _, d) = await PresentationTests.Open();
@@ -301,6 +356,14 @@ public class TriggerOfferTests
             Assert.Contains("when %gameMode% is not off", r.Sentence);
             Assert.Contains("in the first 15 minutes of the stream", r.Sentence);
             Assert.Contains("at most 2 times a stream, at most once a stream for each viewer", r.Sentence);
+            // Each rule has its own card, so the top of the window says the first two and how many more.
+            Assert.True(r.SentenceIsLong);
+            Assert.EndsWith("and 9 more rules.", r.ShownSentence);
+            Assert.DoesNotContain("from Dec 1", r.ShownSentence);
+            r.ToggleSentence.Execute(null);
+            Assert.Equal(r.Sentence, r.ShownSentence);
+            Assert.Equal("Show less", r.SentenceToggle);
+            r.ToggleSentence.Execute(null);
 
             raid.Ok.Execute(null);
             Assert.Null(raid.Error);

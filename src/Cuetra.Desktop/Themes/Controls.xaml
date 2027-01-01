@@ -1056,6 +1056,8 @@
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6" />
                         <ContentPresenter x:Name="Shown" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" IsHitTestVisible="False"
                                           Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" />
+                        <TextBlock x:Name="HintText" Text="{TemplateBinding views:Hint.Text}" Margin="{TemplateBinding Padding}"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource FaintBrush}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
                         <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="1,1,26,1" BorderThickness="0" Background="Transparent" MinHeight="0"
                                  IsReadOnly="{TemplateBinding IsReadOnly}" />
                         <ToggleButton Style="{StaticResource ComboToggle}" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
@@ -1071,6 +1073,13 @@
                         </Popup>
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="SelectedItem" Value="{x:Null}" />
+                                <Condition Property="IsEditable" Value="False" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="HintText" Property="Visibility" Value="Visible" />
+                        </MultiTrigger>
                         <Trigger Property="IsEditable" Value="True">
                             <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
                             <Setter TargetName="Shown" Property="Visibility" Value="Hidden" />
@@ -1099,6 +1108,8 @@
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6" />
                         <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" IsHitTestVisible="False"
                                           Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" />
+                        <TextBlock x:Name="HintText" Text="{TemplateBinding views:Hint.Text}" Margin="{TemplateBinding Padding}"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource FaintBrush}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
                         <ToggleButton Style="{StaticResource ComboToggle}" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
                         <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="2" AllowsTransparency="True" views:PopupMotion.On="True"
                                IsOpen="{TemplateBinding IsDropDownOpen}">
@@ -1119,6 +1130,13 @@
                         </Popup>
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="SelectedItem" Value="{x:Null}" />
+                                <Condition Property="IsEditable" Value="False" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="HintText" Property="Visibility" Value="Visible" />
+                        </MultiTrigger>
                         <Trigger Property="views:ComboSearch.Show" Value="True">
                             <Setter TargetName="SearchRow" Property="Visibility" Value="Visible" />
                         </Trigger>
@@ -1143,9 +1161,12 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
-                    <Border x:Name="Bd" CornerRadius="6" Padding="10,6" Background="Transparent">
-                        <ContentPresenter />
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Bd" CornerRadius="6" Padding="10,6" Background="Transparent">
+                            <ContentPresenter />
+                        </Border>
+                        <Border x:Name="Bar" Width="3" CornerRadius="1.5" Margin="1,6" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" Visibility="Collapsed" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectedRowBrush}" />
@@ -1153,6 +1174,11 @@
                         <!-- After selected, so the arrow keys still show where they are on the picked item -->
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MenuHighlightBrush}" />
+                        </Trigger>
+                        <!-- The row the arrow keys are on while you type in the list's search box -->
+                        <Trigger Property="views:SearchDrop.Current" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectedRowBrush}" />
+                            <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -1320,6 +1346,11 @@
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MenuHighlightBrush}" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectedRowBrush}" />
+                            <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <!-- The result the arrow keys are on while you are still typing in the search box -->
+                        <Trigger Property="views:SearchDrop.Current" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectedRowBrush}" />
                             <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
                         </Trigger>

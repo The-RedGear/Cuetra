@@ -7741,7 +7741,14 @@
             <!-- Rules: only the ones added show, one line each. Add a rule lists the rest. -->
             <StackPanel Visibility="{Binding ShowsRules, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,20">
                 <StackPanel DataContext="{Binding Rules}">
-                    <TextBlock Text="{Binding Sentence}" Style="{StaticResource OptionTitle}" FontWeight="Normal" TextWrapping="Wrap" Margin="0,0,0,12" />
+                    <!-- The trigger read back. With many rules it says the first two and how many more; Show all reads the whole thing. -->
+                    <TextBlock Style="{StaticResource OptionTitle}" FontWeight="Normal" TextWrapping="Wrap" Margin="0,0,0,12">
+                        <Run Text="{Binding ShownSentence, Mode=OneWay}" />
+                        <InlineUIContainer BaselineAlignment="Center">
+                            <Button Style="{StaticResource LinkButton}" Content="{Binding SentenceToggle}" Command="{Binding ToggleSentence}" FontSize="12" Margin="6,0,0,0"
+                                    Visibility="{Binding SentenceIsLong, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{Binding SentenceToggle}" />
+                        </InlineUIContainer>
+                    </TextBlock>
                     <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" AutomationProperties.Name="Rules">
                         <ItemsControl.Resources>
                             <DataTemplate DataType="{x:Type vm:AmountRule}">
@@ -7777,12 +7784,6 @@
                                     <CheckBox Style="{StaticResource Chip}" Content="Subs" IsChecked="{Binding Subs}" Margin="0,4,2,0" />
                                 </StackPanel>
                             </DataTemplate>
-                            <DataTemplate DataType="{x:Type vm:GroupsRule}">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBox Text="{Binding Groups, UpdateSourceTrigger=PropertyChanged}" Tag="Group names" Width="170" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="Groups" />
-                                    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding AddGroup}" Width="120" Margin="8,0,0,0" ToolTip="Add one of your viewer groups" AutomationProperties.Name="Add a group" />
-                                </StackPanel>
-                            </DataTemplate>
                             <DataTemplate DataType="{x:Type vm:FirstTimeRule}">
                                 <ComboBox ItemsSource="{Binding Source={x:Static vm:FirstTimeRule.Scopes}}" SelectedItem="{Binding Scope}" Width="150" HorizontalAlignment="Left" AutomationProperties.Name="First time" />
                             </DataTemplate>
@@ -7805,15 +7806,20 @@
                                     <TextBlock Text="percent of the time" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
                                 </StackPanel>
                             </DataTemplate>
+                            <!-- Not while: the Add list on top, what it waits for as chips, then what happens on its own line. -->
                             <DataTemplate DataType="{x:Type vm:NotWhileRule}">
-                                <WrapPanel>
-                                    <ItemsControl ItemsSource="{Binding Items}" Focusable="False" AutomationProperties.Name="Held back while">
+                                <StackPanel>
+                                    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding AddChoice}" DisplayMemberPath="Label" Width="240" HorizontalAlignment="Left"
+                                              Style="{StaticResource SearchCombo}" views:ComboSearch.Show="True" views:Hint.Text="Add a recipe or category"
+                                              ToolTip="A recipe, a category, any other recipe or the alert overlay" AutomationProperties.Name="Add to Not while" />
+                                    <ItemsControl ItemsSource="{Binding Items}" Focusable="False" Margin="0,8,0,0" AutomationProperties.Name="{Binding Title}"
+                                                  Visibility="{Binding HasItems, Converter={StaticResource BoolToVisible}}">
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <Border Background="{DynamicResource ChipBrush}" CornerRadius="6" Padding="10,0,4,0" Margin="0,0,6,6" MinHeight="32">
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" MaxWidth="200" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}" />
+                                                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}" />
                                                         <Button Style="{StaticResource IconButton}" Content="&#xE711;" Command="{Binding Remove}" Margin="4,0,0,0" MinWidth="24" MinHeight="24"
                                                                 AutomationProperties.Name="{Binding Label, StringFormat=Take off {0}}" ToolTip="Take it off the list" />
                                                     </StackPanel>
@@ -7821,11 +7827,11 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding AddChoice}" DisplayMemberPath="Label" Width="170" Margin="0,0,8,6"
-                                              IsTextSearchEnabled="True" TextSearch.TextPath="Label" ToolTip="Add a recipe, a category, any other recipe or the alert overlay" AutomationProperties.Name="Add to Not while" />
-                                    <TextBlock Text="then" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,6" />
-                                    <ComboBox ItemsSource="{Binding Source={x:Static vm:NotWhileRule.Modes}}" SelectedItem="{Binding Mode}" Width="160" Margin="0,0,0,6" AutomationProperties.Name="When it is held back" />
-                                </WrapPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                        <TextBlock Text="If one is going:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <ComboBox ItemsSource="{Binding Source={x:Static vm:NotWhileRule.Modes}}" SelectedItem="{Binding Mode}" Width="170" AutomationProperties.Name="If one is going" />
+                                    </StackPanel>
+                                </StackPanel>
                             </DataTemplate>
                             <DataTemplate DataType="{x:Type vm:EveryNthRule}">
                                 <StackPanel Orientation="Horizontal">
@@ -7870,12 +7876,33 @@
                             <DataTemplate DataType="{x:Type vm:LiveRule}" />
                             <DataTemplate DataType="{x:Type vm:BotsRule}" />
                             <DataTemplate DataType="{x:Type vm:FlagRule}" />
+                            <!-- A list of names: the Add list (or a box for viewers and words) on top, what is picked as chips under it. -->
                             <DataTemplate DataType="{x:Type vm:NamesRule}">
-                                <WrapPanel>
-                                    <TextBox Text="{Binding Names, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding Hint}" Width="200" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding Title}" />
-                                    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding AddName}" Width="130" Margin="8,0,0,0" ToolTip="Add one from the list" AutomationProperties.Name="Add one"
+                                <StackPanel>
+                                    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding AddName}" Style="{StaticResource SearchCombo}" views:ComboSearch.Show="{Binding ManyChoices}"
+                                              views:Hint.Text="{Binding AddHint}" Width="240" HorizontalAlignment="Left" AutomationProperties.Name="{Binding AddHint}"
                                               Visibility="{Binding HasChoices, Converter={StaticResource BoolToVisible}}" />
-                                </WrapPanel>
+                                    <TextBox Text="{Binding Typed, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding AddHint}" Width="240" HorizontalAlignment="Left" MinHeight="32"
+                                             VerticalContentAlignment="Center" AutomationProperties.Name="{Binding AddHint}" Visibility="{Binding CanType, Converter={StaticResource BoolToVisible}}">
+                                        <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding AddTyped}" /></TextBox.InputBindings>
+                                    </TextBox>
+                                    <TextBlock Text="{Binding NoChoices}" Style="{StaticResource OptionText}" Visibility="{Binding ShowNoChoices, Converter={StaticResource BoolToVisible}}" />
+                                    <ItemsControl ItemsSource="{Binding Picked}" Focusable="False" Margin="0,8,0,0" AutomationProperties.Name="{Binding Title}"
+                                                  Visibility="{Binding HasPicked, Converter={StaticResource BoolToVisible}}">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource ChipBrush}" CornerRadius="6" Padding="10,0,4,0" Margin="0,0,6,6" MinHeight="32">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                                        <Button Style="{StaticResource IconButton}" Content="&#xE711;" Command="{Binding Remove}" Margin="4,0,0,0" MinWidth="24" MinHeight="24"
+                                                                AutomationProperties.Name="{Binding Name, StringFormat=Take off {0}}" ToolTip="Take it off the list" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
                             </DataTemplate>
                             <DataTemplate DataType="{x:Type vm:ChoiceNumberRule}">
                                 <WrapPanel>
@@ -7949,10 +7976,11 @@
                 </StackPanel>
             </StackPanel>
 
-            <!-- What it gives your steps: one wrap of tokens. Hover for what each means, click to copy. -->
+            <!-- What it gives your steps: folded, like a step's. Open it for one wrap of tokens: hover for what each means, click to copy. -->
             <StackPanel Visibility="{Binding HasVariables, Converter={StaticResource BoolToVisible}}" Margin="0,4,0,0">
-                <TextBlock Text="Gives your steps" Style="{StaticResource Muted}" Margin="0,0,0,6" />
-                <ItemsControl ItemsSource="{Binding Gives}" Focusable="False" AutomationProperties.Name="What it gives your steps">
+                <ToggleButton x:Name="TriggerGivesFold" Style="{StaticResource FoldButton}" Content="Gives your steps" Tag="{Binding GivesSummary}" AutomationProperties.Name="Gives your steps" />
+                <ItemsControl ItemsSource="{Binding Gives}" Focusable="False" AutomationProperties.Name="What it gives your steps"
+                              views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsChecked, ElementName=TriggerGivesFold}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
