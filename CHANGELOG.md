@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.54
 
-Not released yet.
+Released 1 January 2027.
 
 - Fixed: one of your own pages on a canvas could not load files it shares with the pages beside it, like `../shared/js/...`, so a page that worked at its own address showed nothing in OBS through its canvas link. A page in a folder of UserData/Overlays now gets that whole top folder on its canvas. A canvas made before this is fixed the next time you Open the page from Your own pages.
 
