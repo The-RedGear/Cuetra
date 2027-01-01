@@ -1158,6 +1158,9 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         private set
         {
             var before = _current;
+            if (ReferenceEquals(before, value)) return;
+            // Which way the page slides: set first, so the page host knows it when the new page arrives.
+            PageWay = before is null ? 0 : MotionPicks.Way(MenuOrder(before), MenuOrder(value));
             if (!Set(ref _current, value)) return;
             Raise(nameof(ShowsBackToConnections));
             // A page also open in its own window keeps going there: it is told it is hidden only when that window closes.
@@ -1165,6 +1168,24 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
             if (!_inWindows.Contains(value)) value.OnShown();
             // The player always shows on the Voice pages and on Voice services.
             if (Player is not null) Player.OnVoicePage = value is VoicePageBase or VoiceServicesPage;
+        }
+    }
+
+    int _pageWay;
+    /// <summary>1 when the page showing now is further down the side menu than the last one, -1 when it is higher up, 0 when either is not in the menu.</summary>
+    public int PageWay { get => _pageWay; private set => Set(ref _pageWay, value); }
+
+    /// <summary>Where a page sits in the side menu, top to bottom, tabs after their place. -1 when it is not there.
+    /// Worked out each time, since the menu can be rearranged; it is about a hundred pages.</summary>
+    int MenuOrder(PageViewModel page) => MenuPages(Nav.Concat(BottomNav)).Distinct().ToList().IndexOf(page);
+
+    /// <summary>Every page in the menu in the order it shows: each place, then its tabs, then the places inside it.</summary>
+    internal static IEnumerable<PageViewModel> MenuPages(IEnumerable<NavNode> nodes)
+    {
+        foreach (var n in nodes)
+        {
+            yield return n.Page;
+            foreach (var p in MenuPages(n.Children)) yield return p;
         }
     }
 

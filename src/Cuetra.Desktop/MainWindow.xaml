@@ -404,7 +404,7 @@
                 </StackPanel>
             </StackPanel>
 
-            <Border DockPanel.Dock="Right" views:Reveal.ShownWhen="{Binding Toast}"
+            <Border DockPanel.Dock="Right" views:Reveal.Toast="True" views:Reveal.ShownWhen="{Binding Toast}"
                     Background="{DynamicResource RowHoverBrush}" CornerRadius="4" Padding="10,4" Margin="0,0,12,0" VerticalAlignment="Center">
                 <TextBlock views:Reveal.HeldText="{Binding Toast}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
             </Border>
@@ -564,13 +564,16 @@
                     </Button>
                 </Border>
 
-                <views:PageHost Grid.Row="1" Content="{Binding Current}" views:PageTransition.Enabled="True" views:RowMenu.Page="True" />
+                <views:PageHost Grid.Row="1" Content="{Binding Current}" views:PageTransition.Enabled="True" views:PageTransition.Way="{Binding PageWay}" views:RowMenu.Page="True" />
 
-                <!-- The speech player, like Yaploq's. Always on the Voice pages; elsewhere only while something is said, waiting or paused. -->
-                <Border Grid.Row="2" DataContext="{Binding Player}" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
-                        Visibility="{Binding Visible, Converter={StaticResource BoolToVisible}}">
-                    <ContentControl Content="{Binding}" Focusable="False" />
-                </Border>
+                <!--
+                    The speech player, a small toast floating over the bottom of the page so the page never moves.
+                    On the Voice pages it stays; elsewhere it shows while something is said, waiting or paused.
+                    Hide tucks it away on any page; the Voice button on the Activity bar brings it back.
+                -->
+                <ContentControl Grid.Row="1" DataContext="{Binding Player}" Content="{Binding}" ContentTemplate="{StaticResource PlayerToast}" Focusable="False"
+                                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="16,0,16,14"
+                                views:Reveal.Toast="True" views:Reveal.FromBelow="True" views:Reveal.Shown="{Binding Visible}" />
 
                 <!-- Activity drawer bar: always there. Closed, it shows the newest line. Ctrl+J opens it. -->
                 <Border x:Name="ActivityBar" Grid.Row="3" Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="8,0,12,0">
@@ -581,7 +584,17 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
+                        <!-- Shows or hides the voice player toast on any page. The dot means something is being said while it is hidden. -->
+                        <Button Grid.Column="4" Style="{StaticResource IconButton}" DataContext="{Binding Player}" Command="{Binding ToggleShown}" Margin="6,0,0,0"
+                                ToolTip="{Binding ShowTip}" AutomationProperties.Name="{Binding ShowTip}">
+                            <Grid>
+                                <TextBlock Text="&#xE767;" Style="{StaticResource Glyph}" FontSize="13" />
+                                <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-4,0"
+                                         views:Reveal.Shown="{Binding SpeakingUnseen}" />
+                            </Grid>
+                        </Button>
                         <Button Style="{StaticResource FlatButton}" Command="{Binding ToggleActivity}" Height="28" Padding="8,0" FontSize="13"
                                 ToolTip="Show or hide Activity (Ctrl+J)" AutomationProperties.Name="Activity">
                             <StackPanel Orientation="Horizontal">

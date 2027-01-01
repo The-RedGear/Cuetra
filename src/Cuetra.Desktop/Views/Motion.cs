@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Cuetra.Presentation;
@@ -17,18 +18,16 @@ public static class Motion
 
     public static bool On => !Reduce && SystemParameters.ClientAreaAnimation;
 
-    /// <summary>Micro-interactions (hover, press): snappy.</summary>
-    public static readonly TimeSpan Hover = TimeSpan.FromMilliseconds(140);
-    /// <summary>A state flipping in place: an arrow turning, a tab line sliding a short way.</summary>
-    public static readonly TimeSpan Switch = TimeSpan.FromMilliseconds(180);
+    // Every timing below comes from MotionPicks, the owner's picks from the motion lab (docs/design/motion.md).
+
+    /// <summary>Hover lights up at once and fades away over this long.</summary>
+    public static readonly TimeSpan Hover = MotionPicks.HoverOut;
     /// <summary>Things arriving: dialogs, windows, panels.</summary>
-    public static readonly TimeSpan Open = TimeSpan.FromMilliseconds(320);
+    public static readonly TimeSpan Open = MotionPicks.DialogIn;
     /// <summary>Things leaving: shorter than arriving, so they get out of the way.</summary>
-    public static readonly TimeSpan Close = TimeSpan.FromMilliseconds(180);
-    /// <summary>Layout moving to a new place: rows sliding when a folder opens, a selection gliding.</summary>
-    public static readonly TimeSpan Layout = TimeSpan.FromMilliseconds(340);
-    /// <summary>Lines that appear together come in this far apart, so they cascade.</summary>
-    public static readonly TimeSpan Stagger = TimeSpan.FromMilliseconds(35);
+    public static readonly TimeSpan Close = MotionPicks.DialogOut;
+    /// <summary>Layout moving to a new place: rows sliding when a folder opens, an arrow turning.</summary>
+    public static readonly TimeSpan Layout = MotionPicks.Fold;
 
     /// <summary>The named timing curves from <see cref="MotionCurves"/>: Standard for changes in place, Enter for
     /// things arriving, Exit for things leaving, Spring for things that move under your hand.</summary>
@@ -37,8 +36,23 @@ public static class Motion
     public static readonly IEasingFunction Exit = Curve(MotionCurves.Exit.At);
     public static readonly IEasingFunction Spring = Curve(MotionCurves.Spring.At);
 
-    /// <summary>A switch knob springs across in the time the spring takes to come to rest.</summary>
+    /// <summary>The crisp spring comes to rest in this long.</summary>
     public static readonly TimeSpan SpringTime = MotionCurves.Spring.Duration;
+
+    /// <summary>Switch knobs: the lively spring and the time it takes to settle.</summary>
+    public static readonly IEasingFunction SwitchSpring = Curve(MotionCurves.Switch.At);
+    public static readonly TimeSpan SwitchTime = MotionCurves.Switch.Duration;
+
+    /// <summary>A press letting go springs back with a small bounce.</summary>
+    public static readonly IEasingFunction ReleaseSpring = Curve(MotionCurves.Release.At);
+    public static readonly TimeSpan ReleaseTime = MotionCurves.Release.Duration;
+
+    /// <summary>Selection marks glide on a soft spring.</summary>
+    public static readonly IEasingFunction GlideSpring = Curve(MotionCurves.Glide.At);
+    public static readonly TimeSpan GlideTime = MotionCurves.Glide.Duration;
+
+    /// <summary>A curve for a spring made on the spot, like a dropped row with its own speed.</summary>
+    public static IEasingFunction For(Cuetra.Presentation.Spring spring) => Curve(spring.At);
 
     static IEasingFunction Curve(Func<double, double> at)
     {
@@ -62,9 +76,9 @@ public static class Motion
     public static bool GetShow(DependencyObject o) => (bool)o.GetValue(ShowProperty);
     public static void SetShow(DependencyObject o, bool v) => o.SetValue(ShowProperty, v);
 
-    /// <summary>How long Show takes, in ms. Default 100 (hover); switches use 160.</summary>
+    /// <summary>How long Show takes, in ms, both ways. Left unset, it is a hover: it lights up at once and fades away over <see cref="Hover"/>.</summary>
     public static readonly DependencyProperty DurationProperty = DependencyProperty.RegisterAttached(
-        "Duration", typeof(double), typeof(Motion), new PropertyMetadata(100.0));
+        "Duration", typeof(double), typeof(Motion), new PropertyMetadata(double.NaN));
     public static double GetDuration(DependencyObject o) => (double)o.GetValue(DurationProperty);
     public static void SetDuration(DependencyObject o, double v) => o.SetValue(DurationProperty, v);
 
@@ -72,9 +86,10 @@ public static class Motion
     {
         if (d is not UIElement el) return;
         var show = (bool)e.NewValue;
-        // Going out is a little faster than coming in.
-        var ms = GetDuration(d) * (show ? 1 : 0.8);
-        To(el, UIElement.OpacityProperty, show ? 1 : 0, TimeSpan.FromMilliseconds(ms), show ? Standard : Exit);
+        var ms = GetDuration(d);
+        // A hover (no Duration set) lights up at once and fades away; anything else eases both ways, out a little faster.
+        var time = double.IsNaN(ms) ? (show ? TimeSpan.Zero : Hover) : TimeSpan.FromMilliseconds(ms * (show ? 1 : 0.8));
+        To(el, UIElement.OpacityProperty, show ? 1 : 0, time, show ? Standard : Exit);
     }
 
     // ---- Pressed: sink a little while held ----
@@ -92,9 +107,9 @@ public static class Motion
             el.RenderTransform = scale;
             el.RenderTransformOrigin = new Point(0.5, 0.5);
         }
-        var to = (bool)e.NewValue ? 0.97 : 1.0;
-        // Down is quick, the way back springs.
-        var (time, ease) = (bool)e.NewValue ? (TimeSpan.FromMilliseconds(100), Standard) : (SpringTime, Spring);
+        var to = (bool)e.NewValue ? MotionPicks.PressTo : 1.0;
+        // Down sinks deep and quick; letting go springs back with a small bounce.
+        var (time, ease) = (bool)e.NewValue ? (MotionPicks.PressDown, Standard) : (ReleaseTime, ReleaseSpring);
         To(scale, ScaleTransform.ScaleXProperty, to, time, ease);
         To(scale, ScaleTransform.ScaleYProperty, to, time, ease);
     }
@@ -121,7 +136,7 @@ public static class Motion
         var to = (bool)e.NewValue ? GetTravel(d) : 0;
         // A switch drawn for the first time sits where it belongs: it only slides when you flip it.
         if (!el.IsLoaded) { move.BeginAnimation(TranslateTransform.XProperty, null); move.X = to; return; }
-        To(move, TranslateTransform.XProperty, to, SpringTime, Spring);
+        To(move, TranslateTransform.XProperty, to, SwitchTime, SwitchSpring);
     }
 
     // ---- Enter: settle in (fade, and rise a few pixels) each time it is shown: popups, panels, settings ----
@@ -145,7 +160,60 @@ public static class Motion
 
     static void OnFresh(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is FrameworkElement el && e.NewValue is true) SettleIn(el, 8, TimeSpan.FromMilliseconds(280));
+        if (d is FrameworkElement el && e.NewValue is true && On) el.Loaded += PushUp;
+    }
+
+    /// <summary>
+    /// A new line at the bottom of a list that follows its newest line: the lines above glide up to make room
+    /// while the new one fades in, so nothing jumps. A list scrolled back to read older lines is left alone.
+    /// </summary>
+    static void PushUp(object sender, RoutedEventArgs e)
+    {
+        var el = (FrameworkElement)sender;
+        el.Loaded -= PushUp;
+        if (!On) return;
+        el.Opacity = 0;
+        el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, MotionPicks.NewLine) { EasingFunction = Standard });
+        if (Host(el) is not { } host || ScrollerOf(host) is not { } sv || host.Children.Count < 2) return;
+        // Newest first (chat can be set that way): the new line is on top and the others move down.
+        var onTop = host.Children[0] is { } first && (first == el || first.IsAncestorOf(el));
+        var following = onTop ? sv.VerticalOffset <= 2 + el.ActualHeight : sv.ScrollableHeight <= 0 || sv.VerticalOffset >= sv.ScrollableHeight - 2 - el.ActualHeight;
+        if (!following) return;
+        // Lines arriving fast add up: each starts from where the glide is now plus its own height.
+        var (move, _) = OpenClose.Parts(host);
+        var from = move.Y + (onTop ? -el.ActualHeight : el.ActualHeight);
+        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(from, 0, MotionPicks.NewLine) { EasingFunction = Enter });
+    }
+
+    static Panel? Host(DependencyObject el)
+    {
+        for (var d = VisualTreeHelper.GetParent(el); d is not null; d = VisualTreeHelper.GetParent(d))
+            if (d is Panel { IsItemsHost: true } p) return p;
+        return null;
+    }
+
+    static ScrollViewer? ScrollerOf(DependencyObject el)
+    {
+        for (var d = VisualTreeHelper.GetParent(el); d is not null; d = VisualTreeHelper.GetParent(d))
+            if (d is ScrollViewer sv) return sv;
+        return null;
+    }
+
+    // ---- Shake: a wrong entry. Bind it to the message that says what is wrong; a new message shakes it side to side ----
+    public static readonly DependencyProperty ShakeProperty = DependencyProperty.RegisterAttached(
+        "Shake", typeof(string), typeof(Motion), new PropertyMetadata(null, OnShake));
+    public static string? GetShake(DependencyObject o) => (string?)o.GetValue(ShakeProperty);
+    public static void SetShake(DependencyObject o, string? v) => o.SetValue(ShakeProperty, v);
+
+    static void OnShake(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement el || e.NewValue is not string { Length: > 0 } || !On || !el.IsLoaded) return;
+        var move = OpenClose.Parts(el).Move;
+        var shake = new DoubleAnimationUsingKeyFrames { Duration = MotionPicks.ShakeTime };
+        var steps = MotionPicks.Shake;
+        for (var i = 0; i < steps.Count; i++)
+            shake.KeyFrames.Add(new EasingDoubleKeyFrame(steps[i], KeyTime.FromPercent((double)i / (steps.Count - 1)), Standard));
+        move.BeginAnimation(TranslateTransform.XProperty, shake);
     }
 
     static void SettleIn(FrameworkElement el, double travel, TimeSpan time)
@@ -169,17 +237,17 @@ public static class Motion
     }
 }
 
-/// <summary>Dialogs and windows settle in (fading up from 97% and 12 px low, 320 ms) while the window behind dims.</summary>
+/// <summary>Dialogs and windows rise into place (40 px, 300 ms) while the window behind dims.</summary>
 public static class DialogMotion
 {
     public static void Enter(FrameworkElement root)
     {
         if (!Motion.On) return;
-        OpenClose.Arrive(root, 0, 12, Motion.Open, scale: 0.97);
+        OpenClose.Arrive(root, 0, MotionPicks.DialogRise, MotionPicks.DialogIn);
     }
 
     /// <summary>
-    /// Closing fades the window's contents out and lets them sink to 97% (180 ms) before the window goes.
+    /// Closing fades the window's contents out as they drop away (24 px, 170 ms) before the window goes.
     /// The close is held back once while that plays, then done again with the same result, so OK and
     /// Cancel still answer the same way.
     /// </summary>
@@ -193,7 +261,7 @@ public static class DialogMotion
             var result = window.DialogResult;
             e.Cancel = true;
             leaving = true;
-            var (move, scale) = OpenClose.Parts(root);
+            var (move, _) = OpenClose.Parts(root);
             var fade = new DoubleAnimation(0, Motion.Close) { EasingFunction = Motion.Exit };
             fade.Completed += (_, _) =>
             {
@@ -204,9 +272,7 @@ public static class DialogMotion
                 }
                 catch (InvalidOperationException) { window.Close(); }
             };
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, Motion.Close) { EasingFunction = Motion.Exit });
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, Motion.Close) { EasingFunction = Motion.Exit });
-            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, Motion.Close) { EasingFunction = Motion.Exit });
+            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(MotionPicks.DialogDrop, Motion.Close) { EasingFunction = Motion.Exit });
             root.BeginAnimation(UIElement.OpacityProperty, fade);
         };
     }

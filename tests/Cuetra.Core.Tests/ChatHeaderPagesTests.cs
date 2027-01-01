@@ -138,17 +138,32 @@ public class ChatHeaderPagesTests
                 new HeaderPage { Kind = HeaderPage.Viewers },
                 new HeaderPage { Kind = HeaderPage.TextKind, Text = "three" });
             var chat = shell.Chat;
-            await Until(() => chat.Header.Pages.Count == 3);
+            await Until(() => chat.Header.Pages.Count == 3 && chat.HeaderDots.Count == 3);
             Assert.Equal("one", chat.HeaderPage!.Text);
             Assert.True(chat.HeaderPaging);
-            Assert.Equal(new[] { true, false, false }, chat.HeaderDots);
+            Assert.Equal(new[] { true, false, false }, chat.HeaderDots.Select(x => x.IsOn));
+            var dots = chat.HeaderDots.ToList();
 
+            var turn = chat.HeaderTurn;
             chat.HeaderNext.Execute(null);
             Assert.True(chat.HeaderPage!.IsViewers);
             Assert.Equal("Page 2 of 3", chat.HeaderPageName);
+            // The window slides the new page in from the right, and back from the left.
+            Assert.Equal(turn + 1, chat.HeaderTurn);
+            Assert.Equal(1, chat.HeaderWay);
+            // The same dots stay and only the one that is on changes, so the window can glide it.
+            Assert.Equal(dots, chat.HeaderDots);
+            Assert.Equal(new[] { false, true, false }, chat.HeaderDots.Select(x => x.IsOn));
             chat.HeaderPrevious.Execute(null);
+            Assert.Equal(-1, chat.HeaderWay);
             chat.HeaderPrevious.Execute(null);
             Assert.Equal("three", chat.HeaderPage!.Text);   // round to the last one
+            Assert.Equal(turn + 3, chat.HeaderTurn);
+            // The once-a-second refresh of the same page does not count as a turn.
+            var still = chat.HeaderTurn;
+            await Task.Delay(1200);
+            Assert.Equal("three", chat.HeaderPage!.Text);
+            Assert.Equal(still, chat.HeaderTurn);
 
             host.Header.TakeOver("Hydrate!", TimeSpan.FromSeconds(30));
             await Until(() => chat.HeaderTakenOver);

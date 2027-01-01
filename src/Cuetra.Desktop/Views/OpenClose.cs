@@ -21,10 +21,7 @@ namespace Cuetra.Desktop.Views;
 /// </summary>
 public static class OpenClose
 {
-    /// <summary>Popups and menus open in this time.</summary>
-    public static readonly TimeSpan In = TimeSpan.FromMilliseconds(260);
-
-    /// <summary>How far a popup travels as it opens, in pixels.</summary>
+    /// <summary>How far a panel travels as it fades up into place, in pixels.</summary>
     public const double Travel = 8;
 
     /// <summary>
@@ -60,6 +57,47 @@ public static class OpenClose
     {
         if (from == to) { target.BeginAnimation(property, null); target.SetValue(property, to); return; }
         target.BeginAnimation(property, new DoubleAnimation(from, to, time) { EasingFunction = ease, BeginTime = delay });
+    }
+
+    /// <summary>
+    /// Plays something leaving after it is already gone: a picture of it, drawn over <paramref name="on"/> at
+    /// <paramref name="at"/>, slides by (<paramref name="x"/>, <paramref name="y"/>) and fades out, then goes.
+    /// Used where the old page or tab is taken away at once and the new one is already in its place.
+    /// </summary>
+    internal static void Leave(UIElement on, BitmapSource? picture, Rect at, double x, double y, TimeSpan time)
+    {
+        if (picture is null || !Motion.On || AdornerLayer.GetAdornerLayer(on) is not { } layer) return;
+        var ghost = new Leaving(on, picture, at, x, y);
+        layer.Add(ghost);
+        var fade = new DoubleAnimation(1, 0, time) { EasingFunction = Motion.Exit };
+        fade.Completed += (_, _) => layer.Remove(ghost);
+        ghost.BeginAnimation(UIElement.OpacityProperty, fade);
+        ghost.BeginAnimation(Leaving.GoneProperty, new DoubleAnimation(0, 1, time) { EasingFunction = Motion.Exit });
+    }
+
+    /// <summary>The picture that <see cref="Leave"/> slides away. Gone runs from 0 (where it was) to 1 (moved all the way).</summary>
+    sealed class Leaving : Adorner
+    {
+        public static readonly DependencyProperty GoneProperty = DependencyProperty.Register(
+            "Gone", typeof(double), typeof(Leaving), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        readonly BitmapSource _picture;
+        readonly Rect _at;
+        readonly double _x, _y;
+
+        public Leaving(UIElement on, BitmapSource picture, Rect at, double x, double y) : base(on)
+        {
+            (_picture, _at, _x, _y) = (picture, at, x, y);
+            IsHitTestVisible = false;
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            var gone = (double)GetValue(GoneProperty);
+            dc.PushClip(new RectangleGeometry(_at));
+            dc.DrawImage(_picture, new Rect(_at.X + _x * gone, _at.Y + _y * gone, _at.Width, _at.Height));
+            dc.Pop();
+        }
     }
 
     /// <summary>A picture of <paramref name="el"/> as it looks now, or null when it has no size.</summary>
@@ -256,10 +294,11 @@ sealed class Flow
 }
 
 /// <summary>
-/// Popups and menus open with a fade, a short slide away from what opened them and a small grow from
-/// 97%, and fade out when they close. WPF hides a popup at once, so the fade out is a picture of it in a
-/// second popup over the same spot. Set <c>On</c> on a Popup, or <c>Menu</c> on a ContextMenu (the
-/// ContextMenu style does this for every menu).
+/// The owner's picks: dropdowns and popups grow out of the box they belong to (from 96%), right-click
+/// menus grow out of the spot you clicked (from 94%), both over 300 ms, and shrink a little as they fade
+/// out (200 ms). WPF hides a popup at once, so the fade out is a picture of it in a second popup over the
+/// same spot. Set <c>On</c> on a Popup, or <c>Menu</c> on a ContextMenu (the ContextMenu style does this
+/// for every menu).
 /// </summary>
 public static class PopupMotion
 {
@@ -272,6 +311,10 @@ public static class PopupMotion
         "Menu", typeof(bool), typeof(PopupMotion), new PropertyMetadata(false, OnMenu));
     public static bool GetMenu(DependencyObject o) => (bool)o.GetValue(MenuProperty);
     public static void SetMenu(DependencyObject o, bool v) => o.SetValue(MenuProperty, v);
+
+    /// <summary>The point it grew from, so it shrinks back toward the same point.</summary>
+    static readonly DependencyProperty OriginProperty = DependencyProperty.RegisterAttached(
+        "Origin", typeof(Point), typeof(PopupMotion), new PropertyMetadata(new Point(0.5, 0)));
 
     /// <summary>Where the shown part sat on screen, in device pixels, measured once it opened.</summary>
     static readonly DependencyProperty SpotProperty = DependencyProperty.RegisterAttached(
@@ -297,21 +340,32 @@ public static class PopupMotion
         menu.Closed += (_, _) => Closed(menu, menu.PlacementTarget ?? menu, menu.Placement);
     }
 
-    /// <summary>Which way it travels as it opens (away from what opened it), and the edge it grows from.</summary>
-    static (double X, double Y, Point Origin) Way(PlacementMode placement) => placement switch
+    /// <summary>The edge it grows from: the one facing what opened it.</summary>
+    static Point Edge(PlacementMode placement) => placement switch
     {
-        PlacementMode.Top => (0, OpenClose.Travel, new Point(0.5, 1)),
-        PlacementMode.Right => (-OpenClose.Travel, 0, new Point(0, 0)),
-        PlacementMode.Left => (OpenClose.Travel, 0, new Point(1, 0)),
-        _ => (0, -OpenClose.Travel, new Point(0.5, 0)),
+        PlacementMode.Top => new Point(0.5, 1),
+        PlacementMode.Right => new Point(0, 0.5),
+        PlacementMode.Left => new Point(1, 0.5),
+        _ => new Point(0.5, 0),
     };
+
+    /// <summary>Opened at the mouse: a right-click menu grows from the spot you clicked, even where Windows moved it to stay on screen.</summary>
+    static bool AtMouse(PlacementMode placement) => placement is PlacementMode.Mouse or PlacementMode.MousePoint;
+
+    static Point FromMouse(FrameworkElement shown)
+    {
+        var p = Mouse.GetPosition(shown);
+        return new Point(Math.Clamp(p.X / Math.Max(1, shown.ActualWidth), 0, 1), Math.Clamp(p.Y / Math.Max(1, shown.ActualHeight), 0, 1));
+    }
 
     static void Opened(FrameworkElement shown, PlacementMode placement)
     {
         shown.SetValue(SpotProperty, null);
         if (!Motion.On) { shown.BeginAnimation(UIElement.OpacityProperty, null); shown.Opacity = 1; return; }
-        var (x, y, origin) = Way(placement);
-        OpenClose.Arrive(shown, x, y, OpenClose.In, scale: 0.97, origin: origin);
+        var menu = AtMouse(placement);
+        var origin = menu ? FromMouse(shown) : Edge(placement);
+        shown.SetValue(OriginProperty, origin);
+        OpenClose.Arrive(shown, 0, 0, MotionPicks.PopupIn, scale: menu ? MotionPicks.MenuFrom : MotionPicks.PopupFrom, origin: origin);
         // Remember where it landed, for the fade out. Measured after layout, when it is really on screen.
         shown.Dispatcher.BeginInvoke(() =>
         {
@@ -329,24 +383,22 @@ public static class PopupMotion
         if (shown.Opacity < 0.99) return;
         if (OpenClose.Picture(shown) is not { } picture) return;
         var dpi = VisualTreeHelper.GetDpi(shown);
-        var (x, y, origin) = Way(placement);
+        var origin = (Point)shown.GetValue(OriginProperty);
         var image = new Image { Source = picture, Width = shown.ActualWidth, Height = shown.ActualHeight, IsHitTestVisible = false, RenderTransformOrigin = origin };
         var ghost = new Popup
         {
             Child = image, AllowsTransparency = true, PopupAnimation = PopupAnimation.None, Placement = PlacementMode.Absolute,
             HorizontalOffset = spot.X / dpi.DpiScaleX, VerticalOffset = spot.Y / dpi.DpiScaleY, IsHitTestVisible = false, Focusable = false, StaysOpen = true,
         };
-        var (move, scale) = OpenClose.Parts(image);
-        var time = Motion.Close;
+        var (_, scale) = OpenClose.Parts(image);
+        var time = MotionPicks.PopupOut;
         var fade = new DoubleAnimation(1, 0, time) { EasingFunction = Motion.Exit };
         fade.Completed += (_, _) => ghost.IsOpen = false;
         ghost.IsOpen = true;
         image.BeginAnimation(UIElement.OpacityProperty, fade);
-        // It drifts back toward what opened it, half as far as it came.
-        move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, x / 2, time) { EasingFunction = Motion.Exit });
-        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, y / 2, time) { EasingFunction = Motion.Exit });
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, 0.98, time) { EasingFunction = Motion.Exit });
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, 0.98, time) { EasingFunction = Motion.Exit });
+        // It shrinks a little back toward where it grew from.
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, MotionPicks.PopupTo, time) { EasingFunction = Motion.Exit });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, MotionPicks.PopupTo, time) { EasingFunction = Motion.Exit });
     }
 }
 
@@ -355,7 +407,7 @@ public static class PopupMotion
 /// hiding fades it out, then collapses it. With <c>Unfold</c> it pushes what is below it: the panel is
 /// uncovered from the top while everything below slides down (and the reverse to fold), moving only
 /// positions. <c>Drawer</c> slides it in from the bottom edge with <c>Rider</c> (a bar on top of it)
-/// riding along. <c>Tab</c> is for a page of tabs: the old page goes at once and the new one fades up.
+/// riding along. <c>Tab</c> is for a page of tabs: the new page slides in from the side you went toward.
 /// <c>ShownWhen</c> is the same for a value: shown while it is not null or empty (the top bar's message).
 /// </summary>
 public static class Reveal
@@ -384,13 +436,25 @@ public static class Reveal
     public static bool GetDrawer(DependencyObject o) => (bool)o.GetValue(DrawerProperty);
     public static void SetDrawer(DependencyObject o, bool v) => o.SetValue(DrawerProperty, v);
 
+    /// <summary>A toast: it drops in from above where it sits and lifts away as it goes, instead of fading up.</summary>
+    public static readonly DependencyProperty ToastProperty = DependencyProperty.RegisterAttached(
+        "Toast", typeof(bool), typeof(Reveal), new PropertyMetadata(false));
+    public static bool GetToast(DependencyObject o) => (bool)o.GetValue(ToastProperty);
+    public static void SetToast(DependencyObject o, bool v) => o.SetValue(ToastProperty, v);
+
+    /// <summary>A toast that sits at the bottom edge rises into place instead, and sinks away.</summary>
+    public static readonly DependencyProperty FromBelowProperty = DependencyProperty.RegisterAttached(
+        "FromBelow", typeof(bool), typeof(Reveal), new PropertyMetadata(false));
+    public static bool GetFromBelow(DependencyObject o) => (bool)o.GetValue(FromBelowProperty);
+    public static void SetFromBelow(DependencyObject o, bool v) => o.SetValue(FromBelowProperty, v);
+
     /// <summary>For a drawer: the bar on top of it that rises and falls with it.</summary>
     public static readonly DependencyProperty RiderProperty = DependencyProperty.RegisterAttached(
         "Rider", typeof(UIElement), typeof(Reveal), new PropertyMetadata(null));
     public static UIElement? GetRider(DependencyObject o) => (UIElement?)o.GetValue(RiderProperty);
     public static void SetRider(DependencyObject o, UIElement? v) => o.SetValue(RiderProperty, v);
 
-    /// <summary>A tab's page: shown, it fades up into place; hidden, it goes at once, so two pages never overlap.</summary>
+    /// <summary>A tab's page: shown, it slides in from the side you went toward; hidden, it goes at once and a picture of it slides away.</summary>
     public static readonly DependencyProperty TabProperty = DependencyProperty.RegisterAttached(
         "Tab", typeof(bool), typeof(Reveal), new PropertyMetadata(true, OnTab));
     public static bool GetTab(DependencyObject o) => (bool)o.GetValue(TabProperty);
@@ -418,12 +482,64 @@ public static class Reveal
 
     static bool Current(DependencyObject el, int turn) => (int)el.GetValue(TurnProperty) == turn;
 
+    /// <summary>Which of a panel's tab pages showed last, by its place among them, so the next one knows which way to slide.</summary>
+    static readonly DependencyProperty ShownTabProperty = DependencyProperty.RegisterAttached(
+        "ShownTab", typeof(int), typeof(Reveal), new PropertyMetadata(-1));
+
+    /// <summary>
+    /// Set on the panel that holds a set of tab pages, so switching slides the way you went. Left off, tab
+    /// pages just fade: a side menu folding or a bar swapping its tools is not moving between tabs.
+    /// </summary>
+    public static readonly DependencyProperty TabsProperty = DependencyProperty.RegisterAttached(
+        "Tabs", typeof(bool), typeof(Reveal), new PropertyMetadata(false));
+    public static bool GetTabs(DependencyObject o) => (bool)o.GetValue(TabsProperty);
+    public static void SetTabs(DependencyObject o, bool v) => o.SetValue(TabsProperty, v);
+
+    /// <summary>Where a tab page sits among the tab pages that share its panel, or -1 when it is not in a set of tabs.</summary>
+    static int TabIndex(FrameworkElement el)
+    {
+        if (VisualTreeHelper.GetParent(el) is not Panel panel || !GetTabs(panel)) return -1;
+        var tabs = panel.Children.OfType<FrameworkElement>().Where(c => c.ReadLocalValue(TabProperty) != DependencyProperty.UnsetValue).ToList();
+        return tabs.Count < 2 ? -1 : tabs.IndexOf(el);
+    }
+
+    /// <summary>
+    /// Tab switch, the owner's "slide your way" pick: a tab to the right slides in from the right while the old
+    /// one slides out to the left, and the other way round. A lone panel shown and hidden this way just fades.
+    /// </summary>
     static void OnTab(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not FrameworkElement el) return;
         var show = (bool)e.NewValue;
-        el.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        if (show && Motion.On && el.IsLoaded && IsOnScreen(el)) OpenClose.Arrive(el, 0, 12, TimeSpan.FromMilliseconds(300), scale: 0.99, origin: new Point(0.5, 0));
+        var playing = Motion.On && el.IsLoaded && IsOnScreen(el);
+        var index = TabIndex(el);
+        var panel = VisualTreeHelper.GetParent(el) as Panel;
+        if (!show)
+        {
+            // Gone at once, so two pages never take room together; a picture of it slides away once the new one is known.
+            var picture = playing && el.IsVisible ? OpenClose.Picture(el) : null;
+            var at = panel is null ? default : new Rect(el.TranslatePoint(new Point(), panel), new Size(el.ActualWidth, el.ActualHeight));
+            el.Visibility = Visibility.Collapsed;
+            // The first switch after the window opened: remember that this one was showing.
+            if (panel is not null && index >= 0 && (int)panel.GetValue(ShownTabProperty) < 0) panel.SetValue(ShownTabProperty, index);
+            if (picture is null || panel is null || index < 0) return;
+            el.Dispatcher.BeginInvoke(() =>
+            {
+                var way = MotionPicks.Way(index, (int)panel.GetValue(ShownTabProperty));
+                if (way != 0) OpenClose.Leave(panel, picture, at, -way * MotionPicks.TabLeave, 0, MotionPicks.TabOut);
+            }, System.Windows.Threading.DispatcherPriority.Normal);
+            return;
+        }
+        el.Visibility = Visibility.Visible;
+        var last = panel is null ? -1 : (int)panel.GetValue(ShownTabProperty);
+        // Shown before the old one was hidden, the first time: the old one is the other tab still showing.
+        if (last < 0 && panel is not null && index >= 0)
+            last = panel.Children.OfType<FrameworkElement>().FirstOrDefault(c => c != el && c.IsVisible && c.ReadLocalValue(TabProperty) != DependencyProperty.UnsetValue) is { } other ? TabIndex(other) : -1;
+        if (panel is not null && index >= 0) panel.SetValue(ShownTabProperty, index);
+        if (!playing) return;
+        var dir = MotionPicks.Way(last, index);
+        if (dir != 0) OpenClose.Arrive(el, dir * MotionPicks.TabTravel, 0, MotionPicks.TabIn);
+        else el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, MotionPicks.TabOut) { EasingFunction = Motion.Standard });
     }
 
     static void OnShown(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -442,16 +558,23 @@ public static class Reveal
         if (GetDrawer(el)) { Drawer(el, show, turn); return; }
         if (GetUnfold(el)) { Unfold(el, show); return; }
 
+        // A toast comes in from the edge it sits on: from above, or from below for one at the bottom.
+        var toast = GetToast(el);
+        var edge = GetFromBelow(el) ? 1 : -1;
         if (show)
         {
             if (el.Visibility == Visibility.Visible && el.Opacity >= 1) return;
             el.Visibility = Visibility.Visible;
-            OpenClose.Arrive(el, 0, OpenClose.Travel, Motion.Open, scale: 0.98);
+            if (toast) OpenClose.Arrive(el, 0, edge * MotionPicks.ToastDrop, MotionPicks.ToastIn);
+            else OpenClose.Arrive(el, 0, OpenClose.Travel, Motion.Open, scale: 0.98);
             return;
         }
 
         if (el.Visibility != Visibility.Visible) return;
-        var fade = new DoubleAnimation(0, Motion.Close) { EasingFunction = Motion.Exit };
+        if (toast)
+            OpenClose.Parts(el).Move.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(edge * MotionPicks.ToastDrop * 0.6, MotionPicks.ToastOut) { EasingFunction = Motion.Exit });
+        var fade = new DoubleAnimation(0, toast ? MotionPicks.ToastOut : Motion.Close) { EasingFunction = Motion.Exit };
         fade.Completed += (_, _) =>
         {
             if (!Current(el, turn)) return;
@@ -469,6 +592,12 @@ public static class Reveal
     {
         el.BeginAnimation(UIElement.OpacityProperty, null);
         el.Opacity = 1;
+        if (GetToast(el))
+        {
+            var move = OpenClose.Parts(el).Move;
+            move.BeginAnimation(TranslateTransform.YProperty, null);
+            move.Y = 0;
+        }
     }
 
     // ---- Unfold: the panel opens in the flow and what is below it slides ----
@@ -490,7 +619,7 @@ public static class Reveal
         {
             if (PresentationSource.FromVisual(parent) is null) return;
             ((UIElement)area).UpdateLayout();
-            var flow = Flow.Begin(area);
+            var flow = Flow.Begin(area, show ? MotionPicks.Fold : MotionPicks.FoldClose);
             if (show)
             {
                 var height = el.ActualHeight + el.Margin.Top + el.Margin.Bottom;
@@ -560,6 +689,35 @@ public static class Reveal
             if (rider is not null) OpenClose.Parts(rider).Move.Y = 0;
             if (Current(el, turn)) el.Visibility = Visibility.Collapsed;
         }).Start();
+    }
+
+    // ---- Turn: one place that shows one page at a time (the Chat window header strip). A new turn slides the new page in ----
+
+    /// <summary>Which way the next turn goes: 1 the new page comes in from the right, -1 from the left. Bind it before Turn.</summary>
+    public static readonly DependencyProperty TurnWayProperty = DependencyProperty.RegisterAttached(
+        "TurnWay", typeof(int), typeof(Reveal), new PropertyMetadata(1));
+    public static int GetTurnWay(DependencyObject o) => (int)o.GetValue(TurnWayProperty);
+    public static void SetTurnWay(DependencyObject o, int v) => o.SetValue(TurnWayProperty, v);
+
+    /// <summary>Goes up by one for each new page. The page showing when it changes is the old one; the new one follows.</summary>
+    public static readonly DependencyProperty PageTurnProperty = DependencyProperty.RegisterAttached(
+        "PageTurn", typeof(int), typeof(Reveal), new PropertyMetadata(0, OnPageTurn));
+    public static int GetPageTurn(DependencyObject o) => (int)o.GetValue(PageTurnProperty);
+    public static void SetPageTurn(DependencyObject o, int v) => o.SetValue(PageTurnProperty, v);
+
+    static void OnPageTurn(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement el || !Motion.On || !el.IsLoaded || !el.IsVisible) return;
+        var way = GetTurnWay(el) < 0 ? -1 : 1;
+        var parent = VisualTreeHelper.GetParent(el) as UIElement;
+        var old = OpenClose.Picture(el);
+        var at = parent is null ? default : new Rect(el.TranslatePoint(new Point(), parent), new Size(el.ActualWidth, el.ActualHeight));
+        // The new page is bound right after the turn; play once it is in place.
+        el.Dispatcher.BeginInvoke(() =>
+        {
+            if (parent is not null) OpenClose.Leave(parent, old, at, -way * MotionPicks.TabLeave, 0, MotionPicks.TabOut);
+            OpenClose.Arrive(el, way * MotionPicks.TabTravel, 0, MotionPicks.TabIn);
+        }, System.Windows.Threading.DispatcherPriority.Normal);
     }
 
     // ---- Turned: an arrow that turns to show open or folded, instead of swapping to another arrow ----
@@ -692,8 +850,9 @@ public static class Glide
         var from = seen.At with { Y = top };
         if (to.Width < 1 || to.Height < 1 || Math.Abs(from.X - to.X) + Math.Abs(from.Y - to.Y) < 0.5) return;
         el.RenderTransformOrigin = new Point(0, 0);
-        var time = Motion.Layout;
-        var ease = Motion.Enter;
+        // The owner's pick: a soft spring, so a long jump feels quick and a short one gentle.
+        var time = Motion.GlideTime;
+        var ease = Motion.GlideSpring;
         move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(from.X - to.X, 0, time) { EasingFunction = ease });
         move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(from.Y - to.Y, 0, time) { EasingFunction = ease });
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(from.Width / to.Width, 1, time) { EasingFunction = ease });
@@ -814,7 +973,7 @@ public static class FoldMotion
         }
         if (header is not null) Turn(header, fold.WasCollapsed);
 
-        var flow = Flow.Begin(host);
+        var flow = Flow.Begin(host, fold.WasCollapsed ? MotionPicks.Fold : MotionPicks.FoldClose);
         if (fold.WasCollapsed)
         {
             // Opening: the new lines are the ones that were not there before; the first old line after them leads the slide.

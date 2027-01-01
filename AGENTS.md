@@ -38,4 +38,4 @@ Zero em dashes and zero en dashes in anything a user or contributor reads: UI te
 
 ## 7. Where things are
 
-New to the project, or taking over from another AI? Read `docs/HANDOFF.md` first. See the layout table in `README.md`, the design in `docs/ARCHITECTURE.md`, and the recipe format in `docs/recipes.md`.
+New to the project, or taking over from another AI? Read `docs/HANDOFF.md` first. See the layout table in `README.md`, the design in `docs/ARCHITECTURE.md`, the recipe format in `docs/recipes.md`, and how Cuetra moves in `docs/design/motion.md` (read it before touching any animation).

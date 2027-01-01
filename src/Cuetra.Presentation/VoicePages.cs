@@ -1192,6 +1192,8 @@ public sealed class SpeechPlayer : ObservableObject
         OpenQueue = new RelayCommand(openQueue);
         PopOut = new RelayCommand(() => ui.ShowWindow(Window ??= new SpeechPlayerWindow(this), "Cuetra Voice", 640, 150));
         ToggleQueueList = new RelayCommand(() => QueueListOpen = !QueueListOpen);
+        ToggleShown = new RelayCommand(() => SetShown(!Visible));
+        Hide = new RelayCommand(() => SetShown(false));
         RemoveQueued = new RelayCommand(o => { if (o is QueuedSpeech q) Queue.Remove(q.Id); });
         Queue.Changed += () => ui.Post(Update);
         Update();
@@ -1200,11 +1202,42 @@ public sealed class SpeechPlayer : ObservableObject
     SpeechQueue Queue => _host.Speech;
     internal SpeechPlayerWindow? Window { get; private set; }
 
-    /// <summary>Set by the shell: on the Voice pages the player always shows, even with nothing to play.</summary>
-    public bool OnVoicePage { get => _onVoicePage; set { if (Set(ref _onVoicePage, value)) Raise(nameof(Visible)); } }
+    /// <summary>Set by the shell: on the Voice pages the player shows, even with nothing to play.</summary>
+    public bool OnVoicePage { get => _onVoicePage; set { if (Set(ref _onVoicePage, value)) RaiseShown(); } }
     /// <summary>Something is said, waiting or paused.</summary>
     public bool Active { get; private set; }
-    public bool Visible => Active || _onVoicePage;
+
+    bool _hidden, _kept;
+
+    /// <summary>
+    /// The small player at the bottom of the main window. It comes up by itself while something is said,
+    /// waiting or paused, and on the Voice pages. Hidden, it stays away until speech starts again after a
+    /// quiet spell. Shown with the Voice player button, it stays on every page, even with nothing to play.
+    /// </summary>
+    public bool Visible => !_hidden && (Active || _onVoicePage || _kept);
+
+    /// <summary>For the Voice player button: something is being said while the player is out of sight.</summary>
+    public bool SpeakingUnseen => Speaking && !Visible;
+    public string ShowTip => Visible ? "Hide the voice player" : "Show the voice player";
+
+    /// <summary>The Voice player button: shows the player on every page, or hides it.</summary>
+    public RelayCommand ToggleShown { get; }
+    /// <summary>The player's own hide button.</summary>
+    public RelayCommand Hide { get; }
+
+    void SetShown(bool shown)
+    {
+        _hidden = !shown;
+        _kept = shown;
+        RaiseShown();
+    }
+
+    void RaiseShown()
+    {
+        Raise(nameof(Visible));
+        Raise(nameof(SpeakingUnseen));
+        Raise(nameof(ShowTip));
+    }
     public bool Speaking { get; private set; }
     public bool Paused { get; private set; }
     /// <summary>Two-way for the Pause after this chip.</summary>
@@ -1273,7 +1306,10 @@ public sealed class SpeechPlayer : ObservableObject
         var waiting = Queue.Waiting;
         Speaking = m is not null;
         Paused = Queue.IsPaused;
+        var wasActive = Active;
         Active = Speaking || waiting > 0 || Paused;
+        // Speech starting again after a quiet spell brings a hidden player back, so you see what is read.
+        if (Active && !wasActive) _hidden = false;
         var voice = part?.Voice ?? m?.Parts.FirstOrDefault()?.Voice;
         Who = m is null ? (Paused ? "Speech paused" : waiting > 0 ? "Up next" : "Nothing playing") : string.Join(" \u00b7 ", new[] { voice?.Name, m.Who }.Where(s => !string.IsNullOrEmpty(s)));
         Text = m is null ? (waiting > 0 ? "Press play to go on." : "Queue empty") : part?.Text ?? m.Text;

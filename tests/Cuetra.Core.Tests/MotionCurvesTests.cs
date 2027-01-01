@@ -83,6 +83,94 @@ public class MotionCurvesTests
     }
 
     [Fact]
+    public void The_switch_spring_is_lively_and_quick()
+    {
+        // The owner's pick: a lively spring squeezed into about 300 ms, passing its place by about an eighth.
+        var s = MotionCurves.Switch;
+        Assert.InRange(s.Duration.TotalMilliseconds, 250, 350);
+        Assert.InRange(s.Peak, 1.08, 1.18);
+        Assert.Equal(1, s.At(1));
+    }
+
+    [Fact]
+    public void A_press_springs_back_with_a_small_bounce_and_selection_glides_without_one()
+    {
+        Assert.InRange(MotionCurves.Release.Peak, 1.08, 1.2);
+        Assert.InRange(MotionCurves.Glide.Peak, 1, 1.005);
+        Assert.InRange(MotionCurves.Glide.Duration.TotalMilliseconds, 350, 550);
+    }
+
+    [Fact]
+    public void A_thrown_drop_keeps_its_speed_at_the_start()
+    {
+        var still = MotionCurves.Drop();
+        var thrown = MotionCurves.Drop(velocity: 8);
+        // Early on, the thrown one is further along, and it carries on past its slot a little more.
+        Assert.True(thrown.At(0.05) > still.At(0.05) + 0.05);
+        Assert.True(thrown.Peak > still.Peak);
+        Assert.Equal(1, thrown.At(1));
+        // Thrown the wrong way, it first goes back, then comes home.
+        var back = MotionCurves.Drop(velocity: -8);
+        Assert.True(back.At(0.02) < 0);
+        Assert.Equal(1, back.At(1));
+    }
+
+    [Fact]
+    public void A_spring_with_no_starting_speed_is_the_same_as_before()
+    {
+        var a = new Spring(300, 60, 1);          // heavily damped: the two-curve branch
+        var b = new Spring(300, 60, 1, velocity: 0);
+        foreach (var t in new[] { 0.1, 0.3, 0.7 }) Assert.Equal(a.At(t), b.At(t), 9);
+        Assert.Equal(1, a.Peak);
+    }
+
+    [Fact]
+    public void The_picks_match_the_owners_choices_from_the_motion_lab()
+    {
+        Assert.Equal(300, MotionPicks.PageIn.TotalMilliseconds);
+        Assert.Equal(280, MotionPicks.TabIn.TotalMilliseconds);
+        Assert.Equal(300, MotionPicks.PopupIn.TotalMilliseconds);
+        Assert.Equal(0.96, MotionPicks.PopupFrom);
+        Assert.Equal(0.94, MotionPicks.MenuFrom);
+        Assert.Equal(300, MotionPicks.DialogIn.TotalMilliseconds);
+        Assert.Equal(40, MotionPicks.DialogRise);
+        Assert.Equal(300, MotionPicks.Fold.TotalMilliseconds);
+        Assert.Equal(280, MotionPicks.NewLine.TotalMilliseconds);
+        Assert.Equal(150, MotionPicks.HoverOut.TotalMilliseconds);
+        Assert.Equal(0.94, MotionPicks.PressTo);
+        Assert.Equal(140, MotionPicks.PressDown.TotalMilliseconds);
+        Assert.Equal(300, MotionPicks.ToastIn.TotalMilliseconds);
+        Assert.Equal(600, MotionPicks.Count.TotalMilliseconds);
+        Assert.Equal(360, MotionPicks.ShakeTime.TotalMilliseconds);
+        // Leaving is always quicker than arriving.
+        Assert.True(MotionPicks.PageOut < MotionPicks.PageIn);
+        Assert.True(MotionPicks.TabOut < MotionPicks.TabIn);
+        Assert.True(MotionPicks.PopupOut < MotionPicks.PopupIn);
+        Assert.True(MotionPicks.DialogOut < MotionPicks.DialogIn);
+        Assert.True(MotionPicks.ToastOut < MotionPicks.ToastIn);
+    }
+
+    [Fact]
+    public void A_shake_starts_and_ends_in_place_and_dies_away()
+    {
+        var s = MotionPicks.Shake;
+        Assert.Equal(0, s[0]);
+        Assert.Equal(0, s[^1]);
+        for (var i = 2; i < s.Count - 1; i++) Assert.True(Math.Abs(s[i]) <= Math.Abs(s[i - 1]) + 1e-9);
+    }
+
+    [Theory]
+    [InlineData(0, 3, 1)]
+    [InlineData(5, 2, -1)]
+    [InlineData(2, 2, 0)]
+    [InlineData(-1, 2, 0)]
+    [InlineData(2, -1, 0)]
+    public void A_slide_goes_the_way_you_went(int from, int to, int way)
+    {
+        Assert.Equal(way, MotionPicks.Way(from, to));
+    }
+
+    [Fact]
     public void A_heavily_damped_spring_never_passes_rest()
     {
         var slow = new Spring(100, 40, 1);
@@ -173,5 +261,41 @@ public class GlideStartTests
         Assert.Null(GlideStart.Top(20, now, 100, 600, 32));
         // Partly showing still counts.
         Assert.Equal(-20, GlideStart.Top(30, now, 50, 600, 32));
+    }
+}
+
+/// <summary>Which way a page slides when you pick another one in the side menu.</summary>
+public class PageWayTests
+{
+    [Fact]
+    public async Task Going_down_the_menu_slides_up_and_going_back_up_slides_down()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var top = shell.Nav[0];
+            var lower = shell.Nav[3];
+            var settings = shell.BottomNav[0];
+            shell.Go(top);
+            shell.Go(lower);
+            Assert.Equal(1, shell.PageWay);
+            shell.Go(settings);
+            Assert.Equal(1, shell.PageWay);
+            shell.Go(top);
+            Assert.Equal(-1, shell.PageWay);
+        }
+    }
+
+    [Fact]
+    public void A_place_comes_before_its_tabs_and_the_places_inside_it()
+    {
+        var a = new Page("a"); var a1 = new Page("a1"); var a2 = new Page("a2"); var b = new Page("b");
+        var order = ShellViewModel.MenuPages([new NavNode("A", "", a, new NavNode("A1", "", a1), new NavNode("A2", "", a2)), new NavNode("B", "", b)]).ToList();
+        Assert.Equal(new PageViewModel[] { a, a1, a2, b }, order);
+    }
+
+    sealed class Page(string title) : PageViewModel
+    {
+        public override string Title => title;
     }
 }

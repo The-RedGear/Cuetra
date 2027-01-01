@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cuetra motion lab</title>
+<meta name="claude:search" content="An interactive motion lab for the Cuetra desktop app. Each card plays a piece of the interface, such as a page switch, a dropdown, a dialog or a switch, in three or four styles side by side so you can pick the one that feels right and tune its length. Your picks gather into a summary you can copy. Dark, warm coral accent, like a motion design playground or animation picker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--chrome:light-dark(#EEEBED,#131315);--bg:light-dark(#F8F6F7,#19191C);--row:light-dark(#FFFFFF,#222226);--rowh:light-dark(#EEE9EC,#2D2D32);
+--nav:light-dark(#DEDADC,#2B2B30);--line:light-dark(#D6D1D4,#33333A);--line2:light-dark(#C9C3C7,#46464D);
+--ink:light-dark(#1C1B1E,#F4F4F6);--mut:light-dark(#5F5C63,#B4B4BC);--faint:light-dark(#86828A,#85858F);
+--acc:light-dark(#D9472A,#FF6B4A);--accs:light-dark(#F9DDD5,#4A2B23);--onacc:light-dark(#FFFFFF,#1A0D09);
+--menu:light-dark(#FFFFFF,#2A2A2F);--btn:light-dark(#E6E1E4,#323238);--off:light-dark(#B9B3B8,#5A5A63);--err:light-dark(#C8372B,#F2695C);
+--sel:light-dark(#F3D9D1,#43302B);--ok:light-dark(#2F9A66,#4CC38A);--shadow:light-dark(rgba(40,20,20,.16),rgba(0,0,0,.5))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--chrome);color:var(--ink);font:15px/1.5 Poppins,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.top{padding:36px max(4vw,16px) 20px;max-width:1320px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 10px;font-weight:700}
+.top p{margin:0;color:var(--mut);max-width:68ch;font-size:16px}
+.bar{position:sticky;top:0;z-index:20;background:var(--chrome);border-bottom:1px solid var(--line)}
+.bar .in{max-width:1320px;margin:0 auto;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+.bar label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mut)}
+.bar output{color:var(--ink);font-weight:600;min-width:3.2em}
+.tg{border:1px solid var(--line2);background:var(--row);border-radius:999px;padding:6px 14px;font-size:14px;min-height:36px}
+.tg[aria-pressed=true]{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
+.bar a{color:var(--acc);font-size:14px;margin-left:auto}
+input[type=range]{accent-color:var(--acc);width:140px}
+.rm{display:none;max-width:1320px;margin:12px auto 0;padding:0 max(4vw,16px)}
+.rm p{background:var(--accs);border-radius:10px;padding:10px 14px;margin:0;font-size:14px}
+.grid{max-width:1320px;margin:0 auto;padding:22px max(4vw,16px) 40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:18px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.card h2{margin:0;font-size:18px;line-height:1.25}
+.cov{margin:2px 0 0;font-size:13px;color:var(--faint)}
+.stage{position:relative;height:230px;border-radius:10px;background:var(--chrome);overflow:hidden;border:1px solid var(--line);user-select:none;-webkit-user-select:none}
+.vars{display:flex;flex-wrap:wrap;gap:6px}
+.vars button{border:1px solid var(--line2);background:var(--row);border-radius:8px;padding:7px 12px;font-size:14px;min-height:40px;display:flex;gap:6px;align-items:center}
+.vars button[aria-checked=true]{border-color:var(--acc);background:var(--accs)}
+.now{font-size:11px;padding:1px 6px;border-radius:5px;background:var(--btn);color:var(--mut)}
+.vdesc{margin:0;font-size:14px;color:var(--mut);min-height:2.9em}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ctl label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mut);flex:1 1 220px}
+.ctl input[type=range]{flex:1}
+.ctl output{color:var(--ink);font-weight:600;min-width:4.6em;text-align:right}
+.play{background:var(--acc);color:var(--onacc);border:0;border-radius:8px;padding:8px 18px;font-weight:600;min-height:40px}
+.note{width:100%;border:1px solid var(--line2);background:var(--row);border-radius:8px;padding:9px 12px;font-size:16px}
+.picks{max-width:1320px;margin:0 auto;padding:10px max(4vw,16px) 60px}
+.picks h2{font-size:28px;margin:0 0 6px}
+.picks>p{color:var(--mut);margin:0 0 16px;max-width:68ch}
+.pk{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px 18px;margin-bottom:18px}
+.pk div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:6px 0;font-size:14px}
+.pk b{font-weight:600}.pk span{color:var(--mut);text-align:right}
+.picks textarea{width:100%;min-height:76px;border:1px solid var(--line2);background:var(--row);border-radius:8px;padding:10px 12px;font-size:16px;margin:4px 0 12px}
+.picks label{font-size:14px;color:var(--mut)}
+.copy{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px;overflow-x:auto;font-size:13px;white-space:pre-wrap}
+
+/* mock app pieces, shared */
+.win{position:absolute;inset:12px;background:var(--bg);border-radius:10px;border:1px solid var(--line2);overflow:hidden;font-size:13px}
+.r{height:34px;border-radius:6px;background:var(--row);display:flex;align-items:center;gap:8px;padding:0 10px;margin-bottom:6px;font-size:13px;white-space:nowrap;overflow:hidden}
+.r i{display:inline-block;width:14px;height:14px;border-radius:4px;background:var(--btn);flex:none}
+.r em{font-style:normal;color:var(--faint);margin-left:auto;font-size:12px}
+.sk{display:block;height:8px;border-radius:4px;background:var(--btn);flex:1;max-width:var(--w,60%)}
+.pbtn{background:var(--acc);color:var(--onacc);border:0;border-radius:6px;padding:7px 14px;font-weight:600;font-size:13px}
+.fbtn{background:var(--btn);border:0;border-radius:6px;padding:7px 14px;font-size:13px}
+.menu{position:absolute;background:var(--menu);border:1px solid var(--line2);border-radius:8px;padding:4px;box-shadow:0 10px 28px var(--shadow);min-width:170px;z-index:5}
+.menu div{padding:6px 10px;border-radius:5px;font-size:13px}
+.menu div:first-child{background:var(--rowh)}
+.vt{position:absolute;inset:12px}
+.vt h4{margin:0 0 10px;font-size:15px}
+
+/* page */
+.pg nav{position:absolute;left:0;top:0;bottom:0;width:118px;background:var(--chrome);padding:10px 8px;border-right:1px solid var(--line)}
+.pg nav button{position:relative;z-index:1;display:block;width:100%;text-align:left;border:0;background:none;height:32px;padding:0 10px;border-radius:6px;font-size:13px;margin-bottom:2px}
+.pill{position:absolute;left:8px;right:8px;top:10px;height:32px;border-radius:6px;background:var(--nav);box-shadow:inset 3px 0 0 var(--acc)}
+.pg main{position:absolute;left:118px;right:0;top:0;bottom:0;overflow:hidden}
+/* tabs */
+.tb .strip{display:flex;position:relative;border-bottom:1px solid var(--line);padding:0 12px}
+.tb .strip button{width:92px;border:0;background:none;height:38px;font-size:13px;color:var(--mut)}
+.tb .strip button.on{color:var(--ink);font-weight:600}
+.tb .ul{position:absolute;bottom:-1px;left:12px;width:92px;height:2px;background:var(--acc);border-radius:2px}
+.tb .body{position:absolute;top:39px;left:0;right:0;bottom:0;overflow:hidden}
+/* combo */
+.combo{position:absolute;left:24px;top:28px;display:flex;flex-direction:column;gap:6px}
+.combo span{font-size:12px;color:var(--mut)}
+.combo button{width:190px;text-align:left;border:1px solid var(--line2);background:var(--row);border-radius:6px;height:34px;padding:0 10px;font-size:13px}
+/* dialog */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:4}
+.dlg{position:absolute;left:50%;top:50%;width:250px;margin:-72px 0 0 -125px;background:var(--bg);border:1px solid var(--line2);border-radius:10px;padding:14px;z-index:5;box-shadow:0 18px 44px var(--shadow)}
+.dlg h4{margin:0 0 8px;font-size:14px}
+.dlg .f{height:30px;border:1px solid var(--line2);border-radius:6px;background:var(--chrome);margin-bottom:12px}
+.dlg .bt{display:flex;gap:8px;justify-content:flex-end}
+/* fold */
+.fold .r.fd b{display:inline-block;transition:none;width:12px;color:var(--mut);font-weight:400}
+.fold .kids{overflow:hidden}
+.fold .kids .r{margin-left:22px}
+/* chat */
+.chat{position:absolute;inset:12px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;background:var(--bg);border-radius:10px;border:1px solid var(--line2);padding:8px 10px}
+.ln{padding:4px 6px;border-radius:5px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ln b{font-weight:600;margin-right:6px}
+/* hover */
+.hv .r{transition-property:background-color}
+.hv .r:hover,.hv .r.h{background:var(--rowh)}
+/* press */
+.pr{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;position:absolute;inset:0;padding:12px}
+.tile{position:relative;width:128px;height:96px;border-radius:10px;background:var(--row);border:1px solid var(--line2);display:flex;flex-direction:column;justify-content:flex-end;padding:10px;font-size:13px;overflow:hidden}
+.tile i{position:absolute;top:10px;left:10px;width:26px;height:26px;border-radius:7px;background:var(--accs)}
+.shade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;border-radius:inherit}
+.pr .pbtn,.pr .fbtn{position:relative;overflow:hidden;padding:10px 18px}
+/* switch */
+.sw{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:0 30px}
+.swr{display:flex;justify-content:space-between;align-items:center;background:var(--bg);border-radius:8px;padding:12px 14px;border:1px solid var(--line)}
+.trk{width:40px;height:22px;border-radius:11px;background:var(--off);position:relative;border:0;padding:0}
+.knob{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+/* glide list */
+.gl{position:absolute;left:50%;top:16px;width:220px;margin-left:-110px}
+.gl button{position:relative;z-index:1;display:block;width:100%;text-align:left;border:0;background:none;height:34px;padding:0 12px;border-radius:6px;font-size:13px;margin-bottom:4px}
+.gl .pill{left:0;right:0;top:0;height:34px}
+/* toast */
+.toast{position:absolute;right:14px;bottom:14px;background:var(--menu);border:1px solid var(--line2);border-radius:10px;padding:10px 14px;font-size:13px;box-shadow:0 10px 28px var(--shadow);display:flex;gap:10px;align-items:center;z-index:5}
+.toast i{width:10px;height:10px;border-radius:50%;background:var(--ok)}
+.toast.topc{right:auto;left:50%;bottom:auto;top:14px;transform:translateX(-50%)}
+/* number */
+.gc{position:absolute;inset:24px 30px;background:var(--bg);border:1px solid var(--line2);border-radius:12px;padding:18px}
+.gc small{color:var(--mut);font-size:13px}
+.gv{font-size:34px;font-weight:700;line-height:1.2;display:flex;align-items:baseline;gap:6px;margin:6px 0 14px;font-variant-numeric:tabular-nums}
+.gv .of{font-size:15px;color:var(--faint);font-weight:500}
+.num{display:inline-flex}
+.dg{display:inline-block;height:1.2em;overflow:hidden;width:.62em;text-align:center}
+.dg span{display:block}
+.trk2{height:10px;border-radius:5px;background:var(--btn);overflow:hidden}
+.fill{height:100%;background:var(--acc);transform-origin:left;border-radius:5px}
+/* invalid */
+.iv{position:absolute;inset:26px 30px}
+.iv label{display:block;font-size:12px;color:var(--mut);margin-bottom:6px}
+.iv .in{display:flex;gap:10px}
+.iv .box{flex:1;height:36px;border:1px solid var(--line2);border-radius:6px;background:var(--row);padding:0 10px;display:flex;align-items:center;font-size:13px;color:var(--faint);position:relative}
+.ring{position:absolute;inset:-3px;border:2px solid var(--err);border-radius:8px;opacity:0;pointer-events:none}
+.iv .msg{font-size:13px;color:var(--err);margin-top:8px;opacity:0}
+/* tooltip */
+.tt{position:absolute;left:50%;top:96px;margin-left:-118px;display:flex;gap:10px}
+.tt button{width:46px;height:46px;border-radius:8px;border:1px solid var(--line2);background:var(--row);position:relative;font-size:16px}
+.tip{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:var(--menu);border:1px solid var(--line2);border-radius:6px;padding:4px 9px;font-size:12px;white-space:nowrap;box-shadow:0 6px 18px var(--shadow);pointer-events:none;opacity:0}
+/* drag */
+.dr{position:absolute;left:50%;top:18px;width:260px;margin-left:-130px}
+.dr .r{cursor:grab;touch-action:none;position:relative}
+.dr .r.lift{z-index:3;box-shadow:0 10px 24px var(--shadow);cursor:grabbing}
+.dr .r u{text-decoration:none;color:var(--faint);letter-spacing:-2px}
+@media (max-width:520px){.pg nav{width:96px}.pg main{left:96px}.tb .strip button{width:78px}.tb .ul{width:78px}}
+</style>
+</head>
+<body>
+<header class="top">
+<h1>Cuetra motion lab</h1>
+<p>Each card plays one piece of Cuetra in a few styles. Press Play, or use the mock itself, then pick the style that feels right and drag its length until it sits. The one marked Now is what Cuetra does today. When you are done, copy your picks at the bottom and paste them back to Claude.</p>
+</header>
+<div class="bar"><div class="in">
+<label>All lengths <input id="tempo" type="range" min="0.5" max="1.6" step="0.05" value="1"><output id="tempoO">1.00×</output></label>
+<button id="slow" class="tg" aria-pressed="false">Slow motion ×5</button>
+<button id="loop" class="tg" aria-pressed="false">Keep playing</button>
+<a href="#picks">Your picks</a>
+</div></div>
+<div class="rm" id="rm"><p>Your computer asks for reduced motion, so the cards play only when you press Play or use a mock. Cuetra itself will still turn all of this off when Reduce motion is on.</p></div>
+<main class="grid" id="grid"></main>
+<section class="picks" id="picks">
+<h2>Your picks</h2>
+<p>This fills in as you choose. Lengths are in milliseconds at normal speed, with All lengths applied.</p>
+<div class="pk" id="pk"></div>
+<label for="apps">Apps whose motion you like (optional)</label>
+<textarea id="apps" placeholder="For example: Linear, Discord, macOS"></textarea>
+<label for="else">Anything else about the feel you want</label>
+<textarea id="else" placeholder="Words are fine even if they are vague: calm, quick, weighty, quiet..."></textarea>
+<div class="copy"><button class="play" id="copy">Copy my picks</button><span id="copied" class="cov"></span></div>
+<pre id="out"></pre>
+</section>
+
+<script>
+{
+const S={tempo:1,slow:false,loop:false,picks:{},apps:'',else:''};
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(RM)document.getElementById('rm').style.display='block';
+
+// timing curves
+const ENTER='cubic-bezier(0.16,1,0.3,1)',STD='cubic-bezier(0.2,0,0,1)',OUT='cubic-bezier(0,0,0.2,1)';
+function spring(k,c,m,v0=0){const dt=1/1000;let x=0,v=v0,t=0;const w=[];while(t<3){const a=(-k*(x-1)-c*v)/m;v+=a*dt;x+=v*dt;t+=dt;w.push(x);if(t>0.05&&Math.abs(x-1)<0.001&&Math.abs(v)<0.02)break}
+ const n=w.length,st=Math.max(1,Math.floor(n/64)),p=['0'];for(let i=st;i<n-1;i+=st)p.push(w[i].toFixed(4));p.push('1');return{ease:`linear(${p.join(',')})`,ms:Math.round(t*1000)}}
+const CRISP=spring(400,30,0.8),LIVELY=spring(300,17,0.8),SOFT=spring(260,26,0.8);
+const T=ms=>ms*S.tempo*(S.slow?5:1);
+const A=(el,kf,ms,ease,o={})=>el.animate(kf,{duration:Math.max(0,T(ms)),easing:ease,fill:'both',...o});
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const wait=(st,ms,f)=>{st._t=st._t||[];st._t.push(setTimeout(f,T(ms)))};
+const clear=st=>{(st._t||[]).forEach(clearTimeout);st._t=[]};
+const pick=id=>S.picks[id];
+const V=id=>{const m=M.find(x=>x.id==id),p=pick(id);return{v:m.variants.find(x=>x.id==p.v),ms:p.ms}};
+const skel=(n)=>Array.from({length:n},(_,i)=>`<div class="r"><i></i><span class="sk" style="--w:${[70,52,62,44][i%4]}%"></span></div>`).join('');
+
+// glide used by the selection, page and tab cards
+function glide(pill,axis,to){const {v,ms}=V('glide');const from=pill.dataset.p===undefined?to:+pill.dataset.p;pill.dataset.p=to;
+ const tr=p=>axis=='y'?`translateY(${p}px)`:`translateX(${p}px)`;pill.getAnimations().forEach(a=>a.cancel());pill.style.transform=tr(to);
+ if(from===to)return;
+ if(v.id=='C'){A(pill,[{opacity:0},{opacity:1}],ms,STD);return}
+ if(v.id=='E')return;
+ A(pill,[{transform:tr(from)},{transform:tr(to)}],ms,v.ease)}
+
+// swap a view in a container, used by the page and tab cards
+function swapView(box,html,kind,dir,ms,axis){const old=$('.vt',box);const nw=document.createElement('div');nw.className='vt';nw.innerHTML=html;box.appendChild(nw);
+ const off=(d,px)=>axis=='x'?`translateX(${d*px}px)`:`translateY(${d*px}px)`;
+ if(!old)return;
+ if(kind=='fadeup'){old.remove();A(nw,[{opacity:0,transform:'translateY(12px) scale(.99)'},{opacity:1,transform:'none'}],ms,ENTER)}
+ else if(kind=='dir'){A(old,[{opacity:1,transform:'none'},{opacity:0,transform:off(-dir,axis=='x'?28:16)}],ms*.55,OUT).onfinish=()=>old.remove();A(nw,[{opacity:0,transform:off(dir,axis=='x'?40:24)},{opacity:1,transform:'none'}],ms,ENTER)}
+ else if(kind=='cross'){A(old,[{opacity:1},{opacity:0}],ms,STD).onfinish=()=>old.remove();A(nw,[{opacity:0},{opacity:1}],ms,STD)}
+ else old.remove()}
+
+const PAGES=[['Home',3],['Recipes',4],['Rewards',3],['Voice',4]];
+const TABS=['Triggers','Steps','Settings'];
+const CHAT=[['Mira','#BCA9FF','that raid was huge'],['dex_plays','#7FB4FF','!sr lofi beats'],['Tova','#5ED39A','hi chat'],['rook','#F2C14E','how do I get the emote?'],['Sable','#FF8466','the new overlay looks clean'],['jun','#BCA9FF','GG'],['Pell','#7FB4FF','first time here, love it']];
+
+const M=[
+{id:'page',title:'Page switch',cov:'Every page picked from the side menu: Home, Recipes, Rewards, Voice and about 80 more. The menu pill uses your Selection glide pick.',now:'A',
+ variants:[{id:'A',name:'Fade up',desc:'The old page goes at once, the new one fades up 12 px. This is Cuetra today.',ms:320,ease:ENTER},
+  {id:'B',name:'Slide your way',desc:'Going down the menu, the new page rises from below and the old one leaves upward. Going up, the other way round.',ms:300,ease:ENTER},
+  {id:'C',name:'Crossfade',desc:'Both pages fade at the same time, no movement.',ms:160,ease:STD},
+  {id:'D',name:'Instant',desc:'No motion. The new page is just there.',ms:0,ease:STD}],
+ build(st){st.innerHTML=`<div class="win pg"><nav>${PAGES.map((p,i)=>`<button data-i="${i}">${p[0]}</button>`).join('')}<span class="pill"></span></nav><main></main></div>`;st._cur=-1;st._seq=0;
+  $$('nav button',st).forEach(b=>b.onclick=()=>this.go(st,+b.dataset.i));this.go(st,0,true)},
+ go(st,i,first){if(i===st._cur)return;const {v,ms}=V('page');const dir=i>st._cur?1:-1;st._cur=i;
+  glide($('.pill',st),'y',i*34);
+  swapView($('main',st),`<h4>${PAGES[i][0]}</h4>${skel(PAGES[i][1])}`,first?'none':{A:'fadeup',B:'dir',C:'cross',D:'none'}[v.id],dir,ms,'y')},
+ demo(st){const seq=[2,1,3,0];this.go(st,seq[st._seq++%4])}},
+
+{id:'tabs',title:'Tab switch',cov:'Tabs inside a page or window: the recipe editor, Chat, Variables, Event Feed, Activity, Voice tabs.',now:'A',
+ variants:[{id:'A',name:'Fade up',desc:'The underline glides, the old tab goes at once and the new one fades up. Cuetra today.',ms:320,ease:ENTER},
+  {id:'B',name:'Slide your way',desc:'A tab to the right slides in from the right, the old one leaves to the left. Tells you where you went.',ms:280,ease:ENTER},
+  {id:'C',name:'Crossfade',desc:'Both tabs fade at once. The rules you pasted ban this one; it is here to compare.',ms:160,ease:STD},
+  {id:'D',name:'Underline only',desc:'Only the underline moves. The tab content switches at once.',ms:0,ease:STD}],
+ build(st){st.innerHTML=`<div class="win tb"><div class="strip">${TABS.map((t,i)=>`<button data-i="${i}">${t}</button>`).join('')}<span class="ul"></span></div><div class="body"></div></div>`;st._cur=-1;st._seq=0;
+  $$('.strip button',st).forEach(b=>b.onclick=()=>this.go(st,+b.dataset.i));this.go(st,0,true)},
+ go(st,i,first){if(i===st._cur)return;const {v,ms}=V('tabs');const dir=i>st._cur?1:-1;st._cur=i;
+  $$('.strip button',st).forEach((b,j)=>b.classList.toggle('on',j==i));const w=$('.strip button',st).offsetWidth;glide($('.ul',st),'x',i*w);
+  swapView($('.body',st),`${skel([3,4,2][i])}`,first?'none':{A:'fadeup',B:'dir',C:'cross',D:'none'}[v.id],dir,ms,'x')},
+ demo(st){this.go(st,[1,2,0][st._seq++%3])}},
+
+{id:'popup',title:'Dropdown and popup',cov:'Every dropdown, search drop, picker and popup: about 15 popups and every combo box.',now:'A',
+ variants:[{id:'A',name:'Fade and slide',desc:'Fades in while sliding down 4 px, fades out faster. Cuetra today.',ms:150,ease:ENTER},
+  {id:'B',name:'Grow from the box',desc:'Grows from 96% out of the box it belongs to, so you see where it came from.',ms:180,ease:ENTER},
+  {id:'C',name:'Fade only',desc:'Just fades in and out. No movement at all.',ms:120,ease:STD},
+  {id:'D',name:'Spring drop',desc:'Drops 10 px on a crisp spring. A little more life.',ms:CRISP.ms,ease:CRISP.ease}],
+ build(st){st.innerHTML=`<div class="win"><div class="combo"><span>Queue</span><button>Default queue ▾</button></div></div>`;const b=$('.combo button',st);b.onclick=()=>this.toggle(st)},
+ toggle(st){const m=$('.menu',st);m&&!m._closing?this.close(st):this.open(st)},
+ open(st){const {v,ms}=V('popup');const b=$('.combo button',st);const m=document.createElement('div');m.className='menu';m.style.left=b.offsetLeft+24+'px';m.style.top=b.offsetTop+28+b.offsetHeight+4+'px';m.style.transformOrigin='top center';
+  m.innerHTML=['Default queue','Alerts','Sound effects','Voice','Blocking'].map(x=>`<div>${x}</div>`).join('');$('.win',st).appendChild(m);
+  ({A:()=>A(m,[{opacity:0,transform:'translateY(-4px)'},{opacity:1,transform:'none'}],ms,ENTER),
+   B:()=>A(m,[{opacity:0,transform:'scale(.96)'},{opacity:1,transform:'none'}],ms,ENTER),
+   C:()=>A(m,[{opacity:0},{opacity:1}],ms,STD),
+   D:()=>{A(m,[{transform:'translateY(-10px)'},{transform:'none'}],ms,v.ease);A(m,[{opacity:0},{opacity:1}],90,STD,{composite:'add'})}})[v.id]()},
+ close(st){const {v,ms}=V('popup');const m=$('.menu',st);if(!m)return;m._closing=1;const t=ms*.66;
+  const kf={A:[{opacity:1},{opacity:0}],B:[{opacity:1,transform:'none'},{opacity:0,transform:'scale(.98)'}],C:[{opacity:1},{opacity:0}],D:[{opacity:1},{opacity:0}]}[v.id];
+  const an=A(m,kf,v.id=='D'?100:t,STD);an.onfinish=()=>m.remove()},
+ demo(st){clear(st);$('.menu',st)?.remove();this.open(st);wait(st,1100,()=>this.close(st))}},
+
+{id:'menu',title:'Right-click menu',cov:'Row menus on recipes, rewards, sounds, voices, viewers and more: about 46 places.',now:'A',
+ variants:[{id:'A',name:'Fade and slide',desc:'Same as the dropdown today: fade in with a 4 px slide.',ms:150,ease:ENTER},
+  {id:'B',name:'Grow from the pointer',desc:'Grows out of the spot you clicked, from 94%.',ms:160,ease:ENTER},
+  {id:'C',name:'Fade only',desc:'A short fade, no movement.',ms:100,ease:STD},
+  {id:'D',name:'Instant',desc:'Shows at once, like classic Windows menus.',ms:0,ease:STD}],
+ build(st){st.innerHTML=`<div class="win"><div style="padding:12px">${['Raid alert','Follow sound','Hydrate timer','Shoutout'].map(n=>`<div class="r"><i></i>${n}<em>recipe</em></div>`).join('')}</div></div>`;
+  const w=$('.win',st);w.oncontextmenu=e=>{e.preventDefault();const r=w.getBoundingClientRect();this.open(st,e.clientX-r.left,e.clientY-r.top)};w.onclick=()=>this.close(st)},
+ open(st,x,y){this.close(st,true);const {v,ms}=V('menu');const w=$('.win',st);const m=document.createElement('div');m.className='menu';
+  m.innerHTML=['Run now','Edit','Duplicate','Move to folder','Delete'].map(x=>`<div>${x}</div>`).join('');w.appendChild(m);
+  x=Math.min(x,w.clientWidth-m.offsetWidth-6);y=Math.min(y,w.clientHeight-m.offsetHeight-6);m.style.left=x+'px';m.style.top=y+'px';m.style.transformOrigin='top left';
+  ({A:()=>A(m,[{opacity:0,transform:'translateY(-4px)'},{opacity:1,transform:'none'}],ms,ENTER),B:()=>A(m,[{opacity:0,transform:'scale(.94)'},{opacity:1,transform:'none'}],ms,ENTER),C:()=>A(m,[{opacity:0},{opacity:1}],ms,STD),D:()=>{}})[v.id]()},
+ close(st,now){const {v,ms}=V('menu');const m=$('.menu',st);if(!m)return;if(now||v.id=='D'){m.remove();return}A(m,[{opacity:1},{opacity:0}],ms*.66,STD).onfinish=()=>m.remove()},
+ demo(st){clear(st);const w=$('.win',st);this.open(st,w.clientWidth*.42,70);wait(st,1100,()=>this.close(st))}},
+
+{id:'dialog',title:'Dialog',cov:'Every editor and question box: recipe, step, trigger, reward, goal, voice, sound, confirm and about 40 more.',now:'A',
+ variants:[{id:'A',name:'Fade up',desc:'Fades up 12 px from 97%, leaves by fading and sinking a little. Cuetra today.',ms:320,ease:ENTER},
+  {id:'B',name:'Scale',desc:'Grows from 97% in place, shrinks to 98% as it closes. No vertical move.',ms:220,ease:ENTER},
+  {id:'C',name:'Rise',desc:'Rises 40 px from below, drops away when it closes. Heavier, more like a sheet.',ms:300,ease:ENTER},
+  {id:'D',name:'Fade only',desc:'Fades in and out, no movement.',ms:160,ease:STD}],
+ build(st){st.innerHTML=`<div class="win"><div style="padding:12px">${skel(3)}<button class="pbtn">Edit recipe</button></div></div>`;$('.pbtn',st).onclick=()=>this.open(st)},
+ open(st){if($('.dlg',st))return;const {v,ms}=V('dialog');const w=$('.win',st);const s=document.createElement('div');s.className='scrim';const d=document.createElement('div');d.className='dlg';
+  d.innerHTML=`<h4>Edit recipe</h4><div class="f"></div><div class="bt"><button class="fbtn">Cancel</button><button class="pbtn">Save</button></div>`;w.append(s,d);
+  s.onclick=()=>this.close(st);$$('button',d).forEach(b=>b.onclick=()=>this.close(st));
+  A(s,[{opacity:0},{opacity:1}],ms*.8,STD);
+  A(d,{A:[{opacity:0,transform:'translateY(12px) scale(.97)'},{opacity:1,transform:'none'}],B:[{opacity:0,transform:'scale(.97)'},{opacity:1,transform:'none'}],C:[{opacity:0,transform:'translateY(40px)'},{opacity:1,transform:'none'}],D:[{opacity:0},{opacity:1}]}[v.id],ms,v.ease)},
+ close(st){const {v,ms}=V('dialog');const s=$('.scrim',st),d=$('.dlg',st);if(!d||d._c)return;d._c=1;const t=ms*.56;
+  A(s,[{opacity:1},{opacity:0}],t,STD).onfinish=()=>s.remove();
+  A(d,{A:[{opacity:1,transform:'none'},{opacity:0,transform:'translateY(6px) scale(.98)'}],B:[{opacity:1,transform:'none'},{opacity:0,transform:'scale(.98)'}],C:[{opacity:1,transform:'none'},{opacity:0,transform:'translateY(24px)'}],D:[{opacity:1},{opacity:0}]}[v.id],t,STD).onfinish=()=>d.remove()},
+ demo(st){clear(st);$('.scrim',st)?.remove();$('.dlg',st)?.remove();this.open(st);wait(st,1300,()=>this.close(st))}},
+
+{id:'fold',title:'Fold open and closed',cov:'Categories and folders on Recipes, Rewards, Sounds, Commands, the sidebar groups and rows that open for details.',now:'A',
+ variants:[{id:'A',name:'Settle in one by one',desc:'The rows below move down, the new rows fade up one after another (35 ms apart). Cuetra today.',ms:340,ease:ENTER},
+  {id:'B',name:'Uncover',desc:'The rows below move down and the new rows are uncovered where they sit, like a curtain. Nothing else moves.',ms:300,ease:ENTER},
+  {id:'C',name:'Drawer',desc:'The new rows slide down together out from under the folder row.',ms:300,ease:ENTER},
+  {id:'D',name:'Instant',desc:'Only the arrow turns. The rows appear at once.',ms:0,ease:STD}],
+ build(st){st.innerHTML=`<div class="win fold"><div style="padding:12px"><div class="r fd"><b>▸</b>Alerts<em>4 recipes</em></div><div class="kids" hidden>${['Follow','Sub','Raid','Cheer'].map(n=>`<div class="r"><i></i>${n} alert</div>`).join('')}</div><div class="r"><i></i>Chat commands</div><div class="r"><i></i>Timers</div></div></div>`;
+  $('.fd',st).onclick=()=>this.toggle(st)},
+ toggle(st){const {v,ms}=V('fold');const k=$('.kids',st),ar=$('.fd b',st);const open=k.hidden;k.getAnimations({subtree:true}).forEach(a=>a.cancel());
+  const h=()=>k.scrollHeight;
+  if(v.id=='D'){k.hidden=!open;ar.style.transform=open?'rotate(90deg)':'none';return}
+  A(ar,[{transform:open?'none':'rotate(90deg)'},{transform:open?'rotate(90deg)':'none'}],ms*.7,STD);
+  if(open){k.hidden=false;const H=h();A(k,[{height:'0px'},{height:H+'px'}],ms,ENTER,{fill:'none'});
+   if(v.id=='A')$$('.r',k).forEach((r,i)=>A(r,[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],280,ENTER,{delay:T(35*i)}));
+   if(v.id=='C'){const inner=$$('.r',k);inner.forEach(r=>A(r,[{transform:`translateY(${-H}px)`},{transform:'none'}],ms,ENTER))}}
+  else{const H=h();const an=A(k,[{height:H+'px'},{height:'0px'}],ms*.6,ENTER);if(v.id=='A')$$('.r',k).forEach(r=>A(r,[{opacity:1},{opacity:0}],ms*.35,STD));
+   if(v.id=='C')$$('.r',k).forEach(r=>A(r,[{transform:'none'},{transform:`translateY(${-H}px)`}],ms*.6,ENTER));
+   an.onfinish=()=>{k.hidden=true;k.getAnimations({subtree:true}).forEach(a=>a.cancel())}}},
+ demo(st){this.toggle(st)}},
+
+{id:'list',title:'New line in a list',cov:'New chat lines, Activity entries, Event Feed items, queue items, run history rows.',now:'A',
+ variants:[{id:'A',name:'Fade up',desc:'The new line fades up 12 px. The lines above jump up to make room. Cuetra today.',ms:320,ease:ENTER},
+  {id:'B',name:'Push up',desc:'The lines above glide up to make room while the new line fades in. Nothing jumps.',ms:280,ease:ENTER},
+  {id:'C',name:'Slide in and glow',desc:'The new line slides in from the left and its background glows, then fades to normal.',ms:300,ease:ENTER},
+  {id:'D',name:'Instant',desc:'The new line is just there.',ms:0,ease:STD}],
+ build(st){st.innerHTML=`<div class="chat"></div>`;st._n=0;for(let i=0;i<4;i++)this.add(st,true)},
+ add(st,quiet){const {v,ms}=V('list');const c=$('.chat',st);const [n,col,t]=CHAT[st._n++%CHAT.length];
+  const before=new Map($$('.ln',c).map(l=>[l,l.getBoundingClientRect().top]));
+  const l=document.createElement('div');l.className='ln';l.innerHTML=`<b style="color:${col}">${n}</b>${t}`;c.appendChild(l);
+  while(c.children.length>9)c.firstElementChild.remove();
+  if(quiet)return;
+  if(v.id=='A')A(l,[{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],ms,ENTER);
+  if(v.id=='B'){before.forEach((top,el)=>{if(!el.isConnected)return;const d=top-el.getBoundingClientRect().top;if(d)A(el,[{transform:`translateY(${d}px)`},{transform:'none'}],ms,ENTER)});A(l,[{opacity:0},{opacity:1}],ms,STD)}
+  if(v.id=='C'){A(l,[{opacity:0,transform:'translateX(-16px)'},{opacity:1,transform:'none'}],ms,ENTER);l.style.background='var(--accs)';A(l,[{backgroundColor:'var(--accs)'},{backgroundColor:'transparent'}],ms*4,STD,{delay:T(ms*.6)}).onfinish=()=>{l.style.background=''}}},
+ demo(st){this.add(st)}},
+
+{id:'hover',title:'Hover',cov:'Every row, button, menu line, tab and card when the pointer is over it: all 75 control styles.',now:'A',
+ variants:[{id:'A',name:'Soft',desc:'Fades in and out over the same short time. Cuetra today.',ms:140,ease:STD},
+  {id:'B',name:'Quick in, slow out',desc:'Lights up at once when you point, fades away when you leave. Feels fast without flicker.',ms:200,ease:STD},
+  {id:'C',name:'Snappy',desc:'A very short fade both ways.',ms:80,ease:STD},
+  {id:'D',name:'Instant',desc:'No fade at all.',ms:0,ease:STD}],
+ build(st){st.innerHTML=`<div class="win hv"><div style="padding:12px">${['Raid alert','Follow sound','Hydrate timer','Shoutout'].map(n=>`<div class="r"><i></i>${n}</div>`).join('')}</div></div>`;this.apply(st)},
+ apply(st){const {v,ms}=V('hover');const inn={A:ms,B:0,C:ms,D:0}[v.id],out={A:ms,B:ms,C:ms,D:0}[v.id];
+  $$('.r',st).forEach(r=>{r.style.transitionTimingFunction=STD;r.style.transitionDuration=T(out)+'ms';r.onpointerenter=()=>r.style.transitionDuration=T(inn)+'ms';r.onpointerleave=()=>r.style.transitionDuration=T(out)+'ms'})},
+ demo(st){clear(st);this.apply(st);const rs=$$('.r',st);rs.forEach((r,i)=>{wait(st,260*i,()=>{r.style.transitionDuration=T({A:V('hover').ms,B:0,C:V('hover').ms,D:0}[V('hover').v.id])+'ms';r.classList.add('h')});wait(st,260*i+260,()=>{r.style.transitionDuration=T(V('hover').v.id=='D'?0:V('hover').ms)+'ms';r.classList.remove('h')})})}},
+
+{id:'press',title:'Press',cov:'Buttons, cards and tiles when you click them: Save, Add, tiles on Home and Connections, row buttons.',now:'A',
+ variants:[{id:'A',name:'Sink and spring back',desc:'Sinks to 97% while held, springs back with no bounce. Cuetra today, roughly.',ms:100,ease:STD},
+  {id:'B',name:'Sink and ease back',desc:'Sinks to 97% over 150 ms and eases back the same way. The rules you pasted ask for this.',ms:150,ease:OUT},
+  {id:'C',name:'Darken only',desc:'No size change, the button just darkens while held.',ms:80,ease:STD},
+  {id:'D',name:'Deep and lively',desc:'Sinks to 94% and springs back with a small bounce. Playful.',ms:80,ease:STD}],
+ build(st){st.innerHTML=`<div class="pr"><div class="tile" tabindex="0"><i></i>Twitch<span class="shade"></span></div><button class="pbtn">Save<span class="shade"></span></button><button class="fbtn">Cancel<span class="shade"></span></button></div>`;
+  $$('.tile,.pbtn,.fbtn',st).forEach(el=>{el.onpointerdown=()=>this.down(el);el.onpointerup=el.onpointerleave=()=>el._d&&this.up(el)})},
+ down(el){const {v,ms}=V('press');el._d=1;el.getAnimations().forEach(a=>a.cancel());const sh=$('.shade',el);
+  if(v.id=='C'){A(sh,[{opacity:0},{opacity:.22}],ms,STD);return}
+  A(el,[{transform:'none'},{transform:`scale(${v.id=='D'?.94:.97})`}],ms,v.id=='B'?OUT:STD)},
+ up(el){const {v,ms}=V('press');el._d=0;const sh=$('.shade',el);const cur=getComputedStyle(el).transform;el.getAnimations().forEach(a=>a.cancel());
+  if(v.id=='C'){A(sh,[{opacity:.22},{opacity:0}],ms*2,STD);return}
+  const from=cur=='none'?`scale(${v.id=='D'?.94:.97})`:cur;
+  if(v.id=='A')A(el,[{transform:from},{transform:'none'}],CRISP.ms,CRISP.ease);
+  if(v.id=='B')A(el,[{transform:from},{transform:'none'}],ms,OUT);
+  if(v.id=='D')A(el,[{transform:from},{transform:'none'}],LIVELY.ms,LIVELY.ease)},
+ demo(st){clear(st);const el=$('.tile',st);this.down(el);wait(st,220,()=>this.up(el));const b=$('.pbtn',st);wait(st,700,()=>this.down(b));wait(st,900,()=>this.up(b))}},
+
+{id:'switch',title:'Switch',cov:'Every on and off switch: settings, recipes on or off, connections, overlays, voices.',now:'A',
+ variants:[{id:'A',name:'Crisp spring',desc:'The knob springs across and lands with no bounce. Cuetra today.',ms:CRISP.ms,ease:CRISP.ease},
+  {id:'B',name:'Lively spring',desc:'The knob overshoots a touch and settles. More playful.',ms:LIVELY.ms,ease:LIVELY.ease},
+  {id:'C',name:'Ease out',desc:'A plain 150 ms ease. Calm and exact.',ms:150,ease:OUT},
+  {id:'D',name:'Instant',desc:'The knob jumps.',ms:0,ease:STD}],
+ build(st){st.innerHTML=`<div class="sw">${['Send to all chats','Read chat aloud'].map((n,i)=>`<div class="swr"><span>${n}</span><button class="trk" role="switch" aria-checked="false" aria-label="${n}"><span class="knob"></span></button></div>`).join('')}</div>`;$$('.trk',st).forEach(t=>t.onclick=()=>this.flip(t))},
+ flip(t){const {v,ms}=V('switch');const on=t.getAttribute('aria-checked')!='true';t.setAttribute('aria-checked',on);const k=$('.knob',t);const a=on?0:18,b=on?18:0;
+  k.getAnimations().forEach(x=>x.cancel());t.getAnimations().forEach(x=>x.cancel());k.style.transform=`translateX(${b}px)`;t.style.background=on?'var(--acc)':'var(--off)';
+  if(v.id=='D')return;A(k,[{transform:`translateX(${a}px)`},{transform:`translateX(${b}px)`}],ms,v.ease);A(t,[{backgroundColor:on?'var(--off)':'var(--acc)'},{backgroundColor:on?'var(--acc)':'var(--off)'}],Math.min(ms,200),STD,{fill:'none'})},
+ demo(st){this.flip($('.trk',st))}},
+
+{id:'glide',title:'Selection glide',cov:'The chosen pill in the side menu, tab underlines, chosen segments on choice buttons. The page and tab cards use this pick too.',now:'A',
+ variants:[{id:'A',name:'Long glide',desc:'Glides to the new spot with a long soft landing (340 ms). Cuetra today.',ms:340,ease:ENTER},
+  {id:'B',name:'Quick glide',desc:'Same glide, done in about 200 ms.',ms:200,ease:STD},
+  {id:'C',name:'Fade in place',desc:'No travel. The pill appears on the new line with a short fade.',ms:120,ease:STD},
+  {id:'D',name:'Spring',desc:'Travels on a soft spring, so long jumps feel quick and short ones gentle.',ms:SOFT.ms,ease:SOFT.ease},
+  {id:'E',name:'Jump',desc:'No motion at all.',ms:0,ease:STD}],
+ build(st){st.innerHTML=`<div class="gl">${['Home','Recipes','Rewards','Goals','Voice'].map((n,i)=>`<button data-i="${i}">${n}</button>`).join('')}<span class="pill"></span></div>`;st._i=0;
+  $$('.gl button',st).forEach(b=>b.onclick=()=>{st._i=+b.dataset.i;glide($('.pill',st),'y',st._i*38)});glide($('.pill',st),'y',0)},
+ demo(st){const seq=[3,1,4,0];st._s=(st._s||0)+1;st._i=seq[st._s%4];glide($('.pill',st),'y',st._i*38)}},
+
+{id:'toast',title:'Toast',cov:'The message that says something happened: saved, copied, connected, a recipe failed.',now:'A',
+ variants:[{id:'A',name:'Rise',desc:'Rises 16 px at the bottom right and fades in, sinks and fades away.',ms:320,ease:ENTER},
+  {id:'B',name:'From the side',desc:'Slides in 32 px from the right edge and slides back out.',ms:320,ease:ENTER},
+  {id:'C',name:'Drop from top',desc:'Drops in at the top centre.',ms:300,ease:ENTER},
+  {id:'D',name:'Pop',desc:'Grows from 96% and fades in where it sits.',ms:200,ease:ENTER}],
+ build(st){st.innerHTML=`<div class="win"><div style="padding:12px">${skel(3)}<button class="pbtn">Save</button></div></div>`;$('.pbtn',st).onclick=()=>this.demo(st)},
+ demo(st){clear(st);$('.toast',st)?.remove();const {v,ms}=V('toast');const t=document.createElement('div');t.className='toast'+(v.id=='C'?' topc':'');t.innerHTML='<i></i>Recipe saved';$('.win',st).appendChild(t);
+  const base=v.id=='C'?'translateX(-50%) ':'';const kin={A:`${base}translateY(16px)`,B:'translateX(32px)',C:`${base}translateY(-16px)`,D:'scale(.96)'}[v.id];
+  A(t,[{opacity:0,transform:kin},{opacity:1,transform:base||'none'}],ms,ENTER);
+  wait(st,ms+1400,()=>{const out={A:`${base}translateY(8px)`,B:'translateX(32px)',C:`${base}translateY(-10px)`,D:'scale(.98)'}[v.id];A(t,[{opacity:1,transform:base||'none'},{opacity:0,transform:out}],ms*.56,STD).onfinish=()=>t.remove()})}},
+
+{id:'number',title:'Number change',cov:'Goal values and bars, viewer counts, prediction percents, the header goal, leaderboards.',now:'A',
+ variants:[{id:'A',name:'Count up',desc:'The number counts to its new value over 600 ms while the bar fills. Cuetra today.',ms:600,ease:STD},
+  {id:'B',name:'Rolling digits',desc:'Only the digits that change roll, like a counter on a scoreboard.',ms:450,ease:ENTER},
+  {id:'C',name:'Flash',desc:'The number changes at once and glows in the accent colour for a moment.',ms:500,ease:STD},
+  {id:'D',name:'Quick count',desc:'Counts up, done in 300 ms.',ms:300,ease:STD}],
+ build(st){st.innerHTML=`<div class="gc"><small>Follower goal</small><div class="gv"><span class="num"></span><span class="of">/ 1,500</span></div><div class="trk2"><div class="fill"></div></div></div>`;st._v=1240;this.draw(st,1240);$('.fill',st).style.transform=`scaleX(${1240/1500})`},
+ fmt:n=>n.toLocaleString('en-US'),
+ draw(st,n,roll){const el=$('.num',st);if(!roll){el.textContent=this.fmt(n);return}
+  const s=this.fmt(n),o=this.fmt(roll).padStart(s.length,' ');el.innerHTML='';[...s].forEach((ch,i)=>{if(!/\d/.test(ch)){el.append(ch);return}const d=document.createElement('span');d.className='dg';const col=document.createElement('span');
+   col.innerHTML=[...'0123456789'].map(x=>`<span>${x}</span>`).join('');d.appendChild(col);el.appendChild(d);const from=/\d/.test(o[i])?+o[i]:0;
+   if(from==+ch)col.style.transform=`translateY(${-ch*1.2}em)`;else A(col,[{transform:`translateY(${-from*1.2}em)`},{transform:`translateY(${-ch*1.2}em)`}],V('number').ms,ENTER,{delay:T(i*30)})})},
+ demo(st){const {v,ms}=V('number');const from=st._v;let to=from+20+Math.floor(Math.random()*70);if(to>1500)to=1120+Math.floor(Math.random()*40);st._v=to;const f=$('.fill',st);
+  f.getAnimations().forEach(a=>a.cancel());A(f,[{transform:`scaleX(${from/1500})`},{transform:`scaleX(${to/1500})`}],v.id=='C'?200:ms,STD);f.style.transform=`scaleX(${to/1500})`;
+  cancelAnimationFrame(st._raf);const el=$('.num',st);el.getAnimations().forEach(a=>a.cancel());
+  if(v.id=='B'){this.draw(st,to,from);return}
+  if(v.id=='C'){this.draw(st,to);A(el,[{color:'var(--acc)'},{color:'var(--ink)'}],ms,STD,{fill:'none'});return}
+  const t0=performance.now(),D=T(ms);const e=x=>1-Math.pow(1-x,3);const step=t=>{const p=Math.min(1,(t-t0)/Math.max(1,D));this.draw(st,Math.round(from+(to-from)*e(p)));if(p<1)st._raf=requestAnimationFrame(step)};st._raf=requestAnimationFrame(step)}},
+
+{id:'invalid',title:'Wrong entry',cov:'A field that cannot be saved: a cost that is not a number, an empty name, a taken command.',now:'D',
+ variants:[{id:'A',name:'Shake',desc:'The field shakes side to side for 360 ms and gets a red ring. The rules you pasted ask for this.',ms:360,ease:'linear'},
+  {id:'B',name:'Ring only',desc:'A red ring fades in around the field. No movement.',ms:160,ease:STD},
+  {id:'C',name:'Nudge',desc:'One small push to the side and back, plus the red ring.',ms:220,ease:OUT},
+  {id:'D',name:'Message only',desc:'Only the red message under the field. Cuetra today.',ms:160,ease:STD}],
+ build(st){st.innerHTML=`<div class="iv"><label>Reward cost</label><div class="in"><div class="box">five hundred<span class="ring"></span></div><button class="pbtn">Save</button></div><div class="msg">Cost must be a number, like 500.</div></div>`;$('.pbtn',st).onclick=()=>this.demo(st)},
+ demo(st){const {v,ms}=V('invalid');const b=$('.box',st),r=$('.ring',st),m=$('.msg',st);[b,r,m].forEach(x=>x.getAnimations().forEach(a=>a.cancel()));
+  A(m,[{opacity:0,transform:'translateY(-4px)'},{opacity:1,transform:'none'}],200,ENTER);
+  if(v.id!='D')A(r,[{opacity:0},{opacity:1}],160,STD);
+  if(v.id=='A')A(b,[0,-6,6,-4,4,-2,0].map(x=>({transform:`translateX(${x}px)`})),ms,'ease-in-out');
+  if(v.id=='C')A(b,[{transform:'none'},{transform:'translateX(5px)',offset:.35},{transform:'none'}],ms,OUT)}},
+
+{id:'tooltip',title:'Tooltip',cov:'All 904 tooltips: icon buttons, the ? help marks, truncated names, step hints.',now:'C',
+ variants:[{id:'A',name:'First waits, rest instant',desc:'The first tooltip waits, then moving to a neighbour shows its tooltip at once. The rules you pasted ask for this.',ms:500,ease:STD},
+  {id:'B',name:'Always a short wait',desc:'Every tooltip waits the same short time and fades in.',ms:400,ease:STD},
+  {id:'C',name:'Mixed',desc:'Some wait 150 ms, some 900 ms, the rest the Windows default. Cuetra today.',ms:900,ease:STD},
+  {id:'D',name:'No wait',desc:'Every tooltip shows the moment you point at it.',ms:0,ease:STD}],
+ build(st){st.innerHTML=`<div class="tt">${[['↻','Run again'],['✎','Edit'],['⧉','Duplicate'],['✕','Delete']].map(([g,t],i)=>`<button aria-label="${t}" data-i="${i}">${g}<span class="tip">${t}</span></button>`).join('')}</div>`;st._last=0;
+  $$('.tt button',st).forEach(b=>{b.onpointerenter=()=>this.enter(st,b);b.onpointerleave=()=>this.leave(st,b)})},
+ delay(st,b){const {v,ms}=V('tooltip');if(v.id=='D')return 0;if(v.id=='A')return performance.now()-st._last<T(600)?0:ms;if(v.id=='C')return [150,900,400,900][+b.dataset.i]*(ms/900);return ms},
+ enter(st,b){clearTimeout(b._t);const d=this.delay(st,b);b._t=setTimeout(()=>{const t=$('.tip',b);t.getAnimations().forEach(a=>a.cancel());b._on=1;
+   const {v}=V('tooltip');A(t,[{opacity:0},{opacity:1}],v.id=='D'||d==0&&v.id=='A'?(v.id=='D'?0:60):120,STD)},d?T(d):0)},
+ leave(st,b){clearTimeout(b._t);if(!b._on)return;b._on=0;st._last=performance.now();const t=$('.tip',b);t.getAnimations().forEach(a=>a.cancel());A(t,[{opacity:1},{opacity:0}],80,STD)},
+ demo(st){clear(st);const bs=$$('.tt button',st);let at=0;bs.forEach((b,i)=>{wait(st,at,()=>this.enter(st,b));const stay=(i==0?Math.max(V('tooltip').ms,150)+700:600);at+=stay;wait(st,at,()=>this.leave(st,b));at+=60})}},
+
+{id:'drop',title:'Drag and drop',cov:'Reordering steps, recipes, rewards, sounds, goals and tiles by dragging.',now:'C',
+ variants:[{id:'A',name:'Spring that keeps your speed',desc:'Let go and the row carries on at the speed you threw it, then settles into its slot on a spring.',ms:0,ease:''},
+  {id:'B',name:'Quick snap',desc:'Let go and the row eases into its slot in 150 ms.',ms:150,ease:OUT},
+  {id:'C',name:'Drop in place',desc:'The row appears in its slot at once. Cuetra today.',ms:0,ease:STD},
+  {id:'D',name:'Slow settle',desc:'Let go and the row glides to its slot over 320 ms.',ms:320,ease:ENTER}],
+ build(st){st.innerHTML=`<div class="dr">${['Play sound','Show alert','Wait 2 seconds','Send chat message'].map(n=>`<div class="r"><u>⋮⋮</u>${n}</div>`).join('')}</div>`;const H=40;
+  const list=$('.dr',st);
+  $$('.r',list).forEach(r=>r.onpointerdown=e=>{r.setPointerCapture(e.pointerId);this.start(st,r,e.clientY);r.onpointermove=ev=>this.move(st,ev.clientY);r.onpointerup=r.onpointercancel=()=>{r.onpointermove=null;this.end(st)}})},
+ start(st,r,y){const rows=$$('.dr .r',st);st._d={r,y0:y,i:rows.indexOf(r),rows,to:rows.indexOf(r),hist:[[performance.now(),0]]};r.getAnimations().forEach(a=>a.cancel());r.classList.add('lift');
+  rows.forEach(o=>{if(o!==r){o.style.transition=`transform ${T(180)}ms ${STD}`}})},
+ move(st,y){const d=st._d;if(!d)return;const dy=y-d.y0;d.dy=dy;d.r.style.transform=`translateY(${dy}px) scale(1.02)`;d.hist.push([performance.now(),dy]);if(d.hist.length>6)d.hist.shift();
+  const H=40,to=Math.max(0,Math.min(d.rows.length-1,Math.round(d.i+dy/H)));d.to=to;
+  d.rows.forEach((o,j)=>{if(o===d.r)return;let s=0;if(d.i<to&&j>d.i&&j<=to)s=-H;if(d.i>to&&j<d.i&&j>=to)s=H;o.style.transform=s?`translateY(${s}px)`:''})},
+ end(st){const d=st._d;if(!d)return;st._d=null;const {v,ms}=V('drop');const H=40;const dy=d.dy||0,target=(d.to-d.i)*H,left=dy-target;
+  const h=d.hist,a=h[0],b=h[h.length-1];const vel=(b[0]-a[0])>0?(b[1]-a[1])/(b[0]-a[0])*1000:0;
+  const list=$('.dr',st);d.rows.forEach(o=>{o.style.transition='none';o.style.transform=''});d.r.classList.remove('lift');
+  const order=d.rows.filter(o=>o!==d.r);order.splice(d.to,0,d.r);order.forEach(o=>list.appendChild(o));
+  if(v.id=='C'||Math.abs(left)<.5)return;
+  if(v.id=='A'){const v0=left?(-vel)/(-left):0;const sp=spring(380,28,0.8,Math.max(-40,Math.min(40,v0)));A(d.r,[{transform:`translateY(${left}px) scale(1.02)`},{transform:'none'}],sp.ms,sp.ease,{fill:'none'});return}
+  A(d.r,[{transform:`translateY(${left}px) scale(1.02)`},{transform:'none'}],ms,v.ease,{fill:'none'})},
+ demo(st){if(st._d)return;const r=$('.dr .r',st),y=0;this.start(st,r,0);const t0=performance.now(),D=T(520),dist=92;const step=t=>{const p=Math.min(1,(t-t0)/D);this.move(st,dist*(1-Math.pow(1-p,2)));if(p<1)requestAnimationFrame(step);else this.end(st)};requestAnimationFrame(step)}}
+];
+
+// state
+function defaults(){M.forEach(m=>{if(!S.picks[m.id]){const v=m.variants.find(x=>x.id==m.now);S.picks[m.id]={v:v.id,ms:v.ms,note:''}}})}
+function load(d){if(d&&typeof d=='object'){Object.assign(S,{tempo:+d.tempo||1,apps:d.apps||'',else:d.else||''});if(d.picks)for(const k in d.picks){const m=M.find(x=>x.id==k);if(m&&m.variants.some(v=>v.id==d.picks[k].v))S.picks[k]={v:d.picks[k].v,ms:+d.picks[k].ms||0,note:String(d.picks[k].note||'')}}}}
+const KEY='cuetra-motion-lab-v1';
+function save(){try{localStorage.setItem(KEY,JSON.stringify({tempo:S.tempo,picks:S.picks,apps:S.apps,else:S.else}))}catch(e){}summary()}
+
+function render(){const g=document.getElementById('grid');
+ g.innerHTML=M.map(m=>`<section class="card" id="m-${m.id}"><div><h2>${m.title}</h2><p class="cov">${m.cov}</p></div><div class="stage"></div>
+ <div class="vars" role="radiogroup" aria-label="${m.title} style">${m.variants.map(v=>`<button role="radio" data-v="${v.id}" aria-checked="false">${v.name}${v.id==m.now?' <span class="now">Now</span>':''}</button>`).join('')}</div>
+ <p class="vdesc"></p><div class="ctl"><label>Length <input type="range" min="0" max="900" step="10" id="len-${m.id}" aria-label="${m.title} length"><output></output></label><button class="play">Play</button></div>
+ <input class="note" id="note-${m.id}" placeholder="What feels off? (optional)"></section>`).join('');
+ M.forEach(m=>{const c=document.getElementById('m-'+m.id),st=$('.stage',c);m.build(st);c._st=st;
+  $$('.vars button',c).forEach(b=>b.onclick=()=>{const v=m.variants.find(x=>x.id==b.dataset.v);S.picks[m.id].v=v.id;S.picks[m.id].ms=v.ms;sync(m);save();reset(m);m.demo(st)});
+  const r=$('input[type=range]',c);r.oninput=()=>{S.picks[m.id].ms=+r.value;sync(m,true);save()};r.onchange=()=>m.demo(st);
+  $('.play',c).onclick=()=>m.demo(st);
+  const n=$('.note',c);n.value=S.picks[m.id].note;n.oninput=()=>{S.picks[m.id].note=n.value;save()};
+  sync(m)})}
+function reset(m){if(['hover','press'].includes(m.id)){const c=document.getElementById('m-'+m.id);m.build($('.stage',c))}}
+function sync(m,fromSlider){const c=document.getElementById('m-'+m.id),p=S.picks[m.id],v=m.variants.find(x=>x.id==p.v);
+ $$('.vars button',c).forEach(b=>b.setAttribute('aria-checked',b.dataset.v==p.v));$('.vdesc',c).textContent=v.desc;
+ const r=$('input[type=range]',c),o=$('output',c);const fixed=(m.id=='drop'&&(p.v=='A'||p.v=='C'))||(p.v!=='A'&&m.id=='tooltip'&&p.v=='D')||v.ms===0&&!fromSlider&&p.ms===0&&['D','E'].includes(p.v)&&m.id!='invalid';
+ r.disabled=fixed;if(!fromSlider)r.value=p.ms;o.textContent=fixed?(m.id=='drop'&&p.v=='A'?'spring':'none'):Math.round(p.ms)+' ms';
+ if(m.id=='hover')m.apply(c._st)}
+
+function summary(){const pk=document.getElementById('pk');
+ pk.innerHTML=M.map(m=>{const p=S.picks[m.id],v=m.variants.find(x=>x.id==p.v);return`<div><b>${m.title}</b><span>${v.name}${p.ms?`, ${Math.round(p.ms*S.tempo)} ms`:''}${p.v==m.now?' (as now)':''}</span></div>`}).join('');
+ const lines=['Cuetra motion picks','All lengths: '+S.tempo.toFixed(2)+'x (already applied to the ms below)',''];
+ M.forEach(m=>{const p=S.picks[m.id],v=m.variants.find(x=>x.id==p.v);let len=p.ms?Math.round(p.ms*S.tempo)+' ms':'no length';if(m.id=='drop'&&p.v=='A')len='spring 380/28/0.8 with throw speed';if(['switch'].includes(m.id)&&['A','B'].includes(p.v))len+=' (spring)';
+  lines.push(`${m.title}: ${p.v} ${v.name}, ${len}${p.v==m.now?', same as now':', changed from '+m.variants.find(x=>x.id==m.now).name}${p.note?'\n  note: '+p.note:''}`)});
+ if(S.apps.trim())lines.push('','Apps I like: '+S.apps.trim());if(S.else.trim())lines.push('','Feel: '+S.else.trim());
+ document.getElementById('out').textContent=lines.join('\n')}
+
+// global controls
+const tempo=document.getElementById('tempo'),tO=document.getElementById('tempoO');
+tempo.oninput=()=>{S.tempo=+tempo.value;tO.textContent=S.tempo.toFixed(2)+'×';save()};
+const tg=(id,k)=>{const b=document.getElementById(id);b.onclick=()=>{S[k]=!S[k];b.setAttribute('aria-pressed',S[k])}};tg('slow','slow');tg('loop','loop');
+const apps=document.getElementById('apps'),els=document.getElementById('else');apps.oninput=()=>{S.apps=apps.value;save()};els.oninput=()=>{S.else=els.value;save()};
+document.getElementById('copy').onclick=async()=>{const t=document.getElementById('out').textContent,m=document.getElementById('copied');try{await navigator.clipboard.writeText(t);m.textContent='Copied. Paste it back to Claude.'}catch(e){m.textContent='Copy was blocked here. Select the text below and copy it.'}};
+
+// loop the cards on screen
+const seen=new Set();const io=new IntersectionObserver(es=>es.forEach(e=>e.isIntersecting?seen.add(e.target):seen.delete(e.target)),{threshold:.4});
+let tick=0;setInterval(()=>{if(!S.loop||RM)return;tick++;if(S.slow&&tick%4)return;seen.forEach(c=>{const m=M.find(x=>'m-'+x.id==c.id);if(m)m.demo(c._st)})},3200);
+
+function start(d){let saved=null;try{saved=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}load(d&&d.picks?d:saved);defaults();
+ tempo.value=S.tempo;tO.textContent=S.tempo.toFixed(2)+'×';apps.value=S.apps;els.value=S.else;render();summary();$$('.card').forEach(c=>io.observe(c))}
+window.claude?.hot?.snapshot?.(()=>({tempo:S.tempo,picks:S.picks,apps:S.apps,else:S.else}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
