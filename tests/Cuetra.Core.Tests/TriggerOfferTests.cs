@@ -143,4 +143,42 @@ public class TriggerOfferTests
             Assert.All(sound.Gives, g => Assert.StartsWith("%sound", g.Token, StringComparison.OrdinalIgnoreCase));
         }
     }
+
+    [Fact]
+    public async Task Add_menus_put_favorites_and_the_most_used_at_the_top()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            static List<string> Headers(MenuEntry[] m) => m.Select(e => e.Header).ToList();
+            var steps = shell.Recipes.StepAddMenu(_ => { });
+            Assert.Contains("Ctrl+click a step to add it to Favorites", Headers(steps));
+            var blocks = Headers(steps).IndexOf("Building blocks");
+            Assert.Equal(new[] { "Group", "If", "Delay", "Set run variable", "Set global variable", "Run another recipe", "Send message" }.Length,
+                RecipesViewModel.BuildingBlocks.Count);
+            Assert.All(RecipesViewModel.BuildingBlocks, k => Assert.NotNull(Catalog.Step(k)));
+            Assert.Equal(Catalog.Step("group")!.Title, steps[blocks + 1].Header);
+
+            // Ctrl+click stars a step: it shows at the top with a star, and is kept for the show.
+            var send = steps.Skip(blocks).First(e => e.Header == Catalog.Step("chat.send")!.Title);
+            send.Star!();
+            Assert.StartsWith("Added", shell.Recipes.LastResult);
+            steps = shell.Recipes.StepAddMenu(_ => { });
+            Assert.Equal("Favorites", steps[2].Header);
+            Assert.Equal(send.Header, steps[3].Header);
+            Assert.True(steps[3].IsStarred);
+            Assert.Contains("chat.send", File.ReadAllText(Path.Combine(d.Paths.Root, "favorite-steps.json")));
+            steps[3].Star!();
+            Assert.Contains("Ctrl+click a step to add it to Favorites", Headers(shell.Recipes.StepAddMenu(_ => { })));
+
+            // The trigger menu: the most used triggers that Cuetra receives live, all of them real.
+            Assert.All(RecipesViewModel.CommonTriggers, id => Assert.Contains(Catalog.AllTriggers, t => t.Id == id && t.Live));
+            var picked = new List<TriggerInfo>();
+            var triggers = shell.Recipes.TriggerAddMenu(picked.Add);
+            var most = Headers(triggers).IndexOf("Most used");
+            Assert.Equal("Command", triggers[most + 1].Header);
+            triggers[most + 1].Command!.Execute(null);
+            Assert.Equal("command", Assert.Single(picked).Id);
+        }
+    }
 }

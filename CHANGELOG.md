@@ -21,6 +21,8 @@ Not released yet.
 - Step windows show where the step comes from under its name, with its logo or icon.
 - On and off settings in step windows are rows with the switch on the right. {x} appears when you point at a row.
 - Step windows list what they give the next steps in a folded section at the bottom. Click one to copy it.
+- Favorites in the Add step and Add trigger menus: Ctrl+click any step or trigger to keep it at the top. Ctrl+click it again to take it off.
+- The Add step menu starts with Building blocks: Group, If, Delay, Set variable, Run another recipe and Send message. The Add trigger menu starts with the most used triggers.
 
 ## 0.1.0-alpha.44
 

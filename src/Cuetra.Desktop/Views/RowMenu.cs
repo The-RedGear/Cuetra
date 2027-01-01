@@ -290,6 +290,25 @@ public static class RowMenu
                     FontFamily = (FontFamily)Application.Current.FindResource("IconFont"),
                 };
             if (e.Help is { } help) item.Header = Explained(e.Header, help);
+            if (e.Star is { } star)
+            {
+                // Ctrl+click or Ctrl+Enter stars the line for Favorites instead of picking it.
+                if (e.IsStarred && e.Shortcut is null) item.InputGestureText = "\u2605";
+                item.PreviewMouseLeftButtonUp += (_, ev) =>
+                {
+                    if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+                    ev.Handled = true;
+                    CloseMenus(item);
+                    star();
+                };
+                item.PreviewKeyDown += (_, ev) =>
+                {
+                    if (ev.Key != Key.Enter || (Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+                    ev.Handled = true;
+                    CloseMenus(item);
+                    star();
+                };
+            }
             if (e.Children is { Count: > 0 } kids)
                 AddItems(item.Items, kids);
             return item;

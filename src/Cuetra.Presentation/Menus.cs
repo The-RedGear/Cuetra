@@ -44,6 +44,14 @@ public sealed class MenuEntry
     public static MenuEntry Do(string header, Action action, string? glyph = null, bool enabled = true) =>
         new(header, new RelayCommand(action, () => enabled), glyph);
 
+    /// <summary>A line in an Add menu that Ctrl+click (or Ctrl+Enter) stars for Favorites. A starred line shows a star.</summary>
+    public static MenuEntry Starrable(string header, Action action, Action star, bool starred, string? glyph = null) =>
+        new(header, new RelayCommand(action), glyph) { Star = star, IsStarred = starred };
+
+    /// <summary>What Ctrl+click on the line does: stars or unstars it.</summary>
+    public Action? Star { get; private init; }
+    public bool IsStarred { get; private init; }
+
     /// <summary>A menu line with its keyboard shortcut shown on the right, like Copy and Ctrl+C.</summary>
     public static MenuEntry Keyed(string header, Action action, string? glyph, bool enabled, string shortcut) =>
         new(header, new RelayCommand(action, () => enabled), glyph) { Shortcut = shortcut };

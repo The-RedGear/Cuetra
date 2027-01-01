@@ -518,7 +518,10 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     internal MenuEntry[] StepAddMenu(Action<StepInfo> pick)
     {
         void Pick(StepInfo s) => pick(s);
-        MenuEntry Item(StepInfo s) => MenuEntry.Do(s.Title, () => Pick(s));
+        MenuEntry Item(StepInfo s) => Starred(s, null);
+        MenuEntry Starred(StepInfo s, string? glyph) =>
+            MenuEntry.Starrable(s.Title, () => Pick(s), () => Star(FavoriteSteps, s.Kind, s.Title), FavoriteSteps.Contains(s.Kind), glyph);
+        bool Offered(StepInfo s) => !_s.Apps.HidesStep(s.Kind) && s.Category switch { "YouTube" => _s.Platforms.IsOn("youtube"), "Kick" => _s.Platforms.IsOn("kick"), _ => true };
 
         var menu = new List<MenuEntry>
         {
@@ -528,7 +531,19 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
                 return hits.Length > 0 ? hits : new[] { MenuEntry.Label("No steps match. Try fewer words.") };
             }),
         };
-        var recent = Recent.Kinds.Select(Catalog.Step).OfType<StepInfo>().ToList();
+        // Favorites (Ctrl+click any step), then the steps most recipes use, then the last ones added.
+        menu.Add(MenuEntry.Separator);
+        var favorites = FavoriteSteps.Ids.Select(Catalog.Step).OfType<StepInfo>().Where(Offered).ToList();
+        if (favorites.Count > 0)
+        {
+            menu.Add(MenuEntry.Label("Favorites"));
+            menu.AddRange(favorites.Select(s => Starred(s, AreaGlyph(s.Category))));
+        }
+        else menu.Add(MenuEntry.Label("Ctrl+click a step to add it to Favorites"));
+        menu.Add(MenuEntry.Separator);
+        menu.Add(MenuEntry.Label("Building blocks"));
+        menu.AddRange(BuildingBlocks.Select(Catalog.Step).OfType<StepInfo>().Where(Offered).Select(s => Starred(s, BlockGlyph(s.Kind))));
+        var recent = Recent.Kinds.Select(Catalog.Step).OfType<StepInfo>().Where(Offered).ToList();
         if (recent.Count > 0)
         {
             menu.Add(MenuEntry.Separator);
@@ -547,6 +562,30 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         AddInGroups(menu, areas, _s.StepMenu);
         return menu.ToArray();
     }
+
+    /// <summary>The steps most recipes are built from, at the top of the Add step menu.</summary>
+    public static readonly IReadOnlyList<string> BuildingBlocks = ["group", "if", "wait", "set", "global.set", "run", "chat.send"];
+
+    static string BlockGlyph(string kind) => kind switch
+    {
+        "group" => Glyphs.Folder,
+        "if" => Glyphs.Command,
+        "wait" => Glyphs.Timer,
+        "set" or "global.set" => Glyphs.Variables,
+        "run" => Glyphs.Recipes,
+        _ => Glyphs.Chat,
+    };
+
+    /// <summary>The triggers most shows start from, at the top of the Add trigger menu.</summary>
+    public static readonly IReadOnlyList<string> CommonTriggers = ["command", "chat.message", "chat.first", "twitch:channel.follow", "sub", "twitch:chat.cheer", "raid"];
+
+    FavoriteList FavoriteSteps => _favoriteSteps ??= new FavoriteList(Path.Combine(_s.Host.Paths.Root, "favorite-steps.json"), p => _s.Host.Activity.Error("ui", p));
+    FavoriteList? _favoriteSteps;
+    FavoriteList FavoriteTriggers => _favoriteTriggers ??= new FavoriteList(Path.Combine(_s.Host.Paths.Root, "favorite-triggers.json"), p => _s.Host.Activity.Error("ui", p));
+    FavoriteList? _favoriteTriggers;
+
+    void Star(FavoriteList list, string id, string title) =>
+        LastResult = list.Toggle(id) ? $"Added {title} to Favorites." : $"Took {title} off Favorites.";
 
     /// <summary>The areas in the groups and order from Add menus in Settings, with a line before each group.</summary>
     static void AddInGroups(List<MenuEntry> menu, List<MenuEntry> areas, MenuLayout layout)
@@ -599,7 +638,11 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     {
         void Pick(TriggerInfo t) { RecentTriggers.Used(t.Id); pick(t); }
         string Title(TriggerInfo t) => t.Title;
-        MenuEntry Item(TriggerInfo t) => MenuEntry.Do(Title(t), () => Pick(t));
+        MenuEntry Item(TriggerInfo t) => Starred(t, Title(t), null);
+        MenuEntry Starred(TriggerInfo t, string header, string? glyph) =>
+            MenuEntry.Starrable(header, () => Pick(t), () => Star(FavoriteTriggers, t.Id, t.Title), FavoriteTriggers.Contains(t.Id), glyph);
+        bool Offered(TriggerInfo t) => t.Live && !_s.Platforms.Hides(t.Category) && !_s.Apps.Hides(t.Category);
+        TriggerInfo? ById(string id) => Catalog.AllTriggers.FirstOrDefault(t => t.Id == id);
 
         var menu = new List<MenuEntry>
         {
@@ -609,12 +652,23 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
                 return hits.Length > 0 ? hits : new[] { MenuEntry.Label("No triggers match. Try fewer words.") };
             }),
         };
-        var recent = RecentTriggers.Kinds.Select(id => Catalog.AllTriggers.FirstOrDefault(t => t.Id == id)).OfType<TriggerInfo>().Where(t => t.Live && !_s.Platforms.Hides(t.Category) && !_s.Apps.Hides(t.Category)).ToList();
+        menu.Add(MenuEntry.Separator);
+        var favorites = FavoriteTriggers.Ids.Select(ById).OfType<TriggerInfo>().Where(Offered).ToList();
+        if (favorites.Count > 0)
+        {
+            menu.Add(MenuEntry.Label("Favorites"));
+            menu.AddRange(favorites.Select(t => Starred(t, $"{Title(t)}   {t.Category}", TriggerAreaGlyph(t.Category))));
+        }
+        else menu.Add(MenuEntry.Label("Ctrl+click a trigger to add it to Favorites"));
+        menu.Add(MenuEntry.Separator);
+        menu.Add(MenuEntry.Label("Most used"));
+        menu.AddRange(CommonTriggers.Select(ById).OfType<TriggerInfo>().Where(Offered).Select(t => Starred(t, t.Id == "command" ? Title(t) : $"{Title(t)}   {t.Category}", TriggerAreaGlyph(t.Category))));
+        var recent = RecentTriggers.Kinds.Select(ById).OfType<TriggerInfo>().Where(Offered).ToList();
         if (recent.Count > 0)
         {
             menu.Add(MenuEntry.Separator);
             menu.Add(MenuEntry.Label("Recent"));
-            menu.AddRange(recent.Select(t => MenuEntry.Do($"{Title(t)}   {t.Category}", () => Pick(t))));
+            menu.AddRange(recent.Select(t => Starred(t, $"{Title(t)}   {t.Category}", null)));
         }
         var areas = new List<MenuEntry>();
         // Triggers Cuetra does not receive live yet are not offered: they come back here once they work.
