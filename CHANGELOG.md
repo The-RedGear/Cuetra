@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.47
 
-Not released yet.
+Released 31 December 2026.
 
 - Every builder on Overlays is laid out like the Canvas editor: PNG Tuber, Chat overlay, Credits, Captions and the data widgets (Goal, Timer, Viewers, Counter, Variable, Top list) all have the back arrow, name and help at the top, Add to OBS and Copy browser source on the right, your pieces on the left, the stage in the middle, settings on the right and a Test bar along the bottom.
 - Category bars in Recipes and the other grouped lists light up all the way to the right edge when you hover them.
