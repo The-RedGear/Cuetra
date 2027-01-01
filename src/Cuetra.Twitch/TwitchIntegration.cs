@@ -21,6 +21,14 @@ public sealed class TwitchSettings
 
     /// <summary>Extra logins recipes should ignore.</summary>
     public List<string> BotLogins { get; set; } = new();
+
+    /// <summary>At startup, run recipes for follows and subs that happened while Cuetra was closed.</summary>
+    public bool CatchUpMissed { get; set; } = true;
+
+    /// <summary>Most missed follows and subs caught up in one start, so a long gap does not flood chat.</summary>
+    public int CatchUpLimit { get; set; } = DefaultCatchUpLimit;
+
+    public const int DefaultCatchUpLimit = 200;
 }
 
 /// <summary>
@@ -66,15 +74,23 @@ public sealed class TwitchIntegration : IAsyncDisposable
         Writer.RenewSignIn = ct => RenewAsync(TwitchRole.Bot, ct);
         EventSub.RenewSignIn = ct => RenewAsync(TwitchRole.Streamer, ct);
 
+        CatchUp = new TwitchCatchUp(host.Paths.Connections, host.Activity, host.ViewerHistory, PublishAsync, host.Time);
+
         host.Chat.Register(_channel);
         Reader.MessageReceived += async m =>
         {
             await host.Chat.IngestAsync(m).ConfigureAwait(false);
             if (!m.IsSelf && _pyramids.Feed(m) is { } pyramid) await PublishAsync(pyramid).ConfigureAwait(false);
         };
-        Reader.EventReceived += PublishAsync;
+        Reader.EventReceived += ev =>
+        {
+            CatchUp.SawLive(ev);
+            return PublishAsync(ev);
+        };
         EventSub.EventReceived += ev =>
         {
+            CatchUp.SawLive(ev);
+            if (ev.Type == "connections.broadcaster-eventsub-connected") CatchUp.MarkSeen();
             // The raid went out, so a later Cancel raid is not for it.
             if (ev.Type == "raid.send") Api.RaidWentOut();
             FollowRoles(ev);
@@ -82,6 +98,8 @@ public sealed class TwitchIntegration : IAsyncDisposable
         };
         EventSub.PresenceChecked += report =>
         {
+            // Once a minute while EventSub hears your channel: the next start catches up from here.
+            if (EventSub.IsConnected) CatchUp.MarkSeen();
             var watch = _host.WatchTime;
             watch.SetLive(TwitchChatConnection.PlatformName, report.Live, report.StartedAt);
             if (report.Chatters is { } chatters) watch.SetViewers(TwitchChatConnection.PlatformName, chatters);
@@ -352,6 +370,8 @@ public sealed class TwitchIntegration : IAsyncDisposable
             await ReadTwitchGameAsync(ct).ConfigureAwait(false);
             _ = SyncRewardsAsync();
             _ = SyncRolesAsync(Streamer);
+            var me = Streamer;
+            CatchUpTask = Task.Run(() => RunCatchUpAsync(me));
         }
         else
         {
@@ -368,6 +388,21 @@ public sealed class TwitchIntegration : IAsyncDisposable
     }
 
     string? _roomId;
+
+    /// <summary>Follows and subs missed while Cuetra was closed. See TwitchCatchUp.</summary>
+    public TwitchCatchUp CatchUp { get; }
+
+    /// <summary>The catch-up started by the last connect, for tests.</summary>
+    internal Task CatchUpTask { get; private set; } = Task.CompletedTask;
+
+    async Task RunCatchUpAsync(TwitchAccount me)
+    {
+        try { await CatchUp.RunAsync(Api, me, Settings.CatchUpMissed, Settings.CatchUpLimit).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _host.Activity.Error("twitch", $"Catching up on follows and subs missed while Cuetra was closed failed: {ex.Message}");
+        }
+    }
 
     /// <summary>
     /// Twitch said which emote sets your account may use. From now on only those emotes are offered
@@ -478,6 +513,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
         if (_host.PowerUps.Twitch.Api == Api) _host.PowerUps.Twitch.Api = null;
         if (_host.Polls.Twitch.Api == Api) _host.Polls.Twitch.Api = null;
         await StopChecksAsync().ConfigureAwait(false);
+        if (EventSub.IsConnected) CatchUp.MarkSeen();
         await EventSub.StopAsync().ConfigureAwait(false);
         await Writer.StopAsync().ConfigureAwait(false);
         await Reader.StopAsync().ConfigureAwait(false);
@@ -567,6 +603,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        try { await CatchUpTask.ConfigureAwait(false); } catch (OperationCanceledException) { }
         if (_host.Twitch.Execute == Api.RunAsync) _host.Twitch.Execute = null;
         if (_host.Twitch.WhyNot == WhyNot) _host.Twitch.WhyNot = null;
         if (_host.Rewards.Twitch.Api == Api)
@@ -577,6 +614,7 @@ public sealed class TwitchIntegration : IAsyncDisposable
         if (_host.PowerUps.Twitch.Api == Api) _host.PowerUps.Twitch.Api = null;
         if (_host.Polls.Twitch.Api == Api) _host.Polls.Twitch.Api = null;
         await StopChecksAsync().ConfigureAwait(false);
+        if (EventSub.IsConnected) CatchUp.MarkSeen();
         await EventSub.DisposeAsync().ConfigureAwait(false);
         await Writer.DisposeAsync().ConfigureAwait(false);
         await Reader.DisposeAsync().ConfigureAwait(false);
