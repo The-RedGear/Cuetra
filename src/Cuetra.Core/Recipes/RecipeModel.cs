@@ -344,6 +344,9 @@ public sealed class Trigger
     public string? FromTime { get; set; }
     public string? ToTime { get; set; }
 
+    /// <summary>Sub triggers: only these tiers, "1", "2", "3" or "prime". Empty is any tier.</summary>
+    public List<string>? Tiers { get; set; }
+
     /// <summary>Only on these days: Monday to Sunday. Empty is every day.</summary>
     public List<string>? Days { get; set; }
 

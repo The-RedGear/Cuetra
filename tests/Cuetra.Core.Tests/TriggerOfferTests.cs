@@ -125,6 +125,44 @@ public class TriggerOfferTests
     }
 
     [Fact]
+    public async Task A_shared_command_can_be_edited_in_the_window_that_shares_it()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            session.Host.Store.Save(new Recipe { Id = "sound", Name = "Hug sound", Steps = { new Step { Kind = "log", Args = { ["message"] = "hug sound" } } } });
+            session.Host.ReloadRecipes();
+            await PresentationTests.Until(() => shell.Recipes.Items.Any(r => r.Id == "sound"));
+            shell.Recipes.Selected = shell.Recipes.Items.Single(r => r.Id == "sound");
+
+            var editor = shell.Recipes.TriggerEditorFor(Catalog.Triggers.First(t => t.Kind == TriggerKind.Command));
+            editor.PickedCommand = editor.CommandChoices.Single(c => c.Label == "!coins");
+            var shared = editor.SharedEditor!;
+            Assert.True(shared.Nested && shared.MakesCommand && !shared.ShowsCommandPicker && !shared.HasVariables);
+            Assert.Equal("!coins", shared.Command);
+            Assert.Contains("every recipe that shares it", editor.SharedNote);
+            shared.Aliases = "!money";
+            shared.Rules.AddRule(shared.Rules.Available.Single(o => o.Id == "live"));
+
+            editor.Ok.Execute(null);
+            Assert.Null(editor.Error);
+            var owner = session.Host.Store.LoadAll().Recipes.Single(r => r.Triggers.Any(t => t.Command == "!coins" && !t.SharesCommand));
+            var command = owner.Triggers.First(t => t.Command == "!coins");
+            Assert.Equal(new[] { "!money" }, command.Aliases);
+            Assert.True(command.OnlyLive);
+            Assert.Equal(editor.Result!.UsesCommand, command.Options!.Id);             // still the same command
+
+            // Nothing changed: the recipe that made it is left alone.
+            var second = shell.Recipes.TriggerEditorFor(Catalog.Triggers.First(t => t.Kind == TriggerKind.Command));
+            second.PickedCommand = second.CommandChoices.Single(c => c.Label == "!coins");
+            Assert.NotNull(second.SharedEditor);
+            second.SharedEditor!.Command = "";
+            second.Ok.Execute(null);
+            Assert.Contains("Type the command", second.Error);                        // a broken edit is caught here
+        }
+    }
+
+    [Fact]
     public async Task A_step_window_shows_its_area_and_folds_what_it_gives_the_next_steps()
     {
         var (session, shell, _, d) = await PresentationTests.Open();
@@ -224,6 +262,73 @@ public class TriggerOfferTests
             var command = Open("command");
             Assert.False(command.ShowsTriggerCooldown);                          // commands keep theirs under Cooldown and counting
             Assert.True(command.ShowsOnlyLive);
+        }
+    }
+
+    [Fact]
+    public async Task The_trigger_window_shows_only_the_rules_added_and_reads_them_back()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            TriggerEditorDialog Open(string id) => shell.Recipes.TriggerEditorFor(Catalog.AllTriggers.First(t => t.Id == id));
+            RuleOption Option(RuleList r, string id) => r.Available.Single(o => o.Id == id);
+            var cheer = Open("twitch:chat.cheer");
+            var r = cheer.Rules;
+            Assert.Equal(new[] { "bots" }, r.Rows.Select(x => x.Option.Id));          // only Skip bots, the usual
+            Assert.Equal("Runs on Cheer, every time.", r.Sentence);
+            Assert.Equal(new[] { "amount", "first-time", "live" }, r.Suggestions.Select(o => o.Id));
+            Assert.Equal("Bits", Option(r, "amount").Title);
+            Assert.DoesNotContain(r.Available, o => o.Id == "tier");                  // a cheer has no tier
+
+            var bits = (AmountRule)r.AddRule(Option(r, "amount"));
+            bits.Compare = "between"; bits.Value = "100"; bits.Value2 = "500";
+            r.AddRule(Option(r, "live"));
+            var days = (DaysRule)r.AddRule(Option(r, "days"));
+            days.Days[4].IsOn = true; days.Days[5].IsOn = true;
+            var cd = (CooldownRule)r.AddRule(Option(r, "cooldown"));
+            cd.Seconds = "60";
+            Assert.Equal("amount", r.Rows[0].Option.Id);                              // in the list's order, not the order added
+            Assert.Equal("Runs on Cheer with 100 to 500 bits, while you are live, on Fri and Sat and at most once every minute.", r.Sentence);
+            Assert.DoesNotContain(r.Suggestions, o => o.Id is "amount" or "live");
+
+            cheer.Ok.Execute(null);
+            var t = cheer.Result!;
+            Assert.Equal(("bits", 100d, 500d), (t.Amount, t.AtLeast!.Value, t.AtMost!.Value));
+            Assert.True(t.OnlyLive && t.IgnoreBots);
+            Assert.Equal(new[] { "Friday", "Saturday" }, t.Days);
+            Assert.Equal(60, t.Cooldown!.GlobalSeconds);
+
+            // Taking a rule off undoes it.
+            var again = Open("twitch:chat.cheer");
+            again.Rules.Rows.Single(x => x.Option.Id == "bots").Remove.Execute(null);
+            var live = again.Rules.AddRule(Option(again.Rules, "live"));
+            live.Remove.Execute(null);
+            again.Ok.Execute(null);
+            Assert.False(again.Result!.IgnoreBots || again.Result.OnlyLive);
+
+            // Subs get a Tier rule; a half-filled rule says what to fix.
+            var resub = Open("resub");
+            var tier = (TierRule)resub.Rules.AddRule(Option(resub.Rules, "tier"));
+            tier.Tiers[0].IsOn = false; tier.Tiers[3].IsOn = true;
+            Assert.Contains("at Prime", resub.Rules.Sentence);
+            var hours = (HoursRule)resub.Rules.AddRule(Option(resub.Rules, "hours"));
+            hours.From = "25:00";
+            resub.Ok.Execute(null);
+            Assert.Contains("24 hour clock", resub.Error);
+            hours.From = "20:00";
+            resub.Ok.Execute(null);
+            Assert.Equal(new[] { "prime" }, resub.Result!.Tiers);
+
+            // Opening a saved trigger shows its rules again.
+            var reopened = new TriggerEditorDialog(t, Catalog.AllTriggers.First(x => x.Id == "twitch:chat.cheer"), new EditorChoices([], [], []), isNew: false);
+            Assert.Equal(new[] { "amount", "bots", "live", "days", "cooldown" }, reopened.Rules.Rows.Select(x => x.Option.Id));
+
+            Assert.False(Open("twitch:ads.ad-run").Rules.Available.Any(o => o.Tint == RuleTint.Who));
+            var command = Open("command").Rules.Available.Select(o => o.Id).ToList();
+            Assert.DoesNotContain("in-groups", command);                                  // Viewers and groups covers it
+            Assert.Contains("matching", command); Assert.Contains("viewers", command); Assert.Contains("counts", command); Assert.Contains("cooldown", command);
+            Assert.Contains(cheer.Rules.ListMenu("rules")!, e => e.Header == "Hours");
         }
     }
 }

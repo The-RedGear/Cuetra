@@ -207,6 +207,7 @@ Timers, Commands and Queues use the same list: category bars and folders that fo
 | `everyNth` | 2 or more: fire only on every Nth match, like every 10th follow. The count survives a restart |
 | `fromTime`, `toTime` | Local times on a 24 hour clock, like `18:00` and `2:00`. A `toTime` before `fromTime` runs past midnight |
 | `days` | Only on these days: `Monday` to `Sunday` |
+| `tiers` | Sub triggers: only these tiers, `1`, `2`, `3` or `prime` |
 | `inGroups`, `skipGroups` | Only viewers in one of these viewer groups, and never viewers in these |
 | `group`, `icon`, `color` | Command triggers, display only: the group, icon (a built-in name or `custom:name`) and `#RRGGBB` color the command has on the Commands page. Set them by right-clicking the command there |
 | `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `spam.caught` (the spam filter caught a message), `watchtime.reached` and `watchtime.stream-reached` (with `at`, see Watch time above), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |

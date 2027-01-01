@@ -6,8 +6,11 @@ Every update, newest first. The next update's section is filled in as work lands
 
 Not released yet.
 
-- Triggers can be set to Only while you are live, under Only when. Tests while you are offline say in Activity why they were skipped.
-- Every trigger, not just commands, can have its own cooldown, under Cooldown at the bottom of the trigger window. Good for follow alerts during a follow train.
+- The trigger window is now a rule builder: it shows only the rules you added, one line each, and a sentence at the top reads the trigger back. Add a rule lists the rest, and the two or three rules people use most on that trigger sit under it.
+- New trigger rules: a range for bits, raid viewers, sub months, tips and other amounts (at least, at most or between), sub tier (Tier 1, 2, 3 or Prime), first time only (this stream or ever), a chance, every Nth time, hours, days, only or never viewers in your groups, and only while you are live.
+- Every trigger, not just commands, can have its own cooldown.
+- A shared command can be edited right in the trigger window that shares it. The change is saved to the recipe that made it, and every recipe sharing it gets it.
+- Cheer now lists %bits% under Gives your steps.
 - Fixed: if a slow slash command or quick action finished while you were typing your next chat message, it erased what you typed.
 
 ## 0.1.0-alpha.45

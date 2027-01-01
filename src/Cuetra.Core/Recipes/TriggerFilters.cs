@@ -52,6 +52,21 @@ public static class TriggerFilters
         return variable.Equals("microAmount", StringComparison.OrdinalIgnoreCase) ? n / 1_000_000 : n;
     }
 
+    /// <summary>1, 2, 3 or prime, from any way an event writes its tier ("1000", "tier2", "Prime").</summary>
+    public static string TierOf(IReadOnlyDictionary<string, object?> vars) =>
+        (vars.GetValueOrDefault("tier")?.ToString() ?? "").Trim().ToLowerInvariant() switch
+        {
+            "2000" or "tier2" or "tier 2" or "2" => "2",
+            "3000" or "tier3" or "tier 3" or "3" => "3",
+            "prime" => "prime",
+            _ => "1",
+        };
+
+    public static string TierName(string tier) => tier.Equals("prime", StringComparison.OrdinalIgnoreCase) ? "Prime" : "Tier " + tier;
+
+    /// <summary>True when the trigger gives a sub tier.</summary>
+    public static bool HasTier(IEnumerable<string> variables) => variables.Contains("tier", StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The day names the trigger window and recipe files use, Monday first.</summary>
     public static readonly IReadOnlyList<DayOfWeek> Week =
         new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday };
@@ -80,6 +95,11 @@ public static class TriggerFilters
             if (n is null) return $"it gave no {name} to compare";
             if (t.AtLeast is { } min && n < min) return $"{name} was {Plain(n.Value)}, under {Plain(min)}";
             if (t.AtMost is { } max && n > max) return $"{name} was {Plain(n.Value)}, over {Plain(max)}";
+        }
+        if (t.Tiers is { Count: > 0 } tiers)
+        {
+            var tier = TierOf(vars);
+            if (!tiers.Contains(tier, StringComparer.OrdinalIgnoreCase)) return $"it was {TierName(tier)}, not {string.Join(" or ", tiers.Select(TierName))}";
         }
         if (t.Days is { Count: > 0 } days && !days.Any(d => Enum.TryParse<DayOfWeek>(d, true, out var day) && day == now.DayOfWeek))
             return $"it only works on {string.Join(", ", days)}";

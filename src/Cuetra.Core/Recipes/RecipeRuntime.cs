@@ -347,7 +347,13 @@ public sealed class RecipeRuntime : IAsyncDisposable
             var result = TriggerMatcher.Match(trigger, ev, Chat.BotLogins);
             if (result.Verdict != TriggerMatcher.Verdict.Match) continue;
             if (trigger.Options?.Allows(ev.Actor, Groups) == false) continue;
+            // The command's own rules hold for the recipes that share it, even with its own recipe turned off.
+            if (trigger.OnlyLive && IsLive?.Invoke() == false) continue;
+            (string Key, string Viewer)? seen = null;
+            if ((TriggerFilters.Reason(trigger, TriggerMatcher.BuildVars(ev, trigger, result.Hit), ev.Actor, TimeZoneInfo.ConvertTime(_time.GetUtcNow(), _time.LocalTimeZone), Groups)
+                 ?? Remembered(recipe, trigger, ev, out seen)) is not null) continue;
             if (!PassCooldowns(recipe, trigger, ev, out var wait, withRecipe: false)) { TellCooldown(recipe, trigger, ev, wait); continue; }
+            if (seen is { } mark) FilterBook.MarkSeen(mark.Key, mark.Viewer, _time.GetUtcNow(), ev.Simulated);
             var vars = TriggerMatcher.BuildVars(ev, trigger, result.Hit);
             try { Count(recipe.Id, trigger, ev, vars, ev.Simulated && (ev.Practice || !SimulationsAffectStats)); }
             catch (Exception ex) { Activity.Error("recipe", $"{recipe.Name}: cannot update command counters: {ex.Message}", simulated: ev.Simulated); continue; }

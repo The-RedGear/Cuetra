@@ -991,7 +991,41 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         MadeCommands = trigger.Kind == TriggerKind.Command ? MadeCommands() : [],
         EditCommandOf = c => { if (c.RecipeId is { } id && c.Command is { } t) OpenCommandEditor?.Invoke(id, t); },
         KeepCommandId = KeepCommandId,
+        MakeSharedEditor = c => c.Command is { } shared ? TriggerDialog(shared, Catalog.TriggerFor(shared), isNew: false) is var d ? Nest(d) : null : null,
+        SaveSharedCommand = SaveSharedCommand,
     };
+
+    static TriggerEditorDialog Nest(TriggerEditorDialog d) { d.Nested = true; return d; }
+
+    /// <summary>
+    /// Saves a shared command's new words and rules in the recipe that made it, keeping its id so every
+    /// recipe that shares it still finds it. Returns a problem to show, or null.
+    /// </summary>
+    string? SaveSharedCommand(CommandChoice c, Trigger updated)
+    {
+        if (c.RecipeId is not { } recipeId || c.Command is not { } command || c.Id is not { } id) return "That command is not there any more.";
+        try
+        {
+            var recipe = _s.Host.Store.LoadAll().Recipes.FirstOrDefault(r => r.Id == recipeId)
+                ?? throw new InvalidOperationException($"its recipe {c.Detail} is not there any more.");
+            var at = recipe.Triggers.FindIndex(x => x.Kind == TriggerKind.Command && !x.SharesCommand
+                && (x.Options?.Id == id || string.Equals(x.Command, command.Command, StringComparison.Ordinal)));
+            if (at < 0) throw new InvalidOperationException($"{c.Label} is no longer in {c.Detail}.");
+            updated.Options ??= new CommandOptions();
+            updated.Options.Id = id;
+            recipe.Triggers[at] = updated;
+            var issues = _s.Host.Store.Validate(recipe);
+            if (issues.Count > 0) throw new InvalidOperationException(string.Join(" ", issues));
+            _s.Host.Store.Save(recipe);
+            _s.Host.Activity.Info("recipes", $"Changed {updated.Command} in {recipe.Name}, for every recipe that shares it.");
+            return null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            _s.Host.Activity.Error("ui", $"Could not save {c.Label}: {ex.Message}");
+            return $"Could not save {c.Label}: {ex.Message}";
+        }
+    }
 
     /// <summary>Opens the Commands page's editor for one command. Set by the shell.</summary>
     internal Action<string, Trigger>? OpenCommandEditor { get; set; }
@@ -2263,7 +2297,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
 
     /// <summary>The run variables this trigger gives, ready to paste into a step.</summary>
     public string VariablesText => _info is { AllVariables.Count: > 0 } i ? string.Join("  ", i.AllVariables.Select(v => $"%{v}%")) : "";
-    public bool HasVariables => VariablesText.Length > 0;
+    public bool HasVariables => !Nested && VariablesText.Length > 0;
 
     /// <summary>Copies text for the variable chips. Set by the Recipes page.</summary>
     public Action<string>? CopyText { get; init; }
@@ -2275,7 +2309,7 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public string GivesSummary => Gives.Count == 1 ? "1 variable" : $"{Gives.Count} variables";
 
     /// <summary>Shown for triggers Cuetra does not receive live yet.</summary>
-    public string? LiveNote => _info switch
+    public string? LiveNote => Nested ? null : _info switch
     {
         { Via: "meld-webchannel" } => "Connect Meld Studio under Platforms on this computer.",
         { Via: "obs-websocket" } => "Connect OBS Studio in Settings to receive this live.",
@@ -2337,7 +2371,25 @@ public sealed class TriggerEditorDialog : DialogViewModel
     IReadOnlyList<CommandChoice>? _commandChoices;
 
     /// <summary>The command picker shows when there is something to pick.</summary>
-    public bool ShowsCommandPicker => IsCommand && CommandChoices.Count > 1;
+    public bool ShowsCommandPicker => !Nested && IsCommand && CommandChoices.Count > 1;
+
+    /// <summary>Shown inside another trigger window, for a command that window shares: no picker, no variables.</summary>
+    public bool Nested { get; set; }
+
+    /// <summary>Makes the editor for a shared command's own settings. Set by the Recipes page.</summary>
+    public Func<CommandChoice, TriggerEditorDialog?>? MakeSharedEditor { get; init; }
+    /// <summary>Saves a shared command's settings in the recipe that made it. Returns a problem, or null.</summary>
+    public Func<CommandChoice, Trigger, string?>? SaveSharedCommand { get; init; }
+
+    /// <summary>The shared command's own words and rules, editable here. Saving changes it for every recipe that shares it.</summary>
+    public TriggerEditorDialog? SharedEditor => SharesCommand && PickedCommand.Command is not null ? _sharedEditor ??= MakeSharedEditor?.Invoke(PickedCommand) : null;
+    TriggerEditorDialog? _sharedEditor;
+
+    public string SharedNote => PickedCommand.Command is null ? PickedCommand.Detail
+        : $"Made in {PickedCommand.Detail}. Changes here change it there too, and for every recipe that shares it.";
+
+    /// <summary>Checks a nested editor and makes its Result, without closing anything.</summary>
+    internal bool AcceptNested() { Error = null; return TryAccept(); }
 
     public CommandChoice PickedCommand
     {
@@ -2350,7 +2402,13 @@ public sealed class TriggerEditorDialog : DialogViewModel
             _pickedCommand = value;
             Raise();
             foreach (var n in new[] { nameof(SharesCommand), nameof(MakesCommand), nameof(SharedWords), nameof(SharedWho), nameof(SharedCooldown), nameof(SharedRuns),
-                nameof(HasViewer), nameof(ShowsPlatform), nameof(HasMessageFilter), nameof(HasOnlyWhen), nameof(ShowsOnlyLive), nameof(HasFilters) }) Raise(n);
+                nameof(HasViewer), nameof(ShowsPlatform), nameof(HasMessageFilter), nameof(HasOnlyWhen), nameof(ShowsOnlyLive), nameof(HasFilters), nameof(ShowsRules) }) Raise(n);
+            // New or shared changes which rules apply, and which command this edits.
+            _rules = null;
+            _sharedEditor = null;
+            Raise(nameof(Rules));
+            Raise(nameof(SharedEditor));
+            Raise(nameof(SharedNote));
         }
     }
     CommandChoice? _pickedCommand;
@@ -2412,6 +2470,15 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public bool OnlyLive { get => _onlyLive; set => Set(ref _onlyLive, value); }
     bool _onlyLive;
     public bool ShowsOnlyLive => !SharesCommand && _type.Trim() is not ("channel.stream-online" or "channel.stream-offline");
+
+    /// <summary>More rules: an amount, first time only, chance, every Nth time, hours, days and groups.</summary>
+    public RuleList Rules => _rules ??= new(this, _original, TriggerFilters.NumbersFor(_type, _info?.AllVariables ?? []), ViewerGroups,
+        TriggerFilters.HasTier(_info?.AllVariables ?? []));
+    RuleList? _rules;
+
+    /// <summary>What the read-back sentence calls this trigger: the command, or the trigger's name.</summary>
+    public string SentenceSubject => IsCommand ? (Command.Trim() is { Length: > 1 } c ? c : "the command") : _info?.Title ?? Type.Trim();
+    public bool ShowsRules => !SharesCommand;
 
     /// <summary>Any trigger but a command (which has its own, under Cooldown and counting) can wait between runs.</summary>
     public bool ShowsTriggerCooldown => !IsCommand;
@@ -2589,6 +2656,13 @@ public sealed class TriggerEditorDialog : DialogViewModel
 
     public Trigger? Result { get; private set; }
 
+    static bool SameCommand(Trigger a, Trigger? b)
+    {
+        if (b is null) return false;
+        var x = System.Text.Json.JsonSerializer.Serialize(a);
+        return x == System.Text.Json.JsonSerializer.Serialize(b);
+    }
+
     protected override bool TryAccept()
     {
         // What this dialog does not edit (the Commands page's name, cooldown, group, icon and color) is kept.
@@ -2603,10 +2677,17 @@ public sealed class TriggerEditorDialog : DialogViewModel
             if (KeepCommandId?.Invoke(PickedCommand) is { } problem) { Error = problem; return false; }
             t.UsesCommand = PickedCommand.Id;
             t.Cooldown = null;
+            if (SharedEditor is { } shared)
+            {
+                if (!shared.AcceptNested()) { Error = shared.Error; return false; }
+                if (!SameCommand(shared.Result!, PickedCommand.Command) && SaveSharedCommand?.Invoke(PickedCommand, shared.Result!) is { } saveProblem)
+                { Error = saveProblem; return false; }
+            }
             Result = t;
             return true;
         }
         t.OnlyLive = ShowsOnlyLive && OnlyLive;
+        if (!Rules.TryApply(t, out var ruleError)) { Error = ruleError; return false; }
         if (ShowsTriggerCooldown)
         {
             if (!Seconds(GlobalCooldown, "Cooldown for everyone", out var wait, out var waitError) || !Seconds(HasViewer ? UserCooldown : "", "Cooldown for each viewer", out var each, out waitError))

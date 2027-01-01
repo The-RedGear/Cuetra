@@ -7242,40 +7242,15 @@
                     </ComboBox>
                 </StackPanel>
 
-                <!-- A shared command: its settings live with it, so this shows what they are -->
+                <!-- A shared command: its own words and rules, edited right here -->
                 <Border Visibility="{Binding SharesCommand, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,20"
-                        Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Padding="16,12">
+                        Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14,16,6">
                     <StackPanel>
-                        <DockPanel Margin="0,0,0,10">
-                            <Button DockPanel.Dock="Right" Command="{Binding EditSharedCommand}" Padding="12,4" MinHeight="30" VerticalAlignment="Center" AutomationProperties.Name="Edit command">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE70F;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,8,0" />
-                                    <TextBlock Text="Edit command" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                            <TextBlock Text="{Binding SharedWords}" FontFamily="{StaticResource MonoFont}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <DockPanel Margin="0,0,0,14">
+                            <TextBlock Text="&#xE71B;" Style="{StaticResource Glyph}" FontSize="13" Margin="0,2,10,0" VerticalAlignment="Top" Foreground="{DynamicResource AccentTextBrush}" />
+                            <TextBlock Text="{Binding SharedNote}" Style="{StaticResource OptionText}" TextWrapping="Wrap" />
                         </DockPanel>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="16" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="6" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Text="Who can use it" Style="{StaticResource Muted}" />
-                            <TextBlock Grid.Column="2" Text="{Binding SharedWho}" Style="{StaticResource RowText}" Margin="0" />
-                            <TextBlock Grid.Row="2" Text="Cooldown" Style="{StaticResource Muted}" />
-                            <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding SharedCooldown}" Style="{StaticResource RowText}" Margin="0" />
-                        </Grid>
-                        <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,10" />
-                        <DockPanel>
-                            <TextBlock Text="&#xE71B;" Style="{StaticResource Glyph}" FontSize="12" Margin="0,2,8,0" VerticalAlignment="Top" Foreground="{DynamicResource MutedBrush}" />
-                            <TextBlock Text="{Binding SharedRuns}" Style="{StaticResource OptionText}" FontSize="12" />
-                        </DockPanel>
+                        <ContentPresenter Content="{Binding SharedEditor}" />
                     </StackPanel>
                 </Border>
 
@@ -7403,206 +7378,175 @@
                 </ComboBox>
             </StackPanel>
 
-            <!-- Only when: narrow it down -->
-            <StackPanel Visibility="{Binding HasOnlyWhen, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,20">
-                <TextBlock Text="Only when" Style="{StaticResource FoldTitle}" />
-                <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
-                <StackPanel>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Border Grid.Row="1" Height="12" Visibility="{Binding HasGif, Converter={StaticResource BoolToVisible}}" />
-                    <StackPanel Visibility="{Binding ShowsPlatform, Converter={StaticResource BoolToVisible}}">
-                        <TextBlock Text="It comes from" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                        <ComboBox ItemsSource="{Binding PlatformChoices}" SelectedItem="{Binding PlatformChoice}" AutomationProperties.Name="It comes from">
-                            <ComboBox.ItemTemplate>
+            <!-- Rules: only the ones added show, one line each. Add a rule lists the rest. -->
+            <StackPanel Visibility="{Binding ShowsRules, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,20">
+                <StackPanel DataContext="{Binding Rules}">
+                    <TextBlock Text="{Binding Sentence}" Style="{StaticResource OptionTitle}" FontWeight="Normal" TextWrapping="Wrap" Margin="0,0,0,12" />
+                    <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" AutomationProperties.Name="Rules">
+                        <ItemsControl.Resources>
+                            <DataTemplate DataType="{x:Type vm:AmountRule}">
+                                <WrapPanel>
+                                    <ComboBox ItemsSource="{Binding Numbers}" SelectedItem="{Binding Number}" DisplayMemberPath="Label" Width="150" Margin="0,0,8,0"
+                                              Visibility="{Binding PicksNumber, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="Which number" />
+                                    <ComboBox ItemsSource="{Binding Source={x:Static vm:AmountRule.Compares}}" SelectedItem="{Binding Compare}" Width="110" Margin="0,0,8,0" AutomationProperties.Name="Compare" />
+                                    <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="80" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="Number" />
+                                    <TextBlock Text="and" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0" Visibility="{Binding IsBetween, Converter={StaticResource BoolToVisible}}" />
+                                    <TextBox Text="{Binding Value2, UpdateSourceTrigger=PropertyChanged}" Width="80" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="Second number"
+                                             Visibility="{Binding IsBetween, Converter={StaticResource BoolToVisible}}" />
+                                </WrapPanel>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:TierRule}">
+                                <ItemsControl ItemsSource="{Binding Tiers}" Focusable="False">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate><DataTemplate><CheckBox Style="{StaticResource Chip}" Content="{Binding Name}" IsChecked="{Binding IsOn}" Margin="0,4,2,0" /></DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:MessageRule}">
+                                <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Tag="Words to look for" Width="240" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="The message contains" />
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:GifRule}">
+                                <ComboBox ItemsSource="{Binding Source={x:Static vm:GifRule.Choices}}" SelectedItem="{Binding Choice}" Width="150" HorizontalAlignment="Left" AutomationProperties.Name="GIFs" />
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:PlatformRule}">
+                                <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" Width="150" HorizontalAlignment="Left" AutomationProperties.Name="Platform" />
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:RolesRule}">
+                                <StackPanel Orientation="Horizontal">
+                                    <CheckBox Style="{StaticResource Chip}" Content="Mods" IsChecked="{Binding Mods}" Margin="0,4,2,0" />
+                                    <CheckBox Style="{StaticResource Chip}" Content="VIPs" IsChecked="{Binding Vips}" Margin="0,4,2,0" />
+                                    <CheckBox Style="{StaticResource Chip}" Content="Subs" IsChecked="{Binding Subs}" Margin="0,4,2,0" />
+                                </StackPanel>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:GroupsRule}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox Text="{Binding Groups, UpdateSourceTrigger=PropertyChanged}" Tag="Group names" Width="170" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="Groups" />
+                                    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding AddGroup}" Width="120" Margin="8,0,0,0" ToolTip="Add one of your viewer groups" AutomationProperties.Name="Add a group" />
+                                </StackPanel>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:FirstTimeRule}">
+                                <ComboBox ItemsSource="{Binding Source={x:Static vm:FirstTimeRule.Scopes}}" SelectedItem="{Binding Scope}" Width="150" HorizontalAlignment="Left" AutomationProperties.Name="First time" />
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:HoursRule}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox Text="{Binding From, UpdateSourceTrigger=PropertyChanged}" Width="80" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="From, on a 24 hour clock" />
+                                    <TextBlock Text="to" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0" />
+                                    <TextBox Text="{Binding To, UpdateSourceTrigger=PropertyChanged}" Width="80" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="To, on a 24 hour clock" />
+                                </StackPanel>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:DaysRule}">
+                                <ItemsControl ItemsSource="{Binding Days}" Focusable="False">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate><DataTemplate><CheckBox Style="{StaticResource Chip}" Content="{Binding Short}" IsChecked="{Binding IsOn}" Padding="6,5" Margin="0,4,0,0" AutomationProperties.Name="{Binding Day}" /></DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:ChanceRule}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox Text="{Binding Percent, UpdateSourceTrigger=PropertyChanged}" Width="70" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="Chance, in percent" />
+                                    <TextBlock Text="percent of the time" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                </StackPanel>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:EveryNthRule}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="every" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBox Text="{Binding Nth, UpdateSourceTrigger=PropertyChanged}" Width="70" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="Every Nth time" />
+                                    <TextBlock Text="times" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                </StackPanel>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:CooldownRule}">
+                                <WrapPanel>
+                                    <TextBox Text="{Binding Seconds, UpdateSourceTrigger=PropertyChanged}" Width="70" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="Cooldown, in seconds" />
+                                    <TextBlock Text="seconds" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0" />
+                                    <ComboBox ItemsSource="{Binding PerChoices}" SelectedItem="{Binding Per}" Width="140" Margin="0,0,8,0" AutomationProperties.Name="Cooldown for"
+                                              Visibility="{Binding HasViewer, Converter={StaticResource BoolToVisible}}" />
+                                    <CheckBox Style="{StaticResource Chip}" Content="Mods skip" IsChecked="{Binding ModsSkip}" Margin="0,4,0,0" VerticalAlignment="Center"
+                                              Visibility="{Binding HasViewer, Converter={StaticResource BoolToVisible}}" />
+                                </WrapPanel>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:ViewersRule}">
+                                <WrapPanel>
+                                    <ComboBox ItemsSource="{Binding Source={x:Static vm:ViewersRule.Modes}}" SelectedItem="{Binding Mode}" Width="190" Margin="0,0,8,6" AutomationProperties.Name="Only these, or everyone except these" />
+                                    <TextBox Text="{Binding Users, UpdateSourceTrigger=PropertyChanged}" Tag="Viewers, like alice, bob" Width="190" Margin="0,0,8,6" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="Viewers" />
+                                    <TextBox Text="{Binding Groups, UpdateSourceTrigger=PropertyChanged}" Tag="Groups" Width="150" Margin="0,0,8,6" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="Viewer groups" />
+                                    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding AddGroup}" Width="120" Margin="0,0,0,6" ToolTip="Add one of your viewer groups" AutomationProperties.Name="Add a viewer group" />
+                                </WrapPanel>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:MatchingRule}">
+                                <WrapPanel>
+                                    <ComboBox ItemsSource="{Binding ModeNames}" SelectedIndex="{Binding ModeIndex}" Width="170" Margin="0,0,8,6" AutomationProperties.Name="It looks for" />
+                                    <ComboBox ItemsSource="{Binding LocationNames}" SelectedIndex="{Binding LocationIndex}" Width="170" Margin="0,0,8,6" AutomationProperties.Name="Where in the message" />
+                                    <CheckBox Style="{StaticResource Chip}" Content="Capitals must match" IsChecked="{Binding CaseSensitive}" VerticalAlignment="Center" />
+                                </WrapPanel>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:CountsRule}">
+                                <WrapPanel>
+                                    <CheckBox Style="{StaticResource Chip}" Content="%counter%" IsChecked="{Binding Total}" VerticalAlignment="Center" ToolTip="How many times it was used" />
+                                    <CheckBox Style="{StaticResource Chip}" Content="%userCounter%" IsChecked="{Binding EachViewer}" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="How many times each viewer used it" />
+                                    <Button Style="{StaticResource LinkButton}" Content="Start over" Command="{Binding ResetTotal}" VerticalAlignment="Center" Margin="0,0,12,4" ToolTip="Start %counter% over from zero" />
+                                    <Button Style="{StaticResource LinkButton}" Content="Start viewers over" Command="{Binding ResetUsers}" VerticalAlignment="Center" Margin="0,0,0,4" ToolTip="Start every viewer's %userCounter% over" />
+                                </WrapPanel>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:LiveRule}" />
+                            <DataTemplate DataType="{x:Type vm:BotsRule}" />
+                        </ItemsControl.Resources>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="10"
+                                        Padding="10,6,4,6" MinHeight="48" Margin="0,0,0,8">
+                                    <DockPanel>
+                                        <Border x:Name="Tile" Width="28" Height="28" CornerRadius="6" Background="{DynamicResource AccentSoftBrush}" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <TextBlock x:Name="TileGlyph" Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="14" Foreground="{DynamicResource AccentTextBrush}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="11" Command="{Binding Remove}" VerticalAlignment="Center"
+                                                Margin="8,0,0,0" ToolTip="Take this rule off" AutomationProperties.Name="{Binding Title, StringFormat='Take off {0}'}" />
+                                        <WrapPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}" Style="{StaticResource OptionTitle}" VerticalAlignment="Center" MinWidth="110" Margin="0,6,14,6" />
+                                            <ContentPresenter Content="{Binding}" VerticalAlignment="Center" Margin="0,0,0,2" />
+                                        </WrapPanel>
+                                    </DockPanel>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Tint}" Value="Who">
+                                        <Setter TargetName="Tile" Property="Background" Value="{DynamicResource OkSoftBrush}" />
+                                        <Setter TargetName="TileGlyph" Property="Foreground" Value="{DynamicResource OkTextBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Tint}" Value="When">
+                                        <Setter TargetName="Tile" Property="Background" Value="{DynamicResource TwitchSoftBrush}" />
+                                        <Setter TargetName="TileGlyph" Property="Foreground" Value="{DynamicResource TwitchTextBrush}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <WrapPanel Visibility="{Binding CanAddMore, Converter={StaticResource BoolToVisible}}">
+                        <Button Content="+  Add a rule" views:RowMenu.DropDown="rules" Padding="14,6" MinHeight="34" Margin="0,0,10,8" AutomationProperties.Name="Add a rule" />
+                        <ItemsControl ItemsSource="{Binding Suggestions}" Focusable="False" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Image Source="{Binding Converter={StaticResource PlatformLogo}}" Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center"
-                                               Visibility="{Binding Converter={StaticResource PlatformLogo}, ConverterParameter=shown}" />
-                                        <TextBlock Text="{Binding}" VerticalAlignment="Center" />
-                                    </StackPanel>
+                                    <Button Style="{StaticResource LinkButton}" Content="{Binding Title}" ContentStringFormat="+ {0}" Margin="0,0,14,8" VerticalAlignment="Center"
+                                            Command="{Binding DataContext.Add, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                            ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Title, StringFormat='Add {0}'}" />
                                 </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Visibility="{Binding HasMessageFilter, Converter={StaticResource BoolToVisible}}">
-                        <TextBlock Text="The message contains" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                        <TextBox Text="{Binding TextContains, UpdateSourceTrigger=PropertyChanged}" Tag="Any message" MinHeight="34" AutomationProperties.Name="The message contains" />
-                    </StackPanel>
-                    <StackPanel Grid.Row="2" Visibility="{Binding HasGif, Converter={StaticResource BoolToVisible}}">
-                        <TextBlock Text="GIFs" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                        <ComboBox ItemsSource="{Binding GifChoices}" SelectedItem="{Binding Gif}" AutomationProperties.Name="GIFs" />
-                    </StackPanel>
-                </Grid>
-                <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Margin="0,14,0,10"
-                        Visibility="{Binding HasFilters, Converter={StaticResource BoolToVisible}}" />
-                <DockPanel Visibility="{Binding ShowsOnlyLive, Converter={StaticResource BoolToVisible}}" MinHeight="40">
-                    <CheckBox DockPanel.Dock="Right" IsChecked="{Binding OnlyLive}" VerticalAlignment="Center" AutomationProperties.Name="Only while you are live" />
-                    <TextBlock Text="&#xE714;" Style="{StaticResource Glyph}" FontSize="15" Width="20" Margin="0,0,14,0" VerticalAlignment="Center" />
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Only while you are live" Style="{StaticResource OptionTitle}" />
-                        <TextBlock Text="Skipped while you are offline" Style="{StaticResource OptionText}" />
-                    </StackPanel>
-                </DockPanel>
-                </StackPanel>
-                </Border>
-            </StackPanel>
-
-            <!-- Who can set it off: viewer triggers only -->
-            <StackPanel Visibility="{Binding HasViewer, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,20">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Who can set it off" Style="{StaticResource FoldTitle}" />
-                    <ToggleButton Style="{StaticResource HelpButton}" Width="16" Height="16" Margin="8,0,0,8" Tag="None ticked: everyone. You always can, as the broadcaster." />
-                </StackPanel>
-                <Border Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="6" Padding="12,4">
-                    <StackPanel>
-                        <DockPanel Margin="0,8">
-                            <CheckBox DockPanel.Dock="Right" IsChecked="{Binding ModOnly}" VerticalAlignment="Center" AutomationProperties.Name="Moderators" />
-                            <TextBlock Text="&#xE83D;" Style="{StaticResource Glyph}" FontSize="14" Width="26" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
-                            <TextBlock Text="Moderators" Style="{StaticResource OptionTitle}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <DockPanel Margin="0,8">
-                            <CheckBox DockPanel.Dock="Right" IsChecked="{Binding VipOnly}" VerticalAlignment="Center" AutomationProperties.Name="VIPs" />
-                            <TextBlock Text="&#xE734;" Style="{StaticResource Glyph}" FontSize="14" Width="26" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
-                            <TextBlock Text="VIPs" Style="{StaticResource OptionTitle}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <DockPanel Margin="0,8">
-                            <CheckBox DockPanel.Dock="Right" IsChecked="{Binding SubOnly}" VerticalAlignment="Center" AutomationProperties.Name="Subscribers" />
-                            <TextBlock Text="&#xEB51;" Style="{StaticResource Glyph}" FontSize="14" Width="26" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
-                            <TextBlock Text="Subscribers" Style="{StaticResource OptionTitle}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <Border BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0,1,0,0" Margin="0,4,0,0" />
-                        <DockPanel Margin="0,10,0,8">
-                            <CheckBox DockPanel.Dock="Right" IsChecked="{Binding IgnoreBots}" VerticalAlignment="Center" AutomationProperties.Name="Ignore bots" />
-                            <TextBlock Text="&#xE99A;" Style="{StaticResource Glyph}" FontSize="14" Width="26" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="Ignore bots" Style="{StaticResource OptionTitle}" />
-                                <TextBlock Text="Nightbot, StreamElements and your own bot" Style="{StaticResource OptionText}" />
-                            </StackPanel>
-                        </DockPanel>
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-
-            <!-- Any other trigger: a wait between runs, folded -->
-            <StackPanel Visibility="{Binding ShowsTriggerCooldown, Converter={StaticResource BoolToVisible}}">
-                <ToggleButton x:Name="TriggerCooldownFold" Style="{StaticResource FoldButton}" Content="Cooldown" Tag="{Binding CooldownSummary}" AutomationProperties.Name="Cooldown" />
-                <StackPanel Margin="18,0,0,12" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsChecked, ElementName=TriggerCooldownFold}">
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="Wait between runs (seconds)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                            <TextBox Text="{Binding GlobalCooldown, UpdateSourceTrigger=PropertyChanged}" Tag="None" MinHeight="34" AutomationProperties.Name="Wait between runs, in seconds" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Visibility="{Binding HasViewer, Converter={StaticResource BoolToVisible}}">
-                            <TextBlock Text="For each viewer (seconds)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                            <TextBox Text="{Binding UserCooldown, UpdateSourceTrigger=PropertyChanged}" Tag="None" MinHeight="34" AutomationProperties.Name="Cooldown for each viewer, in seconds" />
-                        </StackPanel>
-                    </Grid>
-                    <DockPanel Visibility="{Binding HasViewer, Converter={StaticResource BoolToVisible}}">
-                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding ModsSkipCooldown}" VerticalAlignment="Center" AutomationProperties.Name="Moderators skip the cooldown" />
-                        <TextBlock Text="Moderators skip the cooldown" Style="{StaticResource OptionTitle}" VerticalAlignment="Center" />
-                    </DockPanel>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </WrapPanel>
                 </StackPanel>
             </StackPanel>
 
-            <!-- A new command's finer settings, folded -->
-            <StackPanel Visibility="{Binding MakesCommand, Converter={StaticResource BoolToVisible}}">
-                <ToggleButton x:Name="PeopleFold" Style="{StaticResource FoldButton}" Content="Viewers and groups" Tag="{Binding ViewersSummary}" AutomationProperties.Name="Viewers and groups" />
-                <StackPanel Margin="18,0,0,12" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsChecked, ElementName=PeopleFold}">
-                    <DockPanel Margin="0,0,0,12">
-                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding Deny}" VerticalAlignment="Center" AutomationProperties.Name="Everyone except these" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Everyone except these" Style="{StaticResource OptionTitle}" />
-                            <TextBlock Text="Off: only these viewers and groups can use it" Style="{StaticResource OptionText}" />
-                        </StackPanel>
-                    </DockPanel>
-                    <TextBlock Text="Viewers" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                    <TextBox Text="{Binding UserList, UpdateSourceTrigger=PropertyChanged}" Tag="alice, bob" MinHeight="34" Margin="0,0,0,12" AutomationProperties.Name="Viewers" />
-                    <TextBlock Text="Viewer groups" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBox Text="{Binding GroupList, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" AutomationProperties.Name="Viewer groups" />
-                        <ComboBox Grid.Column="2" ItemsSource="{Binding ViewerGroups}" SelectedItem="{Binding AddGroup}" Width="160"
-                                  ToolTip="Add one of your viewer groups" AutomationProperties.Name="Add a viewer group" />
-                    </Grid>
-                </StackPanel>
-
-                <ToggleButton x:Name="CooldownFold" Style="{StaticResource FoldButton}" Content="Cooldown and counting" Tag="{Binding CooldownSummary}" AutomationProperties.Name="Cooldown and counting" />
-                <StackPanel Margin="18,0,0,12" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsChecked, ElementName=CooldownFold}">
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="For everyone (seconds)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                            <TextBox Text="{Binding GlobalCooldown, UpdateSourceTrigger=PropertyChanged}" Tag="None" MinHeight="34" AutomationProperties.Name="Cooldown for everyone, in seconds" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="For each viewer (seconds)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                            <TextBox Text="{Binding UserCooldown, UpdateSourceTrigger=PropertyChanged}" Tag="None" MinHeight="34" AutomationProperties.Name="Cooldown for each viewer, in seconds" />
-                        </StackPanel>
-                    </Grid>
-                    <DockPanel Margin="0,0,0,10">
-                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding ModsSkipCooldown}" VerticalAlignment="Center" AutomationProperties.Name="Moderators skip the cooldown" />
-                        <TextBlock Text="Moderators skip the cooldown" Style="{StaticResource OptionTitle}" VerticalAlignment="Center" />
-                    </DockPanel>
-                    <DockPanel Margin="0,0,0,10">
-                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding PersistTotal}" VerticalAlignment="Center" AutomationProperties.Name="Keep the count after a restart" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Keep the count after a restart" Style="{StaticResource OptionTitle}" />
-                            <TextBlock Text="%counter%: how many times it was used" Style="{StaticResource OptionText}" />
-                        </StackPanel>
-                    </DockPanel>
-                    <DockPanel Margin="0,0,0,12">
-                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding PersistUsers}" VerticalAlignment="Center" AutomationProperties.Name="Keep each viewer's count after a restart" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Keep each viewer's count after a restart" Style="{StaticResource OptionTitle}" />
-                            <TextBlock Text="%userCounter%: how many times this viewer used it" Style="{StaticResource OptionText}" />
-                        </StackPanel>
-                    </DockPanel>
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="Start the count over" Command="{Binding ResetTotal}" Padding="12,4" MinHeight="30" Margin="0,0,8,0" />
-                        <Button Content="Start viewer counts over" Command="{Binding ResetUsers}" Padding="12,4" MinHeight="30" />
-                    </StackPanel>
-                </StackPanel>
-
-                <ToggleButton x:Name="MatchFold" Style="{StaticResource FoldButton}" Content="Matching" Tag="{Binding MatchingSummary}" AutomationProperties.Name="Matching" />
-                <StackPanel Margin="18,0,0,12" views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsChecked, ElementName=MatchFold}">
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="It looks for" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding ModeNames}" SelectedIndex="{Binding ModeIndex}" AutomationProperties.Name="It looks for" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="Where in the message" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding LocationNames}" SelectedIndex="{Binding LocationIndex}" AutomationProperties.Name="Where in the message" />
-                        </StackPanel>
-                    </Grid>
-                    <DockPanel>
-                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding CaseSensitive}" VerticalAlignment="Center" AutomationProperties.Name="Capitals must match" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Capitals must match" Style="{StaticResource OptionTitle}" />
-                            <TextBlock Text="Patterns take one per line in Also answers to" Style="{StaticResource OptionText}" />
-                        </StackPanel>
-                    </DockPanel>
-                </StackPanel>
-            </StackPanel>
-
-            <!-- What it gives your steps: folded, it is reference, not a setting -->
-            <StackPanel Visibility="{Binding HasVariables, Converter={StaticResource BoolToVisible}}">
-                <ToggleButton x:Name="GivesFold" Style="{StaticResource FoldButton}" Content="What it gives your steps" Tag="{Binding GivesSummary}"
-                              AutomationProperties.Name="What it gives your steps" />
-                <ContentPresenter Content="{Binding Gives}" ContentTemplate="{StaticResource VariableChips}"
-                                  views:Reveal.Unfold="True" views:Reveal.Shown="{Binding IsChecked, ElementName=GivesFold}" />
+            <!-- What it gives your steps: one wrap of tokens. Hover for what each means, click to copy. -->
+            <StackPanel Visibility="{Binding HasVariables, Converter={StaticResource BoolToVisible}}" Margin="0,4,0,0">
+                <TextBlock Text="Gives your steps" Style="{StaticResource Muted}" Margin="0,0,0,6" />
+                <ItemsControl ItemsSource="{Binding Gives}" Focusable="False" AutomationProperties.Name="What it gives your steps">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource VarChip}" Command="{Binding Copy}" Margin="0,0,6,6" ToolTip="{Binding Meaning}" AutomationProperties.Name="{Binding Token}">
+                                <TextBlock Text="{Binding Token}" FontFamily="Consolas" FontSize="12" />
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
 
             <!-- How it arrives, in one line, at the very bottom -->

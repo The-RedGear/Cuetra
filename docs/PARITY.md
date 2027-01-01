@@ -11,6 +11,8 @@ Source: Streamer.bot's public docs at docs.streamer.bot (sub-action index, guide
 
 Every Yes here is built and tested, but tested means against a local fake unless STATUS.md "How sure we are" says live-verified. Only Twitch sign-in, chat and EventSub subscriptions are live-verified so far. A trigger in the list or a simulation that passes is not a Yes for the real platform.
 
+**Trigger settings:** Streamer.bot's per-trigger filters that Cuetra has as trigger rules: bits, viewer, month and amount ranges (at least, at most, between), sub tiers (1, 2, 3, Prime), message contains, platform, roles, viewer groups, bots, command matching and counters, and cooldowns. Cuetra adds first time only, a chance, every Nth time, hours, days and only while live, on any trigger.
+
 ## Totals
 
 | Area | Streamer.bot | Cuetra Yes | Part | No |

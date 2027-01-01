@@ -86,7 +86,13 @@ static class EditorAudit
         if (words.Length > 0)
         {
             foreach (var info in Catalog.AllTriggers.Where(t => t.Live && Wanted(t.Title, t.Path)))
+            {
                 await Look(shell.Recipes.TriggerEditorFor(info), "trigger", info.Title + " (open)", info.Path, unfold: true);
+                // Every rule it can take, added: the fullest the window gets.
+                var full = shell.Recipes.TriggerEditorFor(info);
+                while (full.Rules.Available.FirstOrDefault() is { } rule) full.Rules.AddRule(rule);
+                await Look(full, "trigger", info.Title + " (rules)", info.Path, unfold: true);
+            }
             if (Catalog.Triggers.First(t => t.Kind == TriggerKind.Command) is var command && Wanted(command.Title, command.Path)
                 && shell.Recipes.TriggerEditorFor(command) is { CommandChoices.Count: > 1 } sharing)
             {

@@ -55,8 +55,13 @@ public class ScriptFilesTests
             var r = CodeRecipe();
             first.Store.Save(r);
         }
-        // As if made before Scripts existed: no file setting, no files.
-        Directory.Delete(temp.Paths.Scripts, recursive: true);
+        // As if made before Scripts existed: no file setting, no files. Under a full test run something
+        // (the file indexer or a scanner) can still hold a file for a moment after the show closes.
+        for (var tries = 0; ; tries++)
+        {
+            try { Directory.Delete(temp.Paths.Scripts, recursive: true); break; }
+            catch (IOException) when (tries < 20) { await Task.Delay(100); }
+        }
         Directory.CreateDirectory(temp.Paths.Scripts);
         var path = Directory.GetFiles(temp.Paths.Recipes, "fun*.json").Single();
         File.WriteAllText(path, File.ReadAllText(path).Replace("\"file\"", "\"oldfile\""));

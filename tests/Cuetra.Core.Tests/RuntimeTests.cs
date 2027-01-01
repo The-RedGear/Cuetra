@@ -200,6 +200,17 @@ public class RuntimeTests : IAsyncLifetime
         Assert.Equal("sound you 2", _twitch.Sent.Last().Text);
         Assert.Equal(3, _twitch.Sent.Count);
 
+        // The command's own rules hold for the recipes that share it, with its recipe turned off too.
+        var live = false;
+        _runtime.IsLive = () => live;
+        hug.Triggers[0].OnlyLive = true;
+        _time.Advance(TimeSpan.FromSeconds(31));
+        await Chat("sue", "!hug offline", Roles.Subscriber);
+        Assert.Equal(3, _twitch.Sent.Count);
+        live = true;
+        await Chat("sue", "!hug live", Roles.Subscriber);
+        Assert.Equal("sound live 3", _twitch.Sent.Last().Text);
+
         // A sharing trigger needs no words of its own to save.
         Assert.Empty(new RecipeStore(_data.Paths.Recipes, StepRegistry.CreateDefault(), _log).Validate(sound));
     }
