@@ -23,13 +23,18 @@ public sealed class TempUserData : IDisposable
     }
 }
 
+/// <summary>
+/// A clock tests move by hand. Recipe runs read it on pool threads while the test moves it, so reads and
+/// moves take a lock: without it a read could write back the time from before a move and undo it.
+/// </summary>
 public sealed class ManualTime : TimeProvider
 {
+    readonly object _gate = new();
     DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
     /// <summary>How far the clock moves each time it is read, like a real one does between two reads.</summary>
     public TimeSpan PerRead { get; set; }
-    public override DateTimeOffset GetUtcNow() => _now += PerRead;
-    public void Advance(TimeSpan by) => _now += by;
+    public override DateTimeOffset GetUtcNow() { lock (_gate) return _now += PerRead; }
+    public void Advance(TimeSpan by) { lock (_gate) _now += by; }
     /// <summary>The time zone local times are in. The PC's own unless a test sets one.</summary>
     public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Local;
     public override TimeZoneInfo LocalTimeZone => Zone;
