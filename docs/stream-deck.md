@@ -22,7 +22,7 @@ These keys are Cuetra's own. They are not on Streamer.bot's Stream Deck plugin.
 - **Timer.** Pick a timer. The key shows its live time. Press to start or pause, or set the press to Reset.
 - **Voice.** Pause or resume speech, skip the line being read, or stop the queue. The key shows Paused or how many lines wait.
 - **Mode.** Pick a stream mode from Modes, or Normal. Press to switch the stream to that mode. The current mode lights the key.
-- **Tag.** Pick a tag from Rewards > Tags. Each press cycles auto, off and on, and the key shows that switch.
+- **Tag.** Pick a tag from Modes > Tags. A press pauses every reward with that tag, and the next press resumes them. The key lights while they are on.
 
 ## Keys and dials
 
@@ -71,7 +71,7 @@ Requests are JSON objects with `request` and `id`. Replies carry the same `id` a
 | `DoTimer` | `timer` is a timer id or name. `press` is `toggle` (default), `start`, `pause` or `reset`. |
 | `DoVoice` | `action` is `toggle`, `pause`, `resume`, `skip` or `stop`. |
 | `DoMode` | `mode` is a stream mode from Modes, or Normal. |
-| `DoTag` | `tag` is a tag from Rewards > Tags. Leave `state` empty to cycle auto, off and on, or set `state` to one of those. |
+| `DoTag` | `tag` is a tag from Modes > Tags. Leave `state` empty to pause every reward with the tag, or resume them when they are all paused. `state` `pause` (or `off`) pauses and `resume` (or `on`, `auto`) resumes. The answer's `state` is `paused` or `on`. |
 | `StreamDeckInfo` | The plugin sends `devices`. Fires Stream Deck Info. |
 | `ResolveImage` | Turns a path, URL, data URI or SVG into a data URI the plugin can draw. |
 

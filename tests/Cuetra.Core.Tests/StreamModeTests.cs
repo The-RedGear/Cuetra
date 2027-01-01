@@ -174,7 +174,7 @@ public class StreamModeTests : IAsyncLifetime
         await Modes.SetCurrentAsync("Shared chat");
         await Until(() => fake.OnTwitch[scream.TwitchId!].Paused);
         Assert.Equal("Scream is off in Shared chat mode.", _host.Rewards.HoldReason(_host.Rewards.Find(scream.Id)!));
-        Assert.Equal("Airhorn is off in Shared chat mode, which turns off rewards tagged Sound Effect.", _host.Rewards.HoldReason(_host.Rewards.Find(airhorn.Id)!));
+        Assert.Equal("Airhorn is off in Shared chat mode, which turns off anything tagged Sound Effect.", _host.Rewards.HoldReason(_host.Rewards.Find(airhorn.Id)!));
         Assert.Null(_host.Rewards.HoldReason(_host.Rewards.Find(hydrate.Id)!));
         // The mode never changes the reward itself, so leaving it puts everything back.
         Assert.False(_host.Rewards.Find(scream.Id)!.Paused);

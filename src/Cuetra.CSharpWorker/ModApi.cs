@@ -44,6 +44,15 @@ public sealed class ModFailed(string message) : Exception(message);
 /// <summary>A viewer: Platform is twitch, youtube or kick. UserId never changes, Login can.</summary>
 public sealed record Viewer(string Platform, string UserId, string Login);
 
+/// <summary>A chat command from Show.Commands(): the words viewers type, the recipe it runs, its tags.</summary>
+public sealed record LibraryCommand(string Command, string Recipe, IReadOnlyList<string> Tags, bool Enabled);
+
+/// <summary>A reward from Show.Rewards(). Cost is null when it has none.</summary>
+public sealed record LibraryReward(string Name, IReadOnlyList<string> Tags, long? Cost, string? Currency, bool Enabled);
+
+/// <summary>A recipe from Show.Recipes(), with what starts it.</summary>
+public sealed record LibraryRecipe(string Name, string Trigger, bool Enabled);
+
 /// <summary>One of your steps running in a recipe.</summary>
 public sealed class StepCall
 {
@@ -168,4 +177,8 @@ public sealed class PageCall
 
     public long Number(string name, long fallback = 0) =>
         long.TryParse(Value(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : fallback;
+
+    /// <summary>A Form.Duration box's time, or null when it is empty or not a number, so the mod can say what to type.</summary>
+    public TimeSpan? Duration(string name) =>
+        long.TryParse(Value(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s) && s >= 0 ? TimeSpan.FromSeconds(s) : null;
 }

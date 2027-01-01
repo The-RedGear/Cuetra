@@ -58,6 +58,42 @@ public class ModPageBlocksTests
     }
 
     [Fact]
+    public void A_duration_box_shows_the_biggest_unit_that_fits_and_sends_back_seconds()
+    {
+        var page = Parse("""
+            { "blocks": [ { "type": "form", "submit": { "id": "f" }, "fields": [
+              { "name": "gone", "label": "Gone after", "type": "duration", "value": "172800", "choices": ["days", "hours"] },
+              { "name": "lasts", "label": "Lasts", "type": "duration", "value": "720" },
+              { "name": "empty", "label": "Empty", "type": "duration" } ] } ] }
+            """);
+        var fields = page.Blocks.OfType<ModFormBlock>().Single().Fields;
+        // Units come in size order whatever order the mod gave them; none given means minutes and hours.
+        Assert.Equal(new[] { "hours", "days" }, fields[0].Choices);
+        Assert.Equal(new[] { "minutes", "hours" }, fields[1].Choices);
+
+        var gone = new ModFieldView(fields[0]);
+        Assert.True(gone.IsDuration);
+        Assert.False(gone.IsText);
+        Assert.Equal(("2", 1), (gone.Value, gone.UnitIndex));
+        Assert.Equal(new[] { "Hours", "Days" }, gone.UnitLabels);
+        Assert.Equal("172800", gone.Result);
+        gone.UnitIndex = 0;
+        gone.Value = "36";
+        Assert.Equal("129600", gone.Result);
+        gone.Value = "soon";
+        Assert.Equal("soon", gone.Result);   // the mod gets what was typed and says what is wrong
+
+        var lasts = new ModFieldView(fields[1]);
+        Assert.Equal(("12", 0), (lasts.Value, lasts.UnitIndex));
+        Assert.True(gone.HasUnitChoice);
+        var oneUnit = new ModFieldView(Parse("""{ "blocks": [ { "type": "form", "submit": { "id": "f" }, "fields": [ { "name": "m", "type": "duration", "value": "600", "choices": ["minutes"] } ] } ] }""").Blocks.OfType<ModFormBlock>().Single().Fields[0]);
+        Assert.Equal((false, "minutes", "10"), (oneUnit.HasUnitChoice, oneUnit.UnitText, oneUnit.Value));   // 720 seconds is 12 minutes, not 0.2 hours
+        Assert.Equal(("", 0), (new ModFieldView(fields[2]).Value, new ModFieldView(fields[2]).UnitIndex));
+
+        Assert.Contains("offers the unit \"weeks\"", Problem("""{ "blocks": [ { "type": "form", "submit": { "id": "f" }, "fields": [ { "name": "x", "type": "duration", "choices": ["weeks"] } ] } ] }"""));
+    }
+
+    [Fact]
     public void Mistakes_name_the_part_that_is_wrong()
     {
         Assert.Contains("the icon \"rocket\"", Problem("""{ "blocks": [ { "type": "buttons", "items": [ { "id": "go", "icon": "rocket" } ] } ] }"""));
@@ -99,5 +135,30 @@ public class ModPageBlocksTests
         var small = new ModListView(null, Rows(Block(3)), "None yet.", Rows);
         Assert.Equal(3, small.Shown.Count);
         Assert.False(small.HasMore);
+    }
+
+    [Fact]
+    public void A_side_panel_is_read_apart_from_the_main_blocks()
+    {
+        var page = Parse("""
+            { "blocks": [ { "type": "table", "title": "Vouchers", "columns": ["Viewer"] } ],
+              "side": { "title": "Prize pool", "text": "What can be won.", "blocks": [
+                { "type": "table", "title": "Prizes", "columns": ["Prize", "Chance"], "rows": [ { "cells": ["Command: !spin", "50%"] } ] },
+                { "type": "form", "title": "Add a prize", "fields": [ { "name": "what", "type": "choice", "choices": ["Command: !spin"] } ], "submit": { "id": "pool-add" } } ] } }
+            """);
+
+        Assert.IsType<ModTableBlock>(Assert.Single(page.Blocks));
+        Assert.NotNull(page.Side);
+        Assert.Equal(("Prize pool", "What can be won."), (page.Side!.Title, page.Side.Text));
+        Assert.Equal("Prizes", Assert.IsType<ModTableBlock>(page.Side.Blocks[0]).Title);
+        Assert.Equal("pool-add", Assert.IsType<ModFormBlock>(page.Side.Blocks[1]).Submit.Id);
+
+        // No side, or an empty one, keeps the page one column.
+        Assert.Null(Parse("""{ "blocks": [] }""").Side);
+        Assert.Null(Parse("""{ "side": { "title": "Nothing", "blocks": [] } }""").Side);
+
+        // A broken part names the side panel, so the mod maker knows where to look.
+        Assert.Contains("side panel part 1", Problem("""{ "side": { "blocks": [ { "type": "wheel" } ] } }"""));
+        Assert.Contains("side panel is not an object", Problem("""{ "side": "right" }"""));
     }
 }

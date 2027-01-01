@@ -214,11 +214,11 @@ public class PresentationTests
             Assert.Equal(new[] { "Stream Deck", "MIDI", "Voice control" }, Pages("Controls"));
             Assert.Equal(new[] { "Leaderboard", "Viewer Groups", "Watch time", "First Words" }, Pages("Viewers"));
             Assert.Equal(new[] { "Goals", "Polls", "Predictions", "Request lists", "Ads" }, Pages("Activities"));
-            Assert.Equal(new[] { "Rewards", "Scenes", "Tags", "Power Up Rewards", "Redemptions", "Redeem in chat", "Currencies" }, Pages("Rewards"));
+            Assert.Equal(new[] { "Rewards", "Scenes", "Power Up Rewards", "Redemptions", "Redeem in chat", "Currencies" }, Pages("Rewards"));
             Assert.IsType<RewardsModesPage>(shell.Find("Scenes").Page);
             Assert.IsType<StreamModesPage>(shell.Find("Modes").Page);
-            Assert.Empty(Pages("Modes"));
-            Assert.IsType<RewardsTagsPage>(shell.Find("Tags").Page);
+            Assert.Equal(new[] { "Modes", "Tags" }, Pages("Modes"));
+            Assert.IsType<TagsPage>(shell.Find("Tags").Page);
             Assert.Equal(new[] { "Spam filter", "Word filter" }, Pages("Moderation"));
             Assert.Equal(new[] { "Canvas", "Widgets" }, Pages("Overlays"));
             Assert.Equal(new[] { "Twitch", "YouTube", "Kick", "OBS Studio", "Streamlabs Desktop", "Meld Studio", "StreamElements", "Streamlabs tips", "Discord", "Lumia and IFTTT", "VTube Studio", "Voice services", "AI services", "AI apps" }, Pages("Connections"));

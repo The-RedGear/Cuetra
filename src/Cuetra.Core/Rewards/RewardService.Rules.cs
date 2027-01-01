@@ -4,10 +4,10 @@ namespace Cuetra.Core.Rewards;
 
 public sealed partial class RewardService
 {
-    /// <summary>The live game, scene and tag switches.</summary>
+    /// <summary>The live game and scene, and the tags you keep.</summary>
     public RewardRulesFile Rules { get { lock (_gate) return CopyRules(_rules); } }
 
-    /// <summary>Why this reward is held by the stream mode, its tags, game, scene or an overlapping reward. Null when it can be redeemed.</summary>
+    /// <summary>Why this reward is held by the stream mode, its game, scene or an overlapping reward. Null when it can be redeemed.</summary>
     public string? HoldReason(Reward reward)
     {
         var mode = ModeHold;
@@ -17,64 +17,63 @@ public sealed partial class RewardService
     /// <summary>Why the current stream mode turns a reward off, or null. Set by the host from Modes.</summary>
     public Func<Reward, string?>? ModeHold { get; set; }
 
-    /// <summary>Every tag the streamer can switch: the ones they keep, plus any a reward still uses.</summary>
+    /// <summary>The tags on commands, with each command's name. Set by the host from the recipes, so tags are one list for rewards and commands.</summary>
+    public Func<IReadOnlyList<(string Command, IReadOnlyList<string> Tags)>>? CommandTags { get; set; }
+
+    /// <summary>Every tag: the ones you keep, plus any a reward or command still uses.</summary>
     public IReadOnlyList<string> TagsInUse()
     {
+        var commands = CommandTagList();
         lock (_gate)
-        {
-            return (_rules.KnownTags ?? RewardRules.BuiltInTags.ToList())
-                .Concat(_file.Rewards.SelectMany(r => r.Tags.Concat(r.TagsOff)))
-                .Concat(_rules.Tags.Keys)
-                .Where(t => t.Trim().Length > 0)
-                .Select(t => t.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-        }
+            return TagsInUseUnlocked(commands).OrderBy(t => t, StringComparer.OrdinalIgnoreCase).ToList();
     }
+
+    /// <summary>The rewards and the commands that have this tag, by name.</summary>
+    public (IReadOnlyList<string> Rewards, IReadOnlyList<string> Commands) TagUse(string tag)
+    {
+        tag = tag.Trim();
+        var commands = CommandTagList().Where(c => c.Tags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase))).Select(c => c.Command).ToList();
+        lock (_gate)
+            return (_file.Rewards.Where(r => r.Tags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase))).Select(r => r.Name).ToList(), commands);
+    }
+
+    IReadOnlyList<(string Command, IReadOnlyList<string> Tags)> CommandTagList() =>
+        CommandTags?.Invoke() ?? Array.Empty<(string, IReadOnlyList<string>)>();
 
     /// <summary>Adds a tag the streamer named. The starting tags are only a first set.</summary>
     public void AddTag(string tag)
     {
         tag = CleanTag(tag);
+        var commands = CommandTagList();
         lock (_gate)
         {
             _rules.KnownTags ??= new();
-            if (TagsInUseUnlocked().Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase)))
+            if (TagsInUseUnlocked(commands).Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase)))
                 throw new RewardException($"There is already a tag called {tag}.");
             _rules.KnownTags.Add(tag);
             SaveRules();
         }
-        _activity.Info("rewards", $"Added the tag {tag}. Put it on a reward, then use its switch or a Change reward tag step.");
+        _activity.Info("rewards", $"Added the tag {tag}. Put it on rewards and commands in their editors, then pick it in a stream mode to turn them all off together.");
         Raise();
     }
 
-    /// <summary>Renames a tag on every reward and on its switch.</summary>
+    /// <summary>Renames a tag on every reward. Commands and stream modes follow through Renamed.</summary>
     public async Task RenameTagAsync(string from, string to, CancellationToken ct = default)
     {
         from = CleanTag(from);
         to = CleanTag(to);
         if (from.Equals(to, StringComparison.Ordinal)) return;
+        var commands = CommandTagList();
         lock (_gate)
         {
-            if (!from.Equals(to, StringComparison.OrdinalIgnoreCase) && TagsInUseUnlocked().Any(t => t.Equals(to, StringComparison.OrdinalIgnoreCase)))
+            if (!from.Equals(to, StringComparison.OrdinalIgnoreCase) && TagsInUseUnlocked(commands).Any(t => t.Equals(to, StringComparison.OrdinalIgnoreCase)))
                 throw new RewardException($"There is already a tag called {to}.");
             foreach (var reward in _file.Rewards)
-            {
                 ReplaceTag(reward.Tags, from, to);
-                ReplaceTag(reward.TagsOff, from, to);
-            }
             _rules.KnownTags ??= new();
             var at = _rules.KnownTags.FindIndex(t => t.Equals(from, StringComparison.OrdinalIgnoreCase));
             if (at >= 0) _rules.KnownTags[at] = to;
             else _rules.KnownTags.Add(to);
-            var key = _rules.Tags.Keys.FirstOrDefault(k => k.Equals(from, StringComparison.OrdinalIgnoreCase));
-            if (key is not null)
-            {
-                var state = _rules.Tags[key];
-                _rules.Tags.Remove(key);
-                _rules.Tags[to] = state;
-            }
             SaveRewards();
             SaveRules();
         }
@@ -84,29 +83,28 @@ public sealed partial class RewardService
         Raise();
     }
 
-    /// <summary>Takes a tag off the Rewards page. Rewards that still use it have to be changed first.</summary>
+    /// <summary>Takes a tag off the list. Rewards and commands that still use it have to be changed first.</summary>
     public void RemoveTag(string tag)
     {
         tag = CleanTag(tag);
+        var (_, commands) = TagUse(tag);
         lock (_gate)
         {
-            var used = _file.Rewards.Where(r => r.Tags.Concat(r.TagsOff).Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase))).Select(r => r.Name).ToList();
+            var used = _file.Rewards.Where(r => r.Tags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase))).Select(r => r.Name).Concat(commands).ToList();
             if (used.Count > 0)
-                throw new RewardException($"{tag} is still on {string.Join(", ", used)}. Take it off those rewards first.");
+                throw new RewardException($"{tag} is still on {string.Join(", ", used)}. Take it off those first.");
             _rules.KnownTags ??= new();
             _rules.KnownTags.RemoveAll(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase));
-            var key = _rules.Tags.Keys.FirstOrDefault(k => k.Equals(tag, StringComparison.OrdinalIgnoreCase));
-            if (key is not null) _rules.Tags.Remove(key);
             SaveRules();
         }
         _activity.Info("rewards", $"Removed the tag {tag}.");
         Raise();
     }
 
-    List<string> TagsInUseUnlocked() =>
+    List<string> TagsInUseUnlocked(IReadOnlyList<(string Command, IReadOnlyList<string> Tags)> commands) =>
         (_rules.KnownTags ?? new List<string>())
-            .Concat(_file.Rewards.SelectMany(r => r.Tags.Concat(r.TagsOff)))
-            .Concat(_rules.Tags.Keys)
+            .Concat(_file.Rewards.SelectMany(r => r.Tags))
+            .Concat(commands.SelectMany(c => c.Tags))
             .Where(t => t.Trim().Length > 0)
             .Select(t => t.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -253,32 +251,75 @@ public sealed partial class RewardService
         return name;
     }
 
-    public string TagState(string tag)
-    {
-        lock (_gate) return RewardRules.TagState(_rules, tag);
-    }
-
-    /// <summary>on, off, or auto. Auto follows each reward's own game and scene rules.</summary>
-    public async Task SetTagAsync(string tag, string state, CancellationToken ct = default)
+    /// <summary>
+    /// Pauses or resumes every reward with a tag, once: the same as pausing each one by hand. Returns how
+    /// many rewards it changed. Throws RewardException when no reward has the tag or one could not be saved.
+    /// What Twitch said (like not being signed in) goes to Activity: the rewards are still changed in Cuetra.
+    /// </summary>
+    public async Task<int> PauseTaggedAsync(string tag, bool pause, CancellationToken ct = default)
     {
         tag = tag.Trim();
-        if (tag.Length == 0) throw new RewardException("Name the tag to turn on or off.");
-        state = state.Trim().ToLowerInvariant();
-        if (state is not ("on" or "off" or "auto")) throw new RewardException("A tag is on, off, or auto.");
+        var list = Rewards.Where(r => r.Tags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (list.Count == 0) throw new RewardException($"No rewards have the tag {tag}. Put it on a reward in the reward editor.");
+        var failed = new List<string>();
+        foreach (var reward in list)
+        {
+            reward.Paused = pause;
+            try { if (await SaveAsync(reward, ct).ConfigureAwait(false) is { } twitch) _activity.Warn("rewards", twitch); }
+            catch (RewardException ex) { failed.Add($"{reward.Name}: {ex.Message}"); }
+        }
+        if (failed.Count > 0) throw new RewardException(string.Join(" ", failed));
+        return list.Count;
+    }
+
+    /// <summary>True when every reward with this tag is paused, and at least one has it.</summary>
+    public bool TaggedPaused(string tag)
+    {
+        tag = tag.Trim();
         lock (_gate)
         {
-            var key = _rules.Tags.Keys.FirstOrDefault(k => k.Equals(tag, StringComparison.OrdinalIgnoreCase));
-            if (key is not null) _rules.Tags.Remove(key);
-            if (state != "auto") _rules.Tags[tag] = state;
+            var list = _file.Rewards.Where(r => r.Tags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase))).ToList();
+            return list.Count > 0 && list.All(r => r.Paused);
+        }
+    }
+
+    /// <summary>
+    /// Tags used to be switches (Auto, Off, On) and a reward could be off while a tag was on. Tags are plain
+    /// labels now, so this runs once: a tag that was Off pauses its rewards, the same as before, and Activity
+    /// says what else went away. Stream modes on Modes turn rewards off by tag from now on.
+    /// </summary>
+    void MoveOldTagSwitches()
+    {
+        var switches = _rules.Tags.Where(kv => kv.Key.Trim().Length > 0).ToList();
+        var offWhile = _file.Rewards.Where(r => r.TagsOff.Count > 0).ToList();
+        if (switches.Count == 0 && offWhile.Count == 0) return;
+        var notes = new List<string>();
+        foreach (var (tag, state) in switches)
+        {
+            if (state.Equals("off", StringComparison.OrdinalIgnoreCase))
+            {
+                var paused = _file.Rewards.Where(r => r.Tags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase))).ToList();
+                foreach (var r in paused) r.Paused = true;
+                notes.Add(paused.Count == 0
+                    ? $"The {tag} tag was switched Off."
+                    : $"The {tag} tag was switched Off, so its {paused.Count} reward(s) are paused now ({string.Join(", ", paused.Select(r => r.Name))}). Resume them on Rewards, or pick {tag} in a stream mode instead.");
+            }
+            else if (state.Equals("on", StringComparison.OrdinalIgnoreCase))
+                notes.Add($"The {tag} tag was switched On, which let its rewards skip game and scene. Its rewards follow their own game and scene now.");
+        }
+        foreach (var r in offWhile)
+        {
+            notes.Add($"{r.Name} was off while the {string.Join(" or ", r.TagsOff)} tag was on. That list is gone: use a stream mode to turn {r.Name} off.");
+            r.TagsOff = new();
+        }
+        _rules.Tags.Clear();
+        try
+        {
+            SaveRewards();
             SaveRules();
         }
-        _activity.Info("rewards", state == "auto"
-            ? $"The {tag} tag follows each reward's own rules again."
-            : state == "on"
-                ? $"The {tag} tag is on. Rewards with that tag ignore game and scene until you set the tag back to auto. The stream mode still turns them off."
-                : $"The {tag} tag is off. Rewards with that tag stay off until you turn the tag back on.");
-        await ApplyHoldsAsync(ct).ConfigureAwait(false);
-        Raise();
+        catch (RewardException) { return; }   // the save already wrote its error to Activity
+        _activity.Warn("rewards", "Tags are plain labels now: no more Auto, Off and On switches. " + string.Join(" ", notes));
     }
 
     public async Task SetGameAsync(string game, CancellationToken ct = default)
@@ -347,7 +388,7 @@ public sealed partial class RewardService
         Mode = rules.Mode,
         Game = rules.Game,
         Scene = rules.Scene,
-        Tags = new Dictionary<string, string>(rules.Tags, StringComparer.OrdinalIgnoreCase),
+        Tags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
         KnownTags = rules.KnownTags?.ToList(),
         KnownModes = rules.KnownModes?.ToList(),
         KnownScenes = rules.KnownScenes?.ToList(),

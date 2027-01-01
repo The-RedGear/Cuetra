@@ -191,6 +191,12 @@ public sealed class ShowHost : IAsyncDisposable
             CommandOffReply = Modes.TakeReply,
         };
         Runtime.FilterBook.Problem = message => Activity.Warn("recipes", message);
+        // Tags are one list for rewards and commands: the reward side asks the recipes for the command side.
+        Rewards.CommandTags = () => Runtime.Recipes
+            .SelectMany(r => r.Triggers)
+            .Where(t => t.Kind == TriggerKind.Command && !t.SharesCommand && t.Options?.Tags is { Count: > 0 })
+            .Select(t => ((t.Command ?? t.Name ?? "a command").Trim(), (IReadOnlyList<string>)t.Options!.Tags.ToList()))
+            .ToList();
         if (Runtime.FilterBook.LoadError is { } filterError)
             Activity.Warn("recipes", $"Could not read which viewers already set off your first time only triggers (Services/trigger-filters.json), so they start over: {filterError}");
         FakeChat = new ChatSimulator(Chat, Look, WatchTime, Bus, Activity,
@@ -208,6 +214,9 @@ public sealed class ShowHost : IAsyncDisposable
             Activity.Warn("recipes", $"Could not read which state your switch and cycle recipes were in (Services/recipe-states.json), so they start over: {stateError}");
 
         Mods.RunSteps = (name, steps, simulated) => Runtime.RunStepsAsync(name, steps, null, simulated);
+        // Mods with the "library" need read the commands, rewards, recipes and the one tag list rewards and commands share.
+        Mods.Library = () => global::Cuetra.Core.Mods.ModLibrary.Build(Runtime.Recipes, Rewards.Rewards, Rewards.TagsInUse(),
+            id => Points.GetCurrency(id) is { } c ? (c.PluralName.Length > 0 ? c.PluralName : c.Name) : null);
         AudioLevels = new AudioLevels(Runtime, Bus, time);
         AudioLevels.Outputs(Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Watch = new ShowWatch(Runtime, Bus, () => WatchTime.IsLive, time, runLoop: time is null);

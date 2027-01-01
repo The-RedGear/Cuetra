@@ -228,9 +228,9 @@ public sealed partial class RecipeStore
     /// <summary>Steps saved under an old kind open as the step that took over, with their settings.</summary>
     public static bool Upgrade(Recipe recipe)
     {
-        var changed = Steps.SoundStep.UpgradeAll(recipe.Steps) | Steps.WaitStep.UpgradeAll(recipe.Steps);
+        var changed = Steps.SoundStep.UpgradeAll(recipe.Steps) | Steps.WaitStep.UpgradeAll(recipe.Steps) | Steps.RewardSteps.UpgradeAll(recipe.Steps);
         foreach (var state in recipe.States ?? new())
-            changed |= Steps.SoundStep.UpgradeAll(state.Steps) | Steps.WaitStep.UpgradeAll(state.Steps);
+            changed |= Steps.SoundStep.UpgradeAll(state.Steps) | Steps.WaitStep.UpgradeAll(state.Steps) | Steps.RewardSteps.UpgradeAll(state.Steps);
         return changed;
     }
 

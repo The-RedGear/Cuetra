@@ -174,6 +174,16 @@ public class StreamDeckTests
         var setMode = await plugin.Ask("DoMode", new JsonObject { ["mode"] = mode });
         Assert.Equal(mode, setMode["mode"]!.ToString());
 
+        // The Tag key pauses every reward with the tag, then resumes them.
+        await host.Rewards.SaveAsync(new Cuetra.Core.Rewards.Reward { Name = "Airhorn", TwitchCost = 100, Tags = { "Sound Effect" } });
+        var tagged = await plugin.Ask("DoTag", new JsonObject { ["tag"] = "sound effect" });
+        Assert.True(tagged["state"] is not null, tagged.ToJsonString());
+        Assert.Equal("paused", tagged["state"]!.ToString());
+        Assert.True(host.Rewards.Find("Airhorn")!.Paused);
+        tagged = await plugin.Ask("DoTag", new JsonObject { ["tag"] = "Sound Effect" });
+        Assert.Equal("on", tagged["state"]!.ToString());
+        Assert.False(host.Rewards.Find("Airhorn")!.Paused);
+
         var voice = await plugin.Ask("DoVoice", new JsonObject { ["action"] = "toggle" });
         Assert.Equal("ok", voice["status"]!.ToString());
         Assert.True(host.Speech.IsPaused);

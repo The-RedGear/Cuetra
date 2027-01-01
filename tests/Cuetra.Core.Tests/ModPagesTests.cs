@@ -39,9 +39,9 @@ public class ModPagesTests
             Assert.Equal("idle", row.Level);
             Assert.StartsWith("1.0.0 by RedGear \u00b7 Vouchers are free uses", row.Summary);
             Assert.DoesNotContain(". ", row.Summary);
-            Assert.Equal(new[] { "Send chat messages", "Read and change your variables", "See who is in chat", "Keep its own saved data" }, row.Needs.Select(n => n.Text));
+            Assert.Equal(new[] { "Send chat messages", "Read and change your variables", "See who is in chat", "See your chat commands, rewards, recipes and tags (it cannot change them)", "Keep its own saved data" }, row.Needs.Select(n => n.Text));
             Assert.All(row.Needs, n => Assert.False(n.IsNew));
-            Assert.Contains(row.AddLines, a => a.Text == "8 steps, under Add > Modded");
+            Assert.Contains(row.AddLines, a => a.Text == "9 steps, under Add > Modded");
             Assert.Contains(row.AddLines, a => a.Text == "2 pages: Vouchers, Discounts");
             Assert.Null(row.Problem);
             Assert.False(row.Expanded);

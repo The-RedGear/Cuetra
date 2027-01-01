@@ -107,6 +107,27 @@ public sealed class ModShow
         (Call("pngtuber.get", new JsonObject()) as JsonObject ?? new JsonObject())
             .Where(kv => kv.Value is not null).ToDictionary(kv => kv.Key, kv => (string?)kv.Value ?? "");
 
+    /// <summary>Your chat commands, like !spin, with the recipe each one runs and its tags (needs "library").</summary>
+    public IReadOnlyList<LibraryCommand> Commands() =>
+        List("library.commands").Select(o => new LibraryCommand((string?)o["command"] ?? "", (string?)o["recipe"] ?? "", Tags(o), Bool(o, "enabled"))).ToList();
+
+    /// <summary>Your rewards, with their tags and cost. Currency is a currency's name, or Channel Points (needs "library").</summary>
+    public IReadOnlyList<LibraryReward> Rewards() =>
+        List("library.rewards").Select(o => new LibraryReward((string?)o["name"] ?? "", Tags(o),
+            o["cost"] is JsonValue c && c.TryGetValue<long>(out var cost) ? cost : null, (string?)o["currency"], Bool(o, "enabled"))).ToList();
+
+    /// <summary>Your recipes that something starts, with what starts them, like "command !spin" (needs "library").</summary>
+    public IReadOnlyList<LibraryRecipe> Recipes() =>
+        List("library.recipes").Select(o => new LibraryRecipe((string?)o["name"] ?? "", (string?)o["trigger"] ?? "", Bool(o, "enabled"))).ToList();
+
+    /// <summary>Every tag your rewards and commands can have (needs "library").</summary>
+    public IReadOnlyList<string> Tags() =>
+        (Call("library.tags", new JsonObject()) as JsonArray ?? new JsonArray()).Select(n => (string?)n).OfType<string>().ToList();
+
+    IEnumerable<JsonObject> List(string fn) => (Call(fn, new JsonObject()) as JsonArray ?? new JsonArray()).OfType<JsonObject>();
+    static IReadOnlyList<string> Tags(JsonObject o) => (o["tags"] as JsonArray ?? new JsonArray()).Select(n => (string?)n).OfType<string>().ToList();
+    static bool Bool(JsonObject o, string key) => o[key] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
+
     static JsonObject Who(Viewer viewer, JsonObject args)
     {
         args["platform"] = viewer.Platform;

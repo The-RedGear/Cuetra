@@ -12,13 +12,48 @@ static class RewardSteps
     {
         new RedemptionStep(rewards, done: true), new RedemptionStep(rewards, done: false), new RewardChangeStep(rewards),
         new RewardInfoStep(rewards), new RewardGroupStep(rewards), new RewardTagStep(rewards),
-        new StreamModeStep(modes), new RewardSceneStep(rewards), new RewardTagSwitchStep(rewards), new RewardCountsStep(rewards),
+        new StreamModeStep(modes), new RewardSceneStep(rewards), new RewardCountsStep(rewards),
     };
 
     internal static readonly string[] Changes = { "turn on", "turn off", "pause", "resume", "Twitch price", "points price", "rename", "description", "color", "cooldown", "max per stream", "max per viewer" };
     internal static readonly string[] Switches = { "turn on", "turn off", "pause", "resume" };
-    internal static readonly string[] TagChanges = { "turn on", "turn off", "pause", "resume", "tag on", "tag off", "tag auto" };
-    internal static readonly string[] TagStates = { "auto", "off", "on" };
+    internal static readonly string[] TagChanges = { "turn on", "turn off", "pause", "resume" };
+
+    /// <summary>
+    /// Tags used to be switches. Steps saved then open as their nearest change today: a tag switched off
+    /// pauses its rewards, and on or auto resumes them. Switch reward tag becomes Change reward tag.
+    /// </summary>
+    public static bool UpgradeAll(IEnumerable<Step>? steps)
+    {
+        var changed = false;
+        foreach (var s in steps ?? Enumerable.Empty<Step>())
+        {
+            changed |= Upgrade(s);
+            changed |= UpgradeAll(s.Then);
+            changed |= UpgradeAll(s.Else);
+            changed |= UpgradeAll(s.Steps);
+        }
+        return changed;
+    }
+
+    public static bool Upgrade(Step step)
+    {
+        if (string.Equals(step.Kind, "rewards.tag-switch", StringComparison.OrdinalIgnoreCase))
+        {
+            var state = step.Arg("state")?.Trim().ToLowerInvariant() ?? "off";
+            step.Kind = "rewards.tag";
+            step.Args.Remove("state");
+            step.Args["change"] = state == "off" ? "pause" : "resume";
+            return true;
+        }
+        if (string.Equals(step.Kind, "rewards.tag", StringComparison.OrdinalIgnoreCase)
+            && step.Arg("change")?.Trim().ToLowerInvariant() is "tag on" or "tag off" or "tag auto" && step.Arg("change") is { } change)
+        {
+            step.Args["change"] = change.Trim().Equals("tag off", StringComparison.OrdinalIgnoreCase) ? "pause" : "resume";
+            return true;
+        }
+        return false;
+    }
 
     /// <summary>The saved name from a list the streamer created, or a clear error.</summary>
     internal static string Known(IReadOnlyList<string> names, string typed, string title, string what, string addOn)
@@ -213,7 +248,7 @@ sealed class RewardGroupStep(RewardService? rewards) : IStepHandler
     }
 }
 
-/// <summary>rewards.tag: turn on, off, pause or resume every reward with a tag, or set the tag switch itself.</summary>
+/// <summary>rewards.tag: turn on, off, pause or resume every reward with a tag, once.</summary>
 sealed class RewardTagStep(RewardService? rewards) : IStepHandler
 {
     public string Kind => "rewards.tag";
@@ -228,22 +263,8 @@ sealed class RewardTagStep(RewardService? rewards) : IStepHandler
         var change = ctx.RequireArg(step, "change").Trim().ToLowerInvariant();
         if (!RewardSteps.TagChanges.Contains(change))
             throw new StepException($"{title}: \"{change}\" is not something it can do. Pick one of: {string.Join(", ", RewardSteps.TagChanges)}.");
-        if (change is "tag on" or "tag off" or "tag auto")
-        {
-            var state = change["tag ".Length..];
-            if (ctx.Simulated)
-            {
-                ToolSteps.Say(ctx, $"Would set the {tag} tag to {state} (simulated: nothing changed).");
-                return StepOutcome.Continue;
-            }
-            try { await service.SetTagAsync(tag, state, ctx.CancellationToken).ConfigureAwait(false); }
-            catch (RewardException ex) { throw new StepException($"{title}: {ex.Message}"); }
-            ctx.Vars["rewardCount"] = service.Rewards.Count(r => r.Tags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase)));
-            ToolSteps.Say(ctx, $"{title}: the {tag} tag is {state}.");
-            return StepOutcome.Continue;
-        }
         var list = service.Rewards.Where(r => r.Tags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase))).ToList();
-        if (list.Count == 0) throw new StepException($"{title}: no rewards have the tag \"{tag}\". Put that tag on a reward on the Rewards page.");
+        if (list.Count == 0) throw new StepException($"{title}: no rewards have the tag \"{tag}\". Put that tag on a reward in the reward editor.");
         ctx.Vars["rewardCount"] = list.Count;
         if (ctx.Simulated)
         {
@@ -319,36 +340,6 @@ sealed class RewardSceneStep(RewardService? rewards) : IStepHandler
         try { await service.SetSceneAsync(scene, ctx.CancellationToken).ConfigureAwait(false); }
         catch (RewardException ex) { throw new StepException($"{title}: {ex.Message}"); }
         ToolSteps.Say(ctx, scene.Length == 0 ? $"{title}: no scene is set." : $"{title}: the scene is {scene}.");
-        return StepOutcome.Continue;
-    }
-}
-
-/// <summary>rewards.tag-switch: set a tag the streamer created to auto, off or on.</summary>
-sealed class RewardTagSwitchStep(RewardService? rewards) : IStepHandler
-{
-    public string Kind => "rewards.tag-switch";
-    public string Summary => "Switch reward tag";
-    public IEnumerable<string> Validate(Step step) => BuiltInSteps.Need(step, "tag", "state");
-
-    public async Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
-    {
-        const string title = "Switch reward tag";
-        var service = RewardSteps.Need(rewards, title);
-        var typed = ctx.RequireArg(step, "tag").Trim();
-        var tag = RewardSteps.Known(service.TagsInUse(), typed, title, "tag", "Add it on Rewards > Tags.");
-        var state = ctx.RequireArg(step, "state").Trim().ToLowerInvariant();
-        if (!RewardSteps.TagStates.Contains(state))
-            throw new StepException($"{title}: \"{state}\" is not a tag switch. Pick one of: {string.Join(", ", RewardSteps.TagStates)}.");
-        ctx.Vars["rewardTag"] = tag;
-        ctx.Vars["rewardTagState"] = state;
-        if (ctx.Simulated)
-        {
-            ToolSteps.Say(ctx, $"Would set the {tag} tag to {state} (simulated: nothing changed).");
-            return StepOutcome.Continue;
-        }
-        try { await service.SetTagAsync(tag, state, ctx.CancellationToken).ConfigureAwait(false); }
-        catch (RewardException ex) { throw new StepException($"{title}: {ex.Message}"); }
-        ToolSteps.Say(ctx, $"{title}: the {tag} tag is {state}.");
         return StepOutcome.Continue;
     }
 }

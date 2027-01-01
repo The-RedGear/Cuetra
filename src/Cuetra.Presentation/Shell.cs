@@ -507,7 +507,6 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         var rewardsNode = new NavNode("Rewards", Glyphs.Star, Rewards);
         var scenesNode = new NavNode("Scenes", Glyphs.Camera, new RewardsModesPage(Rewards));
         StreamModes = new StreamModesPage(session.Host, ui);
-        var tagsNode = new NavNode("Tags", Glyphs.Category, new RewardsTagsPage(Rewards));
         var redemptionsNode = new NavNode("Redemptions", Glyphs.Checklist, new RedemptionsPage(Rewards));
         var rewardChatNode = new NavNode("Redeem in chat", Glyphs.Conversation, new RewardChatPage(Rewards));
         var powerUpsNode = new NavNode("Power Up Rewards", Glyphs.Gamepad, new PowerUpRewardsPage(session.Host, ui));
@@ -613,7 +612,10 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         var home = new NavNode("Home", Glyphs.Home, Home) { Pinned = true, Group = ShowGroup };
         var live = new NavNode("Live", Glyphs.Live, Live) { Pinned = true, Group = ShowGroup };
         // Stream modes: what is on while live, so beside Live. The top bar's mode button opens the same choices.
-        var modes = _modesNode = new NavNode("Modes", Glyphs.Filter, StreamModes) { Group = ShowGroup };
+        // Tags sit with modes: they are labels on rewards and commands that a mode can turn off together.
+        var modesNode = _modesNode = new NavNode("Modes", Glyphs.Filter, StreamModes);
+        var tagsNode = new NavNode("Tags", Glyphs.Category, new TagsPage(session.Host, ui));
+        var modes = new NavNode("Modes", Glyphs.Filter, StreamModes, modesNode, tagsNode) { Group = ShowGroup };
         // Recipes is what happens, with the queues their runs line up in. Commands and timers are the two
         // things streamers make most, so each has its own entry (subathons and hype trains are timer types).
         var recipesPlace = new NavNode("Recipes", Glyphs.Book, Recipes, recipesNode, historyNode, queuesNode, watchersNode) { Group = AutomateGroup };
@@ -627,7 +629,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         RequestLists = new RequestListsPage(session.Host, ui);
         var requestListsNode = new NavNode(RequestLists.Title, Glyphs.List, RequestLists);
         var activitiesPlace = new NavNode("Activities", "", Goals, goalsNode, pollsNode, predictionsNode, requestListsNode, adsNode) { Drawing = Drawings.Hand, Group = CommunityGroup };
-        var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, scenesNode, tagsNode, powerUpsNode, redemptionsNode, rewardChatNode, currenciesNode) { Group = CommunityGroup };
+        var rewardsPlace = new NavNode("Rewards", Glyphs.Star, Rewards, rewardsNode, scenesNode, powerUpsNode, redemptionsNode, rewardChatNode, currenciesNode) { Group = CommunityGroup };
         var moderationPlace = new NavNode("Moderation", Glyphs.Shield, spamPage, spamNode, wordFilterNode) { Group = CommunityGroup };
         // What viewers see on stream: browser sources and the credits roll.
         var overlaysPlace = new NavNode("Overlays", Glyphs.Overlay, canvasesNode.Page, canvasesNode, widgetsNode) { Group = LookGroup };

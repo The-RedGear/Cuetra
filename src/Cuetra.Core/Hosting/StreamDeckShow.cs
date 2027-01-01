@@ -31,7 +31,7 @@ public static class StreamDeckShow
 
         var tags = new JsonArray();
         foreach (var tag in host.Rewards.TagsInUse())
-            tags.Add(new JsonObject { ["name"] = tag, ["state"] = host.Rewards.TagState(tag) });
+            tags.Add(new JsonObject { ["name"] = tag, ["state"] = host.Rewards.TaggedPaused(tag) ? "paused" : "on" });
 
         var modes = new JsonArray();
         foreach (var mode in host.Modes.Names) modes.Add(mode);

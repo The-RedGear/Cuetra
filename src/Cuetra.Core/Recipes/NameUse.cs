@@ -5,7 +5,7 @@ public enum NamedThing { Sound, Voice, ViewerGroup, Queue, RecipeCategory, Comma
 
 /// <summary>
 /// Finds and renames every place a recipe names something: step settings of that kind (in plain steps,
-/// inside If, groups and loops, and in each state of a switch or cycle), a recipe's queue, a command's
+/// inside If, groups and loops, and in each state of a switch or cycle), a recipe's queue, a command's tags,
 /// allowed viewer groups and a Voice trigger's voice. A setting that is a comma list renames just the
 /// matching entry. %variables% are left alone, since they are not the name.
 /// </summary>
@@ -19,7 +19,7 @@ public static class NameUse
         NamedThing.Queue => "queue",
         NamedThing.RecipeCategory => "category",
         NamedThing.CommandGroup => "command group",
-        NamedThing.RewardTag => "reward tag",
+        NamedThing.RewardTag => "tag",
         NamedThing.RewardMode => "stream mode",
         _ => "reward scene",
     };
@@ -70,6 +70,9 @@ public static class NameUse
             if (thing == NamedThing.ViewerGroup && t.Options?.Groups is { } groups)
                 for (var i = 0; i < groups.Count; i++)
                     if (Same(groups[i], from)) { hits++; if (to is not null) groups[i] = to; }
+            if (thing == NamedThing.RewardTag && t.Options?.Tags is { } tags)
+                for (var i = 0; i < tags.Count; i++)
+                    if (Same(tags[i], from)) { hits++; if (to is not null) tags[i] = to; }
         }
         foreach (var s in All(RecipeStates.TopSteps(r)))
         {

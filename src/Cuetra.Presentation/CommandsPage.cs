@@ -204,7 +204,8 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
                     used, ListLook.Of(t.Group, t.Icon, t.Color), ListLooks.Image(t.Icon, CommandGlyph, _s)) { EditCommand = Edit };
                 if (f.Length == 0 || row.Command.Contains(f, StringComparison.OrdinalIgnoreCase) || row.Title.Contains(f, StringComparison.OrdinalIgnoreCase)
                     || row.Recipe.Contains(f, StringComparison.OrdinalIgnoreCase) || row.Group.Contains(f, StringComparison.OrdinalIgnoreCase)
-                    || row.Aliases.Contains(f, StringComparison.OrdinalIgnoreCase))
+                    || row.Aliases.Contains(f, StringComparison.OrdinalIgnoreCase)
+                    || (t.Options?.Tags ?? new()).Any(tag => tag.Contains(f, StringComparison.OrdinalIgnoreCase)))
                     rows.Add(row);
             }
         foreach (var row in ListLooks.Sorted(rows.OrderBy(r => r.Command, StringComparer.OrdinalIgnoreCase), r => r.Look.Group)) Items.Add(row);
@@ -229,7 +230,8 @@ public sealed class CommandsViewModel : PageViewModel, IRowMenus, IListMenus, IP
     CommandEditorDialog Editor(Trigger t, string? recipeId, CommandRow? row, bool isNew)
     {
         var dialog = new CommandEditorDialog(t, recipeId, _s.Host.Runtime.Recipes.Select(r => (r.Id, r.Name)).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList(),
-            List.Groups, _s.Host.Groups.All.Select(g => g.Name), OthersThan(row), isNew, row?.Used ?? 0, _s.Platforms, MakeViewerGroup);
+            List.Groups, _s.Host.Groups.All.Select(g => g.Name), OthersThan(row), isNew, row?.Used ?? 0, _s.Platforms, MakeViewerGroup,
+            _s.Host.Rewards.TagsInUse(), isNew ? null : _s.Host.Modes.ModesTurningOff(t));
         dialog.AskGroupName = () =>
         {
             var prompt = new PromptDialog("New viewer group", "Group name", "", "Create");

@@ -191,7 +191,7 @@ public sealed class Discounts
             .Text("viewer", "Viewer", help: "Their name in chat.")
             .Text("item", "Item")
             .Number("percent", "Percent off", 25)
-            .Number("minutes", "Lasts (minutes)", 12);
+            .Duration("minutes", "Lasts", TimeSpan.FromMinutes(12), "From the first time it is used.", "minutes", "hours");
         page.Form("Channel sale", "sale", "Save")
             .Number("percent", "Percent off for everyone", salePercent, "0 ends the sale. A coupon only counts when it takes more off.")
             .Text("variable", "Kept in the global variable", sale.Variable);
@@ -208,7 +208,9 @@ public sealed class Discounts
                 var item = call.Value("item");
                 if (name.Length == 0 || item.Length == 0) throw new ModFailed("fill in Viewer and Item.");
                 var viewer = _show.FindViewer(name) ?? throw new ModFailed($"Cuetra has not seen {name} in chat yet.");
-                var c = GiveTo(viewer, item, (int)call.Number("percent", 25), (int)call.Number("minutes", 12));
+                if (call.Duration("minutes") is not { } lasts || lasts.TotalMinutes < 1 || lasts.TotalMinutes % 1 != 0)
+                    throw new ModFailed("Lasts is a whole number of minutes or hours.");
+                var c = GiveTo(viewer, item, (int)call.Number("percent", 25), (int)lasts.TotalMinutes);
                 return $"Gave {viewer.Login} {c.Percent}% off {c.Item}.";
             }
             case "remove":

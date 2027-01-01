@@ -225,7 +225,8 @@ public sealed class StreamModeEditor : ObservableObject
         _reply = mode.Reply ?? "";
         bool Has(List<string> list, string key) => list.Any(k => k.Equals(key, StringComparison.OrdinalIgnoreCase));
 
-        Tags = host.Rewards.TagsInUse().Select(t => new StreamModeCheck(this, t, t, "", Has(mode.Tags, t))).ToList();
+        // Tags are one list for rewards and commands, so a ticked tag turns off both.
+        Tags = host.Rewards.TagsInUse().Select(t => new StreamModeCheck(this, t, t, TagDetail(host, t), Has(mode.Tags, t))).ToList();
         Rewards = host.Rewards.Rewards.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
             .Select(r => new StreamModeCheck(this, r.Id, r.Name, RewardDetail(r), Has(mode.Rewards, r.Id))).ToList();
         var commands = new List<StreamModeCheck>();
@@ -241,6 +242,15 @@ public sealed class StreamModeEditor : ObservableObject
         Commands = commands.OrderBy(c => c.Label, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    static string TagDetail(ShowHost host, string tag)
+    {
+        var (rewards, commands) = host.Rewards.TagUse(tag);
+        var parts = new List<string>();
+        if (rewards.Count > 0) parts.Add(rewards.Count == 1 ? "1 reward" : $"{rewards.Count} rewards");
+        if (commands.Count > 0) parts.Add(commands.Count == 1 ? "1 command" : $"{commands.Count} commands");
+        return parts.Count == 0 ? "Not on anything yet" : string.Join(", ", parts);
+    }
+
     static string RewardDetail(Cuetra.Core.Rewards.Reward r) =>
         r.OnTwitch && r.WithPoints ? "Twitch and Cuetra points" : r.OnTwitch ? "Twitch Channel Points" : r.WithPoints ? "Cuetra points" : "";
 
@@ -253,19 +263,21 @@ public sealed class StreamModeEditor : ObservableObject
     public bool HasCommands => Commands.Count > 0;
     public bool ShowRewardList => !_allRewards;
     public bool ShowCommandList => !_allCommands;
+    public bool ShowTagList => !(_allRewards && _allCommands);
+    public string TagsTitle => $"Tags it turns off ({Tags.Count(t => t.On)} of {Tags.Count})";
     public string RewardsTitle => $"Rewards it turns off ({Rewards.Count(r => r.On)} of {Rewards.Count})";
     public string CommandsTitle => $"Commands it turns off ({Commands.Count(c => c.On)} of {Commands.Count})";
 
     public bool AllRewards
     {
         get => _allRewards;
-        set { if (Set(ref _allRewards, value)) { Raise(nameof(ShowRewardList)); Save(); } }
+        set { if (Set(ref _allRewards, value)) { Raise(nameof(ShowRewardList)); Raise(nameof(ShowTagList)); Save(); } }
     }
 
     public bool AllCommands
     {
         get => _allCommands;
-        set { if (Set(ref _allCommands, value)) { Raise(nameof(ShowCommandList)); Save(); } }
+        set { if (Set(ref _allCommands, value)) { Raise(nameof(ShowCommandList)); Raise(nameof(ShowTagList)); Save(); } }
     }
 
     /// <summary>Said in chat when a viewer uses a command this mode turns off. Saved when you leave the box.</summary>
@@ -286,6 +298,7 @@ public sealed class StreamModeEditor : ObservableObject
         m.Reply = _reply.Trim().Length == 0 ? null : _reply.Trim();
         Raise(nameof(RewardsTitle));
         Raise(nameof(CommandsTitle));
+        Raise(nameof(TagsTitle));
         _page.Save(m);
     }
 }

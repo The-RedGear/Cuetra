@@ -11,10 +11,12 @@ public class VouchersMod : CuetraMod
     const string UndoFile = "undo";
 
     Discounts _discounts;
+    PrizePool _pool;
 
     public override void Start()
     {
         _discounts = new Discounts(Show);
+        _pool = new PrizePool(Show, this, _discounts);
         var holders = Load();
         Show.Log($"Ready: {holders.Values.Sum(h => h.Total)} vouchers held by {holders.Count(h => h.Value.Total > 0)} viewers.");
     }
@@ -28,6 +30,7 @@ public class VouchersMod : CuetraMod
             case "list": List(step); break;
             case "give-everyone": GiveEveryone(step); break;
             case "undo-everyone": UndoEveryone(step); break;
+            case "give-prize": _pool.GivePrize(step, Target(step)); break;
             default: _discounts.RunStep(step); break;
         }
     }
@@ -120,6 +123,19 @@ public class VouchersMod : CuetraMod
         if (!holder.Items.TryGetValue(item, out var list)) holder.Items[item] = list = new List<DateTimeOffset>();
         for (var i = 0; i < count; i++) list.Add(Show.Now.AddHours(hours));
         return true;
+    }
+
+    /// <summary>Gives one voucher for the usual hours and says so to recipes. False when the viewer is full (it is voided).</summary>
+    internal bool GiveOne(Viewer viewer, string item, out int total, out int max)
+    {
+        var holders = Load();
+        var given = GiveTo(holders, viewer, item, 1, Settings().Hours, out var holder);
+        Save(holders);
+        total = holder.Total;
+        max = Settings().MaxPerViewer;
+        if (given) Show.Trigger("voucher-given", new { voucherItem = item, voucherCount = holder.Count(item), voucherTotal = holder.Total }, viewer);
+        else Show.Trigger("voucher-voided", new { voucherItem = item, voucherTotal = holder.Total }, viewer);
+        return given;
     }
 
     void Give(StepCall step)
@@ -252,7 +268,8 @@ public class VouchersMod : CuetraMod
             page.Buttons(new Button("undo", $"Undo giving {undo.Item} to everyone ({undo.Before.Count} viewers)", Confirm: "Take back the vouchers given to everyone?"));
         page.Form("Limits", "limits", "Save")
             .Number("max", "Most vouchers per viewer", settings.MaxPerViewer)
-            .Number("hours", "Gone after (hours)", settings.Hours);
+            .Duration("hours", "Gone after", TimeSpan.FromHours(settings.Hours), "1 hour to 30 days.", "hours", "days");
+        _pool.Draw(page);
         return page;
     }
 
@@ -266,6 +283,7 @@ public class VouchersMod : CuetraMod
     public override string OnButton(PageCall call)
     {
         if (call.Page == "discounts") return _discounts.OnButton(call);
+        if (_pool.OnButton(call) is { } pooled) return pooled;
         switch (call.Action)
         {
             case "give":
@@ -301,9 +319,11 @@ public class VouchersMod : CuetraMod
             case "limits":
             {
                 var max = call.Number("max", 3);
-                var hours = call.Number("hours", 24);
+                var gone = call.Duration("hours");
                 if (max < 1 || max > 100) throw new ModFailed("most vouchers per viewer is a number from 1 to 100.");
-                if (hours < 1 || hours > 24 * 30) throw new ModFailed($"gone after is a number of hours from 1 to {24 * 30}.");
+                if (gone is not { } span || span.TotalHours < 1 || span.TotalDays > 30 || span.TotalHours % 1 != 0)
+                    throw new ModFailed("gone after is whole hours, from 1 hour to 30 days.");
+                var hours = (long)span.TotalHours;
                 Show.Data.Save(SettingsFile, new VoucherSettings { MaxPerViewer = (int)max, Hours = (int)hours });
                 return "Limits saved.";
             }

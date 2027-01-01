@@ -139,7 +139,7 @@ public sealed class StreamModeService
             if (m.AllRewards) return $"{reward.Name} is off in {m.Name} mode, which turns off every reward.";
             if (m.Rewards.Any(id => id.Equals(reward.Id, StringComparison.OrdinalIgnoreCase))) return $"{reward.Name} is off in {m.Name} mode.";
             if (reward.Tags.FirstOrDefault(t => m.Tags.Any(x => x.Equals(t, StringComparison.OrdinalIgnoreCase))) is { } tag)
-                return $"{reward.Name} is off in {m.Name} mode, which turns off rewards tagged {tag}.";
+                return $"{reward.Name} is off in {m.Name} mode, which turns off anything tagged {tag}.";
             return null;
         }
     }
@@ -155,6 +155,8 @@ public sealed class StreamModeService
             if (Find(_file.Current) is not { } m) return null;
             if (m.AllCommands) return $"{word} is off in {m.Name} mode, which turns off every command.";
             if (key.Length > 0 && m.Commands.Any(k => k.Equals(key, StringComparison.OrdinalIgnoreCase))) return $"{word} is off in {m.Name} mode.";
+            if ((command.Options?.Tags ?? new()).FirstOrDefault(t => m.Tags.Any(x => x.Equals(t, StringComparison.OrdinalIgnoreCase))) is { } tag)
+                return $"{word} is off in {m.Name} mode, which turns off anything tagged {tag}.";
             return null;
         }
     }
@@ -181,6 +183,16 @@ public sealed class StreamModeService
         lock (_gate)
             return _file.Modes.Where(m => m.AllRewards || m.Rewards.Any(id => id.Equals(reward.Id, StringComparison.OrdinalIgnoreCase))
                 || reward.Tags.Any(t => m.Tags.Any(x => x.Equals(t, StringComparison.OrdinalIgnoreCase)))).Select(m => m.Name).ToList();
+    }
+
+    /// <summary>The modes that turn this command off, by name. Tag and All commands count too.</summary>
+    public IReadOnlyList<string> ModesTurningOff(Trigger command)
+    {
+        var key = CommandKey(command);
+        var tags = command.Options?.Tags ?? new();
+        lock (_gate)
+            return _file.Modes.Where(m => m.AllCommands || key.Length > 0 && m.Commands.Any(k => k.Equals(key, StringComparison.OrdinalIgnoreCase))
+                || tags.Any(t => m.Tags.Any(x => x.Equals(t, StringComparison.OrdinalIgnoreCase)))).Select(m => m.Name).ToList();
     }
 
     /// <summary>The modes that list this reward by hand. Tag and All rewards do not count.</summary>
@@ -227,13 +239,10 @@ public sealed class StreamModeService
             if (Find(name) is not { } m) return "It turns nothing off.";
             var parts = new List<string>();
             if (m.AllRewards) parts.Add("every reward");
-            else
-            {
-                if (m.Rewards.Count > 0) parts.Add(m.Rewards.Count == 1 ? "1 reward" : $"{m.Rewards.Count} rewards");
-                if (m.Tags.Count > 0) parts.Add($"rewards tagged {string.Join(" or ", m.Tags)}");
-            }
+            else if (m.Rewards.Count > 0) parts.Add(m.Rewards.Count == 1 ? "1 reward" : $"{m.Rewards.Count} rewards");
             if (m.AllCommands) parts.Add("every command");
             else if (m.Commands.Count > 0) parts.Add(m.Commands.Count == 1 ? "1 command" : $"{m.Commands.Count} commands");
+            if (m.Tags.Count > 0 && !(m.AllRewards && m.AllCommands)) parts.Add($"anything tagged {string.Join(" or ", m.Tags)}");
             return parts.Count == 0 ? "It turns nothing off yet. Pick what it turns off on Modes." : $"It turns off {JoinAnd(parts)}.";
         }
     }
@@ -338,7 +347,7 @@ public sealed class StreamModeService
         Changed?.Invoke();
     }
 
-    /// <summary>A reward tag got a new name on Rewards > Tags. Modes that name it follow.</summary>
+    /// <summary>A tag got a new name on Modes > Tags. Modes that name it follow.</summary>
     public void RenameTag(string from, string to)
     {
         var hit = false;

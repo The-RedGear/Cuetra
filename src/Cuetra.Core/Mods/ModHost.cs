@@ -153,6 +153,9 @@ public sealed class ModHost : IAsyncDisposable
     /// <summary>A PNG Tuber variable's value now, like pngAvatar, for a mod with the PNG Tuber permission. Set by the host.</summary>
     public Func<string, object?>? PngTuberValue { get; set; }
 
+    /// <summary>The show's commands, rewards, recipes and tags, for mods with the "library" need. Set by the host.</summary>
+    public Func<ModLibrary>? Library { get; set; }
+
     /// <summary>Something about a mod changed: turned on or off, started, stopped, broke.</summary>
     public event Action? Changed;
 
@@ -723,6 +726,27 @@ public sealed class ModHost : IAsyncDisposable
                     o[n] = value(n) is { } v ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : null;
                 return o;
             }
+            case "library.commands":
+                Need(ModNeeds.Library);
+                return new JsonArray(ReadLibrary().Commands.Select(c => (JsonNode)new JsonObject
+                {
+                    ["command"] = c.Command, ["recipe"] = c.Recipe, ["tags"] = Names(c.Tags), ["enabled"] = c.Enabled,
+                }).ToArray());
+            case "library.rewards":
+                Need(ModNeeds.Library);
+                return new JsonArray(ReadLibrary().Rewards.Select(r => (JsonNode)new JsonObject
+                {
+                    ["name"] = r.Name, ["tags"] = Names(r.Tags), ["cost"] = r.Cost, ["currency"] = r.Currency, ["enabled"] = r.Enabled,
+                }).ToArray());
+            case "library.recipes":
+                Need(ModNeeds.Library);
+                return new JsonArray(ReadLibrary().Recipes.Select(r => (JsonNode)new JsonObject
+                {
+                    ["name"] = r.Name, ["trigger"] = r.Trigger, ["enabled"] = r.Enabled,
+                }).ToArray());
+            case "library.tags":
+                Need(ModNeeds.Library);
+                return Names(ReadLibrary().Tags);
             case "secret.load":
                 return Secrets().Load(SecretName(mod, Text("name")));
             case "secret.save":
@@ -773,6 +797,10 @@ public sealed class ModHost : IAsyncDisposable
             return _points.GetCurrency(c)?.Id ?? throw new ModProblem($"there is no currency \"{c}\". Add it on Rewards > Currencies, or fix the name.");
         }
     }
+
+    ModLibrary ReadLibrary() => (Library ?? throw new ModProblem("your commands, rewards and recipes are not available here."))();
+
+    static JsonArray Names(IEnumerable<string> names) => new(names.Select(n => (JsonNode)JsonValue.Create(n)!).ToArray());
 
     SecretStore Secrets() => _secrets ?? throw new ModProblem("secrets are not available here.");
 

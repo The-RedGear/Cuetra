@@ -12,6 +12,8 @@ public sealed class CommandOptions
     public List<string> Groups { get; set; } = new();
     public bool PersistCounter { get; set; }
     public bool PersistUserCounter { get; set; }
+    /// <summary>Labels like Spammy, the same tags rewards use. A stream mode can turn off every command with a tag.</summary>
+    public List<string> Tags { get; set; } = new();
 
     public bool Allows(Actor? actor, ViewerGroups? groups)
     {

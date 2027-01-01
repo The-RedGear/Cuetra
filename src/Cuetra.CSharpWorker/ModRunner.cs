@@ -210,7 +210,7 @@ static class ModRunner
     /// What this runner's mod API has, as #if symbols, so one mod can use a feature where Cuetra has it and
     /// do without on an older Cuetra: #if CUETRA_MOD_TICK ... #endif. Only ever add to this list.
     /// </summary>
-    public static readonly string[] Features = { "CUETRA_MOD_TICK", "CUETRA_MOD_SECRETS", "CUETRA_MOD_MEDIA" };
+    public static readonly string[] Features = { "CUETRA_MOD_TICK", "CUETRA_MOD_SECRETS", "CUETRA_MOD_MEDIA", "CUETRA_MOD_LIBRARY" };
 
     /// <summary>The public types of the mod API, as the compiler names them in its messages.</summary>
     static readonly HashSet<string> ApiTypes = typeof(CuetraMod).Assembly.GetExportedTypes()

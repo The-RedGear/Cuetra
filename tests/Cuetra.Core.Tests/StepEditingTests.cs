@@ -132,7 +132,8 @@ public class StepEditingTests
             Assert.NotNull(add.Find("Twitch", "Moderation", "Timeout viewer"));
             Assert.NotNull(add.Find("Points and timers", "Rewards", "Set stream mode"));
             Assert.NotNull(add.Find("Points and timers", "Rewards", "Set reward scene"));
-            Assert.NotNull(add.Find("Points and timers", "Rewards", "Switch reward tag"));
+            Assert.NotNull(add.Find("Points and timers", "Rewards", "Change reward tag"));
+            Assert.Null(add.Find("Points and timers", "Rewards", "Switch reward tag"));   // tags are labels: no switch
             Assert.NotNull(add.Find("Twitch", "Guest Star", "Start Guest Star session"));
             Assert.NotNull(add.Find("Twitch", "Power-ups", "Get Custom Power-up info"));
             Assert.NotNull(add.Find("OBS Studio", "Switch scene"));

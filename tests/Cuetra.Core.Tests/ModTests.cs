@@ -1,7 +1,9 @@
 using Cuetra.Core.Activity;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Mods;
+using Cuetra.Core.Points;
 using Cuetra.Core.Recipes;
+using Cuetra.Core.Rewards;
 using Cuetra.Core.Storage;
 
 namespace Cuetra.Core.Tests;
@@ -714,5 +716,80 @@ public class ModTests
         Assert.Contains("may not use your png tuber", message);
         message = await Fails(host, "mod.faces.face", new() { ["face"] = "Grumpy" });
         Assert.Contains("no expression called \"Grumpy\"", message);
+    }
+
+    const string Shelf = """
+        public class ShelfMod : CuetraMod
+        {
+            public override void RunStep(StepCall step)
+            {
+                step.Set("commands", string.Join(";", Show.Commands().Select(c => c.Command + "=" + c.Recipe + "[" + string.Join(",", c.Tags) + "]")));
+                step.Set("rewards", string.Join(";", Show.Rewards().Select(r => r.Name + "=" + r.Cost + " " + r.Currency + "[" + string.Join(",", r.Tags) + "]")));
+                step.Set("recipes", string.Join(";", Show.Recipes().Select(r => r.Name + "=" + r.Trigger)));
+                step.Set("tags", string.Join(";", Show.Tags()));
+            }
+        }
+        """;
+
+    static string ShelfManifest(string id, string needs) => $$"""
+        { "id": "{{id}}", "name": "Shelf {{id}}", "needs": [{{needs}}], "steps": [ { "id": "read", "title": "Read" } ] }
+        """;
+
+    [Fact]
+    public async Task The_library_permission_lists_commands_rewards_recipes_with_a_trigger_and_tags()
+    {
+        using var d = new TempUserData();
+        Install(d, "shelf", ShelfManifest("shelf", "\"library\""), Shelf, "Shelf.cs");
+        Install(d, "blind", ShelfManifest("blind", ""), Shelf, "Shelf.cs");
+        await using var host = Host(d);
+        Assert.Contains("commands, rewards, recipes and tags", ModNeeds.Describe(ModNeeds.Library));
+        host.Runtime.Load(new[]
+        {
+            new Recipe
+            {
+                Id = "spin", Name = "Spin the wheel",
+                Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!spin", Options = new CommandOptions { Tags = { "Game" } } } },
+            },
+            new Recipe { Id = "raid", Name = "Raid alert", Triggers = { new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = "raid" } } },
+            new Recipe { Id = "helper", Name = "Only run by others" },
+        });
+        host.Points.UpsertCurrency(new Currency { Id = "cogCoins", Name = "cogCoin", PluralName = "cogCoins" });
+        host.Rewards.Save(new Reward { Name = "Hydrate", PointsCost = 500, Currency = "cogCoins", Tags = { "Sound Effect" } });
+        host.Rewards.Save(new Reward { Name = "Emote only", TwitchCost = 1000 });
+        await host.Mods.SetEnabledAsync("shelf", true);
+        await host.Mods.SetEnabledAsync("blind", true);
+
+        var vars = await Run(host, "mod.shelf.read");
+        Assert.Equal("!spin=Spin the wheel[Game]", vars["commands"]);
+        Assert.Equal("Emote only=1000 Channel Points[];Hydrate=500 cogCoins[Sound Effect]", vars["rewards"]);
+        // A recipe that nothing starts cannot be won, so it is not listed.
+        Assert.Equal("Raid alert=twitch raid;Spin the wheel=command !spin", vars["recipes"]);
+        var tags = ((string)vars["tags"]!).Split(';');
+        Assert.Contains("Game", tags);
+        Assert.Contains("Sound Effect", tags);
+
+        var message = await Fails(host, "mod.blind.read");
+        Assert.Contains("may not see your chat commands, rewards, recipes and tags", message);
+        Assert.Contains("add \"library\" to \"needs\"", message);
+    }
+
+    [Fact]
+    public void The_library_skips_shared_commands_and_keeps_one_of_each_name()
+    {
+        var recipes = new[]
+        {
+            new Recipe { Id = "a", Name = "Spin", Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!spin" } } },
+            new Recipe { Id = "b", Name = "Spin too", Enabled = false, Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!SPIN" }, new Trigger { Kind = TriggerKind.Command, UsesCommand = "x" } } },
+        };
+        var lib = ModLibrary.Build(recipes, new[] { new Reward { Name = " Hydrate ", Tags = { "TTS", " tts ", "" } } }, new[] { "TTS", "Combat", "" });
+
+        Assert.Equal("!spin", Assert.Single(lib.Commands).Command);
+        Assert.Equal(new[] { "Spin", "Spin too" }, lib.Recipes.Select(r => r.Name));
+        Assert.Equal("command !SPIN, a shared command", lib.Recipes[1].Trigger);
+        Assert.False(lib.Recipes[1].Enabled);
+        var reward = Assert.Single(lib.Rewards);
+        Assert.Equal(("Hydrate", (long?)null, (string?)null), (reward.Name, reward.Cost, reward.Currency));
+        Assert.Equal(new[] { "TTS" }, reward.Tags);
+        Assert.Equal(new[] { "Combat", "TTS" }, lib.Tags);
     }
 }

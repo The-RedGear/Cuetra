@@ -17,8 +17,9 @@ public static class ModNeeds
     public const string Viewers = "viewers";
     public const string Events = "events";
     public const string PngTuber = "pngtuber";
+    public const string Library = "library";
 
-    public static readonly IReadOnlyList<string> All = new[] { Chat, Variables, Points, Viewers, Events, PngTuber };
+    public static readonly IReadOnlyList<string> All = new[] { Chat, Variables, Points, Viewers, Events, PngTuber, Library };
 
     /// <summary>How the Mods page says each one, for a streamer.</summary>
     public static string Describe(string need) => need switch
@@ -29,6 +30,7 @@ public static class ModNeeds
         Viewers => "See who is in chat",
         Events => "See everything that happens on stream (chat, subs, raids and more)",
         PngTuber => "Use your PNG Tuber: run every PNG Tuber step and hear its triggers",
+        Library => "See your chat commands, rewards, recipes and tags (it cannot change them)",
         _ => need,
     };
 }

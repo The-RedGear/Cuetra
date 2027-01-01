@@ -127,12 +127,15 @@ public sealed class Page
         return l;
     }
 
-    /// <summary>A search box. Enter or its button calls OnButton with buttonId; the words are in Values[name].</summary>
-    public Page Search(string name, string buttonId, string? value = null, string? hint = null, Choice? choice = null, string? title = null)
+    /// <summary>
+    /// A search box. Enter or its button calls OnButton with buttonId; the words are in Values[name].
+    /// Live: it also calls OnButton as the streamer types, after a short pause, so a list can filter as they go.
+    /// </summary>
+    public Page Search(string name, string buttonId, string? value = null, string? hint = null, Choice? choice = null, string? title = null, bool live = false)
     {
         _blocks.Add(new JsonObject
         {
-            ["type"] = "search", ["title"] = title, ["name"] = name, ["value"] = value, ["hint"] = hint,
+            ["type"] = "search", ["title"] = title, ["name"] = name, ["value"] = value, ["hint"] = hint, ["live"] = live,
             ["submit"] = new Button(buttonId, "Search", Primary: true, Icon: "search").ToJson(), ["choice"] = choice?.ToJson(),
         });
         return this;
@@ -145,7 +148,25 @@ public sealed class Page
         return this;
     }
 
-    internal JsonObject ToJson() => new() { ["title"] = Title, ["text"] = Text, ["refresh"] = RefreshEvery, ["blocks"] = _blocks.DeepClone() };
+    Page? _side;
+
+    /// <summary>
+    /// A panel on the right of the page, beside the parts you add to this page. Add parts to what this
+    /// gives back, like page.Side("Prize pool").Table(...). Calling it again gives the same panel.
+    /// </summary>
+    public Page Side(string? title = null, string? text = null)
+    {
+        _side ??= new Page(title, text);
+        if (title is not null) _side.Title = title;
+        if (text is not null) _side.Text = text;
+        return _side;
+    }
+
+    internal JsonObject ToJson() => new()
+    {
+        ["title"] = Title, ["text"] = Text, ["refresh"] = RefreshEvery, ["blocks"] = _blocks.DeepClone(),
+        ["side"] = _side is null ? null : new JsonObject { ["title"] = _side.Title, ["text"] = _side.Text, ["blocks"] = _side._blocks.DeepClone() },
+    };
 }
 
 public sealed class Media
@@ -317,4 +338,12 @@ public sealed class Form
     public Form Number(string name, string label, long? value = null, string? help = null) => Add("number", name, label, value?.ToString(CultureInfo.InvariantCulture), help);
     public Form Switch(string name, string label, bool value = false, string? help = null) => Add("switch", name, label, value ? "true" : "false", help);
     public Form Choice(string name, string label, IEnumerable<string> choices, string? value = null, string? help = null) => Add("choice", name, label, value, help, choices);
+
+    /// <summary>
+    /// How long something lasts: a number and unit buttons, the same box as the Delay step. Units are any of
+    /// seconds, minutes, hours and days (minutes and hours when none are given). OnButton gets whole seconds:
+    /// page.Number(name) / 60 for minutes.
+    /// </summary>
+    public Form Duration(string name, string label, TimeSpan value, string? help = null, params string[] units) =>
+        Add("duration", name, label, ((long)value.TotalSeconds).ToString(CultureInfo.InvariantCulture), help, units.Length == 0 ? null : units);
 }

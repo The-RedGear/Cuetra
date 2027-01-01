@@ -304,8 +304,20 @@ public sealed class ModPageView : PageViewModel, IPageMenu
 
     public ObservableCollection<object> Blocks { get; } = new();
 
+    /// <summary>The panel on the right, when the mod gives one: an editor beside the tables, say.</summary>
+    public ObservableCollection<object> SideBlocks { get; } = new();
+    string? _sideTitle;
+    string? _sideText;
+    bool _hasSide;
+    public string? SideTitle { get => _sideTitle; private set => Set(ref _sideTitle, value); }
+    public string? SideText { get => _sideText; private set => Set(ref _sideText, value); }
+    public bool HasSideTitle => SideTitle is { Length: > 0 };
+    public bool HasSideText => SideText is { Length: > 0 };
+    public bool HasSide { get => _hasSide; private set => Set(ref _hasSide, value); }
+
     /// <summary>What each block was drawn from, so a refresh redraws only what changed.</summary>
     readonly List<string> _keys = new();
+    readonly List<string> _sideKeys = new();
     int? _refresh;
     TimeSpan _sinceLoad;
     int _loads;
@@ -349,7 +361,7 @@ public sealed class ModPageView : PageViewModel, IPageMenu
 
     internal void Tick(TimeSpan elapsed)
     {
-        foreach (var media in Blocks.OfType<ModMediaView>()) media.Tick(elapsed);
+        foreach (var media in Blocks.Concat(SideBlocks).OfType<ModMediaView>()) media.Tick(elapsed);
         _sinceLoad += elapsed;
         if (_refresh is { } every && _sinceLoad >= TimeSpan.FromSeconds(every) && _loads == 0) _ = LoadAsync(keep: true);
     }
@@ -378,20 +390,24 @@ public sealed class ModPageView : PageViewModel, IPageMenu
             _refresh = page.Refresh;
             Raise(nameof(Title));
             Raise(nameof(Subtitle));
-            Draw(page.Blocks, freshForms: !keep);
+            Draw(page.Blocks, Blocks, _keys, freshForms: !keep);
+            Draw(page.Side?.Blocks ?? Array.Empty<ModBlock>(), SideBlocks, _sideKeys, freshForms: !keep);
+            SideTitle = page.Side?.Title;
+            SideText = page.Side?.Text;
+            Raise(nameof(HasSideTitle));
+            Raise(nameof(HasSideText));
+            HasSide = page.Side is not null;
             if (IsProblem) Show(null, false);
         }
         catch (ModProblem ex)
         {
-            Blocks.Clear();
-            _keys.Clear();
+            ClearBlocks();
             Show(char.ToUpperInvariant(ex.Message[0]) + ex.Message[1..], true);
         }
         catch (Exception ex)
         {
             // Nothing a mod sends may break the page silently: anything else is said on the page too.
-            Blocks.Clear();
-            _keys.Clear();
+            ClearBlocks();
             Show($"Cuetra could not draw {Title}: {ex.Message} Press Refresh to try again.", true);
         }
         finally
@@ -407,29 +423,38 @@ public sealed class ModPageView : PageViewModel, IPageMenu
     /// (what is playing, tabs, search) take the new values in place, so a slider being dragged or words
     /// being typed are never swept away by a refresh.
     /// </summary>
-    void Draw(IReadOnlyList<ModBlock> blocks, bool freshForms)
+    void ClearBlocks()
+    {
+        Blocks.Clear();
+        _keys.Clear();
+        SideBlocks.Clear();
+        _sideKeys.Clear();
+        HasSide = false;
+    }
+
+    void Draw(IReadOnlyList<ModBlock> blocks, ObservableCollection<object> shown, List<string> keys, bool freshForms)
     {
         for (var i = 0; i < blocks.Count; i++)
         {
             var b = blocks[i];
             var key = JsonSerializer.Serialize(b, b.GetType());
-            if (i < Blocks.Count)
+            if (i < shown.Count)
             {
-                if (_keys[i] == key && !(freshForms && Blocks[i] is ModFormView)) continue;
-                _keys[i] = key;
-                if (Blocks[i] is ILiveBlock live && live.Update(b)) continue;
-                Blocks[i] = Block(b);
+                if (keys[i] == key && !(freshForms && shown[i] is ModFormView)) continue;
+                keys[i] = key;
+                if (shown[i] is ILiveBlock live && live.Update(b)) continue;
+                shown[i] = Block(b);
             }
             else
             {
-                Blocks.Add(Block(b));
-                _keys.Add(key);
+                shown.Add(Block(b));
+                keys.Add(key);
             }
         }
-        while (Blocks.Count > blocks.Count)
+        while (shown.Count > blocks.Count)
         {
-            Blocks.RemoveAt(Blocks.Count - 1);
-            _keys.RemoveAt(_keys.Count - 1);
+            shown.RemoveAt(shown.Count - 1);
+            keys.RemoveAt(keys.Count - 1);
         }
     }
 
@@ -888,6 +913,8 @@ public sealed class ModListView : ObservableObject, ILiveBlock
     /// <summary>Every row the mod sent.</summary>
     public IReadOnlyList<ModItemView> Items { get; private set; }
     public bool IsEmpty => Items.Count == 0;
+    /// <summary>False when no row has a picture: the rows leave out the empty picture box.</summary>
+    public bool HasPictures => Items.Any(i => i.HasImage);
     /// <summary>The rows on screen.</summary>
     public IReadOnlyList<ModItemView> Shown => Items.Count <= _open ? Items : Items.Take(_open).ToList();
     public bool HasMore => Items.Count > _open;
@@ -896,7 +923,7 @@ public sealed class ModListView : ObservableObject, ILiveBlock
 
     void RaiseRows()
     {
-        Raise(nameof(Items)); Raise(nameof(IsEmpty)); Raise(nameof(Shown)); Raise(nameof(HasMore)); Raise(nameof(MoreText));
+        Raise(nameof(Items)); Raise(nameof(IsEmpty)); Raise(nameof(HasPictures)); Raise(nameof(Shown)); Raise(nameof(HasMore)); Raise(nameof(MoreText));
     }
 
     public bool Update(ModBlock block)
@@ -928,11 +955,39 @@ public sealed class ModSearchView : ObservableObject, ILiveBlock
     public bool HasTitle => Title is { Length: > 0 };
     public string Hint => _block.Hint ?? "Search";
     public string Label => _block.Submit.Label;
+    /// <summary>A live search filters as the streamer types, so it needs no Search button.</summary>
+    public bool HasButton => !_block.Live;
     public ModChoiceView? Choice { get; }
     public bool HasChoice => Choice is not null;
     public AsyncCommand Search { get; }
 
-    public string Value { get => _value; set => Set(ref _value, value ?? ""); }
+    public string Value
+    {
+        get => _value;
+        set
+        {
+            if (!Set(ref _value, value ?? "") || !_block.Live || _quiet) return;
+            var typed = ++_typed;
+            _ = SendWhenQuietAsync(typed);
+        }
+    }
+
+    int _typed;
+    int _sent;
+    bool _quiet;
+
+    /// <summary>A live search sends once typing pauses, so each key does not ask the mod again.</summary>
+    async Task SendWhenQuietAsync(int typed)
+    {
+        await Task.Delay(LivePause);
+        if (typed != _typed) return;
+        _sent = typed;
+        try { await SendAsync(); }
+        catch (Exception ex) { _page.Failed(ex); }
+    }
+
+    /// <summary>How long typing has to pause before a live search is sent.</summary>
+    internal static TimeSpan LivePause { get; set; } = TimeSpan.FromMilliseconds(300);
 
     internal Task SendAsync()
     {
@@ -945,10 +1000,12 @@ public sealed class ModSearchView : ObservableObject, ILiveBlock
     {
         if (block is not ModSearchBlock sb || sb.Name != _block.Name || sb.Choice?.Id != _block.Choice?.Id) return false;
         // Only words the mod changed replace what was typed.
-        if (sb.Value != _block.Value) Value = sb.Value ?? "";
+        // While typing runs ahead of what the mod has seen, the box keeps the newer words.
+        if (sb.Value != _block.Value && _typed == _sent) { _quiet = true; Value = sb.Value ?? ""; _quiet = false; }
         if (sb.Choice is { } c && Choice is not null && c.Value != _block.Choice?.Value) Choice.Take(c);
         _block = sb;
         Raise(nameof(Hint));
+        Raise(nameof(HasButton));
         Raise(nameof(Title));
         return true;
     }
@@ -991,7 +1048,30 @@ public sealed class ModFieldView : ObservableObject
         Choices = f.Choices ?? Array.Empty<string>();
         _value = f.Value ?? (f.Type == "choice" ? Choices.FirstOrDefault() ?? "" : "");
         _on = f.Value is "true" or "yes" or "on" or "1";
+        if (IsDuration)
+        {
+            // Shown in the biggest offered unit that fits evenly, like 24 hours rather than 1440 minutes.
+            var units = Units();
+            var seconds = long.TryParse(f.Value, out var s) && s > 0 ? s : 0;
+            var at = units.Count - 1;
+            while (at > 0 && (seconds == 0 || seconds % units[at].Seconds != 0)) at--;
+            if (seconds == 0) at = 0;
+            _unit = at;
+            _value = seconds == 0 ? "" : (seconds / units[at].Seconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
     }
+
+    IReadOnlyList<(string Unit, long Seconds)> Units() => ModPage.DurationUnits.Where(u => Choices.Contains(u.Unit)).ToList();
+
+    int _unit;
+
+    /// <summary>A duration box: a number and unit buttons, the same as the Delay step's.</summary>
+    public bool IsDuration => Type == "duration";
+    /// <summary>More than one unit: unit buttons. One unit: just its name beside the box.</summary>
+    public bool HasUnitChoice => Choices.Count > 1;
+    public string UnitText => Choices.Count == 1 ? Choices[0] : "";
+    public IReadOnlyList<string> UnitLabels => Choices.Select(c => char.ToUpperInvariant(c[0]) + c[1..]).ToList();
+    public int UnitIndex { get => _unit; set { if (value >= 0 && value < Choices.Count) Set(ref _unit, value); } }
 
     public string Name { get; }
     public string Label { get; }
@@ -1007,8 +1087,11 @@ public sealed class ModFieldView : ObservableObject
     public string Value { get => _value; set => Set(ref _value, value); }
     public bool IsOn { get => _on; set => Set(ref _on, value); }
 
-    /// <summary>What goes back to the mod.</summary>
-    public string Result => IsSwitch ? (IsOn ? "true" : "false") : Value;
+    /// <summary>What goes back to the mod. A duration goes back as whole seconds; words that are not a number go back as typed, for the mod to say what is wrong.</summary>
+    public string Result => IsSwitch ? (IsOn ? "true" : "false")
+        : IsDuration && double.TryParse(Value.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) && Units().Count > _unit
+            ? ((long)Math.Round(n * Units()[_unit].Seconds)).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : Value;
 
     public override string ToString() => Label;
 }

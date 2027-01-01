@@ -34,10 +34,11 @@ public static class NavigationMoves
             .Select(k => k.Equals("Overlays/Canvases", StringComparison.OrdinalIgnoreCase) ? "Overlays/Canvas" : k)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-    /// <summary>Menu 4 to 5: the Modes tab on Rewards is called Scenes now. Stream modes got a page of their own, Modes, which starts shown.</summary>
+    /// <summary>Menu 4 to 5: the Modes tab on Rewards is called Scenes now, and Tags moved to Modes > Tags. Stream modes got a place of their own, Modes, which starts shown.</summary>
     public static List<string> ApplyMenu5(IEnumerable<string> hidden) =>
         hidden.Select(k => k.Trim()).Where(k => k.Length > 0)
-            .Select(k => k.Equals("Rewards/Modes", StringComparison.OrdinalIgnoreCase) ? "Rewards/Scenes" : k)
+            .Select(k => k.Equals("Rewards/Modes", StringComparison.OrdinalIgnoreCase) ? "Rewards/Scenes"
+                : k.Equals("Rewards/Tags", StringComparison.OrdinalIgnoreCase) ? "Modes/Tags" : k)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     // Where each page was, and where it is. Pages that stayed where they were are not listed.

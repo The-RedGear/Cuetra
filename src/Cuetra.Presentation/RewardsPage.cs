@@ -8,7 +8,7 @@ namespace Cuetra.Presentation;
 /// <summary>
 /// Rewards: one list of rewards in their groups, each redeemed with Twitch Channel Points, with
 /// Cuetra points from chat, or both, and the rewards on Twitch that Cuetra did not make, which
-/// recipes can still react to. Scenes, Tags, Redemptions and Redeem in chat are the place's other pages.
+/// recipes can still react to. Scenes, Redemptions and Redeem in chat are the place's other pages. Tags are on Modes > Tags.
 /// </summary>
 public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
 {
@@ -17,7 +17,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     int _filter;
     string _search = "";
     string _note = "";
-    string _newScene = "", _newTag = "";
+    string _newScene = "";
     string _command, _listCommand;
     string? _commandError;
     List<RewardRow> _all = new();
@@ -42,10 +42,8 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         SaveCommands = new RelayCommand(SaveChatCommands);
         NewCategory = new RelayCommand(() => AddCategory());
         NewFolder = new RelayCommand(AddFolderFromPage);
-        NewTag = new RelayCommand(AddTag);
         NewScene = new RelayCommand(AddScene);
         AddSceneBox = new RelayCommand(AddTypedScene);
-        AddTagBox = new RelayCommand(AddTypedTag);
         host.Rewards.Changed += () => { if (_ui is null) Refresh(); else _ui.Post(Refresh); };
         // A stream mode turns rewards off, so the held lines change with it.
         host.Modes.Changed += () => { if (_ui is null) Refresh(); else _ui.Post(Refresh); };
@@ -65,10 +63,8 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
     public RelayCommand SaveCommands { get; }
     public RelayCommand NewCategory { get; }
     public RelayCommand NewFolder { get; }
-    public RelayCommand NewTag { get; }
     public RelayCommand NewScene { get; }
     public RelayCommand AddSceneBox { get; }
-    public RelayCommand AddTagBox { get; }
 
     public IReadOnlyList<string> Filters { get; private set; } = Array.Empty<string>();
     public int FilterIndex { get => _filter; set { if (Set(ref _filter, value)) { Raise(nameof(Rewards)); Raise(nameof(Rows)); } } }
@@ -163,11 +159,8 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         .Concat(_groups.All.SelectMany(g => g.Folders?.Select(f => f.Name) ?? Enumerable.Empty<string>()))
         .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
 
-    public IReadOnlyList<RewardTagRow> TagRows { get; private set; } = Array.Empty<RewardTagRow>();
-    public bool HasTags => TagRows.Count > 0;
     public IReadOnlyList<RewardNameChip> SceneChips { get; private set; } = Array.Empty<RewardNameChip>();
     public string NewSceneText { get => _newScene; set => Set(ref _newScene, value); }
-    public string NewTagText { get => _newTag; set => Set(ref _newTag, value); }
     public string Scene
     {
         get => _host.Rewards.Rules.Scene;
@@ -313,7 +306,6 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         _groups.ReloadIfChanged();
         _all = service.Rewards.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
             .Select(r => new RewardRow(this, r, service.CountThisStream(r.Id), service.TwitchProblem(r.Id), service.Price(r.PointsCost ?? 0, r.Currency), _host, service.HoldReason(r))).ToList();
-        TagRows = service.TagsInUse().Select(t => new RewardTagRow(this, t, service.TagState(t))).ToList();
         var scene = service.Rules.Scene;
         SceneChips = service.ScenesInUse().Select(s => new RewardNameChip(this, s, current: s.Equals(scene, StringComparison.OrdinalIgnoreCase))).ToList();
         Filters = new[]
@@ -327,7 +319,7 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
             .Select(w => new RedemptionRow(this, w, service.Price(w.Cost, w.Currency), now)).ToList();
         TwitchOwn = service.TwitchOwn.Select(t => new TwitchOwnRow(this, t)).ToList();
         foreach (var name in new[] { nameof(Filters), nameof(Rewards), nameof(Rows), nameof(Groups), nameof(Categories), nameof(Folders), nameof(HasNone), nameof(HasRewards), nameof(Waiting), nameof(HasWaiting), nameof(WaitingTitle), nameof(Recent), nameof(HasRecent),
-                     nameof(TwitchOwn), nameof(HasTwitchOwn), nameof(TwitchConnected), nameof(TwitchLine), nameof(TagRows), nameof(HasTags), nameof(Scene), nameof(Scenes), nameof(SceneChips), nameof(HasScene), nameof(GameLine), nameof(HeldLine), nameof(GameHint) })
+                     nameof(TwitchOwn), nameof(HasTwitchOwn), nameof(TwitchConnected), nameof(TwitchLine), nameof(Scene), nameof(Scenes), nameof(SceneChips), nameof(HasScene), nameof(GameLine), nameof(HeldLine), nameof(GameHint) })
             Raise(name);
     }
 
@@ -349,72 +341,6 @@ public sealed class RewardsPage : PageViewModel, IPageMenu, IEditKeys
         var key = folder.Group + "/" + folder.Name;
         if (!_folded.Remove(key)) _folded.Add(key);
         Raise(nameof(Rows));
-    }
-
-    internal void SetTag(RewardTagRow tag)
-    {
-        var next = tag.State switch { "auto" => "off", "off" => "on", _ => "auto" };
-        _ = SetTagAsync(tag.Name, next);
-    }
-
-    internal void SetTagState(RewardTagRow tag, string state)
-    {
-        if (string.Equals(tag.State, state, StringComparison.OrdinalIgnoreCase)) return;
-        _ = SetTagAsync(tag.Name, state);
-    }
-
-    async Task SetTagAsync(string tag, string state)
-    {
-        try { await _host.Rewards.SetTagAsync(tag, state).ConfigureAwait(true); Note = $"{tag}: {state}."; }
-        catch (RewardException ex) { Note = ex.Message; }
-    }
-
-    void AddTag()
-    {
-        if (NewTagText.Trim().Length > 0) { AddTypedTag(); return; }
-        if (_ui is null) return;
-        var dialog = new PromptDialog("New tag", "Tag name", "", "Add", t => string.IsNullOrWhiteSpace(t) ? "Give the tag a name." : t.Trim().Length > 40 ? "A tag name can be 40 characters." : null);
-        _ui.ShowDialog(dialog);
-        if (!dialog.Accepted || string.IsNullOrWhiteSpace(dialog.Text)) return;
-        try { _host.Rewards.AddTag(dialog.Text); Note = $"Added the tag {dialog.Text.Trim()}."; }
-        catch (RewardException ex) { Note = ex.Message; }
-        Refresh();
-    }
-
-    void AddTypedTag()
-    {
-        var name = NewTagText.Trim();
-        if (name.Length == 0) { Note = "Type a tag name, then press Enter."; return; }
-        try { _host.Rewards.AddTag(name); Note = $"Added the tag {name}."; NewTagText = ""; }
-        catch (RewardException ex) { Note = ex.Message; }
-        Refresh();
-    }
-
-    internal void RenameTag(RewardTagRow tag)
-    {
-        if (_ui is null) return;
-        var dialog = new PromptDialog($"Rename {tag.Name}", "Tag name", tag.Name, "Rename", t => string.IsNullOrWhiteSpace(t) ? "Give the tag a name." : t.Trim().Length > 40 ? "A tag name can be 40 characters." : null);
-        _ui.ShowDialog(dialog);
-        if (!dialog.Accepted || string.IsNullOrWhiteSpace(dialog.Text)) return;
-        _ = RenameTagAsync(tag.Name, dialog.Text);
-    }
-
-    async Task RenameTagAsync(string from, string to)
-    {
-        try { await _host.Rewards.RenameTagAsync(from, to).ConfigureAwait(true); Note = $"Renamed {from} to {to.Trim()}."; }
-        catch (RewardException ex) { Note = ex.Message; }
-        Refresh();
-    }
-
-    internal void RemoveTag(RewardTagRow tag)
-    {
-        if (_ui is null) return;
-        var c = new ConfirmDialog("Remove tag", $"Remove the tag {tag.Name}? Rewards that still use it have to be changed first.", "Remove");
-        _ui.ShowDialog(c);
-        if (!c.Accepted) return;
-        try { _host.Rewards.RemoveTag(tag.Name); Note = $"Removed the tag {tag.Name}."; }
-        catch (RewardException ex) { Note = ex.Message; }
-        Refresh();
     }
 
     async Task SetSceneAsync(string scene)
@@ -839,44 +765,6 @@ public sealed class RewardNameChip : IHasMenu
     };
 }
 
-/// <summary>One tag on Rewards > Tags: Auto, Off or On, then rename or remove.</summary>
-public sealed class RewardTagRow : IHasMenu
-{
-    readonly RewardsPage _page;
-
-    internal RewardTagRow(RewardsPage page, string name, string state)
-    {
-        _page = page;
-        Name = name;
-        State = state;
-        Toggle = new RelayCommand(() => _page.SetTag(this));
-        SetAuto = new RelayCommand(() => _page.SetTagState(this, "auto"));
-        SetOff = new RelayCommand(() => _page.SetTagState(this, "off"));
-        SetOn = new RelayCommand(() => _page.SetTagState(this, "on"));
-        Rename = new RelayCommand(() => _page.RenameTag(this));
-        Remove = new RelayCommand(() => _page.RemoveTag(this));
-    }
-
-    public string Name { get; }
-    public string State { get; }
-    public string Label => State switch { "on" => $"{Name} on", "off" => $"{Name} off", _ => Name };
-    public bool IsAuto => State == "auto";
-    public bool IsOff => State == "off";
-    public bool IsOn => State == "on";
-    public RelayCommand Toggle { get; }
-    public RelayCommand SetAuto { get; }
-    public RelayCommand SetOff { get; }
-    public RelayCommand SetOn { get; }
-    public RelayCommand Rename { get; }
-    public RelayCommand Remove { get; }
-
-    public IReadOnlyList<MenuEntry> BuildMenu() => new[]
-    {
-        MenuEntry.Do("Rename...", () => Rename.Execute(null), Glyphs.Edit),
-        MenuEntry.Do("Remove", () => Remove.Execute(null), Glyphs.Delete),
-    };
-}
-
 /// <summary>Rewards > Redemptions: the queue waiting to be done or refunded, then what happened lately.</summary>
 public sealed class RedemptionsPage : PageViewModel, IPageMenu
 {
@@ -989,7 +877,7 @@ public sealed class RewardEditorDialog : IconColorDialog
     readonly Reward _original;
     readonly bool _isNew;
     string _name, _prompt, _twitchCost, _pointsCost, _cooldown, _maxStream, _maxViewer, _group = "", _category = "", _folder = "";
-    string _tags = "", _tagsOff = "", _games = "", _gamesOff = "", _scenes = "", _scenesOff = "", _blocks = "";
+    string _tags = "", _games = "", _gamesOff = "", _scenes = "", _scenesOff = "", _blocks = "";
     bool _enabled, _paused, _onTwitch, _withPoints, _asksForText, _skipQueue, _keepCount, _keepViewerCounts;
     int _currency;
     bool _pickerSync;
@@ -1013,7 +901,6 @@ public sealed class RewardEditorDialog : IconColorDialog
         _category = r.Category ?? "";
         _folder = r.Folder ?? "";
         _tags = string.Join(", ", r.Tags);
-        _tagsOff = string.Join(", ", r.TagsOff);
         _games = string.Join(", ", r.Games);
         _gamesOff = string.Join(", ", r.GamesOff);
         _scenes = string.Join(", ", r.Scenes);
@@ -1039,8 +926,8 @@ public sealed class RewardEditorDialog : IconColorDialog
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         var others = host.Rewards.Rewards.Select(x => x.Name).Where(n => !string.Equals(n, r.Name, StringComparison.OrdinalIgnoreCase)).ToList();
-        TagPicker = MakePicker(host.Rewards.TagsInUse(), r.Tags, false, v => Tags = v);
-        TagsOffPicker = MakePicker(host.Rewards.TagsInUse(), r.TagsOff, false, v => TagsOff = v);
+        // Tags are labels: pick one or type a new one, the same list commands use.
+        TagPicker = MakePicker(host.Rewards.TagsInUse(), r.Tags, true, v => Tags = v);
         // Stream modes that list this reward by hand. A mode's tags and All rewards are set on Modes, and said in OffInNote.
         var modeNames = host.Modes.Modes.Select(m => m.Name).ToList();
         OffInPicker = new RewardNamePicker(modeNames, _isNew ? Array.Empty<string>() : host.Modes.ModesListing(r), false);
@@ -1095,14 +982,12 @@ public sealed class RewardEditorDialog : IconColorDialog
     public string Folder { get => _folder; set => Set(ref _folder, value ?? ""); }
     public IReadOnlyList<string> Folders { get; }
     public string Tags { get => _tags; set => SetRule(ref _tags, value, TagPicker); }
-    public string TagsOff { get => _tagsOff; set => SetRule(ref _tagsOff, value, TagsOffPicker); }
     public string Games { get => _games; set => SetRule(ref _games, value, GamePicker); }
     public string GamesOff { get => _gamesOff; set => SetRule(ref _gamesOff, value, GamesOffPicker); }
     public string Scenes { get => _scenes; set => SetRule(ref _scenes, value, ScenePicker); }
     public string ScenesOff { get => _scenesOff; set => SetRule(ref _scenesOff, value, ScenesOffPicker); }
     public string Blocks { get => _blocks; set => SetRule(ref _blocks, value, BlocksPicker); }
     public RewardNamePicker TagPicker { get; }
-    public RewardNamePicker TagsOffPicker { get; }
     /// <summary>The stream modes that turn this reward off. The same list as the mode's Rewards on Modes.</summary>
     public RewardNamePicker OffInPicker { get; }
     public bool HasModes => OffInPicker.Choices.Count + OffInPicker.Picked.Count > 0;
@@ -1176,6 +1061,7 @@ public sealed class RewardEditorDialog : IconColorDialog
         if (!Whole(Cooldown, "The cooldown", out var cooldown, out var e1)) error ??= e1;
         if (!Whole(MaxPerStream, "Max per stream", out var maxStream, out var e2)) error ??= e2;
         if (!Whole(MaxPerViewer, "Max per viewer", out var maxViewer, out var e3)) error ??= e3;
+        if (TagPicker.Names().FirstOrDefault(t => t.Length > 40) is { } longTag) error ??= $"A tag name can be 40 characters. {longTag} is longer.";
         if (NormalizedColor() is not { } color) error ??= "The color has to look like #FF6B4A.";
         else if (error is null)
         {
@@ -1188,7 +1074,6 @@ public sealed class RewardEditorDialog : IconColorDialog
             r.Category = string.IsNullOrWhiteSpace(Category) ? null : Category.Trim();
             r.Folder = string.IsNullOrWhiteSpace(Folder) ? null : Folder.Trim();
             r.Tags = TagPicker.Names();
-            r.TagsOff = TagsOffPicker.Names();
             r.Games = GamePicker.Names();
             r.GamesOff = GamesOffPicker.Names();
             r.Scenes = ScenePicker.Names();

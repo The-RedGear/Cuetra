@@ -398,16 +398,16 @@ public sealed class StreamDeckApi : IAsyncDisposable
     async Task<JsonObject> DoTag(string? id, JsonObject req)
     {
         var tag = req["tag"]?.ToString()?.Trim() ?? "";
-        if (tag.Length == 0) throw new ArgumentException("Pick a tag from Rewards > Tags.");
-        var state = req["state"]?.ToString()?.Trim().ToLowerInvariant();
-        if (string.IsNullOrEmpty(state))
-        {
-            var now = _host.Rewards.TagState(tag);
-            state = now == "auto" ? "off" : now == "off" ? "on" : "auto";
-        }
-        await _host.Rewards.SetTagAsync(tag, state).ConfigureAwait(false);
-        _host.Activity.Info("streamdeck", $"Stream Deck set the {tag} tag to {state}.");
-        return Ok(id, ("tag", tag), ("state", state));
+        if (tag.Length == 0) throw new ArgumentException("Pick a tag from Modes > Tags.");
+        // Tags are labels now: the key pauses every reward with the tag, or resumes them when they all are.
+        // Older plugins may still send a state: off or pause pauses, on, auto or resume resumes.
+        var asked = req["state"]?.ToString()?.Trim().ToLowerInvariant();
+        var pause = string.IsNullOrEmpty(asked) ? !_host.Rewards.TaggedPaused(tag) : asked is "off" or "pause" or "paused";
+        int count;
+        try { count = await _host.Rewards.PauseTaggedAsync(tag, pause).ConfigureAwait(false); }
+        catch (Cuetra.Core.Rewards.RewardException ex) { throw new ArgumentException(ex.Message); }
+        _host.Activity.Info("streamdeck", $"Stream Deck {(pause ? "paused" : "resumed")} the {count} reward(s) tagged {tag}.");
+        return Ok(id, ("tag", tag), ("state", pause ? "paused" : "on"));
     }
 
     void OnRecipeState(string _) => PushLive();

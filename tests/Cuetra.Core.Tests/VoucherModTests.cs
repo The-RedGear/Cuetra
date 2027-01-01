@@ -213,12 +213,186 @@ public class VoucherModTests
         Assert.Equal("Gave ada 1x Spin.", result.Message);
         result = await host.Mods.ActionAsync("vouchers", "vouchers", "take", table.Rows[0].Buttons[0].Arg, new Dictionary<string, string>());
         Assert.Equal("Took one Hydrate back from bo.", result.Message);
-        result = await host.Mods.ActionAsync("vouchers", "vouchers", "limits", null, new Dictionary<string, string> { ["max"] = "0", ["hours"] = "24" });
+        result = await host.Mods.ActionAsync("vouchers", "vouchers", "limits", null, new Dictionary<string, string> { ["max"] = "0", ["hours"] = "86400" });
         Assert.True(result.Failed);
         Assert.Contains("from 1 to 100", result.Message);
+        // Gone after is the same duration box as the Delay step: it sends seconds and refuses what is not whole hours.
+        var limits = page.Blocks.OfType<ModFormBlock>().Single(f => f.Title == "Limits").Fields.Single(f => f.Name == "hours");
+        Assert.Equal(("duration", "86400"), (limits.Type, limits.Value));
+        result = await host.Mods.ActionAsync("vouchers", "vouchers", "limits", null, new Dictionary<string, string> { ["max"] = "3", ["hours"] = "soon" });
+        Assert.Contains("whole hours, from 1 hour to 30 days", result.Message);
+        result = await host.Mods.ActionAsync("vouchers", "vouchers", "limits", null, new Dictionary<string, string> { ["max"] = "3", ["hours"] = "172800" });
+        Assert.Equal("Limits saved.", result.Message);
+        Assert.Equal("172800", (await host.Mods.PageAsync("vouchers", "vouchers")).Blocks.OfType<ModFormBlock>().Single(f => f.Title == "Limits").Fields.Single(f => f.Name == "hours").Value);
 
         page = await host.Mods.PageAsync("vouchers", "discounts");
         Assert.Equal("Discounts", page.Title);
         Assert.Contains(page.Blocks.OfType<ModFormBlock>(), f => f.Title == "Channel sale");
+    }
+
+    /// <summary>The Gearworks wheel: !spin, and Sound Effect rewards (Hydrate, Airhorn), so the pool has something to offer.</summary>
+    static void Library(ShowHost host)
+    {
+        host.Runtime.Load(new[]
+        {
+            new Recipe { Id = "spin", Name = "Spin the wheel", Triggers = { new Trigger { Kind = TriggerKind.Command, Command = "!spin" } } },
+        });
+        host.Points.UpsertCurrency(new Points.Currency { Id = "cogCoins", Name = "cogCoin", PluralName = "cogCoins" });
+        host.Rewards.Save(new Rewards.Reward { Name = "Hydrate", PointsCost = 500, Currency = "cogCoins", Tags = { "Sound Effect" } });
+        host.Rewards.Save(new Rewards.Reward { Name = "Airhorn", PointsCost = 300, Currency = "cogCoins", Tags = { "Sound Effect" } });
+        host.Rewards.Save(new Rewards.Reward { Name = "Lurk", PointsCost = 100, Currency = "cogCoins" });
+    }
+
+    static Task<ModActionResult> Press(ShowHost host, string action, Dictionary<string, string> values, string? arg = null) =>
+        host.Mods.ActionAsync("vouchers", "vouchers", action, arg, values);
+
+    /// <summary>Adds a prize with its + button, then saves its weight, gives and percent in the form that opens for it.</summary>
+    static async Task Add(ShowHost host, string kind, string name, string gives, int weight = 1, string percent = "10-50")
+    {
+        var added = await Press(host, "pool-add", new(), $"{kind}|{name}");
+        Assert.False(added.Failed, added.Message);
+        var saved = await Press(host, "pool-save", new() { ["weight"] = weight.ToString(), ["gives"] = gives, ["percent"] = percent });
+        Assert.False(saved.Failed, saved.Message);
+    }
+
+    static ModListBlock Picker(ModPage page) => page.Side!.Blocks.OfType<ModListBlock>().Single(l => l.Title is null);
+
+    [Fact]
+    public async Task The_prize_pool_sits_in_the_side_panel_with_tabs_and_a_search()
+    {
+        using var d = new TempUserData();
+        await using var host = await Start(d, new ManualTime());
+        Library(host);
+
+        var page = await host.Mods.PageAsync("vouchers", "vouchers");
+        Assert.Equal("Prize pool", page.Side!.Title);
+        Assert.Equal("Vouchers", Assert.IsType<ModTableBlock>(page.Blocks[1]).Title);   // the holders stay on the left
+        Assert.Equal("In the pool", Assert.IsType<ModListBlock>(page.Side.Blocks[0]).Title);
+        Assert.True(Assert.IsType<ModSearchBlock>(page.Side.Blocks[1]).Live);
+        // Commands, rewards, recipes and tags each have their own tab, with how many there are.
+        var tabs = Assert.IsType<ModTabsBlock>(page.Side.Blocks[2]);
+        Assert.Equal(new[] { "Commands 1", "Rewards 3", "Recipes 1", "Tags 0" }.Take(3), tabs.Tabs.Select(t => t.Label).Take(3));
+        Assert.Equal("command", tabs.Selected);
+        var spin = Assert.Single(Picker(page).Items);
+        Assert.Equal(("!spin", "Runs Spin the wheel"), (spin.Name, spin.Subtitle));
+        Assert.Equal("add", spin.Buttons[0].Icon);
+
+        // Add opens a form for it; saving sets weight, what it gives and the percent range.
+        Assert.Equal("Added !spin to the prize pool. Set its weight and percent off above.", (await Press(host, "pool-add", new(), "command|!spin")).Message);
+        page = await host.Mods.PageAsync("vouchers", "vouchers");
+        var form = page.Side!.Blocks.OfType<ModFormBlock>().Single(f => f.Title == "Command: !spin");
+        Assert.Equal("10-50", form.Fields.Single(f => f.Name == "percent").Value);
+        Assert.Equal("In the pool", Picker(page).Items[0].Detail);
+        Assert.Contains("range like 10-50", (await Press(host, "pool-save", new() { ["weight"] = "3", ["gives"] = "Discount only", ["percent"] = "95" })).Message);
+        Assert.Equal("Saved !spin: 20-40% off, weight 3.", (await Press(host, "pool-save", new() { ["weight"] = "3", ["gives"] = "Discount only", ["percent"] = "40 - 20" })).Message);
+
+        // The Tags tab and the search: only what matches, in the open tab.
+        await Press(host, "pool-tab", new(), "tag");
+        var tag = Picker(await host.Mods.PageAsync("vouchers", "vouchers")).Items.Single(i => i.Name == "Sound Effect");
+        Assert.Equal("2 rewards", tag.Subtitle);
+        await Add(host, "tag", "Sound Effect", "Voucher only");
+        await Press(host, "pool-tab", new(), "reward");
+        await Press(host, "pool-search", new() { ["words"] = "hyd" });
+        page = await host.Mods.PageAsync("vouchers", "vouchers");
+        Assert.Equal(new[] { "Hydrate" }, Picker(page).Items.Select(i => i.Name));
+        Assert.Equal("Rewards 1", Assert.IsType<ModTabsBlock>(page.Side!.Blocks.Single(b => b is ModTabsBlock)).Tabs[1].Label);
+        Assert.Equal("hyd", page.Side.Blocks.OfType<ModSearchBlock>().Single().Value);
+        // A search with nothing in the open tab shows the tab that has it.
+        await Press(host, "pool-search", new() { ["words"] = "wheel" });
+        page = await host.Mods.PageAsync("vouchers", "vouchers");
+        Assert.Equal("recipe", page.Side!.Blocks.OfType<ModTabsBlock>().Single().Selected);
+        Assert.Equal(new[] { "Spin the wheel" }, Picker(page).Items.Select(i => i.Name));
+        await Press(host, "pool-search", new() { ["words"] = "hyd" });
+
+        var prizes = Assert.IsType<ModListBlock>(page.Side.Blocks[0]);
+        Assert.Equal(("!spin", "Command | 20-40% off", "75%"), (prizes.Items[0].Name, prizes.Items[0].Subtitle, prizes.Items[0].Detail));
+        Assert.Equal(("Sound Effect", "Tag (2 rewards) | Voucher", "25%"), (prizes.Items[1].Name, prizes.Items[1].Subtitle, prizes.Items[1].Detail));
+
+        var removed = await Press(host, "pool-remove", new(), prizes.Items[0].Buttons[1].Arg);
+        Assert.Equal("Removed !spin from the prize pool.", removed.Message);
+        Assert.Single(Assert.IsType<ModListBlock>((await host.Mods.PageAsync("vouchers", "vouchers")).Side!.Blocks[0]).Items);
+
+        // The page draws the pool in its right panel, and the Discounts page stays one column.
+        var def = host.Mods.Find("vouchers")!.Manifest!.Pages;
+        var view = new Presentation.ModPageView(host, new PresentationTests.FakeShell(), "vouchers", def[0]);
+        await view.LoadAsync();
+        Assert.False(view.IsProblem, view.Message);
+        Assert.True(view.HasSide);
+        Assert.Equal("Prize pool", view.SideTitle);
+        Assert.Contains(view.SideBlocks, b => b is Presentation.ModSearchView { HasButton: false });
+        Assert.False(view.SideBlocks.OfType<Presentation.ModListView>().First().HasPictures);
+        // Typing in the live search filters the list without pressing Enter.
+        var search = view.SideBlocks.OfType<Presentation.ModSearchView>().Single();
+        search.Value = "air";
+        await ModTests.Until(() => view.SideBlocks.OfType<Presentation.ModListView>().Last().Items.Select(i => i.Name).SequenceEqual(new[] { "Airhorn" }));
+        Assert.Equal("air", search.Value);
+        var discounts = new Presentation.ModPageView(host, new PresentationTests.FakeShell(), "vouchers", def[1]);
+        await discounts.LoadAsync();
+        Assert.False(discounts.HasSide);
+        Assert.Empty(discounts.SideBlocks);
+    }
+
+    [Fact]
+    public async Task Give_a_prize_gives_a_matching_voucher_or_coupon_in_the_percent_range()
+    {
+        using var d = new TempUserData();
+        await using var host = await Start(d, new ManualTime());
+        Library(host);
+
+        Assert.Contains("the prize pool is empty", (await Assert.ThrowsAsync<StepException>(() => Run(host, "give-prize", Quiet()))).Message);
+
+        // Only a discount on !spin: every prize is a coupon for !spin, 10 to 50 percent off, that Price with discount finds.
+        await Add(host, "command", "!spin", "Discount only");
+        var percents = new HashSet<long>();
+        for (var i = 0; i < 40; i++)
+        {
+            var vars = await Run(host, "give-prize", Quiet());
+            Assert.Equal("discount", vars["prizeKind"]);
+            Assert.Equal("!spin", vars["prizeItem"]);
+            var percent = Convert.ToInt64(vars["prizePercent"]);
+            Assert.InRange(percent, 10, 50);
+            percents.Add(percent);
+            var price = await Run(host, "price", new() { ["item"] = "!spin", ["price"] = "1000", ["start"] = "false" });
+            Assert.Equal(percent, Convert.ToInt64(price["discountPercent"]));
+        }
+        Assert.True(percents.Count > 3, "the percent is picked at random in the range");
+
+        // Only vouchers for the Sound Effect tag: any reward with the tag, picked at random, and Use voucher takes it.
+        await Press(host, "pool-remove", new(), "command|!spin");
+        await Add(host, "tag", "Sound Effect", "Voucher only");
+        await Press(host, "limits", new() { ["max"] = "100", ["hours"] = "86400" });
+        var items = new HashSet<string>();
+        for (var i = 0; i < 30; i++)
+        {
+            var vars = await Run(host, "give-prize", Quiet());
+            Assert.Equal("voucher", vars["prizeKind"]);
+            Assert.Equal(100L, Convert.ToInt64(vars["prizePercent"]));
+            items.Add((string)vars["prizeItem"]!);
+        }
+        Assert.Equal(new[] { "Airhorn", "Hydrate" }, items.Order());
+        Assert.Equal(true, (await Run(host, "use", new() { ["item"] = "Hydrate" }))["voucherUsed"]);
+
+        // A full viewer's voucher is voided when the prize can only be a voucher.
+        await Press(host, "limits", new() { ["max"] = "1", ["hours"] = "86400" });
+        var full = await Run(host, "give-prize", Quiet());
+        Assert.Equal("voided", full["prizeKind"]);
+        Assert.Equal(0L, Convert.ToInt64(full["prizePercent"]));
+    }
+
+    [Fact]
+    public async Task A_prize_that_left_the_show_is_skipped_with_a_warning()
+    {
+        using var d = new TempUserData();
+        await using var host = await Start(d, new ManualTime());
+        Library(host);
+        await Add(host, "recipe", "Spin the wheel", "Discount only", percent: "25");
+        await Add(host, "command", "!spin", "Discount only", weight: 1000, percent: "30");
+        host.Runtime.Load(new[] { new Recipe { Id = "spin", Name = "Spin the wheel", Triggers = { new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = "follow" } } } });
+
+        var vars = await Run(host, "give-prize", Quiet());
+        Assert.Equal(("Spin the wheel", 25L), ((string)vars["prizeItem"]!, Convert.ToInt64(vars["prizePercent"])));
+        await ModTests.Until(() => host.Activity.Snapshot().Any(e => e.Message.Contains("there is no command called !spin now")));
+        var page = await host.Mods.PageAsync("vouchers", "vouchers");
+        Assert.Equal("Not found", Assert.IsType<ModListBlock>(page.Side!.Blocks[0]).Items[1].Detail);
     }
 }

@@ -6,7 +6,7 @@
   "author": "RedGear",
   "description": "Vouchers are free uses of an item you give viewers: up to 3 each, gone after 24 hours. Discount coupons take a percent off one item, and their timer starts the first time the viewer uses them.",
   "api": 1,
-  "needs": ["chat", "variables", "viewers"],
+  "needs": ["chat", "variables", "viewers", "library"],
   "steps": [
     {
       "id": "give",
@@ -53,6 +53,15 @@
       "settings": []
     },
     {
+      "id": "give-prize",
+      "title": "Give a prize from the pool",
+      "description": "Picks a prize from the pool on the Vouchers page by weight, then gives the viewer a voucher or a discount coupon with a percent in that prize's range. Sets %prizeKind% (voucher, discount or voided), %prizeItem% and %prizePercent% (100 for a voucher).",
+      "settings": [
+        { "name": "viewer", "label": "Viewer", "help": "A name, like %targetUser%. Empty gives it to the viewer who started the recipe." },
+        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" }
+      ]
+    },
+    {
       "id": "give-discount",
       "title": "Give discount coupon",
       "description": "Gives the viewer a coupon for a percent off one item. It replaces a coupon they had. Its timer starts the first time they use it, and an unused coupon is gone after a day.",
@@ -89,7 +98,7 @@
     { "id": "discount-given", "viewer": true, "title": "Discount coupon given", "description": "A viewer got a discount coupon.", "variables": ["discountItem", "discountPercent", "discountMinutes"] }
   ],
   "pages": [
-    { "id": "vouchers", "title": "Vouchers", "description": "Who holds vouchers, and give or take them back." },
+    { "id": "vouchers", "title": "Vouchers", "description": "Who holds vouchers, give or take them back, and the prize pool." },
     { "id": "discounts", "title": "Discounts", "description": "Discount coupons and the channel sale." }
   ]
 }

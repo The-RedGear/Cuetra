@@ -26,27 +26,3 @@ public sealed class RewardsModesPage : PageViewModel, IPageMenu
         MenuEntry.Do("Sync with Twitch", () => Rewards.Sync.Execute(null), Glyphs.Twitch),
     };
 }
-
-/// <summary>Rewards > Tags: create tags, rename or remove them, and switch Auto, Off or On.</summary>
-public sealed class RewardsTagsPage : PageViewModel, IPageMenu
-{
-    public RewardsTagsPage(RewardsPage rewards)
-    {
-        Rewards = rewards;
-        rewards.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName is nameof(RewardsPage.TagRows) or nameof(RewardsPage.HasTags) or nameof(RewardsPage.NewTagText)
-                or nameof(RewardsPage.Note) or nameof(RewardsPage.HasNote))
-                Raise(e.PropertyName);
-        };
-    }
-
-    public RewardsPage Rewards { get; }
-    public override string Title => "Tags";
-    public override string? Subtitle => "Create tags, rename or remove them, and switch Auto, Off, or On. Rewards pick these tags in the editor.";
-
-    public IReadOnlyList<MenuEntry> PageMenu() => new[]
-    {
-        MenuEntry.Do("New tag...", () => Rewards.NewTag.Execute(null), Glyphs.Add),
-    };
-}

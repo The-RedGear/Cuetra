@@ -27,6 +27,7 @@ A mod lists what it needs in `mod.json`. It can only do what is on that list, an
 | `viewers` | See who is in chat | List the viewers in chat now, and find a viewer by name |
 | `events` | See everything that happens on stream | Get every event it asks for (chat, subs, raids and more) |
 | `pngtuber` | Use your PNG Tuber | Run every PNG Tuber step, read the PNG Tuber, and get every PNG Tuber trigger (no need to list them in `events`) |
+| `library` | See your chat commands, rewards, recipes and tags | List your chat commands, rewards (with tags and cost), recipes that have a trigger, and the tags rewards and commands share. It cannot change any of them |
 
 Every mod may also keep its own saved data and secrets, check on things every few seconds (`tick`) and fire its own triggers without asking.
 
@@ -210,6 +211,10 @@ Calls run one at a time, so a mod never needs locks. Throw `ModFailed("what went
 | `Trigger(id, data, viewer)` | | Fires one of your triggers. `data` (an object or a dictionary) becomes the recipe's variables |
 | `PngTuber(step, settings)` | pngtuber | Runs one PNG Tuber step, like `Show.PngTuber("expression", new { expression = "Happy" })`. `step` is the step's kind with or without `pngtuber.` in front; `settings` are the step's own, plus `avatar` for an avatar that is not on show. Throws `ModFailed` with the step's message when it did not work |
 | `PngTuberNow()` | pngtuber | Every PNG Tuber variable now, like `pngAvatar`, `pngExpression` and `pngTalking`, as text |
+| `Commands()` | library | Your chat commands: `Command` (like `!spin`), the `Recipe` it runs, its `Tags` and whether it is `Enabled`. A shared command is listed once, under the recipe that owns it |
+| `Rewards()` | library | Your rewards: `Name`, `Tags`, `Cost` (null when it has none) and `Currency` (a currency's name, or Channel Points) |
+| `Recipes()` | library | Your recipes that have at least one trigger, with `Trigger` saying what starts them, like `command !spin` |
+| `Tags()` | library | Every tag your rewards and commands can have, the same list as Modes > Tags |
 
 #### Saved data
 
@@ -221,7 +226,7 @@ Calls run one at a time, so a mod never needs locks. Throw `ModFailed("what went
 
 #### Working on older Cuetras
 
-`tick` and `Secrets` are newer than the mod system. A Cuetra that has them compiles your mod with `#if` symbols for each: `CUETRA_MOD_TICK` and `CUETRA_MOD_SECRETS`, and `CUETRA_MOD_MEDIA` for the live page parts below. Put code that uses them inside `#if`, with a fallback in `#else`, and the same mod runs on an older Cuetra too. Without a fallback, an older Cuetra says the mod needs a newer Cuetra. The Spotify mod does this: on an older Cuetra it checks Spotify when a step runs or its page is drawn, and keeps its sign-in in its data folder, encrypted with Windows (`mods/spotify/TokenFile.cs`).
+`tick` and `Secrets` are newer than the mod system. A Cuetra that has them compiles your mod with `#if` symbols for each: `CUETRA_MOD_TICK` and `CUETRA_MOD_SECRETS`, `CUETRA_MOD_MEDIA` for the live page parts below, and `CUETRA_MOD_LIBRARY` for the side panel and the `library` members of `Show`. Put code that uses them inside `#if`, with a fallback in `#else`, and the same mod runs on an older Cuetra too. Without a fallback, an older Cuetra says the mod needs a newer Cuetra. The Spotify mod does this: on an older Cuetra it checks Spotify when a step runs or its page is drawn, and keeps its sign-in in its data folder, encrypted with Windows (`mods/spotify/TokenFile.cs`).
 
 ```csharp
 #if CUETRA_MOD_TICK
@@ -243,12 +248,25 @@ page.Form("Give a voucher", "give", "Give")
     .Text("item", "Item")
     .Number("count", "How many", 1)
     .Switch("announce", "Say it in chat", true)
-    .Choice("hours", "Gone after", new[] { "1", "24" }, "24", help: "Hours.");
+    .Duration("hours", "Gone after", TimeSpan.FromHours(24), "1 hour to 30 days.", "hours", "days");
 page.Buttons(new Button("undo", "Undo give to everyone", Confirm: "Take back the last give to everyone?"));
 page.Paragraph("Vouchers run out after 24 hours.", "How it works");
 ```
 
+For how long something lasts, use `Duration` rather than a number box: it is the same number and unit buttons as the Delay step, and it shows the saved time in the biggest unit that fits (24 hours shows as 1 day). Give the units it offers, any of seconds, minutes, hours and days; with one unit the unit's name sits beside the box instead of buttons. `OnButton` gets whole seconds: read it with `call.Duration("hours")`, which is null when the box is empty or not a number, so say what to type. In page JSON it is a field with `"type": "duration"`, its value in seconds and its units in `choices`. Needs a Cuetra with `CUETRA_MOD_LIBRARY`.
+
 A table shows up to 500 rows. A button with `Primary: true` uses the accent color, and one with `Confirm` asks first.
+
+A page can have a panel on the right, beside the rest, for an editor that belongs next to a table. Add parts to `page.Side(title, text)` the same way as to the page. The Vouchers page keeps its prize pool there (`mods/vouchers/PrizePool.cs`):
+
+```csharp
+var side = page.Side("Prize pool", "Give a prize from the pool picks one of these by weight.");
+side.List("In the pool").Item("!spin", "Command | Voucher or 10-50% off", "75%").With(new Button("pool-remove", "Remove !spin", Arg: "command|!spin", Icon: "remove"));
+side.Search("words", "pool-search", hint: "Search commands, rewards, recipes and tags", title: "Add to the pool", live: true);
+side.Tabs("pool-tab", "command", ("command", "Commands 7"), ("reward", "Rewards 2"), ("recipe", "Recipes 30"), ("tag", "Tags 1"));
+```
+
+Buttons in the panel call `OnButton` like any other. In the panel a form puts each label above its box, since the panel is narrow. A page without `Side`, or with an empty one, stays one column. `Side` and `live` need a Cuetra with `CUETRA_MOD_LIBRARY`.
 
 Pages can also be live, like a media player. The Spotify mod's page (`mods/spotify/Player.cs`) uses all of these:
 
@@ -273,6 +291,8 @@ page.Choose(new Choice("quality", "Quality", new[] { "High", "Low" }));
 
 - A list shows its first 25 rows and a Show more button for the next 25, so send every row: Cuetra only builds what is shown. A refresh keeps the rows that were opened. Pictures (`image:`) load in the background.
 - A button with an `Icon` is drawn as that icon, with its label as the tooltip. The icons: play, pause, next, previous, shuffle, repeat, repeat-one, heart, heart-filled, add, queue, volume, mute, search, device, link, remove, refresh, music, list, history, star, settings, account. `Active: true` lights it up.
+- `Search(..., live: true)` calls `OnButton` as the streamer types, after a short pause, with no Search button, so a list under it can filter as they go. Enter still sends it at once.
+- A list where no row has a picture leaves out the picture boxes.
 - Dragging the progress bar calls `OnButton` with the seek id and the milliseconds as `Arg`. Letting go of a slider sends its value as `Arg`, picking in a drop-down sends the choice, and picking a tab sends the tab's id. A search sends its words in `Value(name)` and the drop-down beside it in `Value(its id)`.
 - The progress bar moves by itself while `running` is true. A refresh never pulls back a slider being moved, and keeps what was typed in a search or form.
 - Pictures and links must be web addresses (https). Anything else is left out.
@@ -292,8 +312,8 @@ Each turned-on mod runs as `Cuetra.CSharpWorker mod`, one process per mod. They 
    - `{"op":"tick"}`, every `tick` seconds, for a mod.json that has one
    - `{"op":"page","page":"vouchers"}`
    - `{"op":"action","page":"vouchers","action":"give","arg":null,"values":{"item":"Hydrate"}}`
-4. While working on a request the mod may send `{"op":"call","id":7,"fn":"chat.say","args":{"text":"hi"}}` and wait for `{"op":"reply","id":7,"ok":true,"value":true}` (or `"ok":false,"error":"..."`). Functions: `chat.say`, `global.get`, `global.set`, `viewer.get`, `viewer.set`, `points.get`, `points.add`, `viewers.present`, `viewers.find`, `trigger`, `data.load`, `data.save`, `data.list`, `secret.load`, `secret.save` (`{"name":"token","value":"..."}`), `secret.delete`, `pngtuber.step` (`{"step":"pngtuber.expression","settings":{...}}`, answers `true`) and `pngtuber.get` (answers an object of PNG Tuber variables).
-5. It answers each request with `{"op":"result","id":...,"ok":true}`, plus `vars` (the recipe's variables after a step), `stop` (stop the recipe), `page` (a page) or `message` (after a button). A failure is `"ok":false,"error":"...","file":"...","line":...`.
+4. While working on a request the mod may send `{"op":"call","id":7,"fn":"chat.say","args":{"text":"hi"}}` and wait for `{"op":"reply","id":7,"ok":true,"value":true}` (or `"ok":false,"error":"..."`). Functions: `chat.say`, `global.get`, `global.set`, `viewer.get`, `viewer.set`, `points.get`, `points.add`, `viewers.present`, `viewers.find`, `trigger`, `data.load`, `data.save`, `data.list`, `secret.load`, `secret.save` (`{"name":"token","value":"..."}`), `secret.delete`, `pngtuber.step` (`{"step":"pngtuber.expression","settings":{...}}`, answers `true`), `pngtuber.get` (answers an object of PNG Tuber variables), and with the `library` need `library.commands` (answers `[{"command":"!spin","recipe":"...","tags":[...],"enabled":true}]`), `library.rewards` (`[{"name":"...","tags":[...],"cost":500,"currency":"cogCoins","enabled":true}]`), `library.recipes` (`[{"name":"...","trigger":"command !spin","enabled":true}]`) and `library.tags` (`["Sound Effect"]`).
+5. It answers each request with `{"op":"result","id":...,"ok":true}`, plus `vars` (the recipe's variables after a step), `stop` (stop the recipe), `page` (a page, with `blocks` and an optional `side` of `{"title","text","blocks"}` for the right panel) or `message` (after a button). A failure is `"ok":false,"error":"...","file":"...","line":...`.
 6. `{"op":"log","level":"info","text":"..."}` writes to Activity at any time.
 7. `{"op":"stop"}` asks the mod to finish. A mod that has not ended within a few seconds is closed.
 

@@ -31,6 +31,7 @@ public static class PageNames
         ["Predictions"] = ([], "rewards bet betting polls"),
         ["Rewards"] = ([], "channel points"),
         ["Modes"] = (["Stream modes", "Reward modes"], "shared chat sponsor sponsored turn off rewards commands"),
+        ["Tags"] = (["Reward tags", "Command tags", "Labels"], "label spammy sound effect"),
         ["Scenes"] = ([], "game category"),
         ["Power Up Rewards"] = ([], "bits"),
         ["Redemptions"] = ([], "refund queue"),

@@ -53,7 +53,8 @@ public sealed class CommandEditorDialog : DialogViewModel, IListMenus
     /// <param name="others">Every other command, to warn when one is already taken.</param>
     public CommandEditorDialog(Trigger trigger, string? recipeId, IReadOnlyList<(string Id, string Name)> recipes, IEnumerable<string> groupNames,
         IEnumerable<string> viewerGroups, IReadOnlyList<(string Id, string Name, Trigger Trigger)> others, bool isNew, long used = 0,
-        VisiblePlatforms? platforms = null, Func<string, string?>? makeGroup = null)
+        VisiblePlatforms? platforms = null, Func<string, string?>? makeGroup = null,
+        IEnumerable<string>? tags = null, IReadOnlyList<string>? offIn = null)
     {
         _makeGroup = makeGroup;
         platforms ??= new VisiblePlatforms();
@@ -79,6 +80,9 @@ public sealed class CommandEditorDialog : DialogViewModel, IListMenus
         _persist = options?.PersistCounter == true;
         _persistUsers = options?.PersistUserCounter == true;
         _users = string.Join(", ", options?.Users ?? new());
+        // Tags are labels shared with rewards: pick one or type a new one.
+        TagPicker = new RewardNamePicker(tags ?? Array.Empty<string>(), options?.Tags ?? new(), allowNew: true);
+        OffInLine = offIn is { Count: > 0 } ? $"Off in {string.Join(", ", offIn)} mode. Change that on Modes." : "";
         var cd = trigger.Cooldown;
         _globalCooldown = cd is { GlobalSeconds: > 0 } ? cd.GlobalSeconds.ToString() : "";
         _userCooldown = cd is { UserSeconds: > 0 } ? cd.UserSeconds.ToString() : "";
@@ -117,6 +121,11 @@ public sealed class CommandEditorDialog : DialogViewModel, IListMenus
     IReadOnlyList<PermissionGroup> AllPermissions { get; set; } = Array.Empty<PermissionGroup>();
     public IReadOnlyList<PlatformChoice> Platforms { get; }
     public long Used { get; }
+    /// <summary>Its tags: the same labels rewards use. A stream mode can turn off everything with a tag.</summary>
+    public RewardNamePicker TagPicker { get; }
+    /// <summary>The stream modes that turn this command off, by hand, by tag or every command.</summary>
+    public string OffInLine { get; }
+    public bool HasOffInLine => OffInLine.Length > 0;
     public string UsedText => Used == 1 ? "used once" : $"used {Used} times";
 
     public string Name { get => _name; set => Set(ref _name, value); }
@@ -303,6 +312,8 @@ public sealed class CommandEditorDialog : DialogViewModel, IListMenus
         if (!Seconds(GlobalCooldown, "The cooldown for everyone", out var global, out error) || !Seconds(UserCooldown, "The cooldown for each viewer", out var user, out error))
         { Error = error; return false; }
         if (ListLooks.CheckGroupName(Group.Trim()) is { } groupIssue && Group.Trim().Length > 0) { Error = groupIssue; return false; }
+        if (TagPicker.Typed.Trim().Length > 0) TagPicker.AddTyped.Execute(null);   // typed but not added yet: keep it
+        if (TagPicker.Names().FirstOrDefault(n => n.Length > 40) is { } longTag) { Error = $"A tag name can be 40 characters. {longTag} is longer."; return false; }
         if (Recipe != NewRecipe && Recipes.All(r => r.Name != Recipe)) { Error = "Pick the recipe it runs."; return false; }
 
         // A Words command another command already answers would run both. Say which one.
@@ -331,6 +342,7 @@ public sealed class CommandEditorDialog : DialogViewModel, IListMenus
             Groups = _who == 0 ? new() : Permissions.Where(p => p.Picked).Select(p => p.Name).ToList(),
             PersistCounter = PersistCounter,
             PersistUserCounter = PersistUserCounter,
+            Tags = TagPicker.Names(),
         };
         Result = t;
         ResultRecipeId = Recipe == NewRecipe ? null : Recipes.First(r => r.Name == Recipe).Id;

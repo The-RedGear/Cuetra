@@ -2179,12 +2179,33 @@
                             <TextBlock Text="Keep counters after a restart" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" ToolTip="%counter% and %userCounter% survive a restart" />
                         </DockPanel>
                     </Border>
-                    <Border Style="{StaticResource OptionRow}" BorderThickness="0" Padding="0,7,0,0">
+                    <Border Style="{StaticResource OptionRow}">
                         <DockPanel>
                             <ComboBox DockPanel.Dock="Right" IsEditable="True" ItemsSource="{Binding Groups}" Text="{Binding Group, UpdateSourceTrigger=PropertyChanged}" Width="190"
                                       ToolTip="Pick a group or type a new one. Empty: no group." />
                             <TextBlock Text="Group" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                         </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource OptionRow}" BorderThickness="0" Padding="0,7,0,0">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Add" Command="{Binding TagPicker.AddTyped}" Padding="12,3" MinHeight="28" Margin="8,0,0,0" />
+                                <ComboBox DockPanel.Dock="Right" IsEditable="True" ItemsSource="{Binding TagPicker.Choices}" SelectedItem="{Binding TagPicker.Choice, Mode=TwoWay}"
+                                          Text="{Binding TagPicker.Typed, UpdateSourceTrigger=PropertyChanged}" Width="190" MinHeight="30"
+                                          AutomationProperties.Name="Add a tag" ToolTip="Pick a tag, or type a new one and press Add">
+                                    <ComboBox.InputBindings>
+                                        <KeyBinding Key="Enter" Command="{Binding TagPicker.AddTyped}" />
+                                    </ComboBox.InputBindings>
+                                </ComboBox>
+                                <TextBlock Text="Tags" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"
+                                           ToolTip="Labels to find it, and to turn off everything with a tag in a stream mode" />
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding TagPicker.Picked}" Margin="0,6,0,0" Visibility="{Binding TagPicker.HasPicked, Converter={StaticResource BoolToVisible}}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding OffInLine}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Visibility="{Binding HasOffInLine, Converter={StaticResource BoolToVisible}}" />
+                        </StackPanel>
                     </Border>
                 </StackPanel>
                 <StackPanel Visibility="{Binding ShowCooldowns, Converter={StaticResource BoolToVisible}}">
@@ -17380,21 +17401,19 @@
                             </StackPanel>
                         </Border>
 
+                        <Border Style="{StaticResource SettingRow}" Margin="0,0,0,12" Visibility="{Binding ShowTagList, Converter={StaticResource BoolToVisible}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding TagsTitle}" Style="{StaticResource RowTitle}" Margin="0,0,0,4" />
+                                <TextBlock Text="Everything with a ticked tag, rewards and commands, is off in this mode. Put tags on them in their editors." Style="{StaticResource OptionText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                <ItemsControl ItemsSource="{Binding Tags}" ItemTemplate="{StaticResource StreamModeCheckRow}" Focusable="False" />
+                                <TextBlock Text="No tags yet. Add them on Modes > Tags, or type one in a reward or command editor." Style="{StaticResource RowText}" TextWrapping="Wrap"
+                                           Visibility="{Binding HasTags, Converter={StaticResource InverseBoolToVisible}}" />
+                            </StackPanel>
+                        </Border>
+
                         <Border Style="{StaticResource SettingRow}" Margin="0,0,0,12" Visibility="{Binding ShowRewardList, Converter={StaticResource BoolToVisible}}">
                             <StackPanel>
                                 <TextBlock Text="{Binding RewardsTitle}" Style="{StaticResource RowTitle}" Margin="0,0,0,8" />
-                                <StackPanel Visibility="{Binding HasTags, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,8">
-                                    <TextBlock Text="Every reward with one of these tags" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                                    <ItemsControl ItemsSource="{Binding Tags}" Focusable="False">
-                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <CheckBox IsChecked="{Binding On}" Content="{Binding Label}" Margin="0,0,14,6" AutomationProperties.Name="{Binding Label, StringFormat=Rewards tagged {0}}" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <TextBlock Text="And these rewards" Style="{StaticResource Muted}" Margin="0,6,0,4" />
-                                </StackPanel>
                                 <ItemsControl ItemsSource="{Binding Rewards}" ItemTemplate="{StaticResource StreamModeCheckRow}" Focusable="False" />
                                 <TextBlock Text="No rewards yet. Make them on Rewards." Style="{StaticResource RowText}"
                                            Visibility="{Binding HasRewards, Converter={StaticResource InverseBoolToVisible}}" />
@@ -17502,50 +17521,47 @@
         </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- Rewards > Tags: create tags, rename or remove them, switch Auto, Off or On -->
-    <DataTemplate DataType="{x:Type vm:RewardsTagsPage}">
+    <!-- Modes > Tags: labels on rewards and commands, what has each one, and the modes that turn it off -->
+    <DataTemplate DataType="{x:Type vm:TagsPage}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,18,24,24" MaxWidth="1100" HorizontalAlignment="Stretch">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-                <TextBlock Text="{Binding Rewards.Note}" Foreground="{DynamicResource AccentTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,8"
-                           Visibility="{Binding Rewards.HasNote, Converter={StaticResource BoolToVisible}}" />
-                <ItemsControl ItemsSource="{Binding Rewards.TagRows}" Focusable="False">
+                <TextBlock Text="{Binding Note}" Foreground="{DynamicResource AccentTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,8"
+                           Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
+                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" Margin="0,8,0,0">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border CornerRadius="8" Padding="10,8" Margin="0,0,0,4" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}"
                                     Background="{DynamicResource RowBrush}" views:RowMenu.Enabled="True">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button x:Name="AutoButton" Content="Auto" Command="{Binding SetAuto}" Margin="0,0,6,0" Padding="10,3" MinHeight="28" />
-                                        <Button x:Name="OffButton" Content="Off" Command="{Binding SetOff}" Margin="0,0,6,0" Padding="10,3" MinHeight="28" />
-                                        <Button x:Name="OnButton" Content="On" Command="{Binding SetOn}" Margin="0,0,6,0" Padding="10,3" MinHeight="28" />
                                         <Button Content="Rename" Command="{Binding Rename}" Margin="0,0,6,0" Padding="10,3" MinHeight="28" />
                                         <Button Content="Remove" Command="{Binding Remove}" Padding="10,3" MinHeight="28" />
                                     </StackPanel>
-                                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                    <StackPanel Margin="0,0,12,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                            <Border CornerRadius="8" Padding="8,1" Margin="8,0,0,0" Background="{DynamicResource AccentSoftBrush}" VerticalAlignment="Center"
+                                                    Visibility="{Binding HasOffIn, Converter={StaticResource BoolToVisible}}">
+                                                <TextBlock Text="{Binding OffIn}" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Use}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
                                 </DockPanel>
                             </Border>
-                            <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding IsAuto}" Value="True">
-                                    <Setter TargetName="AutoButton" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding IsOff}" Value="True">
-                                    <Setter TargetName="OffButton" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding IsOn}" Value="True">
-                                    <Setter TargetName="OnButton" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                </DataTrigger>
-                            </DataTemplate.Triggers>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <TextBlock Text="No tags yet. Add one below, or type one in a reward or command editor." Style="{StaticResource RowText}" Margin="0,8,0,0"
+                           Visibility="{Binding HasRows, Converter={StaticResource InverseBoolToVisible}}" />
                 <DockPanel Margin="0,8,0,0">
                     <TextBlock DockPanel.Dock="Left" Text="New tag" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <Button DockPanel.Dock="Right" Content="Add" Command="{Binding Rewards.AddTagBox}" Padding="12,3" MinHeight="28" Margin="8,0,0,0" />
-                    <TextBox Text="{Binding Rewards.NewTagText, UpdateSourceTrigger=PropertyChanged}" MinHeight="28"
+                    <Button DockPanel.Dock="Right" Content="Add" Command="{Binding AddTyped}" Padding="12,3" MinHeight="28" Margin="8,0,0,0" />
+                    <TextBox Text="{Binding NewTagText, UpdateSourceTrigger=PropertyChanged}" MinHeight="28"
                              Tag="Type a name and press Enter" AutomationProperties.Name="New tag">
                         <TextBox.InputBindings>
-                            <KeyBinding Key="Enter" Command="{Binding Rewards.AddTagBox}" />
+                            <KeyBinding Key="Enter" Command="{Binding AddTyped}" />
                         </TextBox.InputBindings>
                     </TextBox>
                 </DockPanel>
@@ -18392,19 +18408,21 @@
             <TextBlock Text="When it can be redeemed" Style="{StaticResource EditorSection}" Margin="0,18,0,6" />
             <Border Style="{StaticResource EditorCard}">
                 <StackPanel>
-                    <TextBlock Text="Pick tags and scenes already created on the Tags and Scenes tabs, and stream modes from Modes. Type a new game only when you need one." Style="{StaticResource OptionText}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                    <TextBlock Text="Tags this reward uses" Style="{StaticResource Muted}" />
+                    <TextBlock Text="Pick scenes already created on the Scenes tab, and stream modes from Modes. Type a new tag or game when you need one." Style="{StaticResource OptionText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <TextBlock Text="Tags. Labels to find it, and to turn off everything with a tag in a stream mode." Style="{StaticResource Muted}" TextWrapping="Wrap" />
                     <ItemsControl ItemsSource="{Binding TagPicker.Picked}" Margin="0,4,0,4">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     </ItemsControl>
-                    <ComboBox ItemsSource="{Binding TagPicker.Choices}" SelectedItem="{Binding TagPicker.Choice, Mode=TwoWay}" MinHeight="32" Margin="0,0,0,8"
-                              AutomationProperties.Name="Add a tag" ToolTip="Add a tag" />
-                    <TextBlock Text="Off while these tags are on" Style="{StaticResource Muted}" />
-                    <ItemsControl ItemsSource="{Binding TagsOffPicker.Picked}" Margin="0,4,0,4">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    </ItemsControl>
-                    <ComboBox ItemsSource="{Binding TagsOffPicker.Choices}" SelectedItem="{Binding TagsOffPicker.Choice, Mode=TwoWay}" MinHeight="32" Margin="0,0,0,8"
-                              AutomationProperties.Name="Add a tag that holds this reward" ToolTip="Add a tag" />
+                    <DockPanel Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Content="Add" Command="{Binding TagPicker.AddTyped}" Padding="12,3" MinHeight="28" Margin="8,0,0,0" />
+                        <ComboBox IsEditable="True" ItemsSource="{Binding TagPicker.Choices}" SelectedItem="{Binding TagPicker.Choice, Mode=TwoWay}"
+                                  Text="{Binding TagPicker.Typed, UpdateSourceTrigger=PropertyChanged}" MinHeight="32"
+                                  AutomationProperties.Name="Add a tag" ToolTip="Pick a tag, or type a new one and press Add">
+                            <ComboBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding TagPicker.AddTyped}" />
+                            </ComboBox.InputBindings>
+                        </ComboBox>
+                    </DockPanel>
                     <TextBlock Text="Off in these stream modes" Style="{StaticResource Muted}" />
                     <ItemsControl ItemsSource="{Binding OffInPicker.Picked}" Margin="0,4,0,4">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -20204,6 +20222,20 @@
         </StackPanel>
     </DataTemplate>
 
+    <!-- A mod form's duration box: a number and the unit buttons, the same pair as the Delay step (SegmentList). -->
+    <DataTemplate x:Key="ModDurationField">
+        <StackPanel>
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding UnitText}" Style="{StaticResource Muted}" MinWidth="0" Margin="8,0,0,0" VerticalAlignment="Center"
+                           Visibility="{Binding HasUnitChoice, Converter={StaticResource InverseBoolToVisible}}" />
+                <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Label}" />
+            </DockPanel>
+            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding UnitLabels}" SelectedIndex="{Binding UnitIndex}" Margin="0,6,0,0"
+                     HorizontalAlignment="Left" AutomationProperties.Name="{Binding Label}"
+                     Visibility="{Binding HasUnitChoice, Converter={StaticResource BoolToVisible}}" />
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:ModFormView}">
         <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,8">
             <StackPanel>
@@ -20230,6 +20262,7 @@
                                           Visibility="{Binding IsSwitch, Converter={StaticResource BoolToVisible}}" />
                                 <ComboBox Grid.Column="1" ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" AutomationProperties.Name="{Binding Label}"
                                           Visibility="{Binding IsChoice, Converter={StaticResource BoolToVisible}}" />
+                                <ContentPresenter Grid.Column="1" Content="{Binding}" ContentTemplate="{StaticResource ModDurationField}" Visibility="{Binding IsDuration, Converter={StaticResource BoolToVisible}}" />
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -20332,7 +20365,8 @@
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ModPicture40}" Margin="0,0,12,0" />
+                                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ModPicture40}" Margin="0,0,12,0"
+                                                          Visibility="{Binding DataContext.HasPictures, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisible}}" />
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                             <TextBlock x:Name="Name" Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
                                             <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Muted}" FontSize="13" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
@@ -20371,7 +20405,8 @@
         <StackPanel Margin="0,0,0,10">
             <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Visibility="{Binding HasTitle, Converter={StaticResource BoolToVisible}}" />
             <DockPanel>
-                <Button DockPanel.Dock="Right" Content="{Binding Label}" Command="{Binding Search}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                <Button DockPanel.Dock="Right" Content="{Binding Label}" Command="{Binding Search}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"
+                        Visibility="{Binding HasButton, Converter={StaticResource BoolToVisible}}" />
                 <ComboBox FontSize="14" DockPanel.Dock="Right" DataContext="{Binding Choice}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" MinWidth="140" Margin="8,0,0,0"
                           ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}"
                           Visibility="{Binding DataContext.HasChoice, RelativeSource={RelativeSource AncestorType=DockPanel}, Converter={StaticResource BoolToVisible}}" />
@@ -20397,7 +20432,18 @@
     <!-- A page a mod adds: the mod says what is on it, Cuetra draws it -->
     <DataTemplate DataType="{x:Type vm:ModPageView}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
+            <!-- A mod page: its blocks in one column, and the mod's side panel (Page.Side) on the right when it gives one. -->
+            <StackPanel Margin="24,18,24,24" HorizontalAlignment="Left">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Setter Property="MaxWidth" Value="900" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasSide}" Value="True">
+                                <Setter Property="MaxWidth" Value="1340" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
                 <TextBlock Text="{Binding Message}" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" FontSize="12.5" Margin="0,0,0,10" TextWrapping="Wrap">
                     <TextBlock.Style>
@@ -20411,7 +20457,57 @@
                     </TextBlock.Style>
                 </TextBlock>
                 <TextBlock Text="Loading..." Style="{StaticResource Muted}" Margin="0,0,0,8" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisible}}" />
-                <ItemsControl ItemsSource="{Binding Blocks}" Focusable="False" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MinWidth="360" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ItemsControl ItemsSource="{Binding Blocks}" Focusable="False" VerticalAlignment="Top" />
+                    <Border Grid.Column="1" Width="420" Margin="20,0,0,0" Padding="20,0,0,0" VerticalAlignment="Top"
+                            BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1,0,0,0"
+                            Visibility="{Binding HasSide, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{Binding SideTitle}">
+                        <Border.Resources>
+                            <!-- The side panel is narrow: a form puts each label above its box, full width, instead of a label column. -->
+                            <DataTemplate DataType="{x:Type vm:ModFormView}">
+                                <Border Style="{StaticResource Panel}" Padding="14,12" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" TextTrimming="CharacterEllipsis"
+                                                   Visibility="{Binding HasTitle, Converter={StaticResource BoolToVisible}}" />
+                                        <ItemsControl ItemsSource="{Binding Fields}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Margin="0,0,0,10">
+                                                        <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                                                        <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Label}"
+                                                                 Visibility="{Binding IsText, Converter={StaticResource BoolToVisible}}" />
+                                                        <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Label}"
+                                                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" VerticalContentAlignment="Top"
+                                                                 Visibility="{Binding IsLongText, Converter={StaticResource BoolToVisible}}" />
+                                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IsOn}" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Label}"
+                                                                  Visibility="{Binding IsSwitch, Converter={StaticResource BoolToVisible}}" />
+                                                        <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" AutomationProperties.Name="{Binding Label}"
+                                                                  Visibility="{Binding IsChoice, Converter={StaticResource BoolToVisible}}" />
+                                                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ModDurationField}" Visibility="{Binding IsDuration, Converter={StaticResource BoolToVisible}}" />
+                                                        <TextBlock Text="{Binding Help}" Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0"
+                                                                   Visibility="{Binding HasHelp, Converter={StaticResource BoolToVisible}}" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <ContentPresenter Content="{Binding Submit}" ContentTemplate="{StaticResource ModButton}" HorizontalAlignment="Left" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </Border.Resources>
+                        <StackPanel>
+                            <TextBlock Text="{Binding SideTitle}" Style="{StaticResource PanelTitle}" FontSize="15" Margin="0,2,0,4"
+                                       Visibility="{Binding HasSideTitle, Converter={StaticResource BoolToVisible}}" />
+                            <TextBlock Text="{Binding SideText}" Style="{StaticResource Muted}" Margin="0,0,0,10"
+                                       Visibility="{Binding HasSideText, Converter={StaticResource BoolToVisible}}" />
+                            <ItemsControl ItemsSource="{Binding SideBlocks}" Focusable="False" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>
