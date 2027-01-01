@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.57
 
-Not released yet.
+Released 1 January 2027.
 
 - Vouchers and Discounts has a prize pool. On the Vouchers page, the Prize pool panel on the right lists what viewers can win: search, then pick from tabs for Commands, Rewards, Recipes and Tags, and press + to add one. Its settings open right there: a weight, whether it gives a voucher, a discount or either, and the percent off, like 10-50 or 25. A tag means any reward with that tag. The new step Give a prize from the pool picks one by weight and gives the viewer a matching voucher or discount coupon, ready for Use voucher and Price with discount. The mod now asks to see your commands, rewards, recipes and tags, so turn it on again on the Mods page.
 - Vouchers and Discounts: Gone after, Coupon lasts and a coupon's Lasts now use the same time box as the Delay step, a number with unit buttons like Hours and Days, so 2 days no longer means typing 48.
