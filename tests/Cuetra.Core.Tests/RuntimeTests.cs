@@ -254,6 +254,94 @@ public class RuntimeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Show_rules_check_viewers_follows_watch_time_points_variables_scene_viewers_stream_time_dates_words_ads_and_times_per_stream()
+    {
+        _time.Zone = TimeZoneInfo.Utc;   // 2026-01-01 00:00 UTC
+        var host = new Dictionary<string, object?> { ["live.scene"] = "Game", ["live.viewers"] = 40 };
+        _runtime.HostValues = name => host.GetValueOrDefault(name);
+        var ad = false;
+        _runtime.AdRunning = () => ad;
+        _runtime.Follows = a => a.Login == "ava";
+        _runtime.WatchSeconds = (a, stream) => a.Login == "ava" ? (stream ? 600 : 7200) : 60;
+        _runtime.PointsOf = (a, currency) => a.Login == "ava" ? 500 : 5;
+        _runtime.IsSelf = a => a.Login == "me";
+        DateTimeOffset? started = _time.GetUtcNow().AddMinutes(-5);
+        _runtime.IsLive = () => started is not null;
+        _runtime.StreamStartedAt = () => started;
+
+        var recipe = new Recipe { Id = "s", Name = "Show", Steps = { Make.Step("log", ("message", "RAN %eventType% %user%")) } };
+        void T(string type, Action<Trigger> set) { var t = new Trigger { Kind = TriggerKind.Event, Type = type }; set(t); recipe.Triggers.Add(t); }
+        T("only", t => t.OnlyViewers = new() { "@Ava" });
+        T("skip", t => t.SkipViewers = new() { "ava" });
+        T("self", t => t.SkipSelf = true);
+        T("follows", t => t.FollowersOnly = true);
+        T("watch", t => { t.MinWatchMinutes = 30; t.WatchScope = "stream"; });
+        T("watchall", t => t.MinWatchMinutes = 30);
+        T("points", t => t.MinPoints = 100);
+        T("var", t => { t.VarName = "%mode%"; t.VarCompare = "is"; t.VarValue = "%want%"; });
+        T("scene", t => t.Scenes = new() { "just chatting" });
+        T("crowd", t => { t.MinViewers = 10; t.MaxViewers = 50; });
+        T("early", t => { t.LiveMinutes = 10; t.LiveMode = "within"; });
+        T("late", t => { t.LiveMinutes = 10; t.LiveMode = "after"; });
+        T("dates", t => { t.FromDate = "12-20"; t.ToDate = "01-05"; });
+        T("words", t => t.SkipWords = "spoiler, ending");
+        T("ads", t => t.SkipDuringAds = true);
+        T("cap", t => { t.MaxPerStream = 3; t.MaxPerViewer = 2; });
+        _runtime.Load(new[] { recipe });
+        async Task Fire(string type, string who = "ava", string? text = null)
+        {
+            await _runtime.HandleEventAsync(new ShowEvent { Source = "twitch", Type = type, Actor = Make.Viewer(who), Text = text });
+            await _runtime.DrainAsync();
+        }
+        int Ran(string type) => _log.Snapshot().Count(e => e.Message.StartsWith("RAN " + type + " "));
+
+        await Fire("only"); await Fire("only", "bob");
+        await Fire("skip"); await Fire("skip", "bob");
+        await Fire("self", "me"); await Fire("self");
+        await Fire("follows"); await Fire("follows", "bob");
+        await Fire("watch"); await Fire("watchall"); await Fire("watchall", "bob");
+        await Fire("points"); await Fire("points", "bob");
+        Assert.Equal((1, 1, 1, 1), (Ran("only"), Ran("skip"), Ran("self"), Ran("follows")));
+        Assert.Equal((0, 1, 1), (Ran("watch"), Ran("watchall"), Ran("points")));   // 10 minutes this stream is under 30
+
+        host["want"] = "Party";
+        await Fire("var");                               // %mode% is not set yet
+        host["mode"] = "party";
+        await Fire("var");
+        Assert.Equal(1, Ran("var"));                     // %want% is read too, capitals do not matter
+
+        await Fire("scene"); host["live.scene"] = "Just Chatting"; await Fire("scene");
+        await Fire("crowd"); host["live.viewers"] = 60; await Fire("crowd");
+        Assert.Equal((1, 1), (Ran("scene"), Ran("crowd")));
+
+        await Fire("early"); await Fire("late");
+        _time.Advance(TimeSpan.FromMinutes(10));
+        await Fire("early"); await Fire("late");
+        started = null;
+        await Fire("late");                              // offline: not into any stream
+        Assert.Equal((1, 1), (Ran("early"), Ran("late")));
+
+        await Fire("dates");                             // 1 January is inside 20 December to 5 January
+        _time.Advance(TimeSpan.FromDays(10));
+        await Fire("dates");
+        Assert.Equal(1, Ran("dates"));
+
+        await Fire("words", text: "no SPOILER please"); await Fire("words", text: "spoilers are fine"); await Fire("words", text: "hi");
+        Assert.Equal(2, Ran("words"));                   // whole words only
+        ad = true; await Fire("ads"); ad = false; await Fire("ads");
+        Assert.Equal(1, Ran("ads"));
+
+        started = _time.GetUtcNow();
+        for (var i = 0; i < 3; i++) await Fire("cap");
+        await Fire("cap", "bob"); await Fire("cap", "cy");
+        Assert.Equal(3, Ran("cap"));                     // ava twice, bob once, then 3 in all
+        started = _time.GetUtcNow().AddSeconds(1);       // a new stream starts the counts over
+        _time.Advance(TimeSpan.FromSeconds(5));
+        await Fire("cap", "cy");
+        Assert.Equal(4, Ran("cap"));
+    }
+
+    [Fact]
     public async Task Trigger_filters_check_the_amount_first_time_chance_every_nth_hours_days_and_groups()
     {
         _time.Zone = TimeZoneInfo.Utc;   // 2026-01-01 00:00 UTC is a Thursday

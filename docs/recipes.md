@@ -208,6 +208,19 @@ Timers, Commands and Queues use the same list: category bars and folders that fo
 | `fromTime`, `toTime` | Local times on a 24 hour clock, like `18:00` and `2:00`. A `toTime` before `fromTime` runs past midnight |
 | `days` | Only on these days: `Monday` to `Sunday` |
 | `tiers` | Sub triggers: only these tiers, `1`, `2`, `3` or `prime` |
+| `onlyViewers`, `skipViewers` | Only, or never, these viewers by name |
+| `skipSelf` | Never from your own account |
+| `followersOnly` | Only viewers Cuetra saw follow you |
+| `minWatchMinutes`, `watchScope` | Only viewers who watched this long; `stream` counts this stream, empty is all time |
+| `minPoints`, `currency` | Only viewers with this many points (empty currency is your first one) |
+| `varName`, `varCompare`, `varValue` | Only when a variable `is`, `is not`, `contains`, is `at least` or `at most` a value. The value takes %variables% |
+| `scenes` | Only while OBS is on one of these scenes |
+| `minViewers`, `maxViewers` | Only while your live viewer count is in this range |
+| `liveMinutes`, `liveMode` | `within`: only in the first so many minutes of the stream. `after`: only after them |
+| `maxPerStream`, `maxPerViewer` | At most so many times a stream, in all and for each viewer (offline, since Cuetra started) |
+| `fromDate`, `toDate` | Only between these dates each year, `12-01` to `12-31` |
+| `skipWords` | Never when the message has one of these whole words, comma separated |
+| `skipDuringAds` | Never while a Twitch ad runs |
 | `inGroups`, `skipGroups` | Only viewers in one of these viewer groups, and never viewers in these |
 | `group`, `icon`, `color` | Command triggers, display only: the group, icon (a built-in name or `custom:name`) and `#RRGGBB` color the command has on the Commands page. Set them by right-clicking the command there |
 | `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `spam.caught` (the spam filter caught a message), `watchtime.reached` and `watchtime.stream-reached` (with `at`, see Watch time above), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |

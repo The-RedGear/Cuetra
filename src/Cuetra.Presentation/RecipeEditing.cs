@@ -2610,6 +2610,8 @@ public sealed class TriggerEditorDialog : DialogViewModel
 
     /// <summary>Your viewer groups, for the allowed groups list.</summary>
     public IReadOnlyList<string> ViewerGroups => _choices.Groups ?? Array.Empty<string>();
+    /// <summary>Your currencies, for the Points rule.</summary>
+    public IReadOnlyList<string> CurrencyChoices => _choices.Currencies;
 
     /// <summary>Picking a group from the list adds it to Viewer groups, once.</summary>
     public string? AddGroup

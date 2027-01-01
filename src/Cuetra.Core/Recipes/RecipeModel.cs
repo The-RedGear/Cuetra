@@ -355,6 +355,43 @@ public sealed class Trigger
     /// <summary>Never viewers in any of these groups.</summary>
     public List<string>? SkipGroups { get; set; }
 
+    /// <summary>Only these viewers, by name (no @).</summary>
+    public List<string>? OnlyViewers { get; set; }
+    /// <summary>Never these viewers, by name.</summary>
+    public List<string>? SkipViewers { get; set; }
+    /// <summary>Never you: the broadcaster's own account.</summary>
+    public bool SkipSelf { get; set; }
+    /// <summary>Only viewers who follow you (as far as Cuetra knows).</summary>
+    public bool FollowersOnly { get; set; }
+    /// <summary>Only viewers who watched at least this many minutes; WatchScope "stream" counts this stream, else all time.</summary>
+    public double? MinWatchMinutes { get; set; }
+    public string? WatchScope { get; set; }
+    /// <summary>Only viewers with at least this many points of Currency (empty is your first currency).</summary>
+    public long? MinPoints { get; set; }
+    public string? Currency { get; set; }
+    /// <summary>Only when a variable compares: VarCompare is "is", "is not", "contains", "at least" or "at most".</summary>
+    public string? VarName { get; set; }
+    public string? VarCompare { get; set; }
+    public string? VarValue { get; set; }
+    /// <summary>Only while OBS is on one of these scenes.</summary>
+    public List<string>? Scenes { get; set; }
+    /// <summary>Only while your live viewer count is in this range.</summary>
+    public int? MinViewers { get; set; }
+    public int? MaxViewers { get; set; }
+    /// <summary>Minutes into the stream: LiveMode "within" runs only in the first that many, "after" only after them.</summary>
+    public int? LiveMinutes { get; set; }
+    public string? LiveMode { get; set; }
+    /// <summary>At most this many times a stream, in all and for each viewer.</summary>
+    public int? MaxPerStream { get; set; }
+    public int? MaxPerViewer { get; set; }
+    /// <summary>Only between these dates each year, "12-01" to "12-31" (month-day). A To before From runs over New Year.</summary>
+    public string? FromDate { get; set; }
+    public string? ToDate { get; set; }
+    /// <summary>Never when the message has one of these words, comma separated.</summary>
+    public string? SkipWords { get; set; }
+    /// <summary>Never while a Twitch ad is running.</summary>
+    public bool SkipDuringAds { get; set; }
+
     /// <summary>Command triggers, display only: the group it is listed under on the Commands page it is listed under. Empty means no group.</summary>
     public string? Group { get; set; }
 

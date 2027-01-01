@@ -473,6 +473,131 @@ public sealed class CountsRule : RuleRow
 }
 
 /// <summary>Joins phrases the way a person would: "a, b and c".</summary>
+// ---- Rules built from a few shapes, so the window has one layout for each shape
+
+/// <summary>A rule with nothing to set, like Skip yourself.</summary>
+public sealed class FlagRule(RuleOption o, string phrase, Action<Trigger> apply) : RuleRow(o)
+{
+    public override string? Phrase => phrase;
+    public override bool Apply(Trigger t, out string? error) { error = null; apply(t); return true; }
+}
+
+/// <summary>A list of names, typed with commas or picked from a list: viewers, scenes, words.</summary>
+public sealed class NamesRule : RuleRow
+{
+    readonly Func<IReadOnlyList<string>, string> _phrase;
+    readonly Action<Trigger, List<string>> _apply;
+    readonly string _empty;
+    string _names;
+    public NamesRule(RuleOption o, IEnumerable<string>? now, IReadOnlyList<string> choices, string hint, Func<IReadOnlyList<string>, string> phrase, Action<Trigger, List<string>> apply, string empty) : base(o)
+    {
+        (_phrase, _apply, _empty, Choices, Hint) = (phrase, apply, empty, choices, hint);
+        _names = string.Join(", ", now ?? []);
+    }
+    public IReadOnlyList<string> Choices { get; }
+    public bool HasChoices => Choices.Count > 0;
+    public string Hint { get; }
+    public string Names { get => _names; set => Edit(ref _names, value); }
+    /// <summary>Picking one from the list adds it, once.</summary>
+    public string? AddName
+    {
+        get => null;
+        set
+        {
+            if (value?.Trim() is not { Length: > 0 } n) return;
+            var have = List();
+            if (!have.Contains(n, StringComparer.OrdinalIgnoreCase)) have.Add(n);
+            Names = string.Join(", ", have);
+            Raise();
+        }
+    }
+    List<string> List() => Names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+    public override string? Phrase => List() is { Count: > 0 } n ? _phrase(n) : null;
+    public override bool Apply(Trigger t, out string? error)
+    {
+        error = null;
+        if (List() is not { Count: > 0 } n) { error = _empty; return false; }
+        _apply(t, n);
+        return true;
+    }
+}
+
+/// <summary>A choice and a number (and a second number for between): watch time, points, viewer count, time into the stream.</summary>
+public sealed class ChoiceNumberRule : RuleRow
+{
+    readonly Func<string, double, double?, string?> _phrase;
+    readonly Func<Trigger, string, double, double?, string?> _apply;
+    string _choice, _value, _value2;
+    public ChoiceNumberRule(RuleOption o, IReadOnlyList<string> choices, string choice, double? value, double? value2, string unit,
+        Func<string, double, double?, string?> phrase, Func<Trigger, string, double, double?, string?> apply) : base(o)
+    {
+        (Choices, Unit, _phrase, _apply) = (choices, unit, phrase, apply);
+        _choice = choices.Contains(choice) ? choice : choices[0];
+        _value = value is { } v ? Plain(v) : "";
+        _value2 = value2 is { } w ? Plain(w) : "";
+    }
+    public IReadOnlyList<string> Choices { get; }
+    public bool HasChoices => Choices.Count > 1;
+    public string Unit { get; }
+    public string Choice { get => _choice; set { if (Edit(ref _choice, value)) Raise(nameof(IsBetween)); } }
+    public bool IsBetween => Choice == "between";
+    public string Value { get => _value; set => Edit(ref _value, value); }
+    public string Value2 { get => _value2; set => Edit(ref _value2, value); }
+    static double? Num(string s) => double.TryParse(s.Trim().Replace(",", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && d >= 0 ? d : null;
+    public override string? Phrase => Num(Value) is { } n ? _phrase(Choice, n, IsBetween ? Num(Value2) : null) : null;
+    public override bool Apply(Trigger t, out string? error)
+    {
+        error = null;
+        if (Num(Value) is not { } n || (IsBetween && Num(Value2) is null)) { error = $"{Title}: type a number{(IsBetween ? " in both boxes" : "")}."; return false; }
+        error = _apply(t, Choice, n, IsBetween ? Num(Value2) : null);
+        return error is null;
+    }
+}
+
+/// <summary>Only when a variable compares to a value. The value takes %variables% too.</summary>
+public sealed class VariableRule : RuleRow
+{
+    public static readonly IReadOnlyList<string> Compares = new[] { "is", "is not", "contains", "at least", "at most" };
+    string _name, _compare, _value;
+    public VariableRule(RuleOption o, Trigger t) : base(o)
+    {
+        _name = t.VarName is { Length: > 0 } n ? "%" + n.Trim('%') + "%" : "";
+        _compare = Compares.Contains(t.VarCompare ?? "") ? t.VarCompare! : Compares[0];
+        _value = t.VarValue ?? "";
+    }
+    public string Name { get => _name; set => Edit(ref _name, value); }
+    public string Compare { get => _compare; set => Edit(ref _compare, value); }
+    public string Value { get => _value; set => Edit(ref _value, value); }
+    string Bare => Name.Trim().Trim('%').Trim();
+    public override string? Phrase => Bare.Length > 0 ? $"when %{Bare}% {Compare} {(Value.Trim().Length > 0 ? Value.Trim() : "empty")}" : null;
+    public override bool Apply(Trigger t, out string? error)
+    {
+        error = null;
+        if (Bare.Length == 0) { error = "Variable: type the variable's name, like %gameMode%."; return false; }
+        (t.VarName, t.VarCompare, t.VarValue) = (Bare, Compare, Value.Trim());
+        return true;
+    }
+}
+
+/// <summary>Only between two dates each year, like a December event.</summary>
+public sealed class DatesRule : RuleRow
+{
+    string _from, _to;
+    public DatesRule(RuleOption o, Trigger t) : base(o) { _from = t.FromDate ?? "12-01"; _to = t.ToDate ?? "12-31"; }
+    public string From { get => _from; set => Edit(ref _from, value); }
+    public string To { get => _to; set => Edit(ref _to, value); }
+    static string Show(int md) => CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(md / 100) + " " + md % 100;
+    public override string? Phrase => TriggerFilters.TryDate(From, out var a) && TriggerFilters.TryDate(To, out var b) ? $"from {Show(a)} to {Show(b)}" : null;
+    public override bool Apply(Trigger t, out string? error)
+    {
+        error = null;
+        if (!TriggerFilters.TryDate(From, out _) || !TriggerFilters.TryDate(To, out _))
+        { error = "Dates: type month and day, like 12-01 and 12-31."; return false; }
+        (t.FromDate, t.ToDate) = (From.Trim(), To.Trim());
+        return true;
+    }
+}
+
 public static class RuleSentence
 {
     public static string Join(IReadOnlyList<string> parts, string and = "and") => parts.Count switch
@@ -489,7 +614,9 @@ public static class RuleSentence
 /// </summary>
 public sealed class RuleList : ObservableObject, IListMenus
 {
-    const string Event = "The event", Who = "Who", When = "When and how often";
+    const string Event = "The event", Who = "Who", Show = "The show", When = "When and how often";
+    public const string InAll = "in all", EachViewer = "each viewer";
+    static string Plain(double n) => n.ToString("0.##", CultureInfo.InvariantCulture);
 
     readonly TriggerEditorDialog _d;
     readonly Trigger _t;
@@ -517,14 +644,31 @@ public sealed class RuleList : ObservableObject, IListMenus
                 Offer("in-groups", "Only these groups", "Only viewers in the groups you pick", "\uE716", RuleTint.Who, Who);
                 Offer("skip-groups", "Skip these groups", "Never viewers in the groups you pick", "\uE716", RuleTint.Who, Who);
             }
+            if (!d.IsCommand)
+            {
+                Offer("only-viewers", "Only these viewers", "Only the viewers you name", "\uE77B", RuleTint.Who, Who);
+                Offer("skip-viewers", "Skip these viewers", "Never the viewers you name", "\uE77B", RuleTint.Who, Who);
+            }
             Offer("first-time", "First time only", "Each viewer's first this stream, or ever", "\uE7C1", RuleTint.Who, Who);
+            Offer("followers", "Followers only", "Viewers Cuetra saw follow you", "\uE734", RuleTint.Who, Who);
+            Offer("watch-time", "Watch time", "Only viewers who watched long enough", "\uE916", RuleTint.Who, Who);
+            Offer("points", "Points", "Only viewers with enough points", "\uE8C7", RuleTint.Who, Who);
             Offer("bots", "Skip bots", "Nightbot, StreamElements and your own bot", "\uE99A", RuleTint.Who, Who);
+            Offer("skip-self", "Skip yourself", "Never from your own account", "\uE77B", RuleTint.Who, Who);
         }
+        if (d.HasMessageFilter) Offer("skip-words", "Skip words", "Never messages with these words", "\uE8BD", RuleTint.Event, Event);
+        Offer("scene", "OBS scene", "Only while OBS is on these scenes", "\uE7F4", RuleTint.When, Show);
+        Offer("viewer-count", "Viewer count", "Only with enough people watching", "\uE7B3", RuleTint.When, Show);
+        Offer("stream-time", "Time into the stream", "In the first minutes, or only after them", "\uE916", RuleTint.When, Show);
+        Offer("variable", "Variable", "Only when a variable has a value", "\uE943", RuleTint.When, Show);
+        Offer("ads", "Not during ads", "Skipped while a Twitch ad runs", "\uE8B2", RuleTint.When, Show);
         if (d.ShowsOnlyLive) Offer("live", "Only while live", "Skipped while you are offline", "\uE714", RuleTint.When, When);
         Offer("hours", "Hours", "Only between two times", "\uE823", RuleTint.When, When);
         Offer("days", "Days", "Only on some days of the week", "\uE787", RuleTint.When, When);
         Offer("chance", "Chance", "Only some of the time", "\uE8B1", RuleTint.When, When);
         Offer("every-nth", "Every Nth time", "Like every 10th follow", "\uE8EE", RuleTint.When, When);
+        Offer("per-stream", "Times per stream", "At most so many times a stream", "\uE8EF", RuleTint.When, When);
+        Offer("dates", "Dates", "Only between two dates each year", "\uE787", RuleTint.When, When);
         if (d.MakesCommand) Offer("counts", "Keep counts", "%counter% and %userCounter% after a restart", "\uE8EF", RuleTint.When, When);
         if (d.ShowsTriggerCooldown || d.MakesCommand) Offer("cooldown", "Cooldown", "A wait before it runs again", "\uE916", RuleTint.When, When);
 
@@ -552,9 +696,24 @@ public sealed class RuleList : ObservableObject, IListMenus
                 "chance" => t.Chance is not null,
                 "every-nth" => t.EveryNth is not null,
                 "cooldown" => d.GlobalCooldown.Trim().Length > 0,
+                "only-viewers" => t.OnlyViewers is { Count: > 0 },
+                "skip-viewers" => t.SkipViewers is { Count: > 0 },
+                "followers" => t.FollowersOnly,
+                "watch-time" => t.MinWatchMinutes is not null,
+                "points" => t.MinPoints is not null,
+                "skip-self" => t.SkipSelf,
+                "skip-words" => t.SkipWords is { Length: > 0 },
+                "scene" => t.Scenes is { Count: > 0 },
+                "viewer-count" => t.MinViewers is not null || t.MaxViewers is not null,
+                "stream-time" => t.LiveMinutes is not null,
+                "variable" => t.VarName is { Length: > 0 },
+                "ads" => t.SkipDuringAds,
+                "per-stream" => t.MaxPerStream is not null || (t.MaxPerViewer is not null && !d.HasViewer),
+                "dates" => t.FromDate is { Length: > 0 },
                 _ => false,
             };
             if (has) Place(Make(o));
+            if (o.Id == "per-stream" && d.HasViewer && t.MaxPerViewer is not null) Place(PerStream(o, EachViewer));
             if (o.Id == "cooldown" && d.HasViewer && d.UserCooldown.Trim().Length > 0) Place(new CooldownRule(o, d, this, eachViewer: true));
         }
     }
@@ -583,8 +742,36 @@ public sealed class RuleList : ObservableObject, IListMenus
         "chance" => new ChanceRule(o, _t),
         "every-nth" => new EveryNthRule(o, _t),
         "cooldown" => new CooldownRule(o, _d, this, eachViewer: Rows.OfType<CooldownRule>().Any(c => !c.EachViewer)),
+        "only-viewers" => new NamesRule(o, _t.OnlyViewers, [], "Viewer names", n => "only from " + RuleSentence.Join(n, "or"), (t, n) => t.OnlyViewers = n, "Only these viewers: type a name, or take the rule off."),
+        "skip-viewers" => new NamesRule(o, _t.SkipViewers, [], "Viewer names", n => "not from " + RuleSentence.Join(n, "or"), (t, n) => t.SkipViewers = n, "Skip these viewers: type a name, or take the rule off."),
+        "followers" => new FlagRule(o, "only from followers", t => t.FollowersOnly = true),
+        "skip-self" => new FlagRule(o, "not from you", t => t.SkipSelf = true),
+        "ads" => new FlagRule(o, "not during ads", t => t.SkipDuringAds = true),
+        "watch-time" => new ChoiceNumberRule(o, new[] { "all time", "this stream" }, _t.WatchScope == "stream" ? "this stream" : "all time", _t.MinWatchMinutes ?? 30, null, "min or more",
+            (c, n, _) => $"from viewers who watched {Plain(n)} minutes{(c == "this stream" ? " this stream" : "")}",
+            (t, c, n, _) => { (t.MinWatchMinutes, t.WatchScope) = (n, c == "this stream" ? "stream" : null); return null; }),
+        "points" => new ChoiceNumberRule(o, _d.CurrencyChoices.Count > 0 ? _d.CurrencyChoices : new[] { "points" }, _t.Currency ?? _d.CurrencyChoices.FirstOrDefault() ?? "points", _t.MinPoints ?? 100, null, "or more",
+            (c, n, _) => $"from viewers with {Plain(n)} {c} or more",
+            (t, c, n, _) => { (t.MinPoints, t.Currency) = ((long)n, _d.CurrencyChoices.Count > 0 && c != _d.CurrencyChoices[0] ? c : null); return null; }),
+        "skip-words" => new NamesRule(o, (_t.SkipWords ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), [], "Words", n => "without " + RuleSentence.Join(n.Select(w => $"\"{w}\"").ToList(), "or"), (t, n) => t.SkipWords = string.Join(", ", n), "Skip words: type a word, or take the rule off."),
+        "scene" => new NamesRule(o, _t.Scenes, _d.Names?.Invoke(NameList.Scene) ?? [], "Scene names", n => "while OBS is on " + RuleSentence.Join(n, "or"), (t, n) => t.Scenes = n, "OBS scene: pick a scene, or take the rule off."),
+        "viewer-count" => new ChoiceNumberRule(o, AmountRule.Compares, _t is { MinViewers: not null, MaxViewers: not null } ? "between" : _t.MaxViewers is not null ? "at most" : "at least",
+            _t.MinViewers ?? _t.MaxViewers ?? 10, _t is { MinViewers: not null, MaxViewers: { } mv } ? mv : null, "viewers",
+            (c, n, m) => c == "between" && m is { } hi ? $"with {Plain(n)} to {Plain(hi)} viewers" : c == "at most" ? $"with {Plain(n)} viewers or fewer" : $"with {Plain(n)} viewers or more",
+            (t, c, n, m) => { (t.MinViewers, t.MaxViewers) = c switch { "at most" => ((int?)null, (int?)n), "between" => ((int?)Math.Min(n, m!.Value), (int?)Math.Max(n, m.Value)), _ => ((int?)n, (int?)null) }; return null; }),
+        "stream-time" => new ChoiceNumberRule(o, new[] { "in the first", "after the first" }, _t.LiveMode == "after" ? "after the first" : "in the first", _t.LiveMinutes ?? 10, null, "minutes",
+            (c, n, _) => $"{c} {Plain(n)} minutes of the stream",
+            (t, c, n, _) => { if (n < 1) return "Time into the stream: type 1 minute or more."; (t.LiveMinutes, t.LiveMode) = ((int)n, c == "after the first" ? "after" : "within"); return null; }),
+        "variable" => new VariableRule(o, _t),
+        "per-stream" => PerStream(o, Rows.Any(r => r.Option.Id == "per-stream") ? EachViewer : InAll),
+        "dates" => new DatesRule(o, _t),
         _ => throw new InvalidOperationException($"No rule called {o.Id}."),
     };
+
+    RuleRow PerStream(RuleOption o, string scope) => new ChoiceNumberRule(o, _d.HasViewer ? new[] { InAll, EachViewer } : new[] { InAll }, scope,
+        (scope == EachViewer ? _t.MaxPerViewer : _t.MaxPerStream) ?? (scope == EachViewer ? 1 : 3), null, "times",
+        (c, n, _) => $"at most {(n == 1 ? "once" : Plain(n) + " times")} a stream{(c == EachViewer ? " for each viewer" : "")}",
+        (t, c, n, _) => { if (n < 1) return "Times per stream: type 1 or more."; if (c == EachViewer) t.MaxPerViewer = (int)n; else t.MaxPerStream = (int)n; return null; });
 
     /// <summary>The rules added, in the order the Add a rule list has them.</summary>
     public ObservableCollection<RuleRow> Rows { get; } = new();
@@ -613,9 +800,12 @@ public sealed class RuleList : ObservableObject, IListMenus
     /// <summary>The rule just added, so the window can put the cursor in it.</summary>
     public RuleRow? LastAdded { get; private set; }
 
-    bool CanAdd(RuleOption o) => o.Id == "cooldown"
-        ? Rows.OfType<CooldownRule>().Count() < (_d.HasViewer ? 2 : 1)
-        : Rows.All(r => r.Option != o);
+    bool CanAdd(RuleOption o) => o.Id switch
+    {
+        "cooldown" => Rows.OfType<CooldownRule>().Count() < (_d.HasViewer ? 2 : 1),
+        "per-stream" => Rows.Count(r => r.Option == o) < (_d.HasViewer ? 2 : 1),
+        _ => Rows.All(r => r.Option != o),
+    };
 
     /// <summary>What Add a rule lists: the ones not added yet, in groups.</summary>
     public IReadOnlyList<RuleOption> Available => _options.Where(CanAdd).ToList();
@@ -667,6 +857,9 @@ public sealed class RuleList : ObservableObject, IListMenus
     {
         (t.Amount, t.AtLeast, t.AtMost, t.FirstTime, t.Chance, t.EveryNth) = (null, null, null, null, null, null);
         (t.FromTime, t.ToTime, t.Days, t.InGroups, t.SkipGroups, t.Tiers) = (null, null, null, null, null, null);
+        (t.OnlyViewers, t.SkipViewers, t.SkipSelf, t.FollowersOnly, t.MinWatchMinutes, t.WatchScope, t.MinPoints, t.Currency) = (null, null, false, false, null, null, null, null);
+        (t.VarName, t.VarCompare, t.VarValue, t.Scenes, t.MinViewers, t.MaxViewers, t.LiveMinutes, t.LiveMode) = (null, null, null, null, null, null, null, null);
+        (t.MaxPerStream, t.MaxPerViewer, t.FromDate, t.ToDate, t.SkipWords, t.SkipDuringAds) = (null, null, null, null, null, false);
         foreach (var row in Rows)
             if (!row.Apply(t, out error)) return false;
         error = null;

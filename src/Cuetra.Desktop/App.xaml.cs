@@ -28,6 +28,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Views.OnScreen.Register();   // every window and menu stays on its screen
         DispatcherUnhandledException += OnUnhandled;
         // Plain table columns set their own text style, so the cell style's "..." never reaches
         // them: give every such cell an ellipsis, so a narrow column never cuts a word in half.

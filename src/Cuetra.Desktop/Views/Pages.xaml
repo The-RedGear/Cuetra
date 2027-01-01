@@ -7724,7 +7724,7 @@
                                 <WrapPanel>
                                     <TextBox Text="{Binding Seconds, UpdateSourceTrigger=PropertyChanged}" Width="70" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="Cooldown, in seconds" />
                                     <TextBlock Text="seconds" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0" />
-                                    <ComboBox ItemsSource="{Binding PerChoices}" SelectedItem="{Binding Per}" Width="140" Margin="0,0,8,0" AutomationProperties.Name="Cooldown for"
+                                    <ComboBox ItemsSource="{Binding PerChoices}" SelectedItem="{Binding Per}" MinWidth="150" Margin="0,0,8,0" AutomationProperties.Name="Cooldown for"
                                               Visibility="{Binding HasViewer, Converter={StaticResource BoolToVisible}}" />
                                     <CheckBox Style="{StaticResource Chip}" Content="Mods skip" IsChecked="{Binding ModsSkip}" Margin="0,4,0,0" VerticalAlignment="Center"
                                               Visibility="{Binding HasViewer, Converter={StaticResource BoolToVisible}}" />
@@ -7755,6 +7755,39 @@
                             </DataTemplate>
                             <DataTemplate DataType="{x:Type vm:LiveRule}" />
                             <DataTemplate DataType="{x:Type vm:BotsRule}" />
+                            <DataTemplate DataType="{x:Type vm:FlagRule}" />
+                            <DataTemplate DataType="{x:Type vm:NamesRule}">
+                                <WrapPanel>
+                                    <TextBox Text="{Binding Names, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding Hint}" Width="200" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding Title}" />
+                                    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding AddName}" Width="130" Margin="8,0,0,0" ToolTip="Add one from the list" AutomationProperties.Name="Add one"
+                                              Visibility="{Binding HasChoices, Converter={StaticResource BoolToVisible}}" />
+                                </WrapPanel>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:ChoiceNumberRule}">
+                                <WrapPanel>
+                                    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" MinWidth="110" Margin="0,0,8,0" AutomationProperties.Name="{Binding Title}"
+                                              Visibility="{Binding HasChoices, Converter={StaticResource BoolToVisible}}" />
+                                    <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="72" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="Number" />
+                                    <TextBlock Text="and" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0" Visibility="{Binding IsBetween, Converter={StaticResource BoolToVisible}}" />
+                                    <TextBox Text="{Binding Value2, UpdateSourceTrigger=PropertyChanged}" Width="72" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="Second number"
+                                             Visibility="{Binding IsBetween, Converter={StaticResource BoolToVisible}}" />
+                                    <TextBlock Text="{Binding Unit}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                </WrapPanel>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:VariableRule}">
+                                <WrapPanel>
+                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Tag="%name%" Width="120" MinHeight="32" VerticalContentAlignment="Center" FontFamily="Consolas" AutomationProperties.Name="Variable" />
+                                    <ComboBox ItemsSource="{Binding Source={x:Static vm:VariableRule.Compares}}" SelectedItem="{Binding Compare}" Width="96" Margin="8,0" AutomationProperties.Name="Compare" />
+                                    <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Tag="Value" Width="96" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="Value" />
+                                </WrapPanel>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:DatesRule}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox Text="{Binding From, UpdateSourceTrigger=PropertyChanged}" Width="80" MinHeight="32" VerticalContentAlignment="Center" ToolTip="Month and day, like 12-01" AutomationProperties.Name="From, month and day" />
+                                    <TextBlock Text="to" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0" />
+                                    <TextBox Text="{Binding To, UpdateSourceTrigger=PropertyChanged}" Width="80" MinHeight="32" VerticalContentAlignment="Center" ToolTip="Month and day, like 12-31" AutomationProperties.Name="To, month and day" />
+                                </StackPanel>
+                            </DataTemplate>
                         </ItemsControl.Resources>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>

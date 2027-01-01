@@ -5,6 +5,21 @@ using Cuetra.Core.Storage;
 
 namespace Cuetra.Core.Recipes;
 
+/// <summary>What the show-reading trigger rules look at. Each part may be missing (tests, or a service that is off).</summary>
+public sealed class TriggerWorld
+{
+    /// <summary>A global variable or a host value like %live.scene% and %live.viewers%.</summary>
+    public Func<string, object?>? Value { get; init; }
+    /// <summary>Seconds a viewer watched: this stream (true) or all time.</summary>
+    public Func<Actor, bool, long>? WatchSeconds { get; init; }
+    /// <summary>A viewer's balance of a currency (null is your first one).</summary>
+    public Func<Actor, string?, long>? Points { get; init; }
+    public Func<Actor, bool>? Follows { get; init; }
+    public Func<Actor, bool>? IsSelf { get; init; }
+    public Func<bool>? AdRunning { get; init; }
+    public DateTimeOffset? StreamStart { get; init; }
+}
+
 /// <summary>A number a trigger gives that its filters can compare, like bits or raid viewers.</summary>
 public sealed record TriggerNumber(string Variable, string Label);
 
@@ -80,7 +95,94 @@ public static class TriggerFilters
     }
 
     /// <summary>True when the trigger has any rule that needs a viewer.</summary>
-    public static bool NeedsViewer(Trigger t) => t.FirstTime is { Length: > 0 } || t.InGroups is { Count: > 0 } || t.SkipGroups is { Count: > 0 };
+    public static bool NeedsViewer(Trigger t) => t.FirstTime is { Length: > 0 } || t.InGroups is { Count: > 0 } || t.SkipGroups is { Count: > 0 }
+        || t.OnlyViewers is { Count: > 0 } || t.FollowersOnly || t.MinWatchMinutes is not null || t.MinPoints is not null || t.MaxPerViewer is not null;
+
+    /// <summary>
+    /// The rules that read the show: viewers by name, followers, watch time, points, a variable, the OBS scene,
+    /// the viewer count, time into the stream, dates, words and ads. Null means it passes.
+    /// </summary>
+    public static string? ShowReason(Trigger t, ShowEvent ev, IReadOnlyDictionary<string, object?> vars, DateTimeOffset now, TriggerWorld w)
+    {
+        var actor = ev.Actor;
+        bool Named(IEnumerable<string> names) => actor is not null && names.Any(n => string.Equals(n.Trim().TrimStart('@'), actor.Login, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(n.Trim().TrimStart('@'), actor.DisplayName, StringComparison.OrdinalIgnoreCase));
+        if (t.OnlyViewers is { Count: > 0 } only && !Named(only)) return $"it is only for {string.Join(", ", only)}";
+        if (t.SkipViewers is { Count: > 0 } skipped && Named(skipped)) return $"{actor!.Login} is skipped";
+        if (t.SkipSelf && actor is not null && (actor.Roles.Contains("broadcaster", StringComparer.OrdinalIgnoreCase) || w.IsSelf?.Invoke(actor) == true)) return "it was you";
+        if (t.FollowersOnly && actor is not null && w.Follows?.Invoke(actor) != true) return $"{actor.Login} does not follow you";
+        if (t.MinWatchMinutes is { } watch && actor is not null)
+        {
+            var stream = t.WatchScope == "stream";
+            var minutes = (w.WatchSeconds?.Invoke(actor, stream) ?? 0) / 60.0;
+            if (minutes < watch) return $"{actor.Login} watched {Plain(Math.Floor(minutes))} minutes{(stream ? " this stream" : "")}, under {Plain(watch)}";
+        }
+        if (t.MinPoints is { } points && actor is not null)
+        {
+            var has = w.Points?.Invoke(actor, string.IsNullOrWhiteSpace(t.Currency) ? null : t.Currency.Trim()) ?? 0;
+            if (has < points) return $"{actor.Login} has {has} points, under {points}";
+        }
+        if (!string.IsNullOrWhiteSpace(t.VarName))
+        {
+            object? Look(string name) => vars.TryGetValue(name, out var v) ? v : w.Value?.Invoke(name);
+            var name = t.VarName.Trim().Trim('%');
+            var now1 = Convert.ToString(Look(name), CultureInfo.InvariantCulture) ?? "";
+            var want = System.Text.RegularExpressions.Regex.Replace(t.VarValue ?? "", "%([A-Za-z0-9_.]+)%", m => Convert.ToString(Look(m.Groups[1].Value), CultureInfo.InvariantCulture) ?? "");
+            double? N(string s) => double.TryParse(s.Replace(",", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : null;
+            var ok = (t.VarCompare ?? "is") switch
+            {
+                "is not" => !string.Equals(now1, want, StringComparison.OrdinalIgnoreCase),
+                "contains" => now1.Contains(want, StringComparison.OrdinalIgnoreCase),
+                "at least" => N(now1) is { } a && N(want) is { } b && a >= b,
+                "at most" => N(now1) is { } c && N(want) is { } e && c <= e,
+                _ => string.Equals(now1, want, StringComparison.OrdinalIgnoreCase),
+            };
+            if (!ok) return $"%{name}% is \"{now1}\", not {t.VarCompare ?? "is"} \"{want}\"";
+        }
+        if (t.Scenes is { Count: > 0 } scenes)
+        {
+            var scene = Convert.ToString(w.Value?.Invoke("live.scene"), CultureInfo.InvariantCulture) ?? "";
+            if (!scenes.Any(s => string.Equals(s.Trim(), scene, StringComparison.OrdinalIgnoreCase)))
+                return scene.Length == 0 ? "OBS is not on a scene Cuetra knows" : $"OBS is on {scene}";
+        }
+        if (t.MinViewers is not null || t.MaxViewers is not null)
+        {
+            var viewers = Read(new Dictionary<string, object?> { ["v"] = w.Value?.Invoke("live.viewers") }, "v") ?? 0;
+            if (t.MinViewers is { } lo && viewers < lo) return $"you have {Plain(viewers)} viewers, under {lo}";
+            if (t.MaxViewers is { } hi && viewers > hi) return $"you have {Plain(viewers)} viewers, over {hi}";
+        }
+        if (t.LiveMinutes is { } live)
+        {
+            if (w.StreamStart is not { } start) return "you are not live";
+            var into = (now - start).TotalMinutes;
+            if (t.LiveMode == "after" ? into < live : into >= live)
+                return $"you are {Plain(Math.Floor(into))} minutes into the stream";
+        }
+        if (TryDate(t.FromDate, out var fromDay) && TryDate(t.ToDate, out var toDay))
+        {
+            var today = now.Month * 100 + now.Day;
+            var inside = fromDay <= toDay ? today >= fromDay && today <= toDay : today >= fromDay || today <= toDay;
+            if (!inside) return $"it only works from {t.FromDate!.Trim()} to {t.ToDate!.Trim()}";
+        }
+        if (!string.IsNullOrWhiteSpace(t.SkipWords) && (ev.Text ?? "") is { Length: > 0 } said)
+        {
+            var hit = t.SkipWords.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .FirstOrDefault(word => System.Text.RegularExpressions.Regex.IsMatch(said, @"(?<![\p{L}\p{N}])" + System.Text.RegularExpressions.Regex.Escape(word) + @"(?![\p{L}\p{N}])", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+            if (hit is not null) return $"the message has \"{hit}\"";
+        }
+        if (t.SkipDuringAds && w.AdRunning?.Invoke() == true) return "an ad is running";
+        return null;
+    }
+
+    /// <summary>Reads "12-25" (month-day) as 1225.</summary>
+    public static bool TryDate(string? text, out int monthDay)
+    {
+        monthDay = 0;
+        var parts = (text ?? "").Trim().Split('-', '/');
+        if (parts.Length != 2 || !int.TryParse(parts[0], out var m) || !int.TryParse(parts[1], out var d) || m is < 1 or > 12 || d < 1 || d > DateTime.DaysInMonth(2024, m)) return false;
+        monthDay = m * 100 + d;
+        return true;
+    }
 
     /// <summary>
     /// Why this match is skipped by the rules that need no memory, or null when they all pass.
@@ -133,6 +235,7 @@ public sealed class TriggerFilterBook
     {
         public Dictionary<string, Dictionary<string, DateTimeOffset>> Seen { get; set; } = new();
         public Dictionary<string, long> Counts { get; set; } = new();
+        public Dictionary<string, List<DateTimeOffset>> Fired { get; set; } = new();
     }
 
     readonly string? _path;
@@ -184,6 +287,26 @@ public sealed class TriggerFilterBook
             var n = book.Counts[key] = book.Counts.GetValueOrDefault(key) + 1;
             if (!simulated) Save();
             return n;
+        }
+    }
+
+    /// <summary>How many times it fired since a moment (this stream), in all or for one viewer.</summary>
+    public int FiredSince(string key, DateTimeOffset since, bool simulated)
+    {
+        lock (_gate) return For(simulated).Fired.TryGetValue(key, out var list) ? list.Count(at => at >= since) : 0;
+    }
+
+    /// <summary>Notes one more time it fired. Keeps two days, enough for any stream.</summary>
+    public void MarkFired(string key, DateTimeOffset at, bool simulated)
+    {
+        lock (_gate)
+        {
+            var book = For(simulated);
+            if (!book.Fired.TryGetValue(key, out var list)) book.Fired[key] = list = new();
+            list.RemoveAll(x => x < at.AddDays(-2));
+            list.Add(at);
+            if (list.Count > 5000) list.RemoveRange(0, list.Count - 5000);
+            if (!simulated) Save();
         }
     }
 

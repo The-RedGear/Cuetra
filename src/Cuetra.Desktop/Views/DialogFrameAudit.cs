@@ -125,6 +125,28 @@ static class DialogFrameAudit
         dialog.Cancel.Execute(null);
         await Settle();
         await Task.Delay(400);
+
+        // The main window pushed almost off the bottom right of the screen: a dialog opened over it, and a
+        // window that opens past the edge on its own, must both come back inside the screen.
+        main.Width = 900; main.Height = 700;
+        main.Left = work.Right - 120; main.Top = work.Bottom - 90;
+        await Settle();
+        _ = Application.Current.Dispatcher.BeginInvoke(() => ui.ShowDialog(dialog));
+        await Settle();
+        await Task.Delay(600);
+        w = Application.Current.Windows.OfType<Window>().FirstOrDefault(x => x.DataContext == dialog && x.IsVisible) ?? w;
+        Note("6 opened over a window at the screen's edge");
+        Shoot(w, Path.Combine(folder, "6 edge.png"));
+        dialog.Cancel.Execute(null);
+        await Settle();
+        var stray = new Window { Width = 500, Height = 400, Left = work.Right - 100, Top = work.Top - 250, Title = "Stray", Content = new System.Windows.Controls.TextBlock { Text = "A window that opened past the edge" }, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual };
+        stray.Show();
+        await Settle();
+        await Task.Delay(400);
+        var strayArea = ScreenArea.Of(stray);
+        report.AppendLine($"7 a window opened past the edge: at {stray.Left:0},{stray.Top:0}, size {stray.ActualWidth:0} x {stray.ActualHeight:0}"
+            + (stray.Left < strayArea.Left || stray.Top < strayArea.Top || stray.Left + stray.ActualWidth > strayArea.Right + 1 || stray.Top + stray.ActualHeight > strayArea.Bottom + 1 ? "\n    OFF SCREEN: it stayed past the edge." : "\n    inside the screen."));
+        stray.Close();
         File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
         Application.Current.Shutdown(0);
     }

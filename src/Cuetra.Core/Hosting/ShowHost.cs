@@ -234,6 +234,18 @@ public sealed class ShowHost : IAsyncDisposable
         };
         Overlay.DataWidgets = DataWidgets;
         Runtime.HostValues = name => Goals.Variable(name) ?? Voice.VoiceVariables.Get(Voices, name, FilterPresets) ?? PngTubers.Variable(name) ?? AudioLevels.Variable(name) ?? Watch.Variable(name);
+        // What trigger rules like Watch time, Points, Followers only and Not during ads read.
+        Runtime.WatchSeconds = (a, stream) => WatchTime.Find(a.Platform, a.UserId, a.Login) is { } w ? (stream ? w.StreamSeconds : w.TotalSeconds) : 0;
+        Runtime.PointsOf = (a, currency) =>
+        {
+            var all = Points.Currencies;
+            var pick = currency is null ? all.FirstOrDefault()
+                : all.FirstOrDefault(c => new[] { c.Id, c.Name, c.PluralName }.Any(n => string.Equals(n, currency, StringComparison.OrdinalIgnoreCase)));
+            return pick is null ? 0 : Points.Get(new global::Cuetra.Core.Points.ViewerKey(a.Platform, a.UserId), pick.Id);
+        };
+        Runtime.Follows = a => ViewerHistory.Find(new global::Cuetra.Core.Points.ViewerKey(a.Platform, a.UserId))?.FollowedAt is not null;
+        Runtime.IsSelf = a => WatchTime.OwnLogins.Contains(a.Login);
+        Runtime.AdRunning = () => Ads.State().Running;
         Runtime.RunEnded += Tools.RunEnded;
         Subathon.Marks = () => Subathon.MarksIn(Runtime.Recipes);
         Ads.Marks = () => global::Cuetra.Core.Ads.AdService.MarksIn(Runtime.Recipes);

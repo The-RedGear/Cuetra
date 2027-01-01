@@ -266,6 +266,68 @@ public class TriggerOfferTests
     }
 
     [Fact]
+    public async Task The_trigger_window_offers_the_show_rules_and_saves_and_reopens_them()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            TriggerEditorDialog Open(string id) => shell.Recipes.TriggerEditorFor(Catalog.AllTriggers.First(t => t.Id == id));
+            var raid = Open("raid");
+            var r = raid.Rules;
+            RuleOption Option(string id) => r.Available.Single(o => o.Id == id);
+            Assert.Contains(r.AvailableGroups, g => g.Key == "The show");
+
+            ((NamesRule)r.AddRule(Option("only-viewers"))).Names = "ava, @Bo";
+            r.AddRule(Option("followers"));
+            var watch = (ChoiceNumberRule)r.AddRule(Option("watch-time"));
+            watch.Choice = "this stream"; watch.Value = "20";
+            r.AddRule(Option("skip-self"));
+            var crowd = (ChoiceNumberRule)r.AddRule(Option("viewer-count"));
+            crowd.Choice = "between"; crowd.Value = "50"; crowd.Value2 = "5";
+            var v = (VariableRule)r.AddRule(Option("variable"));
+            v.Name = "gameMode"; v.Compare = "is not"; v.Value = "off";
+            var early = (ChoiceNumberRule)r.AddRule(Option("stream-time"));
+            early.Value = "15";
+            r.AddRule(Option("ads"));
+            var all = (ChoiceNumberRule)r.AddRule(Option("per-stream"));
+            all.Value = "2";
+            var each = (ChoiceNumberRule)r.AddRule(Option("per-stream"));
+            Assert.Equal(RuleList.EachViewer, each.Choice);                           // the second one is per viewer
+            Assert.DoesNotContain(r.Available, o => o.Id == "per-stream");
+            var dates = (DatesRule)r.AddRule(Option("dates"));
+            Assert.Contains("from Dec 1 to Dec 31", r.Sentence);
+            Assert.Contains("only from ava or @Bo", r.Sentence);
+            Assert.Contains("with 50 to 5 viewers", r.Sentence);
+            Assert.Contains("when %gameMode% is not off", r.Sentence);
+            Assert.Contains("in the first 15 minutes of the stream", r.Sentence);
+            Assert.Contains("at most 2 times a stream, at most once a stream for each viewer", r.Sentence);
+
+            raid.Ok.Execute(null);
+            Assert.Null(raid.Error);
+            var t = raid.Result!;
+            Assert.Equal(new[] { "ava", "@Bo" }, t.OnlyViewers);
+            Assert.True(t.FollowersOnly && t.SkipSelf && t.SkipDuringAds);
+            Assert.Equal((20d, "stream"), (t.MinWatchMinutes!.Value, t.WatchScope));
+            Assert.Equal((5, 50), (t.MinViewers!.Value, t.MaxViewers!.Value));     // put in order
+            Assert.Equal(("gameMode", "is not", "off"), (t.VarName, t.VarCompare, t.VarValue));
+            Assert.Equal((15, "within"), (t.LiveMinutes!.Value, t.LiveMode));
+            Assert.Equal((2, 1), (t.MaxPerStream!.Value, t.MaxPerViewer!.Value));
+            Assert.Equal(("12-01", "12-31"), (t.FromDate, t.ToDate));
+
+            var again = new TriggerEditorDialog(t, Catalog.AllTriggers.First(x => x.Id == "raid"), new EditorChoices([], [], []), isNew: false);
+            var ids = again.Rules.Rows.Select(x => x.Option.Id).ToList();
+            foreach (var id in new[] { "only-viewers", "followers", "watch-time", "skip-self", "viewer-count", "variable", "stream-time", "ads", "dates" }) Assert.Contains(id, ids);
+            Assert.Equal(2, ids.Count(i => i == "per-stream"));
+            again.Ok.Execute(null);
+            Assert.Equal((2, 1, 5, 50), (again.Result!.MaxPerStream!.Value, again.Result.MaxPerViewer!.Value, again.Result.MinViewers!.Value, again.Result.MaxViewers!.Value));
+
+            dates.From = "13-40";
+            raid.Ok.Execute(null);
+            Assert.Contains("month and day", raid.Error);
+        }
+    }
+
+    [Fact]
     public async Task The_trigger_window_shows_only_the_rules_added_and_reads_them_back()
     {
         var (session, shell, _, d) = await PresentationTests.Open();

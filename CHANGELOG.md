@@ -2,6 +2,13 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.47
+
+Not released yet.
+
+- 14 more trigger rules: only or skip these viewers, skip yourself, followers only, watch time, points, skip words, OBS scene, viewer count, time into the stream, a variable check, not during ads, times per stream (in all or for each viewer) and dates. The new rules that read the show sit under The show in Add a rule.
+- Windows and menus always open on the screen: a window that would open or grow past an edge is moved back inside, and a menu taller than the screen scrolls.
+
 ## 0.1.0-alpha.46
 
 Released 31 December 2026.

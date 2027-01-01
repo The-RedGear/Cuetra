@@ -62,6 +62,57 @@ public sealed class RecipeRuntime : IAsyncDisposable
     /// <summary>A number from 0 up to 1, for a trigger's chance. Tests set it.</summary>
     public Func<double> Roll { get; set; } = Random.Shared.NextDouble;
 
+    /// <summary>What the show-reading trigger rules look at (watch time, points, follows, ads). Values fall back to globals and HostValues.</summary>
+    public Func<Actor, bool, long>? WatchSeconds { get; set; }
+    public Func<Actor, string?, long>? PointsOf { get; set; }
+    public Func<Actor, bool>? Follows { get; set; }
+    public Func<Actor, bool>? IsSelf { get; set; }
+    public Func<bool>? AdRunning { get; set; }
+    DateTimeOffset? _since;
+
+    TriggerWorld World() => new()
+    {
+        Value = name => Variables?.GetGlobal(name)?.Value ?? HostValues?.Invoke(name),
+        WatchSeconds = WatchSeconds, Points = PointsOf, Follows = Follows, IsSelf = IsSelf, AdRunning = AdRunning,
+        StreamStart = IsLive?.Invoke() != false ? StreamStartedAt?.Invoke() : null,
+    };
+
+    /// <summary>All the trigger's own rules, the ones that remember last. Null means it passes.</summary>
+    string? RuleReason(Recipe recipe, Trigger trigger, ShowEvent ev, CommandMatching.Hit? hit, out (string Key, string Viewer)? seen)
+    {
+        seen = null;
+        var vars = TriggerMatcher.BuildVars(ev, trigger, hit);
+        var now = TimeZoneInfo.ConvertTime(_time.GetUtcNow(), _time.LocalTimeZone);
+        return TriggerFilters.Reason(trigger, vars, ev.Actor, now, Groups)
+            ?? TriggerFilters.ShowReason(trigger, ev, vars, now, World())
+            ?? PerStream(recipe, trigger, ev)
+            ?? Remembered(recipe, trigger, ev, out seen);
+    }
+
+    string Key(Recipe recipe, Trigger t) => $"{recipe.Id}:{recipe.Triggers.IndexOf(t)}";
+    /// <summary>When this stream started; offline, when Cuetra started.</summary>
+    DateTimeOffset StreamOrStart() => (IsLive?.Invoke() != false ? StreamStartedAt?.Invoke() : null) ?? (_since ??= _time.GetUtcNow());
+
+    string? PerStream(Recipe recipe, Trigger t, ShowEvent ev)
+    {
+        var key = Key(recipe, t);
+        var since = StreamOrStart();
+        if (t.MaxPerStream is > 0 and var all && FilterBook.FiredSince(key, since, ev.Simulated) >= all) return $"it already ran {all} times this stream";
+        if (t.MaxPerViewer is > 0 and var each && ev.Actor is { } a && FilterBook.FiredSince($"{key}|{a.Platform}:{a.UserId}", since, ev.Simulated) >= each)
+            return $"{a.Login} already set it off {each} times this stream";
+        return null;
+    }
+
+    /// <summary>After a trigger passes everything, including cooldowns: what first time and times per stream remember.</summary>
+    void Fired(Recipe recipe, Trigger t, ShowEvent ev, (string Key, string Viewer)? seen)
+    {
+        var now = _time.GetUtcNow();
+        if (seen is { } mark) FilterBook.MarkSeen(mark.Key, mark.Viewer, now, ev.Simulated);
+        var key = Key(recipe, t);
+        if (t.MaxPerStream is > 0) FilterBook.MarkFired(key, now, ev.Simulated);
+        if (t.MaxPerViewer is > 0 && ev.Actor is { } a) FilterBook.MarkFired($"{key}|{a.Platform}:{a.UserId}", now, ev.Simulated);
+    }
+
     /// <summary>
     /// The trigger filters that remember (first time only, then chance, then every Nth time). Null when it
     /// passes; then <paramref name="seen"/> says which viewer to mark once the run goes ahead.
@@ -294,10 +345,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
                 }
                 // Amount, days, hours and groups first; the ones that remember (first time, chance, every Nth) last,
                 // so a skip for another reason never uses up a first time or counts toward every Nth.
-                (string Key, string Viewer)? seen = null;
-                var rule = TriggerFilters.Reason(trigger, TriggerMatcher.BuildVars(ev, trigger, result.Hit), ev.Actor,
-                               TimeZoneInfo.ConvertTime(_time.GetUtcNow(), _time.LocalTimeZone), Groups)
-                           ?? Remembered(recipe, trigger, ev, out seen);
+                var rule = RuleReason(recipe, trigger, ev, result.Hit, out var seen);
                 if (rule is not null)
                 {
                     if (recipe.LogSkips || ev.Simulated) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, {rule}.", data: SkipData(recipe, ev), simulated: ev.Simulated);
@@ -310,7 +358,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
                     break;
                 }
 
-                if (seen is { } mark) FilterBook.MarkSeen(mark.Key, mark.Viewer, _time.GetUtcNow(), ev.Simulated);
+                Fired(recipe, trigger, ev, seen);
                 var vars = TriggerMatcher.BuildVars(ev, trigger, result.Hit);
                 if (RecipeStates.HasStates(recipe)) vars[RecipeStates.DoVariable] = string.IsNullOrWhiteSpace(trigger.Does) ? RecipeStates.DefaultDoes(recipe.Type) : trigger.Does.Trim();
                 try { Count(recipe.Id, trigger, ev, vars, ev.Simulated && (ev.Practice || !SimulationsAffectStats)); }
@@ -349,11 +397,9 @@ public sealed class RecipeRuntime : IAsyncDisposable
             if (trigger.Options?.Allows(ev.Actor, Groups) == false) continue;
             // The command's own rules hold for the recipes that share it, even with its own recipe turned off.
             if (trigger.OnlyLive && IsLive?.Invoke() == false) continue;
-            (string Key, string Viewer)? seen = null;
-            if ((TriggerFilters.Reason(trigger, TriggerMatcher.BuildVars(ev, trigger, result.Hit), ev.Actor, TimeZoneInfo.ConvertTime(_time.GetUtcNow(), _time.LocalTimeZone), Groups)
-                 ?? Remembered(recipe, trigger, ev, out seen)) is not null) continue;
+            if (RuleReason(recipe, trigger, ev, result.Hit, out var seen) is not null) continue;
             if (!PassCooldowns(recipe, trigger, ev, out var wait, withRecipe: false)) { TellCooldown(recipe, trigger, ev, wait); continue; }
-            if (seen is { } mark) FilterBook.MarkSeen(mark.Key, mark.Viewer, _time.GetUtcNow(), ev.Simulated);
+            Fired(recipe, trigger, ev, seen);
             var vars = TriggerMatcher.BuildVars(ev, trigger, result.Hit);
             try { Count(recipe.Id, trigger, ev, vars, ev.Simulated && (ev.Practice || !SimulationsAffectStats)); }
             catch (Exception ex) { Activity.Error("recipe", $"{recipe.Name}: cannot update command counters: {ex.Message}", simulated: ev.Simulated); continue; }
