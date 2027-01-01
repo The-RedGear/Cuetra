@@ -95,7 +95,12 @@ public sealed class StepItem : IHasMenu
     public string Title => IsBranch ? (Branch == "then" ? "True result" : "False result") : Step is null ? "" : RecipesViewModel.StepTitle(Step);
     public string CountText => IsBranch ? $"({Parent.Count})" : "";
     public string Category => Step is null ? "" : Catalog.Step(Step.Kind)?.Category ?? "Other";
-    public string Summary => Step is null ? (IsBranch ? "" : "Empty. Right-click to add a step inside, or drop one here.") : RecipesViewModel.Summarize(Step, _page.RecipeName);
+    public string Summary => Step is null ? (IsBranch ? "" : "Empty. Right-click to add a step inside, or drop one here.") : RecipesViewModel.Summarize(_page.AsShown(Step), _page.RecipeName);
+
+    /// <summary>Variants: the settings the shown variant changes on this step, like "animation, bounce". Empty on Base and for unchanged steps.</summary>
+    public string ChangedHere => Step is null ? "" : _page.ChangedHere(Step);
+    public bool IsChangedHere => ChangedHere.Length > 0;
+    public string ChangedHereText => IsChangedHere ? "Changed here: " + ChangedHere : "";
     public bool Enabled => Step?.Enabled ?? Owner?.Enabled ?? true;
 
     /// <summary>Settings > Recipes colors: a Comment's color, or the turned-off color. Null: the usual text color.</summary>
@@ -753,9 +758,11 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         var step = item.Step!;
         var list = new List<MenuEntry>
         {
-            MenuEntry.Keyed("Edit...", () => EditStep(item), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
+            MenuEntry.Keyed(ShownVariant is { } v ? $"Edit for {v.Name}..." : "Edit...", () => EditStep(item), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
             MenuEntry.Check("Enabled", step.Enabled, () => ChangeSelected(_ => step.Enabled = !step.Enabled)),
         };
+        if (ShownVariant is { } variant && item.IsChangedHere)
+            list.Add(MenuEntry.Do("Back to Base", () => BackToBase(item), EditGlyphs.Undo));
         // A Play sound step with its own file or folder can become one of your sounds on Voice > Sounds.
         if (PlaySound.CanBecomeSound(step)) list.Add(MenuEntry.Do(SoundFromStep.MenuText, () => MakeSound(step), Glyphs.Sound));
         // A group can pick one of its steps at random; a step in a random group or recipe gets a weight.
@@ -1081,11 +1088,12 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         return mod?.Manifest?.Icon is { } icon ? new DialogBadge(Glyphs.Puzzle, null, new IconImage("mod:" + mod.Id, null, icon.Shapes), icon.Color, icon.Tile) : null;
     }
 
-    StepEditorDialog NewStepEditor(StepInfo? info, Step step, bool isNew, bool showWeight)
+    StepEditorDialog NewStepEditor(StepInfo? info, Step step, bool isNew, bool showWeight, string? variant = null)
     {
         var dialog = new StepEditorDialog(info, step, Choices(), _s.Host.Steps, isNew, _ui, EditSound, MakeSoundFrom, PreviewSound, _s.Host.Voices,
             _s.Host.FilterPresets, (sound, ct) => _s.Host.Speech.PreviewSoundAsync(sound, ct))
         {
+            VariantName = variant,
             ShowWeight = showWeight,
             Variables = Panel(),
             Header = _s.Host.Header,
@@ -1167,6 +1175,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
     internal void EditStep(StepItem item)
     {
         if (item.Step is not { } step || Selected is null) return;
+        if (ShownVariant is not null) { EditStepForVariant(item); return; }
         if (Cuetra.Core.Recipes.Scripting.CodeSteps.UsesCodeEditor(step.Kind) && Catalog.Step(step.Kind) is { } codeInfo)
         {
             OpenCodeEditor(codeInfo, step, item.Parent, item.Parent.IndexOf(step), isNew: false);
@@ -1975,7 +1984,11 @@ public sealed class StepEditorDialog : DialogViewModel, IRowMenus
     public DialogBadge? ModBadge { get; init; }
 
     /// <summary>Where the step lives, in a word: "Chat", "OBS Studio", or the mod's name.</summary>
-    public override string? Subtitle => _info is { } i ? (i.Category == Core.Mods.ModHost.Area ? i.Group : i.Category) : null;
+    public override string? Subtitle => VariantName is { } v ? $"Changes for the variant {v} only. Base keeps its settings."
+        : _info is { } i ? (i.Category == Core.Mods.ModHost.Area ? i.Group : i.Category) : null;
+
+    /// <summary>Variants: set when the editor changes one variant's settings, not the step on Base.</summary>
+    public string? VariantName { get; init; }
 
     /// <summary>Copies text for the variable chips. Set by the Recipes page.</summary>
     public Action<string>? CopyText { get; init; }

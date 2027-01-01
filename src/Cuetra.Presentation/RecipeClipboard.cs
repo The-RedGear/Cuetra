@@ -236,7 +236,7 @@ public sealed partial class RecipesViewModel : IEditKeys
     /// <summary>Pasted steps and triggers find their own place in the node view.</summary>
     static List<Step> Placed(List<Step> steps)
     {
-        Walk(steps, s => s.Node = null);
+        Walk(steps, s => { s.Node = null; s.Id = null; });
         return steps;
     }
 

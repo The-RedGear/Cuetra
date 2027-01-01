@@ -51,10 +51,11 @@ public sealed class StateSettingsDialog : DialogViewModel
 
     string _match;
 
-    public bool IsCase => _recipe.Type == RecipeType.Router;
-    /// <summary>Router: the values this case runs for. Empty means its own name.</summary>
+    public bool IsCase => RecipeStates.PicksByValue(_recipe.Type) && !(_recipe.Type == RecipeType.Variants && _index == 0);
+    /// <summary>Router and Variants: the values this case or variant is used for. Empty means its own name.</summary>
     public string Match { get => _match; set => Set(ref _match, value); }
-    public string MatchHint => $"Separate values with commas. A range like 1-5 takes the numbers in it, and a * takes anything. Empty: runs when {_recipe.RouteOn} is this case's name.";
+    public string MatchTitle => _recipe.Type == RecipeType.Variants ? "Used when the value is" : "Runs when the value is";
+    public string MatchHint => $"Separate values with commas. A range like 1-5 takes the numbers in it, and a * takes anything. Empty: {(_recipe.Type == RecipeType.Variants ? "used" : "runs")} when {_recipe.RouteOn} is this {Noun}'s name.";
     public string? MatchValue { get; private set; }
 
     public string Noun => RecipesViewModel.StateWord(_recipe.Type);

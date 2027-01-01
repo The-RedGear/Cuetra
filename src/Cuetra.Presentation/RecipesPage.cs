@@ -599,6 +599,7 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
                 RecipeType.Deck => $"Added {made.Name}. It starts turned off. Add cards with +, give each its steps, then add a trigger: each use draws one, with no repeats until all are drawn (Edit recipe to change that).",
                 RecipeType.Timeline => $"Added {made.Name}. It starts turned off. Add cues with +, give each its steps and its time (right-click the tab > Settings), then add a start trigger. A trigger set to Stop ends it early. Long timelines are best on a queue of their own.",
                 RecipeType.Router => $"Added {made.Name}. It starts turned off. It routes on %input0%, the word after a command: change that in Edit recipe. Name each case after a value it runs for, add more with +, and add a trigger.",
+                RecipeType.Variants => $"Added {made.Name}. It starts turned off. Put the steps on Base. Add a variant with +, name it after a value (like an artist), then open a step on that tab and change a setting: only that variant uses it. Set what it looks at in Edit recipe > Pick a variant by.",
                 RecipeType.Stages => $"Added {made.Name}. It starts turned off. Give each stage its steps, add more with +, then add triggers: right-click one to pick where it goes and which stages it works in. Right-click a stage tab to make it move on by itself.",
                 RecipeType.Momentary => $"Added {made.Name}. It starts turned off. Add a start trigger, like Hype Train Starts: its end trigger comes with it.",
                 _ => $"Added {made.Name}. It starts turned off. Give Turning on and Turning off their steps, then add a trigger: right-click it to pick what it does.",
@@ -796,6 +797,8 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
     void Change(RecipeRow row, Action<Recipe> change) => Act(() =>
     {
         change(row.Recipe);
+        // A step deleted from a variants recipe takes its variant changes with it.
+        RecipeVariants.DropMissing(row.Recipe);
         _s.Host.Store.Save(row.Recipe);
     }, reload: true);
 
@@ -1499,11 +1502,17 @@ public sealed class RecipeEditorDialog : IconColorDialog
     public int TypeIndex
     {
         get => _type;
-        set { if (Set(ref _type, value)) { Raise(nameof(TypeHelp)); Raise(nameof(IsHold)); Raise(nameof(IsRouter)); Raise(nameof(IsDeck)); Raise(nameof(IsCounter)); } }
+        set { if (Set(ref _type, value)) { Raise(nameof(TypeHelp)); Raise(nameof(IsHold)); Raise(nameof(IsRouter)); Raise(nameof(PicksByValue)); Raise(nameof(RouteOnTitle)); Raise(nameof(RouteOnHint)); Raise(nameof(IsDeck)); Raise(nameof(IsCounter)); } }
     }
     public string TypeHelp => RecipeStates.Describe((RecipeType)_type);
     public bool IsHold => (RecipeType)_type == RecipeType.Hold;
     public bool IsRouter => (RecipeType)_type == RecipeType.Router;
+    /// <summary>Router and Variants: the Route on box shows.</summary>
+    public bool PicksByValue => RecipeStates.PicksByValue((RecipeType)_type);
+    public string RouteOnTitle => (RecipeType)_type == RecipeType.Variants ? "Pick a variant by" : "Route on";
+    public string RouteOnHint => (RecipeType)_type == RecipeType.Variants
+        ? "The value that picks a variant, with %variables%, like %artist% for the song playing. When no variant takes it, Base runs as it is."
+        : "The value that picks a case, with %variables%: %rewardName% for channel point rewards, %input0% for the word after a command.";
     public bool IsDeck => (RecipeType)_type == RecipeType.Deck;
     public bool IsCounter => (RecipeType)_type == RecipeType.Counter;
     /// <summary>Counter: how much one trigger adds, with %variables%.</summary>
@@ -1528,6 +1537,10 @@ public sealed class RecipeEditorDialog : IconColorDialog
         if (!RecipeStates.HasStates(_recipe) || to == _recipe.Type) return null;
         if (to == RecipeType.Normal && states.Skip(1).Any(s => s.Steps.Count > 0))
             return $"A normal recipe has one list of steps. Move or delete the steps in {string.Join(", ", states.Skip(1).Where(s => s.Steps.Count > 0).Select(s => s.Name))} first, so none are lost.";
+        if (to == RecipeType.Variants && states.Skip(1).Any(s => s.Steps.Count > 0))
+            return $"A variants recipe keeps its steps on one tab, Base, and the {RecipeStates.Title(_recipe.Type).ToLowerInvariant()} tabs become variants with no steps. Move or delete the steps in {string.Join(", ", states.Skip(1).Where(s => s.Steps.Count > 0).Select(s => s.Name))} first, so none are lost.";
+        if (_recipe.Type == RecipeType.Variants && states.Skip(1).Any(s => s.Changes is { Count: > 0 }))
+            return $"The variants {string.Join(", ", states.Skip(1).Where(s => s.Changes is { Count: > 0 }).Select(s => s.Name))} change settings that a {RecipeStates.Title(to).ToLowerInvariant()} recipe cannot keep. Right-click the changed steps in each variant > Back to Base first, so nothing is lost by surprise.";
         if (RecipeStates.IsOnOff(to) && states.Skip(2).Any(s => s.Steps.Count > 0))
             return $"A {RecipeStates.Title(to).ToLowerInvariant()} recipe has two states, On and Off. Delete the states after {states[1].Name} first, so no steps are lost.";
         return null;
@@ -1552,6 +1565,7 @@ public sealed class RecipeEditorDialog : IconColorDialog
         if (type == RecipeType.Counter && !CountBy.Contains('%') && !double.TryParse(CountBy.Trim(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out _))
         { Error = "Count by must be a number, like 1 or 0.5, or a variable like %bits%."; return false; }
         if (type == RecipeType.Router && string.IsNullOrWhiteSpace(RouteOn)) { Error = "Route on needs a value to look at, like %rewardName% or %input0%."; return false; }
+        if (type == RecipeType.Variants && string.IsNullOrWhiteSpace(RouteOn)) { Error = "Pick a variant by needs a value to look at, like %artist% or %input0%."; return false; }
 
         var before = System.Text.Json.JsonSerializer.Serialize(_recipe, Core.Storage.Json.Pretty);
         _recipe.Name = Name.Trim();
@@ -1577,7 +1591,7 @@ public sealed class RecipeEditorDialog : IconColorDialog
         }
         _recipe.HoldSeconds = hold;
         _recipe.HoldAgain = (HoldAgain)Math.Clamp(HoldAgainIndex, 0, 2);
-        _recipe.RouteOn = type == RecipeType.Router ? RouteOn.Trim() : null;
+        _recipe.RouteOn = RecipeStates.PicksByValue(type) ? RouteOn.Trim() : null;
         _recipe.Draw = (DeckDraw)Math.Clamp(DrawIndex, 0, 1);
         _recipe.CountBy = type == RecipeType.Counter ? CountBy.Trim() : null;
         _recipe.CountResets = type == RecipeType.Counter && CountResets;

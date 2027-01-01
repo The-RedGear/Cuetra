@@ -36,7 +36,7 @@ public sealed class Recipe
     /// <summary>Hold: what turning it on again does while it is already on.</summary>
     public HoldAgain HoldAgain { get; set; } = HoldAgain.Restart;
 
-    /// <summary>Router: the value that picks a case, with %variables%, like %rewardName% or %input0%.</summary>
+    /// <summary>Router and Variants: the value that picks a case or variant, with %variables%, like %rewardName% or %input0%.</summary>
     public string? RouteOn { get; set; }
 
     /// <summary>Deck: any card each time, or no repeats until every card is drawn.</summary>
@@ -115,6 +115,8 @@ public enum RecipeType
     Deck,
     /// <summary>A running number, like a sub goal. Triggers add to it; goal tabs run when the count reaches them.</summary>
     Counter,
+    /// <summary>One list of steps on the Base tab. Each variant tab changes some of their settings when its values match, like a different animation for one artist.</summary>
+    Variants,
 }
 
 /// <summary>Deck: how a card is drawn.</summary>
@@ -160,6 +162,12 @@ public sealed class RecipeState
 
     /// <summary>Deck: how likely this card is next to the others. Null counts as 1.</summary>
     public int? Weight { get; set; }
+
+    /// <summary>
+    /// Variants: the settings this variant changes, by step id, then setting name, then the value it
+    /// uses instead of the Base tab's. Null on the Base tab and on every other type. See RecipeVariants.
+    /// </summary>
+    public Dictionary<string, Dictionary<string, string>>? Changes { get; set; }
 }
 
 /// <summary>
@@ -528,6 +536,12 @@ public sealed class Cooldown
 /// </summary>
 public sealed class Step
 {
+    /// <summary>
+    /// A short id that stays with the step when it moves. Given only when something has to point at
+    /// the step, like a variant that changes its settings. Null for most steps.
+    /// </summary>
+    public string? Id { get; set; }
+
     public int Weight { get; set; } = 1;
     public string Kind { get; set; } = "";
     public bool Enabled { get; set; } = true;

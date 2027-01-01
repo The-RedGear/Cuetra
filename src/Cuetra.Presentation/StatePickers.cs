@@ -34,7 +34,7 @@ public sealed class StatePickers(Func<string, Recipe?> find)
     internal static IReadOnlyList<KeyValuePair<string, string>> Named(string kind, Recipe? r)
     {
         var words = r is null ? new List<(string Value, string Label)>() : RecipeStates.DoesChoices(r).ToList();
-        if (r?.Type == RecipeType.Router) words.Add((RecipeStates.Route, "Pick by its rules"));
+        if (r is not null && RecipeStates.PicksByValue(r.Type)) words.Add((RecipeStates.Route, "Pick by its rules"));
         return Choices(kind, r, null).Select(v => KeyValuePair.Create(v,
             kind == "state.if" ? Word(v) : words.FirstOrDefault(w => w.Value.Equals(v, StringComparison.OrdinalIgnoreCase)).Label ?? Word(v))).ToList();
     }
@@ -47,7 +47,7 @@ public sealed class StatePickers(Func<string, Recipe?> find)
     {
         List<string> list = r is null || !RecipeStates.HasStates(r) ? new()
             : kind == "state.if" ? (RecipeStates.IsOnOff(r.Type) ? new() { RecipeStates.On, RecipeStates.Off } : (r.States ?? new()).Select(s => s.Name).ToList())
-            : r.Type == RecipeType.Router ? (r.States ?? new()).Select(s => s.Name).Prepend(RecipeStates.Route).ToList()
+            : RecipeStates.PicksByValue(r.Type) ? (r.States ?? new()).Select(s => s.Name).Prepend(RecipeStates.Route).ToList()
             : RecipeStates.DoesChoices(r).Select(c => c.Value).ToList();
         if (current?.Trim() is { Length: > 0 } c && !c.Contains('%') && !list.Contains(c, StringComparer.OrdinalIgnoreCase)) list.Add(c);
         return list;

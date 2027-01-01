@@ -189,7 +189,7 @@ public class OrderingTests
         await using (session) using (d)
         {
             var page = shell.Recipes;
-            Assert.Equal(new[] { "Recipe", "Switch", "Cycle", "Hold", "Momentary", "Stages", "Router", "Timeline", "Deck", "Counter", "", "Category", "Folder" },
+            Assert.Equal(new[] { "Recipe", "Switch", "Cycle", "Hold", "Momentary", "Stages", "Router", "Timeline", "Deck", "Counter", "Variants", "", "Category", "Folder" },
                 page.ListMenu("recipes.new")!.Select(m => m.Header));
 
             page.ListMenu("recipes.tools")!.Click("Sort by", "Name");

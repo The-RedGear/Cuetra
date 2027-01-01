@@ -294,6 +294,7 @@ public sealed partial class RecipesViewModel : IDragRows
         RecipeType.Timeline => "\uE823",   // clock
         RecipeType.Deck => "\uE8B1",       // shuffle
         RecipeType.Counter => "\uE8EF",    // calculator
+        RecipeType.Variants => "\uE9E9",   // sliders: the same steps, other settings
         _ => Glyphs.Recipes,
     };
 

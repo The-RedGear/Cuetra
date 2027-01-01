@@ -1268,6 +1268,10 @@
                 <TextBlock DockPanel.Dock="Right" Text="toggled off" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="10,0,6,0" VerticalAlignment="Center"
                            ToolTip="That recipe is turned off, so this step skips it. Turn it on in Recipes."
                            Visibility="{Binding TargetOff, Converter={StaticResource BoolToVisible}}" />
+                <!-- Variants: the settings the shown variant changes on this step -->
+                <TextBlock DockPanel.Dock="Right" Text="{Binding ChangedHereText}" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" Margin="10,0,6,0" VerticalAlignment="Center"
+                           MaxWidth="260" TextTrimming="CharacterEllipsis" ToolTip="This variant uses its own value for these settings. Right-click > Back to Base to use the Base settings again."
+                           Visibility="{Binding IsChangedHere, Converter={StaticResource BoolToVisible}}" />
                 <TextBlock x:Name="SummaryText" Text="{Binding Summary}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Grid>
@@ -6310,8 +6314,8 @@
                 </StackPanel>
             </StackPanel>
             <StackPanel Visibility="{Binding IsCase, Converter={StaticResource BoolToVisible}}" Margin="0,14,0,0">
-                <TextBlock Text="Runs when the value is" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
-                <TextBox Text="{Binding Match, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Runs when the value is" />
+                <TextBlock Text="{Binding MatchTitle}" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                <TextBox Text="{Binding Match, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding MatchTitle}" />
                 <TextBlock Text="{Binding MatchHint}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0" />
             </StackPanel>
             <StackPanel Visibility="{Binding IsStage, Converter={StaticResource BoolToVisible}}" Margin="0,14,0,0">
@@ -7071,10 +7075,10 @@
                 <TextBlock Text="Draw" Style="{StaticResource Muted}" Margin="0,0,0,4" />
                 <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding DrawChoices}" SelectedIndex="{Binding DrawIndex}" HorizontalAlignment="Left" />
             </StackPanel>
-            <StackPanel Margin="0,0,0,12" Visibility="{Binding IsRouter, Converter={StaticResource BoolToVisible}}">
-                <TextBlock Text="Route on" Style="{StaticResource Muted}" Margin="0,0,0,4" />
-                <TextBox Text="{Binding RouteOn, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Route on" />
-                <TextBlock Text="The value that picks a case, with %variables%: %rewardName% for channel point rewards, %input0% for the word after a command." Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            <StackPanel Margin="0,0,0,12" Visibility="{Binding PicksByValue, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="{Binding RouteOnTitle}" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                <TextBox Text="{Binding RouteOn, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding RouteOnTitle}" />
+                <TextBlock Text="{Binding RouteOnHint}" Style="{StaticResource FieldHint}" TextWrapping="Wrap" Margin="0,4,0,0" />
             </StackPanel>
             <Grid Margin="0,0,0,12" Visibility="{Binding IsHold, Converter={StaticResource BoolToVisible}}">
                 <Grid.ColumnDefinitions>

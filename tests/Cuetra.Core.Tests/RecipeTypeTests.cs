@@ -353,3 +353,153 @@ public class RecipeTypeTests
         Assert.Equal(new[] { "0 to 1, next 10" }, await Type(host, chat, "!sub 1"));
     }
 }
+
+/// <summary>Variants recipes: one list of steps on Base, and variants that change some of their settings.</summary>
+public class RecipeVariantsTests
+{
+    static Step Say(string text, string? id = null) { var s = Make.Step("chat.send", ("text", text)); s.Id = id; return s; }
+
+    static Trigger Cmd(string command) => new() { Kind = TriggerKind.Command, Command = command };
+
+    /// <summary>A now-playing header: Base says it plainly, one artist gets its own words.</summary>
+    static Recipe NowPlaying() => new()
+    {
+        Id = "song", Name = "Now playing", Type = RecipeType.Variants, RouteOn = "%rawInput%",
+        Triggers = { Cmd("!song") },
+        States = new()
+        {
+            new()
+            {
+                Name = "Base",
+                Steps =
+                {
+                    Say("Now playing: %rawInput%", "head"),
+                    new Step { Kind = "if", Args = { ["left"] = "1", ["op"] = "equals", ["right"] = "1" }, Then = new() { Say("inside plain", "deep") } },
+                },
+            },
+            new() { Name = "Daft Punk", Match = "daft punk, justice", Changes = new() { ["head"] = new() { ["text"] = "ROBOTS: %rawInput% (%variant% %variantNumber%)" }, ["deep"] = new() { ["text"] = "inside robots" } } },
+            new() { Name = "Numbers", Match = "1-5", Changes = new() { ["head"] = new() { ["text"] = "number %route%" } } },
+        },
+    };
+
+    static async Task<ShowHost> Start(TempUserData d, FakeConnection chat, Recipe recipe)
+    {
+        var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.Chat.Register(chat);
+        host.Store.Save(recipe);
+        host.ReloadRecipes();
+        await Task.CompletedTask;
+        return host;
+    }
+
+    static async Task<List<string>> Type(ShowHost host, FakeConnection chat, string line)
+    {
+        int before;
+        lock (chat.Sent) before = chat.Sent.Count;
+        await host.Chat.IngestAsync(Make.Chat("alice", line));
+        await host.Runtime.DrainAsync();
+        lock (chat.Sent) return chat.Sent.Skip(before).Select(s => s.Text).ToList();
+    }
+
+    [Fact]
+    public async Task The_first_matching_variant_changes_only_its_settings_and_Base_runs_when_none_matches()
+    {
+        using var d = new TempUserData();
+        var chat = new FakeConnection();
+        await using var host = await Start(d, chat, NowPlaying());
+
+        Assert.Equal(new[] { "Now playing: Lofi Girl", "inside plain" }, await Type(host, chat, "!song Lofi Girl"));
+        Assert.True(Make.HasActivity(host.Activity, "no variant takes \"Lofi Girl\", so Base runs as it is"));
+
+        // Matching ignores capitals; changes reach steps inside an If too.
+        Assert.Equal(new[] { "ROBOTS: DAFT PUNK (Daft Punk 1)", "inside robots" }, await Type(host, chat, "!song DAFT PUNK"));
+        Assert.True(Make.HasActivity(host.Activity, "variant Daft Punk, 2 setting(s) changed"));
+        Assert.Equal(new[] { "number 3", "inside plain" }, await Type(host, chat, "!song 3"));
+
+        // The Base steps themselves never change, and a variants recipe remembers nothing.
+        var saved = host.Runtime.Find("song")!;
+        Assert.Equal("Now playing: %rawInput%", saved.States![0].Steps[0].Arg("text"));
+        Assert.Null(host.Runtime.StateBook.NameOf(saved));
+
+        // Test and Set state can name a variant, or Base.
+        Assert.Equal(3, (await host.Runtime.SetStateAsync("song", "Numbers", simulated: true)).StepsRun); // the header, the If and the step inside it
+        Assert.True((await host.Runtime.SetStateAsync("song", "Base", simulated: true)).Success);
+        var wrong = await host.Runtime.SetStateAsync("song", "Metallica");
+        Assert.False(wrong.Success);
+        Assert.Contains("no variant \"Metallica\"", wrong.Error);
+    }
+
+    [Fact]
+    public async Task A_change_to_a_step_that_is_gone_is_skipped_with_a_warning_naming_the_variant()
+    {
+        using var d = new TempUserData();
+        var chat = new FakeConnection();
+        var recipe = NowPlaying();
+        recipe.States![0].Steps.RemoveAt(1); // the If, and the step inside it, are gone from the file
+        await using var host = await Start(d, chat, recipe);
+
+        Assert.Equal(new[] { "ROBOTS: justice (Daft Punk 1)" }, await Type(host, chat, "!song justice"));
+        Assert.True(Make.HasActivity(host.Activity, "variant Daft Punk, 1 setting(s) changed"));
+        Assert.True(Make.HasActivity(host.Activity, "variant Daft Punk changes 1 step(s) that are no longer on Base"));
+    }
+
+    [Fact]
+    public void Base_stays_first_and_a_variant_cannot_hold_steps_of_its_own()
+    {
+        // A normal recipe turned into variants keeps its steps on Base.
+        var r = new Recipe { Name = "V", Steps = { Say("hi") } };
+        r.Type = RecipeType.Variants;
+        RecipeStates.Normalize(r);
+        var only = Assert.Single(r.States!);
+        Assert.Equal("Base", only.Name);
+        Assert.Equal("hi", Assert.Single(only.Steps).Arg("text"));
+        Assert.Equal("%input0%", r.RouteOn);
+        Assert.Empty(RecipeStates.Problems(r));
+
+        var bad = NowPlaying();
+        bad.States![0].Name = "Start";
+        bad.States[2].Steps.Add(Say("mine"));
+        bad.States[0].Steps.Add(Say("copied by hand", "head"));
+        RecipeStates.Normalize(bad);
+        Assert.Equal("Base", bad.States[0].Name);
+        Assert.Contains(RecipeStates.Problems(bad), p => p.Contains("The variant Numbers has steps of its own"));
+        // A step id copied by hand gets a new id, so a change lands on one step only.
+        Assert.NotEqual("head", bad.States[0].Steps[^1].Id);
+        Assert.Equal("head", bad.States[0].Steps[0].Id);
+
+        // Another type keeps no variant changes.
+        var router = NowPlaying();
+        router.Type = RecipeType.Router;
+        RecipeStates.Normalize(router);
+        Assert.All(router.States!, s => Assert.Null(s.Changes));
+    }
+
+    [Fact]
+    public void Record_keeps_only_what_differs_from_Base_and_Forget_and_DropMissing_clean_up()
+    {
+        var r = NowPlaying();
+        var header = r.States![0].Steps[0];
+        var variant = r.States[2];
+        var edited = Say("number %route%!");
+        edited.Args["extra"] = "yes";
+        Assert.Equal(2, RecipeVariants.Record(variant, header, edited));
+        Assert.Equal("number %route%!", RecipeVariants.ChangesFor(variant, header)["text"]);
+
+        // Putting everything back to the Base value leaves no change at all.
+        Assert.Equal(0, RecipeVariants.Record(variant, header, Say("Now playing: %rawInput%")));
+        Assert.Null(variant.Changes);
+
+        // A step with no id gets one the first time a variant changes it.
+        var plain = Say("plain");
+        r.States[0].Steps.Add(plain);
+        Assert.Equal(1, RecipeVariants.Record(variant, plain, Say("fancy")));
+        Assert.NotNull(plain.Id);
+        Assert.True(RecipeVariants.Forget(variant, plain));
+        Assert.False(RecipeVariants.Forget(variant, plain));
+
+        // Deleting a step in the app drops every variant's changes to it.
+        r.States[0].Steps.RemoveAt(1);
+        Assert.Equal(1, RecipeVariants.DropMissing(r));
+        Assert.Equal(new[] { "head" }, r.States[1].Changes!.Keys);
+    }
+}

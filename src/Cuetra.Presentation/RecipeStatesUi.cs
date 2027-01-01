@@ -14,7 +14,7 @@ public sealed class StateTab : IHasMenu
         Index = index;
         var state = recipe.States![index];
         Name = state.Name;
-        var count = state.Steps.Count;
+        var count = recipe.Type == RecipeType.Variants && index > 0 ? RecipeVariants.Count(state) : state.Steps.Count;
         var label = RecipeStates.IsOnOff(recipe.Type) ? (index == 0 ? "Turning on" : "Turning off")
             : recipe.Type == RecipeType.Timeline ? $"{state.Name} ({RecipesViewModel.CueTime(state.At ?? 0).Replace("right", "0 s")})"
             : recipe.Type == RecipeType.Counter ? $"{state.Name} ({(state.At is { } goal ? RecipeStates.Number(goal) : "every change")})"
@@ -64,6 +64,11 @@ public sealed partial class RecipesViewModel
                 RecipeType.Counter => "Runs every time the count changes, before any goal it reaches. Right-click the tab > Settings to give it a goal.",
                 RecipeType.Deck => $"Weight {st.Weight ?? 1}: comes up about {100.0 * (st.Weight ?? 1) / s.Sum(x => x.Weight ?? 1):0}% of the time{(row.Recipe.Draw == DeckDraw.Shuffle ? " while every card is still in the deck" : "")}. Right-click the tab > Settings to change it.",
                 RecipeType.Timeline => $"Runs {CueTime(st.At ?? 0)} after the start, cue {RecipeStates.CueOrder(row.Recipe).ToList().FindIndex(c => c.Index == _stateTab) + 1} of {s.Count}. Right-click the tab > Settings to change the time.",
+                RecipeType.Variants when _stateTab == 0 =>
+                    $"The steps every run uses. A variant tab changes some of their settings when {row.Recipe.RouteOn} matches it. Add a variant with +.",
+                RecipeType.Variants =>
+                    $"Used when {row.Recipe.RouteOn} is {string.Join(" or ", (string.IsNullOrWhiteSpace(st.Match) ? st.Name : st.Match).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))}. " +
+                    $"Open a step here to change its settings for this variant only ({Plural(RecipeVariants.Count(st), "setting")} changed so far). Adding, moving or deleting steps changes Base, for every variant.",
                 RecipeType.Router when (st.Match ?? "").Split(',').Any(x => x.Trim() == "*") =>
                     $"Runs for anything no case before it takes. Route on: {row.Recipe.RouteOn}. Edit recipe to change it.",
                 RecipeType.Router =>
@@ -80,6 +85,68 @@ public sealed partial class RecipesViewModel
         < 60 => $"{seconds:0.#} s",
         _ => $"{(int)seconds / 60}:{seconds % 60:00.#}",
     };
+
+    static string Plural(int n, string word) => n == 1 ? $"1 {word}" : $"{n} {word}s";
+
+    /// <summary>Variants: the variant tab that is shown, or null on Base and for every other type.</summary>
+    internal RecipeState? ShownVariant => Selected is { Recipe: { Type: RecipeType.Variants, States: { } s } } && _stateTab > 0 && _stateTab < s.Count ? s[_stateTab] : null;
+
+    /// <summary>The step as the shown variant runs it, with its changes put in. The step itself on any other tab.</summary>
+    internal Step AsShown(Step step)
+    {
+        if (ShownVariant is not { } v || RecipeVariants.ChangesFor(v, step) is not { Count: > 0 } changes) return step;
+        var copy = new Step { Kind = step.Kind, Enabled = step.Enabled, Weight = step.Weight, Then = step.Then, Else = step.Else, Steps = step.Steps };
+        foreach (var (k, val) in step.Args) copy.Args[k] = val;
+        foreach (var (k, val) in changes) copy.Args[k] = val;
+        return copy;
+    }
+
+    /// <summary>The settings the shown variant changes on this step, by their names in the step editor.</summary>
+    internal string ChangedHere(Step step)
+    {
+        if (ShownVariant is not { } v || RecipeVariants.ChangesFor(v, step) is not { Count: > 0 } changes) return "";
+        var args = Catalog.Step(step.Kind)?.Args;
+        return string.Join(", ", changes.Keys.Select(k => args?.FirstOrDefault(a => a.Name.Equals(k, StringComparison.OrdinalIgnoreCase))?.Label is { Length: > 0 } label ? label.ToLowerInvariant() : k));
+    }
+
+    /// <summary>
+    /// Variants: the step editor opens on the step as this variant runs it. What Save changed is kept
+    /// as this variant's changes; Base keeps its own settings.
+    /// </summary>
+    internal void EditStepForVariant(StepItem item)
+    {
+        if (item.Step is not { } step || Selected is not { } row || ShownVariant is not { } variant) return;
+        var name = variant.Name;
+        if (Cuetra.Core.Recipes.Scripting.CodeSteps.UsesCodeEditor(step.Kind))
+        {
+            LastResult = $"Code is the same in every variant. Open the Base tab to change it, or put a %variable% in the code and set it per variant.";
+            return;
+        }
+        var shown = AsShown(step);
+        var dialog = NewStepEditor(Catalog.Step(step.Kind), ReferenceEquals(shown, step) ? Copy(step) : shown, isNew: false, InRandomList(row.Recipe, item.Parent), name);
+        _ui.ShowDialog(dialog);
+        if (!dialog.Accepted) return;
+        var index = _stateTab;
+        var count = 0;
+        ChangeSelected(r =>
+        {
+            if (r.States is not { } tabs || index >= tabs.Count) return;
+            count = RecipeVariants.Record(tabs[index], step, dialog.Result!);
+        });
+        LastResult = count == 0
+            ? $"{name} now uses the Base settings for {RecipesViewModel.StepTitle(step)}."
+            : $"{name} changes {Plural(count, "setting")} of {RecipesViewModel.StepTitle(step)}. Base and the other variants did not change.";
+    }
+
+    /// <summary>Right-click > Back to Base: the shown variant stops changing this step.</summary>
+    internal void BackToBase(StepItem item)
+    {
+        if (item.Step is not { } step || ShownVariant is not { } variant) return;
+        var name = variant.Name;
+        var index = _stateTab;
+        ChangeSelected(r => { if (r.States is { } tabs && index < tabs.Count) RecipeVariants.Forget(tabs[index], step); });
+        LastResult = $"{name} uses the Base settings for {RecipesViewModel.StepTitle(step)} again.";
+    }
 
     static string Seconds(int s) => s % 60 == 0 && s >= 60 ? $"{s / 60} min" : s == 1 ? "1 second" : $"{s} seconds";
 
@@ -120,7 +187,9 @@ public sealed partial class RecipesViewModel
     internal List<Step> Root(Recipe r) => Root(r, _stateTab);
 
     internal static List<Step> Root(Recipe r, int state) =>
-        RecipeStates.HasStates(r) && r.States is { Count: > 0 } s ? s[Math.Clamp(state, 0, s.Count - 1)].Steps : r.Steps;
+        RecipeStates.HasStates(r) && r.States is { Count: > 0 } s
+            ? s[r.Type == RecipeType.Variants ? 0 : Math.Clamp(state, 0, s.Count - 1)].Steps // a variant shows the Base steps
+            : r.Steps;
 
     /// <summary>Called from ShowDetails: rebuilds the tabs, keeping the shown state while the same recipe stays selected.</summary>
     void ShowStates()
@@ -161,6 +230,20 @@ public sealed partial class RecipesViewModel
         if (!RecipeStates.CanAddStates(row.Recipe.Type)) return list;
         var count = row.Recipe.States!.Count;
         var word = StateWord(row.Recipe.Type);
+        if (row.Recipe.Type == RecipeType.Variants)
+        {
+            // Base holds the steps: it stays first, keeps its name and cannot go.
+            list.AddRange(new[] { MenuEntry.Separator, MenuEntry.Do("Add variant", AddOrderedState, Glyphs.Add) });
+            if (tab.Index == 0) return list;
+            list.AddRange(new[]
+            {
+                MenuEntry.Do("Settings...", () => EditState(tab), Glyphs.Edit),
+                MenuEntry.Do("Move left", () => MoveState(tab, -1), "", tab.Index > 1),
+                MenuEntry.Do("Move right", () => MoveState(tab, +1), "", tab.Index < count - 1),
+                MenuEntry.Do("Delete", () => DeleteState(tab), Glyphs.Delete),
+            });
+            return list;
+        }
         list.AddRange(new[]
         {
             MenuEntry.Separator,
@@ -203,6 +286,8 @@ public sealed partial class RecipesViewModel
             ? $"Added the card {dialog.Text.Trim()}. Give it steps; right-click the tab > Settings to make it come up more often."
             : row.Recipe.Type == RecipeType.Timeline
             ? $"Added the cue {dialog.Text.Trim()} at {cueAt:0.#} seconds. Give it steps; right-click the tab > Settings to change its time."
+            : row.Recipe.Type == RecipeType.Variants
+            ? $"Added the variant {dialog.Text.Trim()}. It is used when {row.Recipe.RouteOn} is {dialog.Text.Trim()} (right-click the tab > Settings for other values). Open a step on this tab and change a setting: only this variant uses it."
             : row.Recipe.Type == RecipeType.Router
             ? $"Added the case {dialog.Text.Trim()}. Give it steps. It runs when {row.Recipe.RouteOn} is {dialog.Text.Trim()}: right-click the tab > Settings for other values."
             : $"Added the {word} {dialog.Text.Trim()}. Give it steps, and a trigger set to Go to {dialog.Text.Trim()} if you want one.";

@@ -124,7 +124,7 @@ public static class StreamDeckShow
             return name + " " + TimerSnapshot.Format(left);
         }
         if (RecipeStates.RemembersState(r.Type)) return host.Runtime.StateBook.NameOf(r) ?? RecipeStates.Title(r.Type);
-        if (r.Type == RecipeType.Router) return "Router";
+        if (RecipeStates.PicksByValue(r.Type)) return RecipeStates.Title(r.Type);
         return "";
     }
 

@@ -52,7 +52,7 @@ public sealed partial class RecipesViewModel
         if (picked.Count == 0) return null;
         if (Selected is not { } row) throw new InvalidOperationException("Pick a recipe first, then duplicate its steps.");
         var copies = Clip.Read(Clip.Write("step", picked.Select(i => (object)i.Step!)))!.As<Step>();
-        Walk(copies, s => s.Node = null);
+        Walk(copies, s => { s.Node = null; s.Id = null; });
         var last = picked[^1];
         var atEnd = StepLook.DuplicateAtEnd;
         ChangeSelected(_ =>

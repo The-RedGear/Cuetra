@@ -11,7 +11,7 @@ public static class RecipeStates
     public const string On = "On", Off = "Off";
     public const string Flip = "flip", Next = "next", Previous = "previous", TurnOn = "on", TurnOff = "off";
 
-    /// <summary>Router: pick the case by its value. Any other Does names the case to run.</summary>
+    /// <summary>Router and Variants: pick the case or variant by its value. Any other Does names the one to run.</summary>
     public const string Route = "route";
 
     /// <summary>Timeline: start it from the top, or stop it before its next cue.</summary>
@@ -59,6 +59,7 @@ public static class RecipeStates
         RecipeType.Timeline => "cue",
         RecipeType.Deck => "card",
         RecipeType.Counter => "goal",
+        RecipeType.Variants => "variant",
         _ => "state",
     };
 
@@ -70,7 +71,10 @@ public static class RecipeStates
         (r.States ?? new()).Select((s, i) => (s, i)).OrderBy(x => x.s.At ?? 0).ThenBy(x => x.i).ToList();
 
     /// <summary>The fewest states a type can have.</summary>
-    public static int MinStates(RecipeType t) => t is RecipeType.Router or RecipeType.Timeline or RecipeType.Counter ? 1 : 2;
+    public static int MinStates(RecipeType t) => t is RecipeType.Router or RecipeType.Timeline or RecipeType.Counter or RecipeType.Variants ? 1 : 2;
+
+    /// <summary>Router and Variants: the types that pick a tab by matching a value.</summary>
+    public static bool PicksByValue(RecipeType t) => t is RecipeType.Router or RecipeType.Variants;
 
     /// <summary>The highest weight a deck card can have.</summary>
     public const int MaxWeight = 1000;
@@ -111,6 +115,7 @@ public static class RecipeStates
         RecipeType.Timeline => "Timeline",
         RecipeType.Deck => "Deck",
         RecipeType.Counter => "Counter",
+        RecipeType.Variants => "Variants",
         _ => "Normal",
     };
 
@@ -124,6 +129,7 @@ public static class RecipeStates
         RecipeType.Deck => "A deck of cards, each with its own steps, like prizes, sounds or challenges. Each run draws one: shuffled with no repeats, or any card each time. Some cards can come up more often.",
         RecipeType.Timeline => "Cues at set times after it starts, like an intro: music at 0 s, the logo at 5 s, the scene at 12 s. A stop trigger ends it early.",
         RecipeType.Router => "One recipe, many cases. Each run looks at a value, like the reward name or what was typed after the command, and runs the case that matches.",
+        RecipeType.Variants => "One list of steps, with variants that change some of their settings. Each run looks at a value, like the artist playing, and the first variant that matches swaps in its settings, like a different animation. Fix the steps once on Base and every variant keeps the fix.",
         RecipeType.Stages => "Named stages, like Intro, Game and Outro. A trigger can work only in some stages, and a stage can move on by itself after a while.",
         _ => "Runs its steps every time a trigger fires.",
     };
@@ -163,14 +169,23 @@ public static class RecipeStates
         {
             s.Steps ??= new List<Step>();
             if (r.Type != RecipeType.Stages) { s.AfterSeconds = null; s.Then = null; }
-            if (r.Type != RecipeType.Router) s.Match = null;
+            if (!PicksByValue(r.Type)) s.Match = null;
+            if (r.Type != RecipeType.Variants) s.Changes = null;
             if (r.Type is not (RecipeType.Timeline or RecipeType.Counter)) s.At = null;
             if (r.Type != RecipeType.Deck) s.Weight = null;
         }
         if (!RemembersState(r.Type)) foreach (var t in r.Triggers) t.OnlyIn = null;
         r.States = states;
         if (r.HoldSeconds < 1) r.HoldSeconds = 60;
-        if (r.Type == RecipeType.Router && string.IsNullOrWhiteSpace(r.RouteOn)) r.RouteOn = "%input0%";
+        if (PicksByValue(r.Type) && string.IsNullOrWhiteSpace(r.RouteOn)) r.RouteOn = "%input0%";
+        if (r.Type == RecipeType.Variants)
+        {
+            // Base is always the first tab and holds the steps; it matches nothing and changes nothing.
+            states[0].Name = RecipeVariants.Base;
+            states[0].Match = null;
+            states[0].Changes = null;
+            RecipeVariants.FixRepeatedIds(r);
+        }
         if (r.Type == RecipeType.Counter && string.IsNullOrWhiteSpace(r.CountBy)) r.CountBy = "1";
     }
 
@@ -200,6 +215,9 @@ public static class RecipeStates
         if (r.Type == RecipeType.Timeline)
             foreach (var st in s.Where(x => x.At is < 0 or > MaxCueSeconds || x.At is double.NaN))
                 yield return $"{st.Name} runs at {st.At} seconds. Use 0 to {MaxCueSeconds:0} (one hour).";
+        if (r.Type == RecipeType.Variants)
+            foreach (var st in s.Skip(1).Where(x => x.Steps.Count > 0))
+                yield return $"The variant {st.Name} has steps of its own. A variant only changes settings of the steps on Base: move these steps to Base, or delete them.";
         if (r.Type == RecipeType.Stages)
             foreach (var st in s)
             {
@@ -221,7 +239,7 @@ public static class RecipeStates
     {
         RecipeType.Switch => Flip,
         RecipeType.Cycle or RecipeType.Stages => Next,
-        RecipeType.Router => Route,
+        RecipeType.Router or RecipeType.Variants => Route,
         RecipeType.Timeline => Start,
         RecipeType.Deck => DrawCard,
         RecipeType.Counter => Add,
@@ -231,7 +249,7 @@ public static class RecipeStates
     /// <summary>What triggers of this recipe can be set to do, as stored values with a label.</summary>
     public static IReadOnlyList<(string Value, string Label)> DoesChoices(Recipe r) => r.Type switch
     {
-        RecipeType.Normal or RecipeType.Router => Array.Empty<(string, string)>(),
+        RecipeType.Normal or RecipeType.Router or RecipeType.Variants => Array.Empty<(string, string)>(),
         RecipeType.Timeline => new[] { (Start, "Start"), (Stop, "Stop") },
         RecipeType.Deck => new[] { (DrawCard, "Draw a card"), (Reshuffle, "Shuffle the deck") },
         RecipeType.Counter => new[] { (Add, "Add"), (Subtract, "Take away"), (Reset, "Reset to 0") },
@@ -239,7 +257,7 @@ public static class RecipeStates
         _ => new[] { (Flip, "Flip"), (TurnOn, "Turn on"), (TurnOff, "Turn off") },
     };
 
-    static bool IsKnownDoes(Recipe r, string does) => (r.Type == RecipeType.Router && (does.Trim().Equals(Route, StringComparison.OrdinalIgnoreCase) || (r.States ?? new()).Any(s => s.Name.Equals(does.Trim(), StringComparison.OrdinalIgnoreCase)))) ||
+    static bool IsKnownDoes(Recipe r, string does) => (PicksByValue(r.Type) && (does.Trim().Equals(Route, StringComparison.OrdinalIgnoreCase) || (r.States ?? new()).Any(s => s.Name.Equals(does.Trim(), StringComparison.OrdinalIgnoreCase)))) ||
         DoesChoices(r).Any(c => c.Value.Equals(does.Trim(), StringComparison.OrdinalIgnoreCase))
         || (IsOnOff(r.Type) && (does.Trim().Equals(On, StringComparison.OrdinalIgnoreCase) || does.Trim().Equals(Off, StringComparison.OrdinalIgnoreCase)))
         || (IsOrdered(r.Type) && does.Trim().Equals(Flip, StringComparison.OrdinalIgnoreCase));

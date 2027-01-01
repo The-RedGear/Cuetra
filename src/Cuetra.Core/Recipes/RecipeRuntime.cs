@@ -895,6 +895,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
             if (DrawFromDeck(recipe, ctx) is not { } card) return StepOutcome.Continue;
             return await RunStepListAsync(recipe, card, ctx).ConfigureAwait(false);
         }
+        if (recipe.Type == RecipeType.Variants) return await RunStepListAsync(recipe, PickVariant(recipe, ctx), ctx).ConfigureAwait(false);
         if (recipe.Type == RecipeType.Router)
         {
             if (PickCase(recipe, ctx) is not { } chosen) return StepOutcome.Continue;
@@ -1331,6 +1332,49 @@ public sealed class RecipeRuntime : IAsyncDisposable
         ctx.Vars["caseNumber"] = pick + 1;
         Activity.Info("recipe", $"{recipe.Name}: \"{value}\" goes to {cases[pick].Name}.", ctx.RunId, simulated: ctx.Simulated);
         return cases[pick].Steps;
+    }
+
+    /// <summary>
+    /// Variants: the Base steps with the first matching variant's settings put in, or the variant
+    /// Test or Set state named. No match runs Base as it is. A change to a step that is no longer on
+    /// Base is skipped with a warning naming the variant, so nothing goes missing quietly.
+    /// </summary>
+    List<Step> PickVariant(Recipe recipe, RunContext ctx)
+    {
+        var tabs = recipe.States;
+        if (tabs is not { Count: > 0 }) throw new StepException($"{recipe.Name} is a variants recipe with no Base tab. Open it and add steps.");
+        var does = ctx.Vars.GetValueOrDefault(RecipeStates.DoVariable)?.ToString()?.Trim();
+        int pick;
+        string? value = null;
+        if (!string.IsNullOrEmpty(does) && !does.Equals(RecipeStates.Route, StringComparison.OrdinalIgnoreCase))
+        {
+            pick = tabs.FindIndex(t => t.Name.Equals(does, StringComparison.OrdinalIgnoreCase));
+            if (pick < 0) throw new StepException($"{recipe.Name} has no variant \"{does}\". Its variants are {string.Join(", ", tabs.Select(t => t.Name))}.");
+        }
+        else
+        {
+            value = string.IsNullOrWhiteSpace(recipe.RouteOn)
+                ? throw new StepException($"{recipe.Name} has nothing to look at. Edit recipe > Pick a variant by, like %artist%.")
+                : ctx.Render(recipe.RouteOn);
+            ctx.Vars["route"] = value;
+            pick = RecipeVariants.Pick(recipe, value);
+        }
+        ctx.Vars["variant"] = tabs[pick].Name;
+        ctx.Vars["variantNumber"] = pick;
+        var steps = tabs[0].Steps;
+        if (pick == 0)
+        {
+            Activity.Info("recipe", value is null ? $"{recipe.Name}: running Base." : $"{recipe.Name}: no variant takes \"{value}\", so Base runs as it is.", ctx.RunId, simulated: ctx.Simulated);
+            return steps;
+        }
+        var variant = tabs[pick];
+        var changed = RecipeVariants.Apply(steps, variant, out var missing);
+        var count = RecipeVariants.Count(variant) - missing.Sum(id => variant.Changes!.First(c => c.Key.Equals(id, StringComparison.OrdinalIgnoreCase)).Value.Count);
+        var why = value is null ? "" : $" \"{value}\" matches it.";
+        Activity.Info("recipe", $"{recipe.Name}: variant {variant.Name}, {count} setting(s) changed.{why}", ctx.RunId, simulated: ctx.Simulated);
+        if (missing.Count > 0)
+            Activity.Warn("recipe", $"{recipe.Name}: variant {variant.Name} changes {missing.Count} step(s) that are no longer on Base, so those changes were skipped. Open the recipe and set them again on the step you want.", ctx.RunId, simulated: ctx.Simulated);
+        return changed;
     }
 
     /// <summary>
