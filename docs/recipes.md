@@ -222,6 +222,8 @@ Timers, Commands and Queues use the same list: category bars and folders that fo
 | `skipWords` | Never when the message has one of these whole words, comma separated |
 | `skipDuringAds` | Never while a Twitch ad runs |
 | `inGroups`, `skipGroups` | Only viewers in one of these viewer groups, and never viewers in these |
+| `notWhile` | The block list: not while one of these is going. `recipe:<id>` (that recipe runs or waits its turn on a queue), `category:<name>` (a recipe in that category does), `any` (any other recipe does) or `alert` (the built-in alert overlay shows). Simulated runs only hold back simulated events, and real runs real ones |
+| `notWhileWait` | `true`: a held back trigger waits and runs when nothing on its list is going, in the order they came, at most 10 minutes and 20 waiting for each recipe. `false` or left out: it is skipped. Either way Activity says what held it back |
 | `group`, `icon`, `color` | Command triggers, display only: the group, icon (a built-in name or `custom:name`) and `#RRGGBB` color the command has on the Commands page. Set them by right-clicking the command there |
 | `type` | Event triggers: `chat.message`, `chat.first` (a viewer's first message this session), `spam.caught` (the spam filter caught a message), `watchtime.reached` and `watchtime.stream-reached` (with `at`, see Watch time above), `sub`, `resub`, `subgift`, `raid`, `*`, or any type in docs/streamerbot-triggers.md, like `channel.follow` with source `twitch` |
 | `timer` | Timer triggers: the timer id (shown on the Timers page), or `*` for any timer. Fires when a countdown reaches zero |

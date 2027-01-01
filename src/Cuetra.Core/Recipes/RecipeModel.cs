@@ -391,6 +391,13 @@ public sealed class Trigger
     public string? SkipWords { get; set; }
     /// <summary>Never while a Twitch ad is running.</summary>
     public bool SkipDuringAds { get; set; }
+    /// <summary>
+    /// The block list: not while one of these is going. "recipe:&lt;id&gt;", "category:&lt;name&gt;", "any" (any other
+    /// recipe) or "alert" (the built-in alert overlay is showing). See <see cref="TriggerBlocks"/>.
+    /// </summary>
+    public List<string>? NotWhile { get; set; }
+    /// <summary>When the block list holds it back: true waits until the activity ends, false skips it.</summary>
+    public bool NotWhileWait { get; set; }
 
     /// <summary>Command triggers, display only: the group it is listed under on the Commands page it is listed under. Empty means no group.</summary>
     public string? Group { get; set; }

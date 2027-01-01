@@ -7805,6 +7805,28 @@
                                     <TextBlock Text="percent of the time" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
                                 </StackPanel>
                             </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:NotWhileRule}">
+                                <WrapPanel>
+                                    <ItemsControl ItemsSource="{Binding Items}" Focusable="False" AutomationProperties.Name="Held back while">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource ChipBrush}" CornerRadius="6" Padding="10,0,4,0" Margin="0,0,6,6" MinHeight="32">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" MaxWidth="200" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}" />
+                                                        <Button Style="{StaticResource IconButton}" Content="&#xE711;" Command="{Binding Remove}" Margin="4,0,0,0" MinWidth="24" MinHeight="24"
+                                                                AutomationProperties.Name="{Binding Label, StringFormat=Take off {0}}" ToolTip="Take it off the list" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding AddChoice}" DisplayMemberPath="Label" Width="170" Margin="0,0,8,6"
+                                              IsTextSearchEnabled="True" TextSearch.TextPath="Label" ToolTip="Add a recipe, a category, any other recipe or the alert overlay" AutomationProperties.Name="Add to Not while" />
+                                    <TextBlock Text="then" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,6" />
+                                    <ComboBox ItemsSource="{Binding Source={x:Static vm:NotWhileRule.Modes}}" SelectedItem="{Binding Mode}" Width="160" Margin="0,0,0,6" AutomationProperties.Name="When it is held back" />
+                                </WrapPanel>
+                            </DataTemplate>
                             <DataTemplate DataType="{x:Type vm:EveryNthRule}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="every" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />

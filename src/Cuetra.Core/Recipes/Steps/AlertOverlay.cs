@@ -285,10 +285,17 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
 
     public void Show(string message, bool practice = false)
     {
-        var alert = JsonSerializer.Serialize(new { message, until = DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeMilliseconds() });
+        var until = DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeMilliseconds();
+        var alert = JsonSerializer.Serialize(new { message, until });
         practiceAlert = practice ? alert : null;
         current = alert;
+        Interlocked.Exchange(ref _alertUntil, until);
     }
+
+    long _alertUntil;
+
+    /// <summary>True while the built-in alert is on screen, for the block list's "the alert overlay is showing".</summary>
+    public bool IsShowing => current != "null" && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() < Interlocked.Read(ref _alertUntil);
 
     /// <summary>Simulate chat was turned off: an alert one of its quick actions shows goes away.</summary>
     public void HidePracticeAlert()

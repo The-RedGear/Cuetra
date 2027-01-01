@@ -11,6 +11,7 @@ Not released yet.
 - Menus, drop-downs and the Search to add trigger or step lists show clearly which item the Tab or arrow keys are on. Search results get a tinted row with an accent bar on the left.
 - 14 more trigger rules: only or skip these viewers, skip yourself, followers only, watch time, points, skip words, OBS scene, viewer count, time into the stream, a variable check, not during ads, times per stream (in all or for each viewer) and dates. The new rules that read the show sit under The show in Add a rule.
 - Windows and menus always open on the screen: a window that would open or grow past an edge is moved back inside, and a menu taller than the screen scrolls.
+- New trigger rule, Not while: hold a trigger back while another recipe runs, any recipe in a category runs, any other recipe runs, or the alert overlay shows. Pick Skip it or Wait until it ends. Activity says what was held back and why, and a waiting one runs as soon as the way is clear (it gives up after 10 minutes).
 
 ## 0.1.0-alpha.46
 

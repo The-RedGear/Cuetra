@@ -277,6 +277,94 @@ public sealed class LiveRule : RuleRow
     public override void Cleared() => _d.OnlyLive = false;
 }
 
+/// <summary>The block list: not while a recipe, a category, any other recipe or the alert overlay is going. Skip it, or wait.</summary>
+public sealed class NotWhileRule : RuleRow
+{
+    public static readonly IReadOnlyList<string> Modes = new[] { "skip it", "wait until it ends" };
+
+    /// <summary>One thing on the list, or one the Add box offers.</summary>
+    public sealed record Choice(string Entry, string Label);
+
+    /// <summary>One thing on the list, with its remove button.</summary>
+    public sealed class Item
+    {
+        public Item(Choice choice, Action<Item> remove) { Choice = choice; Remove = new RelayCommand(() => remove(this)); }
+        public Choice Choice { get; }
+        public string Label => Choice.Label;
+        public RelayCommand Remove { get; }
+    }
+
+    string _mode;
+
+    public NotWhileRule(RuleOption o, Trigger t, IReadOnlyList<KeyValuePair<string, string>> recipes, IReadOnlyList<string> categories) : base(o)
+    {
+        var all = new List<Choice>
+        {
+            new(TriggerBlocks.Any, "Any other recipe"),
+            new(TriggerBlocks.Alert, "The alert overlay"),
+        };
+        all.AddRange(categories.Select(c => new Choice(TriggerBlocks.ForCategory(c), "Category: " + c)));
+        all.AddRange(recipes.Select(r => new Choice(TriggerBlocks.ForRecipe(r.Key), r.Value)));
+        _all = all;
+        foreach (var entry in t.NotWhile ?? new())
+            Items.Add(new Item(all.FirstOrDefault(c => c.Entry.Equals(entry.Trim(), StringComparison.OrdinalIgnoreCase)) ?? Unknown(entry), Take));
+        _mode = t.NotWhileWait ? Modes[1] : Modes[0];
+    }
+
+    readonly IReadOnlyList<Choice> _all;
+
+    static Choice Unknown(string entry) => entry.StartsWith(TriggerBlocks.CategoryPrefix, StringComparison.OrdinalIgnoreCase)
+        ? new(entry, "Category: " + entry[TriggerBlocks.CategoryPrefix.Length..])
+        : new(entry, entry.StartsWith(TriggerBlocks.RecipePrefix, StringComparison.OrdinalIgnoreCase) ? "A deleted recipe" : entry);
+
+    public ObservableCollection<Item> Items { get; } = new();
+
+    /// <summary>What the Add box lists: what is not on the list yet.</summary>
+    public IReadOnlyList<Choice> Choices => _all.Where(c => Items.All(i => !i.Choice.Entry.Equals(c.Entry, StringComparison.OrdinalIgnoreCase))).ToList();
+
+    /// <summary>Picking one in the Add box puts it on the list.</summary>
+    public Choice? AddChoice
+    {
+        get => null;
+        set
+        {
+            if (value is null || Items.Any(i => i.Choice.Entry == value.Entry)) return;
+            Items.Add(new Item(value, Take));
+            Raise();
+            Raise(nameof(Choices));
+            Changed?.Invoke();
+        }
+    }
+
+    void Take(Item item)
+    {
+        Items.Remove(item);
+        Raise(nameof(Choices));
+        Changed?.Invoke();
+    }
+
+    public string Mode { get => _mode; set => Edit(ref _mode, value); }
+    public bool Waits => Mode == Modes[1];
+
+    public override string? Phrase => Items.Count == 0 ? null
+        : "not while " + RuleSentence.Join(Items.Select(i => i.Choice.Entry switch
+        {
+            TriggerBlocks.Any => "another recipe runs",
+            TriggerBlocks.Alert => "the alert overlay shows",
+            var e when e.StartsWith(TriggerBlocks.CategoryPrefix, StringComparison.OrdinalIgnoreCase) => "a recipe in " + e[TriggerBlocks.CategoryPrefix.Length..] + " runs",
+            _ => i.Label + " runs",
+        }).ToList(), "or") + (Waits ? " (it waits)" : "");
+
+    public override bool Apply(Trigger t, out string? error)
+    {
+        error = null;
+        if (Items.Count == 0) { error = "Not while: pick what it waits for, or take the rule off."; return false; }
+        t.NotWhile = Items.Select(i => i.Choice.Entry).ToList();
+        t.NotWhileWait = Waits;
+        return true;
+    }
+}
+
 // ---- Rules that show settings the trigger window already keeps
 
 public sealed class MessageRule : RuleRow
@@ -670,6 +758,7 @@ public sealed class RuleList : ObservableObject, IListMenus
         Offer("per-stream", "Times per stream", "At most so many times a stream", "\uE8EF", RuleTint.When, When);
         Offer("dates", "Dates", "Only between two dates each year", "\uE787", RuleTint.When, When);
         if (d.MakesCommand) Offer("counts", "Keep counts", "%counter% and %userCounter% after a restart", "\uE8EF", RuleTint.When, When);
+        Offer("not-while", "Not while", "Hold it back while something else is going", "\uE733", RuleTint.When, When);
         if (d.ShowsTriggerCooldown || d.MakesCommand) Offer("cooldown", "Cooldown", "A wait before it runs again", "\uE916", RuleTint.When, When);
 
         // What the trigger already has shows as rules.
@@ -710,6 +799,7 @@ public sealed class RuleList : ObservableObject, IListMenus
                 "ads" => t.SkipDuringAds,
                 "per-stream" => t.MaxPerStream is not null || (t.MaxPerViewer is not null && !d.HasViewer),
                 "dates" => t.FromDate is { Length: > 0 },
+                "not-while" => t.NotWhile is { Count: > 0 },
                 _ => false,
             };
             if (has) Place(Make(o));
@@ -741,6 +831,7 @@ public sealed class RuleList : ObservableObject, IListMenus
         "days" => new DaysRule(o, _t),
         "chance" => new ChanceRule(o, _t),
         "every-nth" => new EveryNthRule(o, _t),
+        "not-while" => new NotWhileRule(o, _t, _d.RecipeNames, _d.RecipeCategories),
         "cooldown" => new CooldownRule(o, _d, this, eachViewer: Rows.OfType<CooldownRule>().Any(c => !c.EachViewer)),
         "only-viewers" => new NamesRule(o, _t.OnlyViewers, [], "Viewer names", n => "only from " + RuleSentence.Join(n, "or"), (t, n) => t.OnlyViewers = n, "Only these viewers: type a name, or take the rule off."),
         "skip-viewers" => new NamesRule(o, _t.SkipViewers, [], "Viewer names", n => "not from " + RuleSentence.Join(n, "or"), (t, n) => t.SkipViewers = n, "Skip these viewers: type a name, or take the rule off."),
@@ -860,6 +951,7 @@ public sealed class RuleList : ObservableObject, IListMenus
         (t.OnlyViewers, t.SkipViewers, t.SkipSelf, t.FollowersOnly, t.MinWatchMinutes, t.WatchScope, t.MinPoints, t.Currency) = (null, null, false, false, null, null, null, null);
         (t.VarName, t.VarCompare, t.VarValue, t.Scenes, t.MinViewers, t.MaxViewers, t.LiveMinutes, t.LiveMode) = (null, null, null, null, null, null, null, null);
         (t.MaxPerStream, t.MaxPerViewer, t.FromDate, t.ToDate, t.SkipWords, t.SkipDuringAds) = (null, null, null, null, null, false);
+        (t.NotWhile, t.NotWhileWait) = (null, false);
         foreach (var row in Rows)
             if (!row.Apply(t, out error)) return false;
         error = null;

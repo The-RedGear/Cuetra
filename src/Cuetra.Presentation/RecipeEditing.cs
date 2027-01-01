@@ -121,7 +121,8 @@ public sealed class StepItem : IHasMenu
 public sealed record EditorChoices(IReadOnlyList<string> Recipes, IReadOnlyList<string> Currencies, IReadOnlyList<string> Timers, IReadOnlyList<string>? Groups = null, IReadOnlyList<string>? Subathons = null, IReadOnlyList<string>? Personalities = null, IReadOnlyList<string>? Webhooks = null,
     IReadOnlyList<KeyValuePair<string, string>>? Rewards = null, IReadOnlyList<string>? Voices = null, IReadOnlyList<string>? Devices = null, IReadOnlyList<string>? MyVoices = null, IReadOnlyList<string>? Sounds = null,
     IReadOnlyList<string>? RewardModes = null, IReadOnlyList<string>? RewardScenes = null, IReadOnlyList<string>? RewardTags = null,
-    IReadOnlyList<KeyValuePair<string, string>>? Goals = null, IReadOnlyList<KeyValuePair<string, string>>? RecipeNames = null)
+    IReadOnlyList<KeyValuePair<string, string>>? Goals = null, IReadOnlyList<KeyValuePair<string, string>>? RecipeNames = null,
+    IReadOnlyList<string>? Categories = null)
 {
     /// <summary>Goals by name; ones that share a name also show their id. A goal that is gone keeps its id, so nothing is lost on Save.</summary>
     internal string GoalName(string? id) => id is null ? "" : (Goals ?? []).FirstOrDefault(g => g.Key.Equals(id.Trim(), StringComparison.OrdinalIgnoreCase)).Value ?? id;
@@ -908,7 +909,9 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         _s.Host.Rewards.ScenesInUse(),
         _s.Host.Rewards.TagsInUse(),
         GoalChoices(),
-        RecipeNameChoices());
+        RecipeNameChoices(),
+        _s.Host.Runtime.Recipes.Select(r => r.Group?.Trim() ?? "").Where(g => g.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList());
 
     /// <summary>Recipes by name, saved by id. Two recipes with one name also show their id, so each can be picked.</summary>
     IReadOnlyList<KeyValuePair<string, string>> RecipeNameChoices()
@@ -2612,6 +2615,10 @@ public sealed class TriggerEditorDialog : DialogViewModel
     public IReadOnlyList<string> ViewerGroups => _choices.Groups ?? Array.Empty<string>();
     /// <summary>Your currencies, for the Points rule.</summary>
     public IReadOnlyList<string> CurrencyChoices => _choices.Currencies;
+
+    /// <summary>Recipes by id and name, and your categories, for the Not while rule.</summary>
+    public IReadOnlyList<KeyValuePair<string, string>> RecipeNames => _choices.RecipeNames ?? [];
+    public IReadOnlyList<string> RecipeCategories => _choices.Categories ?? [];
 
     /// <summary>Picking a group from the list adds it to Viewer groups, once.</summary>
     public string? AddGroup

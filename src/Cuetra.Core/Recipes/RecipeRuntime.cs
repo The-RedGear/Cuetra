@@ -33,6 +33,22 @@ public sealed class RecipeRuntime : IAsyncDisposable
     readonly Dictionary<string, DateTimeOffset> _globalCooldown = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<(string Recipe, string Viewer), DateTimeOffset> _userCooldown = new();
     long _runCounter;
+    readonly ConcurrentDictionary<string, LiveRun> _live = new();
+    readonly object _heldGate = new();
+    readonly List<HeldRun> _held = new();
+    ITimer? _heldTimer;
+
+    /// <summary>A run the block list holds back until what blocks it ends.</summary>
+    sealed record HeldRun(Recipe Recipe, Trigger Trigger, ShowEvent Event, Dictionary<string, object?> Vars, string Who, DateTimeOffset Since, string Why);
+
+    /// <summary>True while the built-in alert overlay shows an alert. Set by the host, for the block list.</summary>
+    public Func<bool>? AlertShowing { get; set; }
+
+    /// <summary>Runs going now or waiting their turn on a queue, for the block list.</summary>
+    public IReadOnlyCollection<LiveRun> LiveRuns => _live.Values.ToArray();
+
+    /// <summary>How many runs the block list is holding back.</summary>
+    public int HeldCount { get { lock (_heldGate) return _held.Count; } }
 
     volatile Snapshot _snapshot = new(new Dictionary<string, Recipe>(StringComparer.OrdinalIgnoreCase), new Dictionary<string, QueueDefinition>(StringComparer.OrdinalIgnoreCase));
 
@@ -351,6 +367,13 @@ public sealed class RecipeRuntime : IAsyncDisposable
                     if (recipe.LogSkips || ev.Simulated) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, {rule}.", data: SkipData(recipe, ev), simulated: ev.Simulated);
                     continue;
                 }
+                // The block list: always said in Activity, so an alert that did not show is never a mystery.
+                var blocked = TriggerBlocks.Reason(trigger, recipe, _live.Values, ev.Simulated, AlertShowing?.Invoke() == true);
+                if (blocked is not null && !trigger.NotWhileWait)
+                {
+                    Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, {blocked}.", data: SkipData(recipe, ev), simulated: ev.Simulated);
+                    continue;
+                }
                 if (!PassCooldowns(recipe, trigger, ev, out var wait))
                 {
                     if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, on cooldown for {wait.TotalSeconds:0}s more.", data: SkipData(recipe, ev), simulated: ev.Simulated);
@@ -370,7 +393,8 @@ public sealed class RecipeRuntime : IAsyncDisposable
                 if (recipe.Type == RecipeType.Timeline && StopTimelineFirst(recipe, vars, ev.Simulated)) break;
                 try { RecipeMatched?.Invoke(recipe, trigger, ev); }
                 catch (Exception ex) { Activity.Error("recipe", $"{recipe.Name}: could not note this run in viewer history: {ex.Message}", simulated: ev.Simulated); }
-                Enqueue(recipe, ev, vars, ev.Simulated);
+                if (blocked is not null) Hold(recipe, trigger, ev, vars, who, blocked);
+                else Enqueue(recipe, ev, vars, ev.Simulated);
                 queued.Add(recipe.Id);
                 FireShared(snap, recipe, trigger, ev, vars, queued);
                 // Its other commands may be shared too, even though this recipe runs once.
@@ -615,7 +639,13 @@ public sealed class RecipeRuntime : IAsyncDisposable
 
         var key = Interlocked.Increment(ref _runCounter);
         _inFlight[key] = tcs.Task;
-        _ = tcs.Task.ContinueWith(_ => _inFlight.TryRemove(key, out Task? _), TaskScheduler.Default);
+        // From here until it ends, the block list sees it. Test runs and chat commands are left out.
+        if (!recipe.ExcludeFromHistory) _live[runId] = new LiveRun(runId, recipe, simulated);
+        _ = tcs.Task.ContinueWith(finished =>
+        {
+            _inFlight.TryRemove(key, out Task? _);
+            if (_live.TryRemove(runId, out LiveRun? _)) ReleaseHeld();
+        }, TaskScheduler.Default);
 
         var paused = _paused.TryGetValue(recipe.Queue, out var gate);
         if (paused && !recipe.AlwaysRun)
@@ -647,6 +677,60 @@ public sealed class RecipeRuntime : IAsyncDisposable
         // Always Run on a paused blocking queue skips the line instead of waiting behind it.
         Dispatch(work, bypassBlocking: paused && recipe.AlwaysRun);
         return tcs.Task;
+    }
+
+    /// <summary>The block list holds this run back: it waits until nothing on the list is going, at most <see cref="TriggerBlocks.MaxWait"/>.</summary>
+    void Hold(Recipe recipe, Trigger trigger, ShowEvent ev, Dictionary<string, object?> vars, string who, string why)
+    {
+        lock (_heldGate)
+        {
+            if (_held.Count(h => h.Recipe.Id == recipe.Id) >= TriggerBlocks.MaxWaitingPerRecipe)
+            {
+                Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}, {why} and {TriggerBlocks.MaxWaitingPerRecipe} runs already wait for it to end.", data: SkipData(recipe, ev), simulated: ev.Simulated);
+                return;
+            }
+            _held.Add(new HeldRun(recipe, trigger, ev, vars, who, _time.GetUtcNow(), why));
+            // A blocker that is not a run (the alert overlay) ends on its own, so look again every second.
+            _heldTimer ??= _time.CreateTimer(_ => ReleaseHeld(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        }
+        Activity.Info("recipe", $"{recipe.Name}: waiting for {who}, {why}. It runs when that ends.", data: SkipData(recipe, ev), simulated: ev.Simulated);
+    }
+
+    /// <summary>Starts every held run whose block list is clear now, in the order they came. Drops ones that waited too long.</summary>
+    internal void ReleaseHeld()
+    {
+        while (true)
+        {
+            HeldRun? go = null;
+            var dropped = new List<HeldRun>();
+            lock (_heldGate)
+            {
+                var now = _time.GetUtcNow();
+                for (var i = 0; i < _held.Count; i++)
+                {
+                    var h = _held[i];
+                    if (now - h.Since > TriggerBlocks.MaxWait) { dropped.Add(h); _held.RemoveAt(i--); continue; }
+                    if (TriggerBlocks.Reason(h.Trigger, h.Recipe, _live.Values, h.Event.Simulated, AlertShowing?.Invoke() == true) is null)
+                    {
+                        go = h;
+                        _held.RemoveAt(i);
+                        break;
+                    }
+                }
+                if (_held.Count == 0) { _heldTimer?.Dispose(); _heldTimer = null; }
+            }
+            foreach (var d in dropped)
+                Activity.Info("recipe.skip", $"{d.Recipe.Name}: dropped for {d.Who}, it waited {TriggerBlocks.MaxWait.TotalMinutes:0} minutes and {d.Why}.", data: SkipData(d.Recipe, d.Event), simulated: d.Event.Simulated);
+            if (go is null) return;
+            if (Find(go.Recipe.Id) is not { Enabled: true } current)
+            {
+                Activity.Info("recipe.skip", $"{go.Recipe.Name}: dropped for {go.Who}, it was turned off or deleted while it waited.", simulated: go.Event.Simulated);
+                continue;
+            }
+            Activity.Info("recipe", $"{current.Name}: what held it back has ended, running now for {go.Who}.", simulated: go.Event.Simulated);
+            // Enqueue marks it live at once, so the next held run sees it before it starts.
+            Enqueue(current, go.Event, go.Vars, go.Event.Simulated);
+        }
     }
 
     /// <summary>The queue's settings, or the defaults for a queue that _queues.json does not list.</summary>
@@ -1105,6 +1189,7 @@ public sealed class RecipeRuntime : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _shutdown.Cancel();
+        lock (_heldGate) { _held.Clear(); _heldTimer?.Dispose(); _heldTimer = null; }
         // Runs held by a paused queue never started: finish them as cancelled so nothing waits forever.
         foreach (var name in _paused.Keys.ToList())
         {
