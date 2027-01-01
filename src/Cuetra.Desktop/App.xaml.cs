@@ -324,18 +324,21 @@ sealed class DialogWindow : Window
 
         // Every dialog has the same frame: a header with its title and a close button, the contents with
         // one padding, and a footer bar with Cancel and the main button on the right.
-        System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+        var chrome = new System.Windows.Shell.WindowChrome
         {
             CaptionHeight = dialog.Subtitle is { Length: > 0 } ? 68 : 56,
             GlassFrameThickness = new Thickness(0, 0, 0, 1),   // keeps Windows' own shadow and rounded corners
             ResizeBorderThickness = new Thickness(0),
             UseAeroCaptionButtons = false,
-        });
+        };
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this, chrome);
 
         var root = new DockPanel { LastChildFill = true };
 
         // A title with a line under it (a trigger's "Twitch") gets a taller bar, so neither touches the edges.
-        var header = new DockPanel { Height = dialog.Subtitle is { Length: > 0 } ? 68 : 56, Margin = new Thickness(24, 0, 12, 0) };
+        // A long title wraps onto two lines and the bar grows with it, so it is never cut off.
+        var header = new DockPanel { MinHeight = dialog.Subtitle is { Length: > 0 } ? 68 : 56, Margin = new Thickness(24, 0, 12, 0) };
+        header.SizeChanged += (_, _) => chrome.CaptionHeight = header.ActualHeight;
         var close = new Button { Content = "\uE711", ToolTip = "Close", Command = dialog.Cancel, Width = 32, Height = 32, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
         close.SetResourceReference(StyleProperty, "IconButton");
         System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(close, true);
@@ -350,19 +353,19 @@ sealed class DialogWindow : Window
             DockPanel.SetDock(tile, Dock.Left);
             header.Children.Add(tile);
         }
-        var titleText = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var titleText = new TextBlock { FontSize = dialog.Title.Length > 26 ? 16 : 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         titleText.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(DialogViewModel.Title)));
         FrameworkElement title = titleText;
         if (dialog.Subtitle is { Length: > 0 } subtitle)
         {
             var sub = new TextBlock { Text = subtitle, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
             sub.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-            var both = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var both = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 10, 0, 10) };
             both.Children.Add(titleText);
             both.Children.Add(sub);
             title = both;
         }
-        else titleText.VerticalAlignment = VerticalAlignment.Center;
+        else { titleText.VerticalAlignment = VerticalAlignment.Center; titleText.Margin = new Thickness(0, 10, 0, 10); }
         if (dialog.HelpTip is { Length: > 0 } tip)
         {
             // The ? beside the title holds what this is for, so the dialog starts with its settings.
@@ -370,11 +373,15 @@ sealed class DialogWindow : Window
             help.SetResourceReference(StyleProperty, "HelpButton");
             help.ToolTip = "What this does";
             System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(help, true);
-            DockPanel.SetDock(title, Dock.Left);
-            DockPanel.SetDock(help, Dock.Left);
-            header.Children.Add(title);
-            header.Children.Add(help);
-            header.Children.Add(new Border());
+            help.VerticalAlignment = VerticalAlignment.Center;
+            // The ? stays beside the title's last word, and the title wraps before it would push the ? out.
+            var group = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+            group.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            group.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(help, 1);
+            group.Children.Add(title);
+            group.Children.Add(help);
+            header.Children.Add(group);
         }
         else header.Children.Add(title);
         if (dialog.HeaderExtra is { } extra)

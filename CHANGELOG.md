@@ -15,6 +15,7 @@ Not released yet.
 - Trigger windows only ask what applies: which platform only when more than one can send it, and Who can set it off and Ignore bots only when a viewer sets it off. Platforms are listed by name with their logos.
 - What a trigger gives your steps is folded at the bottom, each variable with what it holds. Click one to copy it.
 - Dialogs no longer show a scroll bar when everything already fits.
+- Long window titles, like WebSocket Custom Server Connection Opened, wrap onto two lines instead of being cut off.
 - A recipe's Command trigger can now use a command you already made: pick it from the Command list. Both recipes run when someone uses it, with that command's cooldown and who can use it, and Edit command opens it. It keeps working even if the recipe that made it is turned off.
 - The Command trigger window is laid out in sections: what viewers type, Only when, Who can set it off, then folded Viewers and groups, Cooldown and counting (now with the cooldown itself) and Matching.
 - Fixed: every command made from a recipe's Add trigger got the same inside id.
