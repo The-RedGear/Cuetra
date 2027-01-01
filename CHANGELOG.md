@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.45
 
-Not released yet.
+Released 31 December 2026.
 
 - Global variable triggers (created, updated, deleted, and viewer variable updated) now have a Which variable box, so a recipe can react to one variable instead of every one.
 - Recipes, folders and categories: right-click and pick Copy icon and color, then Paste icon and color on another to give it the same look.
