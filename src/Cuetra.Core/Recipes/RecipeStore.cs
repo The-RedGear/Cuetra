@@ -244,6 +244,7 @@ public sealed partial class RecipeStore
             if (t.SharesCommand) { }   // the command it shares has the words
             else if (t.Kind == TriggerKind.Command && string.IsNullOrWhiteSpace(t.Command)) issues.Add($"triggers[{i}]: command trigger needs 'command', for example \"!hello\".");
             else if (t.Kind == TriggerKind.Command && CommandMatching.Validate(t) is { } issue) issues.Add($"triggers[{i}]: {issue}");
+            foreach (var problem in TriggerBlocks.Problems(t)) issues.Add($"triggers[{i}]: {problem}");
             if (t.Kind == TriggerKind.Timer && string.IsNullOrWhiteSpace(t.Timer)) issues.Add($"triggers[{i}]: timer trigger needs 'timer', the timer id (or \"*\" for any).");
             if (t.Kind == TriggerKind.Event && Catalog.NeedsAt(t.Type) && Timers.TimerSnapshot.ParseDuration(t.At ?? "") is null or 0)
                 issues.Add($"triggers[{i}]: {Catalog.TriggerFor(t)?.Title ?? t.Type} needs 'at', a time like 1:00:00 or 30m.");

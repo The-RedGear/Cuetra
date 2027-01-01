@@ -355,6 +355,14 @@ public sealed class Trigger
     /// <summary>Never viewers in any of these groups.</summary>
     public List<string>? SkipGroups { get; set; }
 
+    /// <summary>
+    /// The block list: not while one of these is going. "recipe:&lt;id&gt;", "category:&lt;name&gt;", "any" (any other
+    /// recipe) or "alert" (the built-in alert overlay is showing). See <see cref="TriggerBlocks"/>.
+    /// </summary>
+    public List<string>? NotWhile { get; set; }
+    /// <summary>When the block list holds it back: true waits until the activity ends, false skips it.</summary>
+    public bool NotWhileWait { get; set; }
+
     /// <summary>Command triggers, display only: the group it is listed under on the Commands page it is listed under. Empty means no group.</summary>
     public string? Group { get; set; }
 

@@ -177,6 +177,7 @@ public sealed class ShowHost : IAsyncDisposable
             StateBook = new RecipeStateBook(Path.Combine(Paths.Services, "recipe-states.json")),
             IsLive = () => WatchTime.IsLive,
             StreamStartedAt = () => WatchTime.StreamStartedAt,
+            AlertShowing = () => Overlay.IsShowing,
             FilterBook = new TriggerFilterBook(Path.Combine(Paths.Services, "trigger-filters.json")),
         };
         Runtime.FilterBook.Problem = message => Activity.Warn("recipes", message);

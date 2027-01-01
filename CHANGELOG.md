@@ -2,6 +2,12 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.47
+
+Not released yet.
+
+- New trigger rule, Not while: hold a trigger back while another recipe runs, any recipe in a category runs, any other recipe runs, or the alert overlay shows. Pick Skip it or Wait until it ends. Activity says what was held back and why, and a waiting one runs as soon as the way is clear (it gives up after 10 minutes).
+
 ## 0.1.0-alpha.46
 
 Released 31 December 2026.
