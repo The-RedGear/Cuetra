@@ -6,6 +6,8 @@
     <SolidColorBrush x:Key="ContentBrush" Color="#19191C" />
     <SolidColorBrush x:Key="RowBrush" Color="#222226" />
     <SolidColorBrush x:Key="RowHoverBrush" Color="#2D2D32" />
+    <!-- The item the arrow keys or mouse are on in a menu, a drop-down or search results: clearly lighter than MenuBrush -->
+    <SolidColorBrush x:Key="MenuHighlightBrush" Color="#3C3C44" />
     <!-- Every other chat line, when Alternate background is on -->
     <SolidColorBrush x:Key="AltRowBrush" Color="#0BFFFFFF" />
     <SolidColorBrush x:Key="NavHoverBrush" Color="#212124" />

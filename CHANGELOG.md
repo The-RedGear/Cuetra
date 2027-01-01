@@ -6,6 +6,9 @@ Every update, newest first. The next update's section is filled in as work lands
 
 Not released yet.
 
+- Every builder on Overlays is laid out like the Canvas editor: PNG Tuber, Chat overlay, Credits, Captions and the data widgets (Goal, Timer, Viewers, Counter, Variable, Top list) all have the back arrow, name and help at the top, Add to OBS and Copy browser source on the right, your pieces on the left, the stage in the middle, settings on the right and a Test bar along the bottom.
+- Category bars in Recipes and the other grouped lists light up all the way to the right edge when you hover them.
+- Menus, drop-downs and the Search to add trigger or step lists show clearly which item the Tab or arrow keys are on. Search results get a tinted row with an accent bar on the left.
 - 14 more trigger rules: only or skip these viewers, skip yourself, followers only, watch time, points, skip words, OBS scene, viewer count, time into the stream, a variable check, not during ads, times per stream (in all or for each viewer) and dates. The new rules that read the show sit under The show in Add a rule.
 - Windows and menus always open on the screen: a window that would open or grow past an edge is moved back inside, and a menu taller than the screen scrolls.
 

@@ -341,7 +341,7 @@ public sealed partial class CanvasesPage : PageViewModel, IDragRows, IAuditViews
     void RaiseAll()
     {
         foreach (var n in new[] { nameof(Title), nameof(Subtitle), nameof(IsEditing), nameof(IsList), nameof(Canvas), nameof(Url), nameof(StageUrl), nameof(SizeText),
-            nameof(CanvasWidth), nameof(CanvasHeight), nameof(CanvasName), nameof(CanvasSize), nameof(Tool), nameof(CanUndo), nameof(CanRedo), nameof(LiveView), nameof(Editable), nameof(UsedBy), nameof(IsWidget), nameof(WidgetReach), nameof(IsTuber) })
+            nameof(CanvasWidth), nameof(CanvasHeight), nameof(CanvasName), nameof(CanvasSize), nameof(Tool), nameof(CanUndo), nameof(CanRedo), nameof(LiveView), nameof(Editable), nameof(UsedBy), nameof(IsWidget), nameof(WidgetReach), nameof(EditorNote), nameof(IsTuber) })
             Raise(n);
         foreach (var t in Tools) t.Refresh();
         RefreshLayers();

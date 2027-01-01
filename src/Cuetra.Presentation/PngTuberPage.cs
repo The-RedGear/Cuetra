@@ -9,7 +9,7 @@ namespace Cuetra.Presentation;
 /// level with the Talk at line, and the browser source address. Laid out like veadotube mini: what it
 /// hears on the left, pictures along the top, the avatar in the middle, settings on the right.
 /// </summary>
-public sealed partial class PngTuberPage : PageViewModel, IPageMenu
+public sealed partial class PngTuberPage : PageViewModel, IPageMenu, IBuilderSource
 {
     public const string DefaultMic = "Windows default";
     /// <summary>The meter and the Talk at slider run from this many dB up to 0.</summary>
@@ -476,6 +476,7 @@ public sealed partial class PngTuberPage : PageViewModel, IPageMenu
 
     /// <summary>Puts this avatar in a scene in the connected OBS, with a link Cuetra keeps working.</summary>
     public RelayCommand AddToObs { get; }
+    public RelayCommand CopyBrowserSource => CopyUrl;
 
     /// <summary>"In OBS: 1 open", or nothing while no browser source shows the avatar.</summary>
     public string SourcesText => Avatars.Sources switch { 0 => "Not in OBS yet", 1 => "In OBS: 1 open", var n => $"In OBS: {n} open" };

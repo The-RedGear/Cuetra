@@ -254,7 +254,7 @@ public sealed partial class CanvasesPage
             nameof(DataHasMax), nameof(DataIsCounter), nameof(DataHasDone), nameof(DataPreviewUrl), nameof(DataSize), nameof(DataWidth), nameof(DataHeight), nameof(DataSourceTitle),
             nameof(DataSources), nameof(DataVariables), nameof(DataSource), nameof(DataText), nameof(DataDoneText), nameof(DataMax), nameof(DataCount), nameof(DataWords), nameof(DataTextHint),
             nameof(DataLookTitles), nameof(DataLookIndex), nameof(DataChangeIndex), nameof(DataDoneIndex), nameof(DataTextSize), nameof(DataSquare), nameof(DataOwnColors), nameof(DataTryNote),
-            nameof(EditorGlyph), nameof(EditorColor), nameof(WidgetReach), nameof(SettingsName), nameof(IsList) })
+            nameof(EditorGlyph), nameof(EditorColor), nameof(WidgetReach), nameof(EditorNote), nameof(SettingsName), nameof(IsList) })
             Raise(n);
         DataFill?.Refresh();
         DataTextColor?.Refresh();

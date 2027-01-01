@@ -3,6 +3,106 @@
                     xmlns:vm="clr-namespace:Cuetra.Presentation;assembly=Cuetra.Presentation"
                     xmlns:views="clr-namespace:Cuetra.Desktop.Views">
 
+    <!-- ===================== Builders: the layout every in-app builder shares (BuilderShell.cs) ===================== -->
+    <!-- Shared by every builder: the checkerboard behind a stage, and small muted labels and section names. -->
+    <DrawingBrush x:Key="CanvasChecker" TileMode="Tile" Viewport="0,0,24,24" ViewportUnits="Absolute">
+        <DrawingBrush.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#1D1D21" Geometry="M0,0 H24 V24 H0 Z" />
+                <GeometryDrawing Brush="#26262B" Geometry="M0,0 H12 V12 H0 Z M12,12 H24 V24 H12 Z" />
+            </DrawingGroup>
+        </DrawingBrush.Drawing>
+    </DrawingBrush>
+    <Style x:Key="CanvasLabel" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="CanvasSection" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Margin" Value="0,14,0,6" />
+    </Style>
+    <!-- The name in a builder's header: large, no box until you click it. -->
+    <Style x:Key="BuilderName" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="FontSize" Value="24" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MinWidth" Value="160" />
+        <Setter Property="MaxWidth" Value="420" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="2,0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="ToolTip" Value="Click to rename it" />
+    </Style>
+    <Style TargetType="views:BuilderHeader">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Margin" Value="0,0,0,12" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="views:BuilderHeader">
+                    <DockPanel>
+                        <ContentPresenter DockPanel.Dock="Right" Content="{TemplateBinding Actions}" VerticalAlignment="Center" />
+                        <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72B;" Command="{TemplateBinding Back}" ToolTip="{TemplateBinding BackTip}"
+                                AutomationProperties.Name="{TemplateBinding BackTip}" Margin="0,0,6,0" FontSize="14" VerticalAlignment="Center" />
+                        <ContentPresenter x:Name="Lead" DockPanel.Dock="Left" Content="{TemplateBinding Lead}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ContentPresenter DockPanel.Dock="Left" Content="{TemplateBinding NameBox}" VerticalAlignment="Center" />
+                        <ContentPresenter x:Name="Extras" DockPanel.Dock="Left" Content="{TemplateBinding Extras}" VerticalAlignment="Center" Margin="10,2,0,0" />
+                        <TextBlock x:Name="Note" Text="{TemplateBinding Note}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,2,12,0"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{TemplateBinding Note}" />
+                    </DockPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Lead" Value="{x:Null}"><Setter TargetName="Lead" Property="Visibility" Value="Collapsed" /></Trigger>
+                        <Trigger Property="Extras" Value="{x:Null}"><Setter TargetName="Extras" Property="Visibility" Value="Collapsed" /></Trigger>
+                        <Trigger Property="Note" Value="{x:Null}"><Setter TargetName="Note" Property="Visibility" Value="Collapsed" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- Tools far left, then the side panel, the stage, the inspector; the Test bar and timeline across the bottom, under all but the tools. -->
+    <Style TargetType="views:BuilderShell">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="views:BuilderShell">
+                    <DockPanel>
+                        <ContentPresenter x:Name="Header" DockPanel.Dock="Top" Content="{TemplateBinding Header}" />
+                        <Grid>
+                            <!-- The stage row keeps at least 200 px: on a short window the bottom gives way, not the stage. -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" MinWidth="240" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" MinHeight="200" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <ContentPresenter x:Name="Tools" Grid.RowSpan="2" Content="{TemplateBinding Tools}" MinWidth="44" Margin="0,0,10,0" />
+                                <ContentPresenter x:Name="Side" Grid.Column="1" Content="{TemplateBinding Side}" Width="256" Margin="0,0,10,0" />
+                                <ContentPresenter Grid.Column="2" Content="{TemplateBinding Stage}" />
+                                <ContentPresenter x:Name="Inspector" Grid.Column="3" Content="{TemplateBinding Inspector}" Width="300" Margin="10,0,0,0" />
+                                <ContentPresenter x:Name="Bottom" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Content="{TemplateBinding Bottom}" />
+                            </Grid>
+                            <ContentPresenter x:Name="Cover" Content="{TemplateBinding Cover}" />
+                        </Grid>
+                    </DockPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Header" Value="{x:Null}"><Setter TargetName="Header" Property="Visibility" Value="Collapsed" /></Trigger>
+                        <Trigger Property="Tools" Value="{x:Null}"><Setter TargetName="Tools" Property="Visibility" Value="Collapsed" /></Trigger>
+                        <Trigger Property="Side" Value="{x:Null}"><Setter TargetName="Side" Property="Visibility" Value="Collapsed" /></Trigger>
+                        <Trigger Property="Inspector" Value="{x:Null}"><Setter TargetName="Inspector" Property="Visibility" Value="Collapsed" /></Trigger>
+                        <Trigger Property="Bottom" Value="{x:Null}"><Setter TargetName="Bottom" Property="Visibility" Value="Collapsed" /></Trigger>
+                        <Trigger Property="Cover" Value="{x:Null}"><Setter TargetName="Cover" Property="Visibility" Value="Collapsed" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Every page: title, optional one-line description. -->
     <!-- The full how-to a page's ? shows -->
     <DataTemplate DataType="{x:Type vm:HelpTopic}">
@@ -788,11 +888,12 @@
         <Button Command="{Binding Toggle}" Cursor="Hand" Focusable="False" ToolTip="Click to fold or unfold. Right-click for more.">
             <Button.Template>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bar" Background="{DynamicResource GroupHeaderBrush}" CornerRadius="6" Margin="6,0" Padding="0,0,12,0" Height="36">
+                    <Border x:Name="Bar" Background="{DynamicResource GroupHeaderBrush}" CornerRadius="6" Margin="6,0" Height="36">
                         <Grid>
                             <Border CornerRadius="6" Background="{DynamicResource HoverOverlayBrush}" Opacity="0"
                                     views:Motion.Show="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
-                            <ContentPresenter VerticalAlignment="Stretch" />
+                            <!-- The right gap sits on the content, so the hover fills the whole bar -->
+                            <ContentPresenter Margin="0,0,12,0" VerticalAlignment="Stretch" />
                         </Grid>
                     </Border>
                 </ControlTemplate>
@@ -1009,11 +1110,12 @@
         <Button Command="{Binding Toggle}" Cursor="Hand" Focusable="False" ToolTip="Click to fold or unfold. Right-click for more.">
             <Button.Template>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bar" Background="{DynamicResource GroupHeaderBrush}" CornerRadius="6" Margin="6,0" Padding="0,0,12,0" Height="36">
+                    <Border x:Name="Bar" Background="{DynamicResource GroupHeaderBrush}" CornerRadius="6" Margin="6,0" Height="36">
                         <Grid>
                             <Border CornerRadius="6" Background="{DynamicResource HoverOverlayBrush}" Opacity="0"
                                     views:Motion.Show="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
-                            <ContentPresenter VerticalAlignment="Stretch" />
+                            <!-- The right gap sits on the content, so the hover fills the whole bar -->
+                            <ContentPresenter Margin="0,0,12,0" VerticalAlignment="Stretch" />
                         </Grid>
                     </Border>
                 </ControlTemplate>
@@ -5362,37 +5464,35 @@
     <DataTemplate DataType="{x:Type vm:ChatOverlayPage}">
         <Grid Margin="24,18,24,16" TextElement.FontSize="13">
             <Grid.Resources>
-                <DrawingBrush x:Key="ChatChecker" TileMode="Tile" Viewport="0,0,24,24" ViewportUnits="Absolute">
-                    <DrawingBrush.Drawing>
-                        <DrawingGroup>
-                            <GeometryDrawing Brush="#1D1D21" Geometry="M0,0 H24 V24 H0 Z" />
-                            <GeometryDrawing Brush="#26262B" Geometry="M0,0 H12 V12 H0 Z M12,12 H24 V24 H12 Z" />
-                        </DrawingGroup>
-                    </DrawingBrush.Drawing>
-                </DrawingBrush>
             </Grid.Resources>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <DockPanel Margin="0,0,0,12">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                    <Button Content="Add to OBS" Command="{Binding Settings.AddToObs}" Margin="0,0,8,0" ToolTip="Puts it in an OBS scene you pick. Cuetra keeps its link working, on one PC or two." />
-                    <Button Content="Copy browser source" Command="{Binding Settings.CopyOverlayUrl}" Style="{StaticResource PrimaryButton}" />
-                </StackPanel>
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-            </DockPanel>
-            <Grid Grid.Row="1">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="210" />
-                    <ColumnDefinition Width="14" />
-                    <ColumnDefinition Width="*" MinWidth="240" />
-                    <ColumnDefinition Width="14" />
-                    <ColumnDefinition Width="280" />
-                </Grid.ColumnDefinitions>
+            <!-- The builder layout every builder shares (BuilderShell): what each line shows, the preview, its settings, then Test and Moves along the bottom. -->
+            <views:BuilderShell>
+                <views:BuilderShell.Bottom>
+                    <StackPanel>
+                        <Border Style="{StaticResource Panel}" Padding="12,6" Margin="0,10,0,0">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Settings.OverlayMessage}" Style="{StaticResource CanvasLabel}" MaxWidth="420" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Settings.OverlayMessage}" Margin="8,0,0,0" />
+                                <WrapPanel>
+                                    <TextBlock Text="Test" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <Button Content="Message" Command="{Binding Settings.TestOverlayMessage}" Margin="0,2,6,2" Padding="10,3" ToolTip="Sends a made-up message to OBS and here" />
+                                    <Button Content="Event" Command="{Binding Settings.TestOverlayEvent}" Margin="0,2,6,2" Padding="10,3" ToolTip="Sends a made-up raid to OBS and here" />
+                                </WrapPanel>
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource Panel}" Padding="12,8" Margin="0,8,0,0">
+                            <DockPanel>
+                                <TextBlock Text="Moves" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Settings.OverlayEnters}" SelectedIndex="{Binding Settings.OverlayEnterIndex}" HorizontalAlignment="Left"
+                                         VerticalAlignment="Center" AutomationProperties.Name="How a new line comes in" />
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </views:BuilderShell.Bottom>
 
                 <!-- What shows -->
-                <Border Style="{StaticResource Panel}" Padding="14,10" VerticalAlignment="Top">
+                <views:BuilderShell.Side>
+                <Border Style="{StaticResource Panel}" Padding="10,10">
                     <StackPanel>
                         <TextBlock Text="Pieces" Style="{StaticResource PanelTitle}" />
                         <TextBlock Text="What each line shows." Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,8" />
@@ -5423,20 +5523,19 @@
                         </DockPanel>
                     </StackPanel>
                 </Border>
+                </views:BuilderShell.Side>
 
-                <!-- Preview -->
-                <DockPanel Grid.Column="2">
-                    <Border DockPanel.Dock="Bottom" Style="{StaticResource Panel}" Padding="14,8" Margin="0,10,0,0">
-                        <DockPanel>
-                            <TextBlock Text="Moves" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Settings.OverlayEnters}" SelectedIndex="{Binding Settings.OverlayEnterIndex}" HorizontalAlignment="Left"
-                                     VerticalAlignment="Center" AutomationProperties.Name="How a new line comes in" />
-                        </DockPanel>
-                    </Border>
-                    <Border CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}" ClipToBounds="True" MinHeight="320">
+                <!-- Preview: what is behind it on top, like the Canvas stage -->
+                <views:BuilderShell.Stage>
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Backs}" SelectedIndex="{Binding BackIndex}" Margin="0,0,12,4"
+                                 AutomationProperties.Name="Preview background" ToolTip="What shows behind it here. In OBS your scene shows behind it." />
+                    </WrapPanel>
+                    <Border CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}" ClipToBounds="True">
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Background" Value="{StaticResource ChatChecker}" />
+                                <Setter Property="Background" Value="{StaticResource CanvasChecker}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Back}" Value="green"><Setter Property="Background" Value="#00B140" /></DataTrigger>
                                     <DataTrigger Binding="{Binding Back}" Value="dark"><Setter Property="Background" Value="#0E0E10" /></DataTrigger>
@@ -5454,15 +5553,7 @@
                             </Style>
                         </Border.Style>
                         <DockPanel>
-                            <DockPanel DockPanel.Dock="Top" Margin="12,12,12,0">
-                                <TextBlock DockPanel.Dock="Right" Text="400 x 600" Foreground="#CCFFFFFF" FontSize="12" VerticalAlignment="Center" ToolTip="The size Add to OBS uses" />
-                                <WrapPanel>
-                                    <Button Content="Test message" Command="{Binding Settings.TestOverlayMessage}" Margin="0,0,8,0" ToolTip="Sends a made-up message to OBS and here" />
-                                    <Button Content="Test event" Command="{Binding Settings.TestOverlayEvent}" ToolTip="Sends a made-up raid to OBS and here" />
-                                </WrapPanel>
-                            </DockPanel>
-                            <ListBox DockPanel.Dock="Bottom" Style="{StaticResource SegmentList}" ItemsSource="{Binding Backs}" SelectedIndex="{Binding BackIndex}" HorizontalAlignment="Left"
-                                     Margin="12,0,12,12" AutomationProperties.Name="Preview background" />
+                            <TextBlock DockPanel.Dock="Top" HorizontalAlignment="Right" Margin="12,8,12,0" Text="400 x 600" Foreground="#CCFFFFFF" FontSize="12" ToolTip="The size Add to OBS uses" />
                             <ItemsControl ItemsSource="{Binding Settings.OverlayPreview}" VerticalAlignment="Bottom" Margin="16,12" Focusable="False" AutomationProperties.Name="Chat overlay preview">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -5486,12 +5577,14 @@
                         </DockPanel>
                     </Border>
                 </DockPanel>
+                </views:BuilderShell.Stage>
 
                 <!-- Look, Motion, Data -->
-                <StackPanel Grid.Column="4">
-                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Tabs}" SelectedIndex="{Binding TabIndex}" HorizontalAlignment="Left" AutomationProperties.Name="Settings" />
-                    <Border Style="{StaticResource Panel}" Padding="14,10" Margin="0,8,0,0">
+                <views:BuilderShell.Inspector>
+                    <Border Style="{StaticResource Panel}" Padding="14,12">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
+                            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Tabs}" SelectedIndex="{Binding TabIndex}" HorizontalAlignment="Left" Margin="0,0,0,12" AutomationProperties.Name="Settings" />
                             <StackPanel Visibility="{Binding IsLook, Converter={StaticResource BoolToVisible}}">
                                 <TextBlock Text="Look" Style="{StaticResource PanelTitle}" />
                                 <DockPanel Margin="0,10,0,0">
@@ -5506,7 +5599,7 @@
                             </StackPanel>
                             <StackPanel Visibility="{Binding IsMotion, Converter={StaticResource BoolToVisible}}">
                                 <TextBlock Text="Motion" Style="{StaticResource PanelTitle}" />
-                                <TextBlock Text="How lines come in: Moves, under the preview." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                <TextBlock Text="How lines come in: Moves, at the bottom." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" />
                                 <DockPanel Margin="0,12,0,0">
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding Settings.OverlayFade}" Style="{StaticResource Muted}" FontSize="13" Width="28" TextAlignment="Right" VerticalAlignment="Center" />
                                     <TextBlock Text="Fade out" Width="84" VerticalAlignment="Center" />
@@ -5535,12 +5628,11 @@
                                 </DockPanel>
                                 <TextBlock Text="Your own pages can also listen for chat.line with cuetra.js." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" />
                             </StackPanel>
-                            <TextBlock Text="{Binding Settings.OverlayMessage}" Foreground="{DynamicResource OkTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
-                                       Visibility="{Binding Settings.OverlayMessage, Converter={StaticResource NullToCollapsed}}" />
                         </StackPanel>
+                        </ScrollViewer>
                     </Border>
-                </StackPanel>
-            </Grid>
+                </views:BuilderShell.Inspector>
+            </views:BuilderShell>
         </Grid>
     </DataTemplate>
 
@@ -9709,126 +9801,106 @@
     <!-- ===================== Dev tools > WebSocket server ===================== -->
     <!-- the Captions widget on Overlays > Canvas: live captions of what you say, Windows or AssemblyAI, and where they go. -->
     <DataTemplate DataType="{x:Type vm:CaptionsPage}">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="24,18,24,24" MaxWidth="900" HorizontalAlignment="Left">
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" VerticalAlignment="Center" AutomationProperties.Name="Captions on" />
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="Captions" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Cuetra listens to your mic while this is on." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}" Visibility="{Binding HasShown, Converter={StaticResource BoolToVisible}}">
-                    <TextBlock Text="{Binding Shown}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.Name="Captions now" />
-                </Border>
-                <TextBlock Text="{Binding Note.Text}" Foreground="{DynamicResource AccentTextBrush}" Margin="0,6,0,0" TextWrapping="Wrap"
-                           Visibility="{Binding Note.Text, Converter={StaticResource NullToCollapsed}}" />
-
-                <TextBlock Text="Listening with" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <RadioButton Style="{StaticResource Segment}" Content="Windows" IsChecked="{Binding UseWindows}" />
-                            <RadioButton Style="{StaticResource Segment}" Content="AssemblyAI" IsChecked="{Binding UseAssemblyAi}" />
-                        </StackPanel>
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="Speech to text" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Windows is free and built in. AssemblyAI is far more accurate, with your own key." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <StackPanel Visibility="{Binding UseAssemblyAi, Converter={StaticResource BoolToVisible}}">
-                    <Border Style="{StaticResource SettingRow}">
-                        <StackPanel>
-                            <TextBlock Text="AssemblyAI key" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="{Binding KeyText}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                            <DockPanel Margin="0,8,0,0">
-                                <Button DockPanel.Dock="Right" Content="Remove" Command="{Binding ForgetKey}" Margin="8,0,0,0" MinWidth="70" />
-                                <Button DockPanel.Dock="Right" Content="Get a key" Command="{Binding GetKey}" Margin="8,0,0,0" ToolTip="Opens your AssemblyAI dashboard" />
-                                <Button DockPanel.Dock="Right" Content="Save" Command="{Binding SaveKey}" Margin="8,0,0,0" MinWidth="70" />
-                                <PasswordBox views:SecretInput.Enabled="True" AutomationProperties.Name="Paste an AssemblyAI key" />
-                            </DockPanel>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource SettingRow}">
+        <!-- The builder layout every builder shares (BuilderShell): how it listens on the left, the captions as OBS shows them, where else they go on the right, and what it hears now along the bottom. -->
+        <Grid Margin="24,18,24,16" TextElement.FontSize="13">
+            <views:BuilderShell>
+                <views:BuilderShell.Bottom>
+                    <Border Style="{StaticResource Panel}" Padding="12,6" Margin="0,10,0,0">
                         <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <RadioButton Style="{StaticResource Segment}" Content="Most accurate" IsChecked="{Binding MostAccurate}" ToolTip="About $0.45 an hour of captions" />
-                                <RadioButton Style="{StaticResource Segment}" Content="Cheaper" IsChecked="{Binding Cheaper}" ToolTip="About $0.30 an hour of captions" />
-                            </StackPanel>
-                            <StackPanel Margin="0,0,16,0">
-                                <TextBlock Text="Model" Style="{StaticResource RowTitle}" />
-                                <TextBlock Text="Paid by the hour while captions are on." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                            </StackPanel>
+                            <CheckBox DockPanel.Dock="Left" Style="{StaticResource Chip}" Content="Listening" IsChecked="{Binding On}" VerticalAlignment="Center" Margin="0,2,12,2"
+                                      AutomationProperties.Name="Captions on" ToolTip="Cuetra listens to your mic while this is on" />
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Note.Text}" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="420"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Note.Text}" Visibility="{Binding Note.Text, Converter={StaticResource NullToCollapsed}}" />
+                            <TextBlock Text="{Binding Shown}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.Name="Captions now"
+                                       Visibility="{Binding HasShown, Converter={StaticResource BoolToVisible}}" />
+                            <TextBlock Text="Turn on Listening and talk. What it hears shows here and on the stage." Style="{StaticResource Muted}" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" Visibility="{Binding HasShown, Converter={StaticResource InverseBoolToVisible}}" />
                         </DockPanel>
                     </Border>
-                    <Border Style="{StaticResource SettingRow}">
-                        <StackPanel>
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding KeyTermsCount}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Bottom" />
-                                <TextBlock Text="Words to get right" Style="{StaticResource RowTitle}" />
-                            </DockPanel>
-                            <TextBlock Text="Your name, friends, games and emotes. One per line." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                            <TextBox Text="{Binding KeyTerms, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="160"
-                                     VerticalScrollBarVisibility="Auto" Margin="0,8,0,0" AutomationProperties.Name="Words to get right" />
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Mics}" SelectedItem="{Binding Mic}" Width="260" MinHeight="32" VerticalAlignment="Center" AutomationProperties.Name="Microphone" />
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="Microphone" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="AssemblyAI only. Windows uses its own default mic." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <TextBox DockPanel.Dock="Right" Text="{Binding Language, UpdateSourceTrigger=LostFocus}" Width="140" VerticalAlignment="Center" AutomationProperties.Name="Language" />
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="Language" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Like en or es. Empty: Windows' language, or any language with AssemblyAI." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
+                </views:BuilderShell.Bottom>
 
-                <TextBlock Text="On stream" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="Copy link" Command="{Binding CopyLink}" Margin="0,0,8,0" />
-                            <Button Content="Add to OBS" Command="{Binding AddToObs}" />
-                        </StackPanel>
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="Browser source" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="Words show as you say them." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <TextBox DockPanel.Dock="Right" Text="{Binding ObsText, UpdateSourceTrigger=LostFocus}" Width="200" VerticalAlignment="Center" AutomationProperties.Name="OBS Text source" />
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="OBS Text source" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="The name of a Text (GDI+) source in the connected OBS. Empty for none." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource SettingRow}">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="Open folder" Command="{Binding OpenTextFolder}" VerticalAlignment="Center" />
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="Text file" Style="{StaticResource RowTitle}" />
-                            <TextBlock Text="captions.txt in Overlays\Text, for a Text source that reads a file." Style="{StaticResource RowText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
+                <!-- How it listens -->
+                <views:BuilderShell.Side>
+                    <Border Style="{StaticResource Panel}" Padding="10,10">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Listening with" Style="{StaticResource PanelTitle}" Margin="2,0,2,6" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="2,0">
+                                    <TextBlock Text="Speech to text" Style="{StaticResource CanvasLabel}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
+                                        <RadioButton Style="{StaticResource Segment}" Content="Windows" IsChecked="{Binding UseWindows}" />
+                                        <RadioButton Style="{StaticResource Segment}" Content="AssemblyAI" IsChecked="{Binding UseAssemblyAi}" />
+                                    </StackPanel>
+                                    <TextBlock Text="Windows is free and built in. AssemblyAI is far more accurate, with your own key." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12" />
+                                    <StackPanel Visibility="{Binding UseAssemblyAi, Converter={StaticResource BoolToVisible}}">
+                                        <TextBlock Text="AssemblyAI key" Style="{StaticResource CanvasLabel}" />
+                                        <TextBlock Text="{Binding KeyText}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4" />
+                                        <PasswordBox views:SecretInput.Enabled="True" AutomationProperties.Name="Paste an AssemblyAI key" />
+                                        <WrapPanel Margin="0,6,0,12">
+                                            <Button Content="Save" Command="{Binding SaveKey}" Margin="0,0,6,6" MinWidth="60" />
+                                            <Button Content="Get a key" Command="{Binding GetKey}" Margin="0,0,6,6" ToolTip="Opens your AssemblyAI dashboard" />
+                                            <Button Content="Remove" Command="{Binding ForgetKey}" Style="{StaticResource FlatButton}" Margin="0,0,0,6" />
+                                        </WrapPanel>
+                                        <TextBlock Text="Model" Style="{StaticResource CanvasLabel}" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
+                                            <RadioButton Style="{StaticResource Segment}" Content="Most accurate" IsChecked="{Binding MostAccurate}" ToolTip="About $0.45 an hour of captions" />
+                                            <RadioButton Style="{StaticResource Segment}" Content="Cheaper" IsChecked="{Binding Cheaper}" ToolTip="About $0.30 an hour of captions" />
+                                        </StackPanel>
+                                        <TextBlock Text="Paid by the hour while captions are on." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12" />
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding KeyTermsCount}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Bottom" />
+                                            <TextBlock Text="Words to get right" Style="{StaticResource CanvasLabel}" />
+                                        </DockPanel>
+                                        <TextBox Text="{Binding KeyTerms, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="160"
+                                                 VerticalScrollBarVisibility="Auto" Margin="0,4,0,2" AutomationProperties.Name="Words to get right" />
+                                        <TextBlock Text="Your name, friends, games and emotes. One per line." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12" />
+                                        <TextBlock Text="Microphone" Style="{StaticResource CanvasLabel}" />
+                                        <ComboBox ItemsSource="{Binding Mics}" SelectedItem="{Binding Mic}" MinHeight="28" Margin="0,4,0,12" AutomationProperties.Name="Microphone"
+                                                  ToolTip="AssemblyAI only. Windows uses its own default mic." />
+                                    </StackPanel>
+                                    <TextBlock Text="Language" Style="{StaticResource CanvasLabel}" />
+                                    <TextBox Text="{Binding Language, UpdateSourceTrigger=LostFocus}" MinHeight="28" Margin="0,4,0,2" AutomationProperties.Name="Language" />
+                                    <TextBlock Text="Like en or es. Empty: Windows' language, or any language with AssemblyAI." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </views:BuilderShell.Side>
+
+                <!-- The captions browser source, live -->
+                <views:BuilderShell.Stage>
+                    <Border CornerRadius="8" Background="{StaticResource CanvasChecker}" ClipToBounds="True">
+                        <Grid>
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="16">
+                                <Border Width="1280" Height="240" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}">
+                                    <views:WebPreview Url="{Binding Url}" Folder="{Binding PreviewFolder}" />
+                                </Border>
+                            </Viewbox>
+                            <TextBlock Text="1280 x 240" Style="{StaticResource Muted}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,12,0" ToolTip="The size Add to OBS uses" />
+                        </Grid>
+                    </Border>
+                </views:BuilderShell.Stage>
+
+                <!-- Where else the words go -->
+                <views:BuilderShell.Inspector>
+                    <Border Style="{StaticResource Panel}" Padding="14,12">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <TextBlock Text="On stream" Style="{StaticResource CanvasSection}" />
+                                <TextBlock Text="The browser source shows words as you say them. Add to OBS and Copy browser source are at the top." Style="{StaticResource Muted}" FontSize="12"
+                                           TextWrapping="Wrap" Margin="0,0,0,12" />
+                                <TextBlock Text="OBS Text source" Style="{StaticResource CanvasLabel}" />
+                                <TextBox Text="{Binding ObsText, UpdateSourceTrigger=LostFocus}" MinHeight="28" Margin="0,4,0,2" AutomationProperties.Name="OBS Text source" />
+                                <TextBlock Text="The name of a Text (GDI+) source in the connected OBS. Empty for none." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12" />
+                                <TextBlock Text="Text file" Style="{StaticResource CanvasLabel}" />
+                                <TextBlock Text="captions.txt in Overlays\Text, for a Text source that reads a file." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,6" />
+                                <Button Content="Open folder" Command="{Binding OpenTextFolder}" HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </views:BuilderShell.Inspector>
+            </views:BuilderShell>
+        </Grid>
     </DataTemplate>
 
     <!-- Controls > Voice control: settings in one strip, commands with the words that run them, and everything heard on the right. -->
@@ -10855,14 +10927,6 @@
         <Grid Margin="24,18,24,16" TextElement.FontSize="13" views:CanvasViews.Keys="True">
             <Grid.Resources>
                 <views:PathDataConverter x:Key="CanvasPath" />
-                <DrawingBrush x:Key="CanvasChecker" TileMode="Tile" Viewport="0,0,24,24" ViewportUnits="Absolute">
-                    <DrawingBrush.Drawing>
-                        <DrawingGroup>
-                            <GeometryDrawing Brush="#1D1D21" Geometry="M0,0 H24 V24 H0 Z" />
-                            <GeometryDrawing Brush="#26262B" Geometry="M0,0 H12 V12 H0 Z M12,12 H24 V24 H12 Z" />
-                        </DrawingGroup>
-                    </DrawingBrush.Drawing>
-                </DrawingBrush>
                 <!-- A glyph or a drawing, in the text color -->
                 <Style x:Key="CanvasDrawing" TargetType="Path">
                     <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}" />
@@ -10901,16 +10965,6 @@
                             </DataTemplate>
                         </Setter.Value>
                     </Setter>
-                </Style>
-                <Style x:Key="CanvasLabel" TargetType="TextBlock">
-                    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                    <Setter Property="FontSize" Value="12" />
-                    <Setter Property="VerticalAlignment" Value="Center" />
-                </Style>
-                <Style x:Key="CanvasSection" TargetType="TextBlock">
-                    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                    <Setter Property="FontSize" Value="12" />
-                    <Setter Property="Margin" Value="0,14,0,6" />
                 </Style>
                 <Style x:Key="CanvasAdd" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                     <Setter Property="Margin" Value="0,0,6,6" />
@@ -11262,95 +11316,123 @@
                 <ContentPresenter Content="{Binding Workspace}" Margin="-24,0,-24,-16" />
             </DockPanel>
 
-            <!-- ============ A source widget (PNG Tuber, Chat overlay, Credits, Captions): its bar, then its editor ============ -->
+            <!-- ============ A source widget (PNG Tuber, Chat overlay, Credits, Captions): the builder header, then its editor, which fills the rest of the builder ============ -->
             <DockPanel Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolToVisible}}">
-                <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Padding="8,6" Margin="0,0,0,2">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72B;" Command="{Binding Back}" ToolTip="Back" Margin="0,0,6,0" FontSize="14" />
-                        <Border DockPanel.Dock="Left" Width="26" Height="26" CornerRadius="6" views:Tile.Color="{Binding EditorColor}" Margin="0,0,8,0">
+                <views:BuilderHeader DockPanel.Dock="Top" Back="{Binding Back}" Note="{Binding EditorNote}">
+                    <views:BuilderHeader.Lead>
+                        <Border Width="26" Height="26" CornerRadius="6" views:Tile.Color="{Binding EditorColor}">
                             <TextBlock Text="{Binding EditorGlyph}" Style="{StaticResource Glyph}" FontSize="12" HorizontalAlignment="Center" />
                         </Border>
-                        <TextBox DockPanel.Dock="Left" Text="{Binding SettingsName, UpdateSourceTrigger=LostFocus}" FontWeight="SemiBold" MinWidth="140" MaxWidth="260" MinHeight="28"
-                                 AutomationProperties.Name="Widget name" ToolTip="The widget's name. Click to rename it." />
-                        <TextBlock DockPanel.Dock="Left" Text="Shows" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,0,6,0"
-                                   Visibility="{Binding IsTuber, Converter={StaticResource BoolToVisible}}" />
-                        <ComboBox DockPanel.Dock="Left" Visibility="{Binding IsTuber, Converter={StaticResource BoolToVisible}}" ItemsSource="{Binding Avatars}" SelectedItem="{Binding SettingsAvatar}" MinWidth="160" MinHeight="28"
-                                  AutomationProperties.Name="Avatar this widget shows" ToolTip="The avatar this widget shows, or the one on show, which hotkeys and recipes change" />
-                        <TextBlock Text="{Binding WidgetReach}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding WidgetReach}" />
-                    </DockPanel>
-                </Border>
-                <ContentPresenter Content="{Binding Editor}" Margin="-24,0,-24,-16" />
+                    </views:BuilderHeader.Lead>
+                    <views:BuilderHeader.NameBox>
+                        <TextBox Style="{StaticResource BuilderName}" Text="{Binding SettingsName, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Widget name"
+                                 ToolTip="The widget's name. Click to rename it." />
+                    </views:BuilderHeader.NameBox>
+                    <views:BuilderHeader.Extras>
+                        <StackPanel Orientation="Horizontal">
+                            <ToggleButton Style="{StaticResource HelpButton}" Content="{Binding Editor.Help}" VerticalAlignment="Center" Margin="0,0,14,0"
+                                          Visibility="{Binding Editor.Help, Converter={StaticResource NullToCollapsed}}" />
+                            <!-- PNG Tuber: which avatar this widget shows -->
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding IsTuber, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="Shows" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <ComboBox ItemsSource="{Binding Avatars}" SelectedItem="{Binding SettingsAvatar}" MinWidth="160" MinHeight="28" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Avatar this widget shows" ToolTip="The avatar this widget shows, or the one on show, which hotkeys and recipes change" />
+                            </StackPanel>
+                        </StackPanel>
+                    </views:BuilderHeader.Extras>
+                    <views:BuilderHeader.Actions>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Add to OBS" Command="{Binding EditorSource.AddToObs}" Margin="0,0,8,0" ToolTip="Puts it in an OBS scene you pick. Cuetra keeps its link working, on one PC or two." />
+                            <Button Content="Copy browser source" Command="{Binding EditorSource.CopyBrowserSource}" Style="{StaticResource PrimaryButton}" ToolTip="Paste it into an OBS Browser source, or add the widget to a canvas" />
+                        </StackPanel>
+                    </views:BuilderHeader.Actions>
+                </views:BuilderHeader>
+                <!-- The editor's own page margin is taken back, so its builder body starts right under the header -->
+                <ContentPresenter Content="{Binding Editor}" Margin="-24,-18,-24,-16" />
             </DockPanel>
 
-            <!-- ============ A data widget (Goal, Timer, Viewers, Counter, Variable, Top list): what it shows, a preview, its look ============ -->
-            <DockPanel Visibility="{Binding IsDataOpen, Converter={StaticResource BoolToVisible}}">
-                <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Padding="8,6" Margin="0,0,0,12">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="Add to OBS" Command="{Binding DataAddToObs}" Style="{StaticResource PrimaryButton}" ToolTip="Puts it in an OBS scene you pick, at its size. No canvas needed." />
-                        <Button DockPanel.Dock="Right" Content="Copy link" Command="{Binding DataCopyLink}" Margin="0,0,8,0" ToolTip="Paste it into an OBS Browser source, or add the widget to a canvas" />
-                        <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72B;" Command="{Binding Back}" ToolTip="Back" Margin="0,0,6,0" FontSize="14" />
-                        <Border DockPanel.Dock="Left" Width="26" Height="26" CornerRadius="6" views:Tile.Color="{Binding EditorColor}" Margin="0,0,8,0">
-                            <TextBlock Text="{Binding EditorGlyph}" Style="{StaticResource Glyph}" FontSize="12" HorizontalAlignment="Center" />
-                        </Border>
-                        <TextBox DockPanel.Dock="Left" Text="{Binding SettingsName, UpdateSourceTrigger=LostFocus}" FontWeight="SemiBold" MinWidth="140" MaxWidth="260" MinHeight="28"
-                                 AutomationProperties.Name="Widget name" ToolTip="The widget's name. Click to rename it." />
-                        <TextBlock Text="{Binding WidgetReach}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,0,12,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding WidgetReach}" />
-                    </DockPanel>
-                </Border>
-                <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" Style="{StaticResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap"
-                           Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" />
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="290" />
-                        <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="290" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- What it shows -->
-                    <Border Style="{StaticResource Panel}" Padding="14,12">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel>
-                                <TextBlock Text="Shows" Style="{StaticResource CanvasSection}" />
-                                <TextBlock Text="{Binding DataSourceTitle}" Style="{StaticResource CanvasLabel}" />
-                                <ComboBox ItemsSource="{Binding DataSources}" DisplayMemberPath="Title" SelectedValuePath="Id" SelectedValue="{Binding DataSource}" MinHeight="28" Margin="0,4,0,10"
-                                          Visibility="{Binding DataPicksSource, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{Binding DataSourceTitle}" />
-                                <ComboBox IsEditable="True" ItemsSource="{Binding DataVariables}" Text="{Binding DataSource, UpdateSourceTrigger=LostFocus}" MinHeight="28" Margin="0,4,0,10"
-                                          Visibility="{Binding DataNamesVariable, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="Variable name"
-                                          ToolTip="A global variable's name, like deaths. Set variable steps change it." />
-                                <StackPanel Visibility="{Binding DataIsList, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
-                                    <TextBlock Text="Places" Style="{StaticResource CanvasLabel}" />
-                                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding DataCounts}" SelectedItem="{Binding DataCount}" HorizontalAlignment="Left" Margin="0,4,0,0" AutomationProperties.Name="Places" />
-                                </StackPanel>
-                                <StackPanel Visibility="{Binding DataHasMax, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
-                                    <TextBlock Text="Most" Style="{StaticResource CanvasLabel}" />
-                                    <TextBox Text="{Binding DataMax, UpdateSourceTrigger=LostFocus}" MinHeight="28" Margin="0,4,0,0" AutomationProperties.Name="Most"
-                                             ToolTip="For Bar, Ring and Blocks: a number or a %variable%. Leave it empty for none." />
-                                </StackPanel>
-                                <TextBlock Text="Text" Style="{StaticResource CanvasLabel}" />
-                                <TextBox Text="{Binding DataText, UpdateSourceTrigger=LostFocus}" MinHeight="28" Margin="0,4,0,2" AutomationProperties.Name="Text" />
-                                <TextBlock Text="{Binding DataTextHint, StringFormat=Empty shows {0}}" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,10" TextWrapping="Wrap" />
-                                <StackPanel Visibility="{Binding DataHasDone, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
-                                    <TextBlock Text="When done" Style="{StaticResource CanvasLabel}" />
-                                    <TextBox Text="{Binding DataDoneText, UpdateSourceTrigger=LostFocus}" MinHeight="28" Margin="0,4,0,0" AutomationProperties.Name="Text when done"
-                                             ToolTip="Shown instead once it is done. Empty keeps the usual text." />
-                                </StackPanel>
-                                <TextBlock Text="{Binding DataWords}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,16" />
-                                <TextBlock Text="Try it" Style="{StaticResource CanvasSection}" />
-                                <WrapPanel>
-                                    <Button Content="-1" Command="{Binding DataMinus}" Margin="0,0,6,6" MinWidth="40" AutomationProperties.Name="Take one away" />
-                                    <Button Content="+1" Command="{Binding DataPlus}" Margin="0,0,6,6" MinWidth="40" AutomationProperties.Name="Add one" />
-                                    <Button Content="Fill" Command="{Binding DataFillUp}" Margin="0,0,6,6" ToolTip="Shows it done" />
-                                    <Button Content="Reset" Command="{Binding DataReset}" Style="{StaticResource FlatButton}" Margin="0,0,0,6" />
-                                </WrapPanel>
-                                <TextBlock Text="{Binding DataTryNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+            <!-- ============ A data widget (Goal, Timer, Viewers, Counter, Variable, Top list): the builder layout, with what it shows on the left, a preview, its look ============ -->
+            <views:BuilderShell Visibility="{Binding IsDataOpen, Converter={StaticResource BoolToVisible}}">
+                <views:BuilderShell.Header>
+                    <views:BuilderHeader Back="{Binding Back}" Note="{Binding EditorNote}">
+                        <views:BuilderHeader.Lead>
+                            <Border Width="26" Height="26" CornerRadius="6" views:Tile.Color="{Binding EditorColor}">
+                                <TextBlock Text="{Binding EditorGlyph}" Style="{StaticResource Glyph}" FontSize="12" HorizontalAlignment="Center" />
+                            </Border>
+                        </views:BuilderHeader.Lead>
+                        <views:BuilderHeader.NameBox>
+                            <TextBox Style="{StaticResource BuilderName}" Text="{Binding SettingsName, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Widget name"
+                                     ToolTip="The widget's name. Click to rename it." />
+                        </views:BuilderHeader.NameBox>
+                        <views:BuilderHeader.Actions>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Add to OBS" Command="{Binding DataAddToObs}" Margin="0,0,8,0" ToolTip="Puts it in an OBS scene you pick, at its size. No canvas needed." />
+                                <Button Content="Copy browser source" Command="{Binding DataCopyLink}" Style="{StaticResource PrimaryButton}" ToolTip="Paste it into an OBS Browser source, or add the widget to a canvas" />
                             </StackPanel>
-                        </ScrollViewer>
-                    </Border>
+                        </views:BuilderHeader.Actions>
+                    </views:BuilderHeader>
+                </views:BuilderShell.Header>
 
-                    <!-- The preview: its own browser source -->
-                    <Border Grid.Column="2" CornerRadius="8" Background="{StaticResource CanvasChecker}" ClipToBounds="True">
+                <!-- Test: change the number and watch the preview -->
+                <views:BuilderShell.Bottom>
+                    <StackPanel>
+                        <Border Style="{StaticResource Panel}" Padding="12,6" Margin="0,10,0,0">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding DataTryNote}" Style="{StaticResource CanvasLabel}" MaxWidth="420" TextTrimming="CharacterEllipsis" ToolTip="{Binding DataTryNote}" Margin="8,0,0,0" />
+                                <WrapPanel>
+                                    <TextBlock Text="Test" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <Button Content="-1" Command="{Binding DataMinus}" Margin="0,2,6,2" Padding="10,3" MinWidth="40" AutomationProperties.Name="Take one away" />
+                                    <Button Content="+1" Command="{Binding DataPlus}" Margin="0,2,6,2" Padding="10,3" MinWidth="40" AutomationProperties.Name="Add one" />
+                                    <Button Content="Fill" Command="{Binding DataFillUp}" Margin="0,2,6,2" Padding="10,3" ToolTip="Shows it done" />
+                                    <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Command="{Binding DataReset}" ToolTip="Reset" AutomationProperties.Name="Reset" Margin="2,2,0,2" />
+                                </WrapPanel>
+                            </DockPanel>
+                        </Border>
+                        <TextBlock Text="{Binding Message}" Style="{StaticResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" />
+                    </StackPanel>
+                </views:BuilderShell.Bottom>
+
+                <!-- What it shows -->
+                <views:BuilderShell.Side>
+                    <Border Style="{StaticResource Panel}" Padding="10,10">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Shows" Style="{StaticResource PanelTitle}" Margin="2,0,2,6" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="2,0">
+                                    <TextBlock Text="{Binding DataSourceTitle}" Style="{StaticResource CanvasLabel}" />
+                                    <ComboBox ItemsSource="{Binding DataSources}" DisplayMemberPath="Title" SelectedValuePath="Id" SelectedValue="{Binding DataSource}" MinHeight="28" Margin="0,4,0,10"
+                                              Visibility="{Binding DataPicksSource, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{Binding DataSourceTitle}" />
+                                    <ComboBox IsEditable="True" ItemsSource="{Binding DataVariables}" Text="{Binding DataSource, UpdateSourceTrigger=LostFocus}" MinHeight="28" Margin="0,4,0,10"
+                                              Visibility="{Binding DataNamesVariable, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="Variable name"
+                                              ToolTip="A global variable's name, like deaths. Set variable steps change it." />
+                                    <StackPanel Visibility="{Binding DataIsList, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
+                                        <TextBlock Text="Places" Style="{StaticResource CanvasLabel}" />
+                                        <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding DataCounts}" SelectedItem="{Binding DataCount}" HorizontalAlignment="Left" Margin="0,4,0,0" AutomationProperties.Name="Places" />
+                                    </StackPanel>
+                                    <StackPanel Visibility="{Binding DataHasMax, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
+                                        <TextBlock Text="Most" Style="{StaticResource CanvasLabel}" />
+                                        <TextBox Text="{Binding DataMax, UpdateSourceTrigger=LostFocus}" MinHeight="28" Margin="0,4,0,0" AutomationProperties.Name="Most"
+                                                 ToolTip="For Bar, Ring and Blocks: a number or a %variable%. Leave it empty for none." />
+                                    </StackPanel>
+                                    <TextBlock Text="Text" Style="{StaticResource CanvasLabel}" />
+                                    <TextBox Text="{Binding DataText, UpdateSourceTrigger=LostFocus}" MinHeight="28" Margin="0,4,0,2" AutomationProperties.Name="Text" />
+                                    <TextBlock Text="{Binding DataTextHint, StringFormat=Empty shows {0}}" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                    <StackPanel Visibility="{Binding DataHasDone, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,10">
+                                        <TextBlock Text="When done" Style="{StaticResource CanvasLabel}" />
+                                        <TextBox Text="{Binding DataDoneText, UpdateSourceTrigger=LostFocus}" MinHeight="28" Margin="0,4,0,0" AutomationProperties.Name="Text when done"
+                                                 ToolTip="Shown instead once it is done. Empty keeps the usual text." />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding DataWords}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </views:BuilderShell.Side>
+
+                <!-- The preview: its own browser source -->
+                <views:BuilderShell.Stage>
+                    <Border CornerRadius="8" Background="{StaticResource CanvasChecker}" ClipToBounds="True">
                         <Grid>
                             <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="16">
                                 <Border Width="{Binding DataWidth}" Height="{Binding DataHeight}" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}">
@@ -11360,9 +11442,11 @@
                             <TextBlock Text="{Binding DataSize}" Style="{StaticResource Muted}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,12,0" />
                         </Grid>
                     </Border>
+                </views:BuilderShell.Stage>
 
-                    <!-- Look and motion -->
-                    <Border Grid.Column="4" Style="{StaticResource Panel}" Padding="14,12">
+                <!-- Look and motion -->
+                <views:BuilderShell.Inspector>
+                    <Border Style="{StaticResource Panel}" Padding="14,12">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
                                 <TextBlock Text="Look" Style="{StaticResource CanvasSection}" />
@@ -11396,48 +11480,34 @@
                             </StackPanel>
                         </ScrollViewer>
                     </Border>
-                </Grid>
-            </DockPanel>
+                </views:BuilderShell.Inspector>
+            </views:BuilderShell>
 
             <!-- ============ The editor ============ -->
-            <Grid Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisible}}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <DockPanel Margin="0,0,0,12">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Style="{StaticResource IconButton}" Content="&#xE7A7;" Command="{Binding UndoCommand}" ToolTip="Undo (Ctrl+Z)" IsEnabled="{Binding CanUndo}" />
-                        <Button Style="{StaticResource IconButton}" Content="&#xE7A6;" Command="{Binding RedoCommand}" ToolTip="Redo (Ctrl+Y)" IsEnabled="{Binding CanRedo}" Margin="0,0,8,0" />
-                        <Button Content="Open in browser" Command="{Binding OpenInBrowser}" Margin="0,0,8,0" ToolTip="See it as OBS will, in your browser" />
-                        <Button Content="Add to OBS" Command="{Binding AddToObs}" Margin="0,0,8,0" ToolTip="Puts it in an OBS scene you pick, at the canvas size. Cuetra keeps its link working." />
-                        <Button Content="Copy browser source" Command="{Binding CopyUrl}" Style="{StaticResource PrimaryButton}" />
-                    </StackPanel>
-                    <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72B;" Command="{Binding Back}" ToolTip="Back to all canvases" Margin="0,0,6,0" FontSize="14" />
-                    <TextBox DockPanel.Dock="Left" Text="{Binding CanvasName, UpdateSourceTrigger=LostFocus}" FontSize="24" FontWeight="SemiBold" MinWidth="160" MaxWidth="420"
-                             Background="Transparent" BorderThickness="0" Padding="2,0" VerticalContentAlignment="Center" AutomationProperties.Name="Canvas name"
-                             ToolTip="The canvas's name. Click to rename it." />
-                    <ToggleButton DockPanel.Dock="Left" Style="{StaticResource HelpButton}" Content="{Binding Help}" Margin="10,2,0,0" VerticalAlignment="Center" HorizontalAlignment="Left" />
-                    <TextBlock Text="{Binding WidgetReach}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,2,12,0" TextTrimming="CharacterEllipsis"
-                               ToolTip="{Binding WidgetReach}" Visibility="{Binding IsWidget, Converter={StaticResource BoolToVisible}}" />
-                </DockPanel>
+            <views:BuilderShell Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisible}}">
+                <views:BuilderShell.Header>
+                    <views:BuilderHeader Back="{Binding Back}" BackTip="Back to all canvases" Note="{Binding EditorNote}">
+                        <views:BuilderHeader.NameBox>
+                            <TextBox Style="{StaticResource BuilderName}" Text="{Binding CanvasName, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Canvas name"
+                                     ToolTip="The canvas's name. Click to rename it." />
+                        </views:BuilderHeader.NameBox>
+                        <views:BuilderHeader.Extras>
+                            <ToggleButton Style="{StaticResource HelpButton}" Content="{Binding Help}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                        </views:BuilderHeader.Extras>
+                        <views:BuilderHeader.Actions>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource IconButton}" Content="&#xE7A7;" Command="{Binding UndoCommand}" ToolTip="Undo (Ctrl+Z)" IsEnabled="{Binding CanUndo}" AutomationProperties.Name="Undo" />
+                                <Button Style="{StaticResource IconButton}" Content="&#xE7A6;" Command="{Binding RedoCommand}" ToolTip="Redo (Ctrl+Y)" IsEnabled="{Binding CanRedo}" Margin="0,0,8,0" AutomationProperties.Name="Redo" />
+                                <Button Content="Open in browser" Command="{Binding OpenInBrowser}" Margin="0,0,8,0" ToolTip="See it as OBS will, in your browser" />
+                                <Button Content="Add to OBS" Command="{Binding AddToObs}" Margin="0,0,8,0" ToolTip="Puts it in an OBS scene you pick, at the canvas size. Cuetra keeps its link working." />
+                                <Button Content="Copy browser source" Command="{Binding CopyUrl}" Style="{StaticResource PrimaryButton}" />
+                            </StackPanel>
+                        </views:BuilderHeader.Actions>
+                    </views:BuilderHeader>
+                </views:BuilderShell.Header>
 
-                <Grid Grid.Row="1">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="44" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="256" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" MinWidth="240" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="300" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*" MinHeight="200" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <StackPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5">
+                <views:BuilderShell.Bottom>
+                    <StackPanel>
                     <!-- Test: test events run your recipes, simulated, and the stage shows the canvas live -->
                     <Border Style="{StaticResource Panel}" Padding="12,6" Margin="0,10,0,0">
                         <DockPanel>
@@ -11594,8 +11664,10 @@
                         </DockPanel>
                     </Border>
                     </StackPanel>
+                </views:BuilderShell.Bottom>
 
-                    <!-- Tools -->
+                <!-- Tools -->
+                <views:BuilderShell.Tools>
                     <Border Style="{StaticResource Panel}" Padding="4,6" VerticalAlignment="Top">
                         <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                         <ItemsControl ItemsSource="{Binding Tools}" Focusable="False">
@@ -11628,9 +11700,11 @@
                         </ItemsControl>
                         </ScrollViewer>
                     </Border>
+                </views:BuilderShell.Tools>
 
-                    <!-- Layers, and what to add -->
-                    <Border Grid.Column="2" Style="{StaticResource Panel}" Padding="10,10">
+                <!-- Layers, and what to add -->
+                <views:BuilderShell.Side>
+                    <Border Style="{StaticResource Panel}" Padding="10,10">
                         <DockPanel>
                             <DockPanel DockPanel.Dock="Top" Margin="2,0,2,6">
                                 <TextBlock Text="Layers" Style="{StaticResource PanelTitle}" />
@@ -11794,9 +11868,11 @@
                             </Grid>
                         </DockPanel>
                     </Border>
+                </views:BuilderShell.Side>
 
-                    <!-- Stage -->
-                    <DockPanel Grid.Column="4">
+                <!-- Stage -->
+                <views:BuilderShell.Stage>
+                    <DockPanel>
                         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                             <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Backs}" SelectedIndex="{Binding BackIndex}" AutomationProperties.Name="Behind the canvas"
                                      ToolTip="What shows behind the canvas here. In OBS your scene shows behind it." Margin="0,0,12,4" />
@@ -11925,9 +12001,11 @@
                             </ScrollViewer>
                         </Border>
                     </DockPanel>
+                </views:BuilderShell.Stage>
 
-                    <!-- Inspector -->
-                    <Border Grid.Column="6" Style="{StaticResource Panel}" Padding="14,12" IsEnabled="{Binding Editable}">
+                <!-- Inspector -->
+                <views:BuilderShell.Inspector>
+                    <Border Style="{StaticResource Panel}" Padding="14,12" IsEnabled="{Binding Editable}">
                         <Grid>
                             <TextBlock Text="Pick a layer on the stage or in the list to change it." Style="{StaticResource Muted}"
                                        Visibility="{Binding HasSelection, Converter={StaticResource InverseBoolToVisible}}" />
@@ -12232,9 +12310,10 @@
                             </ScrollViewer>
                         </Grid>
                     </Border>
-                </Grid>
+                </views:BuilderShell.Inspector>
                 <!-- Add > Widget: pick one of yours -->
-                <Grid Grid.RowSpan="2" Visibility="{Binding PickingWidget, Converter={StaticResource BoolToVisible}}" Background="#99000000">
+                <views:BuilderShell.Cover>
+                <Grid Visibility="{Binding PickingWidget, Converter={StaticResource BoolToVisible}}" Background="#99000000">
                     <Border Style="{StaticResource Panel}" Background="{DynamicResource RaisedBrush}" Width="420" MaxHeight="520" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="16,14" CornerRadius="14">
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Top" Text="Add a widget" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,10" />
@@ -12262,44 +12341,33 @@
                         </DockPanel>
                     </Border>
                 </Grid>
-            </Grid>
+                </views:BuilderShell.Cover>
+            </views:BuilderShell>
         </Grid>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:CreditsPage}">
         <Grid Margin="24,18,24,16" TextElement.FontSize="13">
             <Grid.Resources>
-                <DrawingBrush x:Key="CreditsChecker" TileMode="Tile" Viewport="0,0,24,24" ViewportUnits="Absolute">
-                    <DrawingBrush.Drawing>
-                        <DrawingGroup>
-                            <GeometryDrawing Brush="#1D1D21" Geometry="M0,0 H24 V24 H0 Z" />
-                            <GeometryDrawing Brush="#26262B" Geometry="M0,0 H12 V12 H0 Z M12,12 H24 V24 H12 Z" />
-                        </DrawingGroup>
-                    </DrawingBrush.Drawing>
-                </DrawingBrush>
             </Grid.Resources>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <DockPanel Margin="0,0,0,12">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                    <Button Content="Add to OBS" Command="{Binding AddToObs}" Margin="0,0,8,0" ToolTip="Puts it in an OBS scene you pick. Cuetra keeps its link working, on one PC or two." />
-                    <Button Content="Copy browser source" Command="{Binding CopyUrl}" Style="{StaticResource PrimaryButton}" />
-                </StackPanel>
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
-            </DockPanel>
-            <Grid Grid.Row="1">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="230" />
-                    <ColumnDefinition Width="14" />
-                    <ColumnDefinition Width="*" MinWidth="240" />
-                    <ColumnDefinition Width="14" />
-                    <ColumnDefinition Width="280" />
-                </Grid.ColumnDefinitions>
+            <!-- The builder layout every builder shares (BuilderShell): this stream's names, the credits as OBS shows them, their settings, then Test along the bottom. -->
+            <views:BuilderShell>
+                <views:BuilderShell.Bottom>
+                    <Border Style="{StaticResource Panel}" Padding="12,6" Margin="0,10,0,0">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Message}" Style="{StaticResource CanvasLabel}" MaxWidth="420" TextTrimming="CharacterEllipsis" ToolTip="{Binding Message}" Margin="8,0,0,0" />
+                            <WrapPanel>
+                                <TextBlock Text="Test" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <Button Content="Roll now" Command="{Binding Roll}" Margin="0,2,6,2" Padding="10,3" ToolTip="Starts the credits from the top on every browser source showing them" />
+                                <Button Content="Watch" Command="{Binding OpenPreview}" Margin="0,2,6,2" Padding="10,3" ToolTip="Opens the credits in your browser, rolling once" />
+                            </WrapPanel>
+                        </DockPanel>
+                    </Border>
+                </views:BuilderShell.Bottom>
 
                 <!-- This stream -->
-                <Border Style="{StaticResource Panel}" Padding="14,10">
+                <views:BuilderShell.Side>
+                <Border Style="{StaticResource Panel}" Padding="10,10">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top">
                             <Button DockPanel.Dock="Right" Command="{Binding Reset}" Content="Clear..." Style="{StaticResource FlatButton}" VerticalAlignment="Top" ToolTip="Clear every name and start counting again" />
@@ -12339,12 +12407,20 @@
                         </ScrollViewer>
                     </DockPanel>
                 </Border>
+                </views:BuilderShell.Side>
 
-                <!-- Preview: the 1920 x 1080 browser source, scaled down -->
-                <Border Grid.Column="2" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}" ClipToBounds="True" MinHeight="320">
+                <!-- Preview: the 1920 x 1080 browser source, scaled down. What is behind it on top, like the Canvas stage -->
+                <views:BuilderShell.Stage>
+                <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding RollTimeText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,4" TextTrimming="CharacterEllipsis" />
+                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Backs}" SelectedIndex="{Binding BackIndex}" HorizontalAlignment="Left" Margin="0,0,12,4"
+                             AutomationProperties.Name="Preview background" ToolTip="What shows behind it here. In OBS your scene shows behind it." />
+                </DockPanel>
+                <Border CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}" ClipToBounds="True">
                     <Border.Style>
                         <Style TargetType="Border">
-                            <Setter Property="Background" Value="{StaticResource CreditsChecker}" />
+                            <Setter Property="Background" Value="{StaticResource CanvasChecker}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding Back}" Value="green"><Setter Property="Background" Value="#00B140" /></DataTrigger>
                                 <DataTrigger Binding="{Binding Back}" Value="dark"><Setter Property="Background" Value="#0E0E10" /></DataTrigger>
@@ -12362,18 +12438,7 @@
                         </Style>
                     </Border.Style>
                     <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="12,12,12,0">
-                            <TextBlock DockPanel.Dock="Right" Text="1920 x 1080" Foreground="#CCFFFFFF" FontSize="12" VerticalAlignment="Center" ToolTip="The size Add to OBS uses" />
-                            <WrapPanel>
-                                <Button Content="Roll now" Command="{Binding Roll}" Margin="0,0,8,0" ToolTip="Starts the credits from the top on every browser source showing them" />
-                                <Button Content="Watch" Command="{Binding OpenPreview}" ToolTip="Opens the credits in your browser, rolling once" />
-                            </WrapPanel>
-                        </DockPanel>
-                        <DockPanel DockPanel.Dock="Bottom" Margin="12,0,12,12">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding RollTimeText}" Foreground="#CCFFFFFF" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" />
-                            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Backs}" SelectedIndex="{Binding BackIndex}" HorizontalAlignment="Left"
-                                     AutomationProperties.Name="Preview background" />
-                        </DockPanel>
+                        <TextBlock DockPanel.Dock="Top" HorizontalAlignment="Right" Margin="12,8,12,0" Text="1920 x 1080" Foreground="#CCFFFFFF" FontSize="12" ToolTip="The size Add to OBS uses" />
                         <Viewbox Stretch="Uniform" Margin="12" TextOptions.TextFormattingMode="Ideal" AutomationProperties.Name="Credits preview">
                             <Grid Width="1920" Height="1080" ClipToBounds="True">
                                 <StackPanel Margin="0,140,0,0" HorizontalAlignment="Center" TextElement.Foreground="White">
@@ -12406,12 +12471,15 @@
                         </Viewbox>
                     </DockPanel>
                 </Border>
+                </DockPanel>
+                </views:BuilderShell.Stage>
 
                 <!-- Look, Motion, Data -->
-                <StackPanel Grid.Column="4">
-                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Tabs}" SelectedIndex="{Binding TabIndex}" HorizontalAlignment="Left" AutomationProperties.Name="Settings" />
-                    <Border Style="{StaticResource Panel}" Padding="14,10" Margin="0,8,0,0">
+                <views:BuilderShell.Inspector>
+                    <Border Style="{StaticResource Panel}" Padding="14,12">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
+                            <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding Tabs}" SelectedIndex="{Binding TabIndex}" HorizontalAlignment="Left" Margin="0,0,0,12" AutomationProperties.Name="Settings" />
                             <StackPanel Visibility="{Binding IsLook, Converter={StaticResource BoolToVisible}}">
                                 <TextBlock Text="Look" Style="{StaticResource PanelTitle}" />
                                 <TextBlock Text="Title" Margin="0,10,0,4" />
@@ -12461,12 +12529,11 @@
                                 <Button Content="Open folder" Command="{Binding OpenTextFolder}" HorizontalAlignment="Left" Margin="0,6,0,0" ToolTip="{Binding TextFolderText}" />
                                 <TextBlock Text="Your own pages can also listen for credits with cuetra.js." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" />
                             </StackPanel>
-                            <TextBlock Text="{Binding Message}" Foreground="{DynamicResource OkTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
-                                       Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}" />
                         </StackPanel>
+                        </ScrollViewer>
                     </Border>
-                </StackPanel>
-            </Grid>
+                </views:BuilderShell.Inspector>
+            </views:BuilderShell>
         </Grid>
     </DataTemplate>
 
@@ -12522,17 +12589,9 @@
                         </Setter.Value>
                     </Setter>
                 </Style>
-                <DrawingBrush x:Key="PngChecker" TileMode="Tile" Viewport="0,0,24,24" ViewportUnits="Absolute">
-                    <DrawingBrush.Drawing>
-                        <DrawingGroup>
-                            <GeometryDrawing Brush="#1D1D21" Geometry="M0,0 H24 V24 H0 Z" />
-                            <GeometryDrawing Brush="#26262B" Geometry="M0,0 H12 V12 H0 Z M12,12 H24 V24 H12 Z" />
-                        </DrawingGroup>
-                    </DrawingBrush.Drawing>
-                </DrawingBrush>
                 <Style x:Key="PngSlot" TargetType="Button" BasedOn="{StaticResource FlatButton}">
-                    <Setter Property="Width" Value="76" />
-                    <Setter Property="Height" Value="68" />
+                    <Setter Property="Width" Value="68" />
+                    <Setter Property="Height" Value="62" />
                     <Setter Property="Padding" Value="4" />
                     <Setter Property="BorderThickness" Value="1" />
                     <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
@@ -12600,93 +12659,13 @@
                     </StackPanel>
                 </DataTemplate>
             </Grid.Resources>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <DockPanel>
-                <Button DockPanel.Dock="Right" Command="{Binding CopyUrl}" Style="{StaticResource PrimaryButton}" VerticalAlignment="Top"
-                        Content="Copy browser source" FontSize="14" ToolTip="This avatar's own address. Paste it into an OBS Browser source. Each avatar has its own." />
-                <Border DockPanel.Dock="Right" VerticalAlignment="Top" Margin="0,8,14,0" ToolTip="Browser sources showing an avatar now, pinned ones too">
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center">
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse">
-                                    <Setter Property="Fill" Value="{DynamicResource FaintBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding InObs}" Value="True"><Setter Property="Fill" Value="{DynamicResource OkBrush}" /></DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-                        <TextBlock Text="{Binding SourcesText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Border>
-                <Border DockPanel.Dock="Right" VerticalAlignment="Top" Margin="0,2,16,0" Padding="4" CornerRadius="8"
-                        Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton Style="{StaticResource Segment}" Content="Simple" GroupName="PngMode" IsChecked="{Binding IsSimple, Mode=OneWay}" Command="{Binding UseSimple}"
-                                     ToolTip="One Neutral and one Talking picture" />
-                        <RadioButton Style="{StaticResource Segment}" Content="Parts" GroupName="PngMode" IsChecked="{Binding IsParts, Mode=OneWay}" Command="{Binding UseParts}"
-                                     ToolTip="Separate pictures for eyes, a mouth, a hat and more" />
-                    </StackPanel>
-                </Border>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
-                    <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitle}" />
-                    <ToggleButton Style="{StaticResource HelpButton}" Content="{Binding Help}" Margin="12,2,0,0"
-                                  Visibility="{Binding Help, Converter={StaticResource NullToCollapsed}}" />
-                    <TextBlock Text="{Binding EditingNote}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,4,0,0" Visibility="{Binding EditingNote, Converter={StaticResource NullToCollapsed}}" />
-                </StackPanel>
-            </DockPanel>
-
-            <!-- Under the title, in place of the subtitle: each avatar. Click to put it on show, on stream too -->
-            <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,4">
-                        <ItemsControl ItemsSource="{Binding AvatarTiles}" Focusable="False">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Style="{StaticResource PngAvatarChip}" Command="{Binding Pick}" Margin="0,0,8,4" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Border Width="24" Height="24" CornerRadius="6" Background="{DynamicResource LineBrush}" Margin="0,0,8,0" ClipToBounds="True">
-                                                <Grid>
-                                                    <Image Source="{Binding Picture, Converter={StaticResource FilePicture}}" Stretch="Uniform" />
-                                                    <TextBlock Text="&#xE77B;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource MutedBrush}"
-                                                               HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding HasNoPicture, Converter={StaticResource BoolToVisible}}" />
-                                                </Grid>
-                                            </Border>
-                                            <TextBlock Text="{Binding Name}" FontSize="13" VerticalAlignment="Center" MaxWidth="140" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="&#xED1A;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0"
-                                                       VerticalAlignment="Center" ToolTip="Hidden on stream" AutomationProperties.Name="Hidden on stream"
-                                                       Visibility="{Binding IsHidden, Converter={StaticResource BoolToVisible}}" />
-                                            <Border Margin="8,0,0,0" Padding="4,0" CornerRadius="4" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" VerticalAlignment="Center"
-                                                    Visibility="{Binding HasHotkey, Converter={StaticResource BoolToVisible}}">
-                                                <TextBlock Text="{Binding Hotkey}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
-                                            </Border>
-                                        </StackPanel>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <Button Command="{Binding AddAvatar}" Content="+ Avatar" FontSize="13" ToolTip="Add an empty avatar, like a cozy one for chatting"
-                                Visibility="{Binding CanAddAvatar, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="Add an avatar"
-                                VerticalAlignment="Top" Margin="0,0,0,4" Height="32" Padding="12,0" />
-            </WrapPanel>
-
-            <Grid Grid.Row="2">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" MinWidth="280" />
-                    <ColumnDefinition Width="320" />
-                </Grid.ColumnDefinitions>
-
-                <!-- What it hears: the mic level, and the Talk at line you drag -->
-                <DockPanel Margin="0,0,16,0" Width="68" Visibility="{Binding IsSimple, Converter={StaticResource BoolToVisible}}">
+                <!-- The builder layout every builder shares (BuilderShell): the mic level as the tool strip, the avatar and its parts on the left, the stage, the settings, the moves along the bottom. -->
+                <views:BuilderShell>
+                <views:BuilderShell.Tools>
+                    <Border Style="{StaticResource Panel}" Padding="3,8" Visibility="{Binding IsSimple, Converter={StaticResource BoolToVisible}}">
+                <DockPanel Width="60">
                     <TextBlock DockPanel.Dock="Top" Text="Level" Style="{StaticResource RowTitle}" FontSize="12" HorizontalAlignment="Center" Margin="0,0,0,8" />
-                    <Border DockPanel.Dock="Bottom" Margin="0,10,0,0" Padding="4,8" CornerRadius="8" BorderThickness="1" ToolTip="The mic only listens while this page is open or the avatar is in OBS">
+                    <Border DockPanel.Dock="Bottom" Margin="0,10,0,0" Padding="1,8" CornerRadius="8" BorderThickness="1" ToolTip="The mic only listens while this page is open or the avatar is in OBS">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
@@ -12737,12 +12716,134 @@
                         </Grid>
                     </Grid>
                 </DockPanel>
+                    </Border>
+                </views:BuilderShell.Tools>
 
-
-                <!-- Parts: top draws on top -->
-                <Border Width="250" Margin="0,0,16,0" Style="{StaticResource Panel}" Padding="0" Visibility="{Binding IsParts, Converter={StaticResource BoolToVisible}}">
+                <!-- The avatar: which one, its pictures and expressions, or its parts -->
+                <views:BuilderShell.Side>
+                    <Border Style="{StaticResource Panel}" Padding="10,10">
+                    <!-- One scroll for the whole panel, so a short window still reaches every expression and part -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="14,10,8,8">
+                    <StackPanel DockPanel.Dock="Top">
+                        <DockPanel Margin="2,0,0,6">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource Segment}" Content="Simple" GroupName="PngMode" IsChecked="{Binding IsSimple, Mode=OneWay}" Command="{Binding UseSimple}"
+                                             ToolTip="One Neutral and one Talking picture" />
+                                <RadioButton Style="{StaticResource Segment}" Content="Parts" GroupName="PngMode" IsChecked="{Binding IsParts, Mode=OneWay}" Command="{Binding UseParts}"
+                                             ToolTip="Separate pictures for eyes, a mouth, a hat and more" />
+                            </StackPanel>
+                            <TextBlock Text="Avatars" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                        </DockPanel>
+            <WrapPanel Orientation="Horizontal" Margin="0,0,0,0">
+                        <ItemsControl ItemsSource="{Binding AvatarTiles}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource PngAvatarChip}" Command="{Binding Pick}" Margin="0,0,8,4" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="24" Height="24" CornerRadius="6" Background="{DynamicResource LineBrush}" Margin="0,0,8,0" ClipToBounds="True">
+                                                <Grid>
+                                                    <Image Source="{Binding Picture, Converter={StaticResource FilePicture}}" Stretch="Uniform" />
+                                                    <TextBlock Text="&#xE77B;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource MutedBrush}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding HasNoPicture, Converter={StaticResource BoolToVisible}}" />
+                                                </Grid>
+                                            </Border>
+                                            <TextBlock Text="{Binding Name}" FontSize="13" VerticalAlignment="Center" MaxWidth="140" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="&#xED1A;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0"
+                                                       VerticalAlignment="Center" ToolTip="Hidden on stream" AutomationProperties.Name="Hidden on stream"
+                                                       Visibility="{Binding IsHidden, Converter={StaticResource BoolToVisible}}" />
+                                            <Border Margin="8,0,0,0" Padding="4,0" CornerRadius="4" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" VerticalAlignment="Center"
+                                                    Visibility="{Binding HasHotkey, Converter={StaticResource BoolToVisible}}">
+                                                <TextBlock Text="{Binding Hotkey}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+                                            </Border>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Command="{Binding AddAvatar}" Content="+ Avatar" FontSize="13" ToolTip="Add an empty avatar, like a cozy one for chatting"
+                                Visibility="{Binding CanAddAvatar, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="Add an avatar"
+                                VerticalAlignment="Top" Margin="0,0,0,4" Height="32" Padding="12,0" />
+            </WrapPanel>
+                        <TextBlock Text="{Binding EditingNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="2,2,0,0" Visibility="{Binding EditingNote, Converter={StaticResource NullToCollapsed}}" />
+                    <StackPanel Margin="0,14,0,0" Visibility="{Binding IsSimple, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock Text="{Binding EditingTitle}" Style="{StaticResource RowText}" FontSize="12" Margin="0,0,0,6" TextTrimming="CharacterEllipsis" MaxWidth="172" HorizontalAlignment="Left" />
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PngSlots}" />
+                    </StackPanel>
+                    <DockPanel Margin="0,14,0,0">
+                        <TextBlock DockPanel.Dock="Top" Text="Expressions" Style="{StaticResource RowText}" FontSize="12" Margin="0,0,0,6" />
+                        <DockPanel>
+
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="2,24,0,0">
+                            <Button Tag="back" Style="{StaticResource IconButton}" Width="28" Height="28" Padding="0" Visibility="Collapsed"
+                                    ToolTip="Earlier expressions" AutomationProperties.Name="Earlier expressions">
+                                <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" FontSize="12" />
+                            </Button>
+                            <Button Tag="more" Style="{StaticResource IconButton}" Width="28" Height="28" Padding="0" Margin="2,0,0,0" Visibility="Collapsed"
+                                    ToolTip="More expressions" AutomationProperties.Name="More expressions">
+                                <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="12" />
+                            </Button>
+                        </StackPanel>
+                        <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" views:PngTuberViews.TileRow="78">
+                            <StackPanel Orientation="Horizontal">
+                                <ItemsControl ItemsSource="{Binding Expressions}" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,10,0" Width="68">
+                                                <Grid>
+                                                    <Button Command="{Binding Pick}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                                            AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Tip}">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button" BasedOn="{StaticResource PngSlot}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                                        <Setter Property="BorderThickness" Value="2" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                        <Grid>
+                                                            <Image Source="{Binding Picture, Converter={StaticResource FilePicture}}" Stretch="Uniform" />
+                                                            <TextBlock Text="&#xE76E;" FontFamily="{StaticResource IconFont}" FontSize="20" Foreground="{DynamicResource MutedBrush}"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding HasNoPicture, Converter={StaticResource BoolToVisible}}" />
+                                                        </Grid>
+                                                    </Button>
+                                                    <Ellipse Width="8" Height="8" Fill="{DynamicResource OkBrush}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6,6,0,0"
+                                                             IsHitTestVisible="False" ToolTip="On stream now" Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}" />
+                                                    <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,4,4" Padding="4,0" CornerRadius="4" IsHitTestVisible="False"
+                                                            Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                                            Visibility="{Binding HasHotkey, Converter={StaticResource BoolToVisible}}">
+                                                        <TextBlock Text="{Binding Key}" FontSize="12" Foreground="{DynamicResource MutedBrush}" MaxWidth="62" TextTrimming="CharacterEllipsis" />
+                                                    </Border>
+                                                </Grid>
+                                                <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Width="68" Margin="0,0,10,0">
+                                    <Button Style="{StaticResource PngSlot}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Command="{Binding AddExpression}"
+                                            AutomationProperties.Name="Add an expression" ToolTip="Add an expression, like Happy or Angry">
+                                        <TextBlock Text="+" FontSize="24" Foreground="{DynamicResource MutedBrush}" />
+                                    </Button>
+                                    <TextBlock Text="Add" FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                        </DockPanel>
+                        
+                    </DockPanel>
+                    </StackPanel>
+                <Border Margin="0,14,0,0" Visibility="{Binding IsParts, Converter={StaticResource BoolToVisible}}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="2,0,0,6">
                             <Button DockPanel.Dock="Right" Command="{Binding AddGroup}" Style="{StaticResource IconButton}" Width="32" Height="32" Padding="0" VerticalAlignment="Top"
                                     ToolTip="Add a group: parts that move together, like a head" AutomationProperties.Name="Add a group">
                                 <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource IconFont}" FontSize="14" />
@@ -12757,7 +12858,7 @@
                             </StackPanel>
                         </DockPanel>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent" views:PngTuberViews.DropParts="True">
-                            <ItemsControl ItemsSource="{Binding PartRows}" Focusable="False" Margin="6,0,6,6">
+                            <ItemsControl ItemsSource="{Binding PartRows}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Grid Height="40" Margin="0,0,0,2" views:PngTuberViews.PartRow="True" ToolTip="{Binding Tip}">
@@ -12781,7 +12882,7 @@
                                                 </Button.Style>
                                                 <DockPanel Margin="6,0,36,0">
                                                     <Rectangle DockPanel.Dock="Left" Width="{Binding Indent}" />
-                                                    <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="6" Background="{StaticResource PngChecker}" Margin="0,0,8,0" ClipToBounds="True">
+                                                    <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="6" Background="{StaticResource CanvasChecker}" Margin="0,0,8,0" ClipToBounds="True">
                                                         <Grid>
                                                             <Image Source="{Binding Thumb, Converter={StaticResource FilePicture}}" Stretch="Uniform" Margin="2" />
                                                             <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="#B4B4BC" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -12842,93 +12943,40 @@
                         </ScrollViewer>
                     </DockPanel>
                 </Border>
+                    </DockPanel>
+                    </ScrollViewer>
+                    </Border>
+                </views:BuilderShell.Side>
 
-                <!-- Pictures and the stage -->
-                <Grid Grid.Column="1">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" MinHeight="112" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <DockPanel Margin="0,0,0,12">
-                    <StackPanel DockPanel.Dock="Left" Visibility="{Binding IsSimple, Converter={StaticResource BoolToVisible}}">
-                    <TextBlock Text="{Binding EditingTitle}" Style="{StaticResource RowText}" FontSize="12" Margin="0,0,0,6" TextTrimming="CharacterEllipsis" MaxWidth="172" HorizontalAlignment="Left" />
-                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PngSlots}" />
-                    </StackPanel>
-                    <Rectangle DockPanel.Dock="Left" Width="1" Fill="{DynamicResource LineBrush}" Margin="4,0,16,0" Visibility="{Binding IsSimple, Converter={StaticResource BoolToVisible}}" />
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Top" Text="Expressions" Style="{StaticResource RowText}" FontSize="12" Margin="0,0,0,6" />
-                        <DockPanel>
-
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="2,24,0,0">
-                            <Button Tag="back" Style="{StaticResource IconButton}" Width="28" Height="28" Padding="0" Visibility="Collapsed"
-                                    ToolTip="Earlier expressions" AutomationProperties.Name="Earlier expressions">
-                                <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" FontSize="12" />
-                            </Button>
-                            <Button Tag="more" Style="{StaticResource IconButton}" Width="28" Height="28" Padding="0" Margin="2,0,0,0" Visibility="Collapsed"
-                                    ToolTip="More expressions" AutomationProperties.Name="More expressions">
-                                <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="12" />
-                            </Button>
+                <views:BuilderShell.Stage>
+                <DockPanel>
+                    <!-- Above the stage, like the Canvas: what is behind it, and whether OBS shows it -->
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,4" ToolTip="Browser sources showing an avatar now, pinned ones too">
+                            <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{DynamicResource FaintBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding InObs}" Value="True"><Setter Property="Fill" Value="{DynamicResource OkBrush}" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding SourcesText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
-                        <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" views:PngTuberViews.TileRow="86">
-                            <StackPanel Orientation="Horizontal">
-                                <ItemsControl ItemsSource="{Binding Expressions}" Focusable="False">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <StackPanel Margin="0,0,10,0" Width="76">
-                                                <Grid>
-                                                    <Button Command="{Binding Pick}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                                            AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Tip}">
-                                                        <Button.Style>
-                                                            <Style TargetType="Button" BasedOn="{StaticResource PngSlot}">
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsEditing}" Value="True">
-                                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                                                        <Setter Property="BorderThickness" Value="2" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Button.Style>
-                                                        <Grid>
-                                                            <Image Source="{Binding Picture, Converter={StaticResource FilePicture}}" Stretch="Uniform" />
-                                                            <TextBlock Text="&#xE76E;" FontFamily="{StaticResource IconFont}" FontSize="20" Foreground="{DynamicResource MutedBrush}"
-                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding HasNoPicture, Converter={StaticResource BoolToVisible}}" />
-                                                        </Grid>
-                                                    </Button>
-                                                    <Ellipse Width="8" Height="8" Fill="{DynamicResource OkBrush}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6,6,0,0"
-                                                             IsHitTestVisible="False" ToolTip="On stream now" Visibility="{Binding IsShown, Converter={StaticResource BoolToVisible}}" />
-                                                    <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,4,4" Padding="4,0" CornerRadius="4" IsHitTestVisible="False"
-                                                            Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                                                            Visibility="{Binding HasHotkey, Converter={StaticResource BoolToVisible}}">
-                                                        <TextBlock Text="{Binding Key}" FontSize="12" Foreground="{DynamicResource MutedBrush}" MaxWidth="62" TextTrimming="CharacterEllipsis" />
-                                                    </Border>
-                                                </Grid>
-                                                <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <StackPanel Width="76" Margin="0,0,10,0">
-                                    <Button Style="{StaticResource PngSlot}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Command="{Binding AddExpression}"
-                                            AutomationProperties.Name="Add an expression" ToolTip="Add an expression, like Happy or Angry">
-                                        <TextBlock Text="+" FontSize="24" Foreground="{DynamicResource MutedBrush}" />
-                                    </Button>
-                                    <TextBlock Text="Add" FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
-                                </StackPanel>
-                            </StackPanel>
-                        </ScrollViewer>
-                        </DockPanel>
-                        
+                        <WrapPanel>
+                            <WrapPanel Margin="0,0,12,4">
+                                <RadioButton Style="{StaticResource Segment}" Content="Clear" IsChecked="{Binding Background, Converter={StaticResource IndexToBool}, ConverterParameter=0}" ToolTip="What shows behind the avatar here. In OBS your scene shows behind it." />
+                                <RadioButton Style="{StaticResource Segment}" Content="Green" IsChecked="{Binding Background, Converter={StaticResource IndexToBool}, ConverterParameter=1}" />
+                                <RadioButton Style="{StaticResource Segment}" Content="Dark" IsChecked="{Binding Background, Converter={StaticResource IndexToBool}, ConverterParameter=2}" />
+                            </WrapPanel>
+                        </WrapPanel>
                     </DockPanel>
-                    </DockPanel>
-
-                    <Border Grid.Row="1" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}" ClipToBounds="True">
+                    <Border CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}" ClipToBounds="True">
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Background" Value="{StaticResource PngChecker}" />
+                                <Setter Property="Background" Value="{StaticResource CanvasChecker}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Background}" Value="1"><Setter Property="Background" Value="#00B140" /></DataTrigger>
                                     <DataTrigger Binding="{Binding Background}" Value="2"><Setter Property="Background" Value="#0E0E10" /></DataTrigger>
@@ -13011,37 +13059,36 @@
                             </Viewbox>
                             <TextBlock Text="{Binding StageEmptyText}" Style="{StaticResource Muted}" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"
                                        IsHitTestVisible="False" Visibility="{Binding StageEmpty, Converter={StaticResource BoolToVisible}}" />
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,10,0,0">
-                                <Button Command="{Binding TestTalk}" Content="Test talk" FontSize="14" ToolTip="Talks for a moment, on the stage and in OBS" />
-                                <CheckBox Style="{StaticResource Chip}" Content="Motion" IsChecked="{Binding MotionPreview}" FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center"
-                                          ToolTip="Plays motion, moves and blinking here. Turn it off to place parts still." AutomationProperties.Name="Motion on the stage" />
-                                <Button Command="{Binding OpenPreview}" Content="Preview in browser" FontSize="14" Margin="4,0,0,0"
-                                        ToolTip="The stage here can not show color filters. Your browser shows them as OBS will."
-                                        Visibility="{Binding ShowsBrowserPreview, Converter={StaticResource BoolToVisible}}" />
-                            </StackPanel>
                             <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0" Padding="8,2" CornerRadius="6" IsHitTestVisible="False"
                                     Background="{DynamicResource ContentBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1">
                                 <TextBlock Text="{Binding SizeText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
                             </Border>
-                            <DockPanel VerticalAlignment="Bottom" Margin="12,0,12,12">
-                                <Border HorizontalAlignment="Left" Padding="4,4,0,4" CornerRadius="8" Background="{DynamicResource ContentBrush}"
-                                        BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton Style="{StaticResource Segment}" Content="Clear" IsChecked="{Binding Background, Converter={StaticResource IndexToBool}, ConverterParameter=0}" />
-                                    <RadioButton Style="{StaticResource Segment}" Content="Green" IsChecked="{Binding Background, Converter={StaticResource IndexToBool}, ConverterParameter=1}" />
-                                    <RadioButton Style="{StaticResource Segment}" Content="Dark" IsChecked="{Binding Background, Converter={StaticResource IndexToBool}, ConverterParameter=2}" />
-                                    <Border CornerRadius="12" Padding="10,3" Margin="4,0,8,0" VerticalAlignment="Center" Background="{DynamicResource OkSoftBrush}"
-                                            Visibility="{Binding IsTalking, Converter={StaticResource BoolToVisible}}">
-                                        <TextBlock Text="{Binding TalkingText}" FontSize="12" Foreground="{DynamicResource OkTextBrush}" />
-                                    </Border>
-                                </StackPanel>
-                                </Border>
-                            </DockPanel>
                         </Grid>
                     </Border>
+                </DockPanel>
+                </views:BuilderShell.Stage>
 
-                    <!-- Moves: your own keyframed animations -->
-                    <Border Grid.Row="2" Style="{StaticResource Panel}" Margin="0,12,0,0">
+                <!-- Moves: your own keyframed animations -->
+                <views:BuilderShell.Bottom>
+                <StackPanel>
+                    <Border Style="{StaticResource Panel}" Padding="12,6" Margin="0,10,0,0">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" CornerRadius="12" Padding="10,3" Margin="8,0,0,0" VerticalAlignment="Center" Background="{DynamicResource OkSoftBrush}"
+                                    Visibility="{Binding IsTalking, Converter={StaticResource BoolToVisible}}">
+                                <TextBlock Text="{Binding TalkingText}" FontSize="12" Foreground="{DynamicResource OkTextBrush}" />
+                            </Border>
+                            <WrapPanel>
+                                <TextBlock Text="Test" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <CheckBox Style="{StaticResource Chip}" Content="Motion" IsChecked="{Binding MotionPreview}" VerticalAlignment="Center" Margin="0,2,8,2"
+                                          ToolTip="Plays motion, moves and blinking here. Turn it off to place parts still." AutomationProperties.Name="Motion on the stage" />
+                                <Button Command="{Binding TestTalk}" Content="Talk" Margin="0,2,6,2" Padding="10,3" ToolTip="Talks for a moment, on the stage and in OBS" />
+                                <Button Command="{Binding OpenPreview}" Content="Preview in browser" Margin="0,2,6,2" Padding="10,3"
+                                        ToolTip="The stage here can not show color filters. Your browser shows them as OBS will."
+                                        Visibility="{Binding ShowsBrowserPreview, Converter={StaticResource BoolToVisible}}" />
+                            </WrapPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Panel}" Margin="0,8,0,0">
                         <StackPanel>
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Command="{Binding PlayMove}" FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center"
@@ -13160,10 +13207,12 @@
                                        TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding HasEditingMove, Converter={StaticResource BoolToVisible}}" />
                         </StackPanel>
                     </Border>
-                </Grid>
+                </StackPanel>
+                </views:BuilderShell.Bottom>
 
                 <!-- Settings: four tabs, so only a few panels show at once -->
-                <DockPanel Grid.Column="2" Margin="16,0,0,0">
+                <views:BuilderShell.Inspector>
+                <DockPanel>
                     <ListBox DockPanel.Dock="Top" Style="{StaticResource SegmentList}" ItemsSource="{x:Static vm:PngTuberPage.InspectorTabs}" SelectedItem="{Binding InspectorTab}"
                              Margin="0,0,-4,4" AutomationProperties.Name="Settings tabs">
                         <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ListBox.ItemsPanel>
@@ -13352,7 +13401,7 @@
                                                             <MenuItem Header="Delete" Command="{Binding Delete}" />
                                                         </ContextMenu>
                                                     </Grid.ContextMenu>
-                                                    <Border CornerRadius="6" Background="{StaticResource PngChecker}" BorderThickness="1">
+                                                    <Border CornerRadius="6" Background="{StaticResource CanvasChecker}" BorderThickness="1">
                                                         <Border.Style>
                                                             <Style TargetType="Border">
                                                                 <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
@@ -13884,7 +13933,8 @@
                     </StackPanel>
                 </ScrollViewer>
                 </DockPanel>
-            </Grid>
+                </views:BuilderShell.Inspector>
+            </views:BuilderShell>
         </Grid>
     </DataTemplate>
 

@@ -8,7 +8,7 @@ namespace Cuetra.Presentation;
 /// more accurate, with your own key. Shows the words live, and where they go: the browser source,
 /// Overlays/Text/captions.txt and an OBS Text source.
 /// </summary>
-public sealed class CaptionsPage : PageViewModel, IPageMenu, ISecretField
+public sealed class CaptionsPage : PageViewModel, IPageMenu, ISecretField, IBuilderSource
 {
     public const string DefaultMic = "Windows default";
     public const string KeyPage = "https://www.assemblyai.com/dashboard/api-keys";
@@ -101,12 +101,15 @@ public sealed class CaptionsPage : PageViewModel, IPageMenu, ISecretField
     public bool HasShown => Shown.Length > 0;
 
     public string Url => _host.Overlay.Url.TrimEnd('/') + "/captions";
+    /// <summary>The browser profile the live preview on the stage shares with the other widget previews.</summary>
+    public string PreviewFolder => _host.Widgets.Folder;
 
     public RelayCommand SaveKey { get; }
     public RelayCommand ForgetKey { get; }
     public RelayCommand GetKey { get; }
     public RelayCommand CopyLink { get; }
     public RelayCommand AddToObs { get; }
+    public RelayCommand CopyBrowserSource => CopyLink;
     public RelayCommand OpenTextFolder { get; }
 
     public IReadOnlyList<MenuEntry> PageMenu() => new[]

@@ -924,8 +924,10 @@ public sealed class ChatSettingsViewModel : PageViewModel, IEditKeys
 }
 
 /// <summary>the Chat overlay widget on Overlays > Canvas: chat on stream, as an OBS browser source. The gear in the Chat window opens the same settings.</summary>
-public sealed class ChatOverlayPage(ChatSettingsViewModel settings) : PageViewModel, IPageMenu
+public sealed class ChatOverlayPage(ChatSettingsViewModel settings) : PageViewModel, IPageMenu, IBuilderSource
 {
+    public RelayCommand AddToObs => settings.AddToObs;
+    public RelayCommand CopyBrowserSource => settings.CopyOverlayUrl;
     int _back, _tab;
     public ChatSettingsViewModel Settings => settings;
     public override string Title => "Chat overlay";

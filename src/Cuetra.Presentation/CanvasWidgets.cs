@@ -55,6 +55,9 @@ public sealed partial class CanvasesPage
         }
     }
 
+    /// <summary>The line beside the name in a builder's header: how far a widget's changes go. Nothing for a canvas.</summary>
+    public string? EditorNote => (IsWidget || _tuberOpen || _dataOpen) && WidgetReach is { Length: > 0 } r ? r : null;
+
     static string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
 
     void RefreshWidgets()
@@ -161,7 +164,7 @@ public sealed partial class CanvasesPage
         set
         {
             SaveSettings(w => w.Avatar = value is null or OnShow ? null : value);
-            if (_tuberOpen) { Tuber?.EditAvatar(_settings?.Avatar); Raise(nameof(WidgetReach)); }
+            if (_tuberOpen) { Tuber?.EditAvatar(_settings?.Avatar); Raise(nameof(WidgetReach)); Raise(nameof(EditorNote)); }
         }
     }
 
@@ -193,6 +196,9 @@ public sealed partial class CanvasesPage
     /// <summary>The source editor showing now, under the widget's bar; null when none is.</summary>
     public PageViewModel? Editor => _tuberOpen && _settings is { } w ? Editors.GetValueOrDefault(w.Type ?? "") : null;
 
+    /// <summary>The open source editor's Add to OBS and Copy browser source, for the header above it.</summary>
+    public IBuilderSource? EditorSource => Editor as IBuilderSource;
+
     /// <summary>A source widget is open: its editor shows, with the widget's bar above it.</summary>
     public bool IsEditorOpen => _tuberOpen;
 
@@ -215,7 +221,7 @@ public sealed partial class CanvasesPage
         Editor?.OnShown();
         Message = null;
         RaiseAll();
-        foreach (var n in new[] { nameof(HasSettings), nameof(Editor), nameof(IsEditorOpen), nameof(EditorGlyph), nameof(EditorColor) }) Raise(n);
+        foreach (var n in new[] { nameof(HasSettings), nameof(Editor), nameof(EditorSource), nameof(IsEditorOpen), nameof(EditorGlyph), nameof(EditorColor) }) Raise(n);
     }
 
     void CloseTuber()
@@ -223,7 +229,7 @@ public sealed partial class CanvasesPage
         Editor?.OnHidden();
         _tuberOpen = false;
         EditSettings(null);
-        Raise(nameof(Editor)); Raise(nameof(IsEditorOpen));
+        Raise(nameof(Editor)); Raise(nameof(EditorSource)); Raise(nameof(IsEditorOpen));
         if (_returnTo is { } back && _canvasStore.Find(back) is not null) { _returnTo = null; Open(back); return; }
         _returnTo = null;
         ShowWidgets = true;

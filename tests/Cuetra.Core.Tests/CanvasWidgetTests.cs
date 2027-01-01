@@ -512,4 +512,37 @@ public class CanvasWidgetTests
             Assert.Equal(4m, host.DataWidgets.Read(w, preview: true).Value);
         }
     }
+
+    // ------------------------------------------------------------------ Every builder shares the Canvas editor's header
+
+    [Fact]
+    public async Task Every_widget_builder_has_Add_to_OBS_and_Copy_browser_source_in_its_header()
+    {
+        var (session, shell, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var page = shell.Canvases;
+            Assert.Null(page.EditorNote);
+            Assert.Null(page.EditorSource);
+
+            // The builders shown under a widget's header: each gives the header its two OBS buttons.
+            foreach (var type in new[] { WidgetTypes.PngTuber, "chat", "credits", "captions" })
+            {
+                page.NewWidget.Execute(null);
+                page.SourceTypes.Concat(page.OwnTypes).Single(t => t.Type.Id == type).Pick.Execute(null);
+                Assert.True(page.IsEditorOpen, type);
+                Assert.NotNull(page.EditorSource);
+                Assert.Same(page.Editor, page.EditorSource);
+                Assert.NotNull(page.EditorSource!.AddToObs);
+                Assert.NotNull(page.EditorSource.CopyBrowserSource);
+                Assert.False(string.IsNullOrEmpty(page.EditorNote), type);
+                page.Back.Execute(null);
+                Assert.Null(page.EditorNote);
+                Assert.Null(page.EditorSource);
+            }
+
+            // Every builder that can open there is one.
+            Assert.All(page.Editors.Values, e => Assert.IsAssignableFrom<IBuilderSource>(e));
+        }
+    }
 }

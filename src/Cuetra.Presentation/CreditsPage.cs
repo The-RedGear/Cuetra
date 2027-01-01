@@ -16,7 +16,7 @@ public sealed record CreditSectionRow(string Title, string CountText, IReadOnlyL
 /// the Credits widget on Overlays > Canvas: everyone who showed up this stream, by section, the browser source address
 /// for rolling credits, Roll now, Reset, and the two switches.
 /// </summary>
-public sealed class CreditsPage : PageViewModel, IPageMenu
+public sealed class CreditsPage : PageViewModel, IPageMenu, IBuilderSource
 {
     readonly AppSession _s;
     readonly IShellServices _ui;
@@ -121,6 +121,7 @@ public sealed class CreditsPage : PageViewModel, IPageMenu
 
     public RelayCommand CopyUrl { get; }
     public RelayCommand AddToObs { get; }
+    public RelayCommand CopyBrowserSource => CopyUrl;
     public RelayCommand OpenPreview { get; }
     public RelayCommand Roll { get; }
     public RelayCommand Reset { get; }
