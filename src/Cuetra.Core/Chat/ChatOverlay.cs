@@ -38,8 +38,17 @@ public sealed class ChatOverlaySettings
 /// <summary>A piece of a line: text, an emote picture, a GIF ("play" or "still" in Gif, its picture in Emote), or what the viewer said with an event.</summary>
 public sealed record ChatOverlayPart(string Text, string? Emote = null, bool Said = false, string? Gif = null);
 
-/// <summary>One line the chat overlay shows: a message, or an event card.</summary>
-public sealed record ChatOverlayLine(string Id, string Kind, string Platform, string Name, string? Color, IReadOnlyList<ChatOverlayPart> Parts, IReadOnlyList<string> Badges, long At, string? EventKind = null);
+/// <summary>
+/// One line the chat overlay shows: a message, or an event card. Login and Roles (broadcaster, moderator, vip,
+/// subscriber) say who wrote it, so your own chat pages can color or place lines by who sent them.
+/// FirstTime is a viewer's first message in your chat. An event card with no viewer has an empty Login.
+/// </summary>
+public sealed record ChatOverlayLine(string Id, string Kind, string Platform, string Name, string? Color, IReadOnlyList<ChatOverlayPart> Parts, IReadOnlyList<string> Badges, long At, string? EventKind = null)
+{
+    public string Login { get; init; } = "";
+    public IReadOnlyList<string> Roles { get; init; } = Array.Empty<string>();
+    public bool FirstTime { get; init; }
+}
 
 /// <summary>
 /// Chat on a browser source: /chat on Cuetra's overlay server. It follows Chat settings (bots and
@@ -98,10 +107,35 @@ public sealed class ChatOverlay : IDisposable
         var s = _look.Settings;
         if (s.HideBots && ChatHighlights.IsBot(s, m)) return;
         if (s.HideCommands && ChatHighlights.IsCommand(m)) return;
+        Add(ChatLine(m, s), m.Author.UserId, m.Author.Login, m.Simulated);
+    }
+
+    ChatOverlayLine ChatLine(ChatMessage m, ChatLookSettings s)
+    {
         var o = s.Overlay ?? new();
         var parts = _look.Parts(m).Select(p => new ChatOverlayPart(p.Text, p.ImageUrl, Gif: ChatLook.GifShow(p))).ToList();
         var badges = o.Badges ? _look.BadgesFor(m).Select(b => b.ImageUrl).OfType<string>().ToList() : new List<string>();
-        Add(new ChatOverlayLine(m.Id, "chat", m.Platform, m.Author.DisplayName, s.OwnNameColors ? m.Color : null, parts, badges, m.At.ToUnixTimeMilliseconds()), m.Author.UserId, m.Author.Login, m.Simulated);
+        return new ChatOverlayLine(m.Id, "chat", m.Platform, m.Author.DisplayName, s.OwnNameColors ? m.Color : null, parts, badges, m.At.ToUnixTimeMilliseconds())
+        {
+            Login = m.Author.Login ?? "",
+            Roles = m.Author.Roles.Select(r => r.ToLowerInvariant()).Distinct().ToList(),
+            FirstTime = m.FirstTime,
+        };
+    }
+
+    static ChatOverlayLine EventLine(ShowEvent ev)
+    {
+        string Data(string key) => ev.Data.TryGetValue(key, out var v) && v is not null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
+        var kind = ChatEvents.Kind(ev.Type);
+        var source = kind == "reward" ? Data("platform") : ev.Source;
+        var said = kind == "reward" ? Data("rewardInput") : ev.Text ?? "";
+        var parts = new List<ChatOverlayPart> { new(ChatEvents.Headline(ev)) };
+        if (said.Length > 0) parts.Add(new(said, Said: true));
+        return new ChatOverlayLine(SimulatedGone.EventLine + ev.Id, "event", source, ev.Actor?.DisplayName ?? "", null, parts, Array.Empty<string>(), ev.At.ToUnixTimeMilliseconds(), kind)
+        {
+            Login = ev.Actor?.Login ?? "",
+            Roles = ev.Actor?.Roles.Select(r => r.ToLowerInvariant()).Distinct().ToList() ?? (IReadOnlyList<string>)Array.Empty<string>(),
+        };
     }
 
     void OnEvent(ShowEvent ev)
@@ -125,12 +159,7 @@ public sealed class ChatOverlay : IDisposable
         }
         var s = _look.Settings;
         if (!(s.Overlay ?? new()).Events || !ChatEvents.InChat(s, ev.Source, ev.Type)) return;
-        var kind = ChatEvents.Kind(ev.Type);
-        var source = kind == "reward" ? Data("platform") : ev.Source;
-        var said = kind == "reward" ? Data("rewardInput") : ev.Text ?? "";
-        var parts = new List<ChatOverlayPart> { new(ChatEvents.Headline(ev)) };
-        if (said.Length > 0) parts.Add(new(said, Said: true));
-        Add(new ChatOverlayLine(SimulatedGone.EventLine + ev.Id, "event", source, ev.Actor?.DisplayName ?? "", null, parts, Array.Empty<string>(), ev.At.ToUnixTimeMilliseconds(), kind), null, null, ev.Simulated);
+        Add(EventLine(ev), null, null, ev.Simulated);
     }
 
     /// <summary>
@@ -167,20 +196,9 @@ public sealed class ChatOverlay : IDisposable
         foreach (var e in _chat.Lines.Where(e => !e.Simulated))
         {
             if (e.Message is { Note: false } m && !(s.HideBots && ChatHighlights.IsBot(s, m)) && !(s.HideCommands && ChatHighlights.IsCommand(m)))
-            {
-                var parts = _look.Parts(m).Select(p => new ChatOverlayPart(p.Text, p.ImageUrl, Gif: ChatLook.GifShow(p))).ToList();
-                var badges = o.Badges ? _look.BadgesFor(m).Select(b => b.ImageUrl).OfType<string>().ToList() : new List<string>();
-                kept.Add((new ChatOverlayLine(m.Id, "chat", m.Platform, m.Author.DisplayName, s.OwnNameColors ? m.Color : null, parts, badges, m.At.ToUnixTimeMilliseconds()), m.Author.UserId, m.Author.Login, false));
-            }
+                kept.Add((ChatLine(m, s), m.Author.UserId, m.Author.Login, false));
             else if (e.Event is { } ev && o.Events && ChatEvents.InChat(s, ev.Source, ev.Type))
-            {
-                string Data(string key) => ev.Data.TryGetValue(key, out var v) && v is not null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
-                var kind = ChatEvents.Kind(ev.Type);
-                var said = kind == "reward" ? Data("rewardInput") : ev.Text ?? "";
-                var parts = new List<ChatOverlayPart> { new(ChatEvents.Headline(ev)) };
-                if (said.Length > 0) parts.Add(new(said, Said: true));
-                kept.Add((new ChatOverlayLine(SimulatedGone.EventLine + ev.Id, "event", kind == "reward" ? Data("platform") : ev.Source, ev.Actor?.DisplayName ?? "", null, parts, Array.Empty<string>(), ev.At.ToUnixTimeMilliseconds(), kind), null, null, false));
-            }
+                kept.Add((EventLine(ev), null, null, false));
         }
         lock (_gate)
         {

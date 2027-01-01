@@ -8,6 +8,7 @@ Not released yet.
 
 - Raid Start and Raid Cancelled triggers now fire for real. Raid Start fires when Cuetra starts a raid (the Start raid step or /raid in the Chat window), with the channel you are raiding, its picture and how many viewers are going along. Raid Cancelled fires when Cuetra cancels it (Cancel raid or /unraid) and says who the raid was for. Twitch does not tell apps about raids started on Twitch itself, so those do not fire them.
 - Fixed: you and your bot did not show in the Moderators group. Cuetra now reads your moderators and VIPs from Twitch when you sign in, follows mods and VIPs you add or remove on Twitch, and remembers them for the next start. The Viewer Groups page lists who is in Broadcaster, Moderators and VIPs, and viewer profiles, the Leaderboard and the group steps see them too.
+- Your own chat pages on a canvas (a Code or Folder layer with cuetra.js) now know who wrote each line: every chat.line has the viewer's login, their roles (broadcaster, moderator, vip, subscriber) and whether it is their first message, so a page can color or place lines by role.
 
 ## 0.1.0-alpha.49
 

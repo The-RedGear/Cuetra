@@ -57,6 +57,33 @@ public class ChatOverlayTests
     }
 
     [Fact]
+    public async Task Chat_lines_say_who_wrote_them_so_your_own_pages_can_color_by_role()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var seq = host.Overlay.Send("before", null);
+
+        await host.Chat.IngestAsync(Make.Chat("mia", "hi", Roles.Moderator, "VIP") with { FirstTime = true });
+        await host.Chat.IngestAsync(Make.Chat("bo", "hello"));
+        await host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "raid", Actor = Make.Viewer("ava", Roles.Broadcaster), Data = new Dictionary<string, object?> { ["viewers"] = 3 } });
+
+        var lines = host.ChatOverlay.Lines;
+        Assert.Equal(("mia", true), (lines[0].Login, lines[0].FirstTime));
+        Assert.Equal(new[] { "moderator", "vip" }, lines[0].Roles);
+        Assert.Equal(("bo", false), (lines[1].Login, lines[1].FirstTime));
+        Assert.Empty(lines[1].Roles);
+        Assert.Equal("ava", lines[2].Login);
+        Assert.Equal(new[] { "broadcaster" }, lines[2].Roles);
+
+        // A page that uses /cuetra.js gets them in chat.line, and a page that opens later in /chat.json.
+        var sent = host.Overlay.EventsAfter(seq);
+        Assert.Contains("\"Login\":\"mia\"", sent);
+        Assert.Contains("\"Roles\":[\"moderator\",\"vip\"]", sent);
+        Assert.Contains("\"FirstTime\":true", sent);
+        Assert.Contains("\"Login\":\"mia\"", Encoding.UTF8.GetString(host.Overlay.Route("GET /chat.json HTTP/1.1").Body));
+    }
+
+    [Fact]
     public async Task The_overlay_page_shows_the_address_a_preview_and_saves_its_settings()
     {
         var (session, shell, ui, d) = await PresentationTests.Open();

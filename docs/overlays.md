@@ -176,6 +176,8 @@ A page only gets events sent after it opened. If OBS reloads the page, it starts
 | your name | Send to overlay (`overlay.send`) | what you wrote in Data |
 | `vote` | Open vote, every vote counted, Close vote | `name`, `open`, `total`, `endsAt` (milliseconds, or null), `options`: a list of `number`, `text`, `votes`, `percent` |
 | `score` | Add to score, Reset scores | `board`, `top`: the first 10 as `rank`, `name`, `score` |
+| `chat.line` | Every chat line and chat event the chat overlay shows (it follows Chat settings: hidden bots and commands stay out) | `Id`, `Kind` (`chat` or `event`), `EventKind` (like `raid`), `Platform`, `Name`, `Login`, `Roles` (any of `broadcaster`, `moderator`, `vip`, `subscriber`), `FirstTime`, `Color`, `Badges` (picture addresses), `At` (milliseconds), `Parts`: a list of `Text`, `Emote` (a picture address), `Gif` and `Said` |
+| `chat.removed`, `chat.cleared` | A moderator deleted lines, timed out or banned someone, or cleared chat | `ids`: the `Id` of each line to take away |
 | `leaderboard` | Viewer history or watch time changes, at most about once a second | the default ranking (messages, top 10, all time): `stat`, `statTitle`, `period`, `periodTitle`, `count`, `presentOnly`, `name`, `entries` (`rank`, `user`, `login`, `platform`, `userId`, `value`, `display`). A page with its own `?stat=` should re-read `/leaderboard.json` |
 
 Simulate on Recipes, and a quick action on a line from Simulate chat, send to overlays for real. A simulated event such as a follow does not: Activity says what it would have sent.
