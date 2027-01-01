@@ -236,6 +236,7 @@
     <Window.InputBindings>
         <KeyBinding Key="S" Modifiers="Control" Command="{Binding Save}" />
         <KeyBinding Key="K" Modifiers="Control" Command="{Binding OpenPalette}" />
+        <KeyBinding Key="F1" Command="{Binding ShowHelp}" />
         <KeyBinding Key="J" Modifiers="Control" Command="{Binding ToggleActivity}" />
     </Window.InputBindings>
 

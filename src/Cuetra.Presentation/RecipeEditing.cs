@@ -721,7 +721,8 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             MenuEntry.Keyed("Edit...", () => EditTrigger(item), Glyphs.Edit, true, Shortcuts.Keys(EditKey.Open)),
             MenuEntry.Check("Enabled", item.Enabled, () => ChangeSelected(_ => item.Trigger.Enabled = !item.Trigger.Enabled)),
             MenuEntry.Separator,
-        }).Concat(Edits.Lines(EditsFor("triggers")!, item, _ui)).ToList();
+        }).Concat(Edits.Lines(EditsFor("triggers")!, item, _ui))
+          .Concat(HelpFor(Catalog.TriggerFor(item.Trigger)) is { } help ? [MenuEntry.Separator, help] : []).ToList();
     }
 
     /// <summary>Right-click on empty space in the Triggers list.</summary>
@@ -791,8 +792,17 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
             MenuEntry.Separator,
         });
         list.AddRange(Edits.Lines(EditsFor("steps")!, item, _ui));
+        if (HelpFor(Catalog.Step(step.Kind)) is { } help) list.AddRange([MenuEntry.Separator, help]);
         return list;
     }
+
+    /// <summary>Right-click > Open in Help on a trigger or a step: its article on the Help page.</summary>
+    MenuEntry? HelpFor(object? info) => (OpenHelp, info) switch
+    {
+        ({ } open, TriggerInfo t) => MenuEntry.Do("Open in Help", () => open(HelpLibrary.TriggerId(t)), Glyphs.Help),
+        ({ } open, StepInfo s) => MenuEntry.Do("Open in Help", () => open(HelpLibrary.StepId(s)), Glyphs.Help),
+        _ => null,
+    };
 
     /// <summary>Right-click > Group on a step: put it in a group, move it into the group next to it, take it out, or undo a group.</summary>
     IEnumerable<MenuEntry> GroupMenu(StepItem item)

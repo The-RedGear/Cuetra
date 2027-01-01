@@ -123,8 +123,11 @@ public abstract class PageViewModel : ObservableObject
 {
     public abstract string Title { get; }
     public virtual string? Subtitle => null;
-    /// <summary>What the ? next to the page title teaches.</summary>
-    public virtual HelpTopic? Help => HelpTopics.For(this);
+    /// <summary>What the ? next to the page title teaches, with its More in Help link.</summary>
+    public virtual HelpTopic? Help => HelpTopics.For(this) is { } topic ? topic with { Opener = OpenHelp } : null;
+
+    /// <summary>Opens the Help page at an article, like "trigger:raid". The shell sets it on every page.</summary>
+    public Action<string>? OpenHelp { get; set; }
     public virtual void OnShown() { }
     /// <summary>Another page took its place. For pages that keep asking for news only while on screen.</summary>
     public virtual void OnHidden() { }
@@ -335,6 +338,7 @@ public static class Glyphs
     public const string Minus = "\uE738";
     public const string Delete = "\uE74D";
     public const string Variables = "\uE943";
+    public const string Help = "\uE897";       // question mark in a circle: the Help page
     public const string Link = "\uE71B";
     public const string SignOut = "\uF3B1";
     public const string User = "\uE77B";
@@ -727,6 +731,16 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         chatSettings.OpenRecipe = id => OpenRecipe(id, edit: false);
         Rewards.NewRecipeFor = (info, setUp) => { if (Recipes.NewRecipeWith(info, setUp)) Go(recipesNode); };
         Search = new CommandPalette(PaletteItems);
+        // Help has no menu entry: File > Help, F1, Ctrl+K and each ? card's More in Help open it.
+        Help = new HelpPage(session.Host, ui, () => EveryPage.Select(n => new HelpPageEntry(n.Page.GetType().Name, n.Title, n.Parent?.Title ?? "", n.Glyph)))
+        {
+            PageOpener = key => EveryPage.FirstOrDefault(n => n.Page.GetType().Name == key) is { } node ? () => Go(node)
+                : key == nameof(UserDataViewModel) ? () => Go(UserDataNode) : null,
+            OpenRecipe = id => OpenRecipe(id, edit: false),
+            NewRecipeFor = info => { if (!Recipes.NewRecipeWith(info)) return false; Go(recipesNode); return true; },
+        };
+        HelpNode = new NavNode("Help", Glyphs.Help, Help);
+        foreach (var page in AllPages.Append(UserData).Append(Help).Distinct()) page.OpenHelp = OpenHelp;
 
         _current = Home;
         home.IsSelected = true;
@@ -738,6 +752,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
         Save = new RelayCommand(SaveAll);
         Reload = new RelayCommand(() => ShowToast(_s.ReloadAll()));
         OpenUserData = new RelayCommand(() => Show(UserData));
+        ShowHelp = new RelayCommand(HelpForPage);
         OpenVariables = new RelayCommand(() => ui.ShowWindow(Variables, "Cuetra Variables", 980, 760));
         session.Host.Runtime.SimulationsAffectStats = _prefs.SimulationsAffectStats;
         Recipes.GetAffectStats = () => _prefs.SimulationsAffectStats;
@@ -1381,6 +1396,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
             MenuEntry.Separator,
             new MenuEntry("User Data", OpenUserData, Glyphs.Data),
             MenuEntry.Separator,
+            MenuEntry.Keyed("Help", HelpForPage, Glyphs.Help, true, "F1"),
             MenuEntry.Do("Updates...", () => Updates.Open.Execute(null), Glyphs.Reload),
         },
         _ => null,
@@ -1392,6 +1408,26 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
     public RelayCommand Save { get; }
     public RelayCommand Reload { get; }
     public RelayCommand OpenUserData { get; }
+    /// <summary>F1 and File > Help: the Help page, at the article for the page you are on.</summary>
+    public RelayCommand ShowHelp { get; }
+
+    /// <summary>The Help page: guides, and every page, trigger, step and variable.</summary>
+    public HelpPage Help { get; }
+    /// <summary>Help's entry for the UI audit. It is not in the menu.</summary>
+    public NavNode HelpNode { get; }
+
+    /// <summary>Shows the Help page at this article, like "trigger:raid".</summary>
+    public void OpenHelp(string id)
+    {
+        Help.Open(id);
+        Show(Help);
+    }
+
+    void HelpForPage()
+    {
+        var key = Current.GetType().Name;
+        OpenHelp(HelpTopics.ForKey(key) is not null ? HelpLibrary.PageId(key) : HelpGuides.StartId);
+    }
     public RelayCommand OpenVariables { get; }
     public RelayCommand OpenChat { get; }
     /// <summary>The top bar's Event Feed button: subs, raids, cheers, follows and redemptions in their own window.</summary>
@@ -1410,7 +1446,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
     /// </summary>
     public (IReadOnlyList<NavNode> Pages, string? Problem) AuditPages(string? only)
     {
-        var all = EveryPage.ToList();
+        var all = EveryPage.Append(HelpNode).ToList();
         var picked = all.Where(n => string.IsNullOrWhiteSpace(only) || n.Title.Contains(only, StringComparison.OrdinalIgnoreCase)).ToList();
         return picked.Count > 0 ? (picked, null)
             : (picked, $"UI audit stopped: no page title contains \"{only}\". Pages: {string.Join(", ", all.Select(n => n.Title).Distinct())}.");
@@ -1578,6 +1614,7 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
             yield return new PaletteItem(title, "Overlays", glyph, () => { Go(Find("Widgets")); Canvases.OpenSource(type); }, Was: was, Words: "widget overlays canvases " + words);
         }
         yield return new PaletteItem("Updates", "Action", Glyphs.Reload, () => Updates.Open.Execute(null));
+        yield return new PaletteItem("Help", "Action", Glyphs.Help, HelpForPage, "F1", Words: "wiki docs guide how manual");
         yield return new PaletteItem("Save and back up", "Action", Glyphs.Save, SaveAll, "Ctrl+S");
         yield return new PaletteItem("Reload everything from disk", "Action", Glyphs.Reload, () => ShowToast(_s.ReloadAll()));
         yield return new PaletteItem("Import", "Action", Glyphs.Import, () => Show(Import));
@@ -1604,5 +1641,11 @@ public sealed partial class ShellViewModel : ObservableObject, IListMenus
                 yield return new PaletteItem((l.IsRunning ? "Disconnect " : "Connect ") + l.Name, "Connection", Glyphs.Plug,
                     () => { if (l.IsRunning) l.Disconnect.Execute(null); else l.Connect.Execute(null); });
             }
+        // Every Help article, after the pages and actions, so "raid" also finds the Raid trigger's help.
+        foreach (var article in Help.Articles)
+        {
+            var id = article.Id;
+            yield return new PaletteItem(article.Title, CommandPalette.HelpKind + article.Section, article.Glyph, () => OpenHelp(id), Words: article.Crumb);
+        }
     }
 }

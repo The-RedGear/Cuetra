@@ -13,6 +13,9 @@ Not released yet.
 - Cheer now lists %bits% under Gives your steps.
 - Chat settings: deleted messages can be crossed out, dimmed or hidden, and a mod clearing chat gets its own choice of the same three. The OBS chat dock follows both.
 - The Chat window shows emoji in color, skin tones and families included.
+- New Help page, in the File menu or with F1: short guides to get started, and every page, trigger, step and variable in Cuetra, with search. Each trigger shows the variables it gives and which of your recipes use it, with New recipe with this and Simulate buttons.
+- Try it on Help: type a message like Thanks %user% for %viewers% viewers and see what it becomes, with the same sample viewer Simulate uses. Names Cuetra does not know are pointed out.
+- Every page's ? card has More in Help, right-click a trigger or step for Open in Help, and Ctrl+K finds Help topics too.
 - Fixed: if a slow slash command or quick action finished while you were typing your next chat message, it erased what you typed.
 
 ## 0.1.0-alpha.45
