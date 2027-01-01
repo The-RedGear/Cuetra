@@ -317,6 +317,33 @@ public class ChatMessageBoxTests
     }
 
     [Fact]
+    public async Task What_you_type_while_a_slow_quick_action_runs_is_not_wiped_when_it_ends()
+    {
+        var (session, shell, _, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            host.Store.Save(new Recipe
+            {
+                Id = "slow-quick", Name = "Slow quick",
+                Triggers = { new Trigger { Kind = TriggerKind.Event, Type = QuickActions.Global, Name = "Slow one" } },
+                Steps = { Make.Step("log", ("message", "SLOW started")), Make.Step("wait", ("amount", "1"), ("unit", "seconds")) },
+            });
+            host.ReloadRecipes();
+            var chat = shell.Chat;
+            await PresentationTests.Until(() => chat.QuickActions.Any(q => q.Label == "Slow one"));
+            chat.Simulate = true;
+            var sent = chat.Sent;
+            chat.Draft = "/slowone";
+            chat.Send.Execute(null);
+            await PresentationTests.Until(() => host.Activity.Snapshot().Any(e => e.Message == "SLOW started"));
+            chat.Draft = "my next message";   // typed while it still runs
+            await PresentationTests.Until(() => chat.Sent > sent);
+            Assert.Equal("my next message", chat.Draft);
+        }
+    }
+
+    [Fact]
     public async Task With_Simulate_as_a_viewer_on_quick_actions_run_simulated_as_that_viewer()
     {
         var (session, shell, _, d) = await PresentationTests.Open();

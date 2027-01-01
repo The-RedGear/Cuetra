@@ -2,6 +2,12 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.46
+
+Not released yet.
+
+- Fixed: if a slow slash command or quick action finished while you were typing your next chat message, it erased what you typed.
+
 ## 0.1.0-alpha.45
 
 Released 31 December 2026.

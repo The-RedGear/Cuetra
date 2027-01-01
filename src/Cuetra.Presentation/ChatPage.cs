@@ -896,6 +896,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     {
         var text = Draft.Trim();
         if (text.Length == 0) return;
+        var sent = text;
         RememberSent(text);
         Error = null;
         Notice = null;
@@ -904,7 +905,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
             // /run and your quick actions run as a simulation by the fake viewer; anything else is their chat line.
             var simSlash = await _s.Host.Slash.RunAsync(text, Array.Empty<string>(), ClickingAs);
             if (simSlash.Handled && !simSlash.Ok) { Error = simSlash.Message; return; }
-            MessageLeft();
+            MessageLeft(sent);
             if (!simSlash.Handled) await _s.Host.SimulateChatAsync(SimulatedName, text);
             return;
         }
@@ -912,7 +913,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         var slash = await _s.Host.Slash.RunAsync(text, platforms);
         if (slash.Handled)
         {
-            if (slash.Ok) { MessageLeft(); Notice = slash.Quiet ? null : slash.Message; }
+            if (slash.Ok) { MessageLeft(sent); Notice = slash.Quiet ? null : slash.Message; }
             else Error = slash.Message;
             return;
         }
@@ -927,7 +928,7 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
         }
         var results = await _s.Host.Chat.SendToAsync(chosen, text, AsBot);
         var failed = results.Where(r => !r.Result.Ok).ToList();
-        if (failed.Count == 0) MessageLeft();
+        if (failed.Count == 0) MessageLeft(sent);
         else Error = string.Join(" ", failed.Select(f => f.Result.Error));
     }
 
@@ -1204,7 +1205,15 @@ public sealed class ChatViewModel : PageViewModel, IRowMenus, IPageMenu, IListMe
     public int Sent { get => _sentCount; private set => Set(ref _sentCount, value); }
 
     /// <summary>A message left the box: empty it, close the emote panel and play the send animation.</summary>
-    void MessageLeft() { Draft = ""; EmotePanelOpen = false; Sent++; }
+    /// <summary>
+    /// Empties the box after a send, unless you already typed something new while a slow slash command or
+    /// quick action was still running: that stays.
+    /// </summary>
+    void MessageLeft(string sent)
+    {
+        if (Draft.Trim() == sent) { Draft = ""; EmotePanelOpen = false; }
+        Sent++;
+    }
 
     void RaiseInputMotion()
     {
