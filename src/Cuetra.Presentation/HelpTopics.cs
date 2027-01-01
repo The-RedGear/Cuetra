@@ -3,6 +3,13 @@ namespace Cuetra.Presentation;
 /// <summary>What the ? button next to a page title shows: what the page is for, how to use it, and one tip.</summary>
 public sealed record HelpTopic(string Title, string Intro, IReadOnlyList<string> Steps, string? Tip = null)
 {
+    /// <summary>The page kind it belongs to, like RecipesViewModel. Also its Help article: "page:" and the key.</summary>
+    public string? Key { get; init; }
+    /// <summary>Opens the Help page at an article. PageViewModel.Help fills it from the page's OpenHelp.</summary>
+    public Action<string>? Opener { get; init; }
+    /// <summary>The card's More in Help link: opens this page's article on the Help page.</summary>
+    public bool HasMore => Key is not null && Opener is not null;
+    public RelayCommand More => new(() => { if (Key is not null) Opener?.Invoke(HelpLibrary.PageId(Key)); });
     public bool HasSteps => Steps.Count > 0;
     /// <summary>The steps with their numbers, for the card.</summary>
     public IReadOnlyList<HelpStep> Numbered => Steps.Select((s, i) => new HelpStep(i + 1, s)).ToList();
@@ -16,7 +23,7 @@ public static class HelpTopics
 {
     static HelpTopic T(string title, string intro, string? tip, params string[] steps) => new(title, intro, steps, tip);
 
-    static readonly Dictionary<string, HelpTopic> ByPage = new()
+    static readonly Dictionary<string, HelpTopic> Written = new()
     {
         ["HomeViewModel"] = T("Home", "The front door: what Cuetra is, the places you will spend time, and a short getting-started list.", "Live is the page for scenes, audio, Go live and Record.",
             "Open Recipes, Commands, Connections or Timers from the four cards.",
@@ -259,7 +266,19 @@ public static class HelpTopics
             "Set a variable with a step.",
             "Use it anywhere with %name%."),
         ["UserDataViewModel"] = T("User Data", "The folder where your whole show is saved, and its backups.", null, "Open the folder or make a backup."),
+        ["HelpPage"] = T("Help", "Every page, trigger, step and variable in Cuetra, with short guides to get started.", "F1 opens the help for the page you are on.",
+            "Type what you want to do, like raid, play sound or %user%.",
+            "Pick a topic on the left, or a kind of topic above the list.",
+            "Press the buttons under an article to use it, like New recipe with this."),
     };
+
+    static readonly Dictionary<string, HelpTopic> ByPage = Written.ToDictionary(kv => kv.Key, kv => kv.Value with { Key = kv.Key });
+
+    /// <summary>Every page's help, for the Help page.</summary>
+    public static IReadOnlyCollection<HelpTopic> All => ByPage.Values;
+
+    /// <summary>The help for a page kind, like RecipesViewModel.</summary>
+    public static HelpTopic? ForKey(string key) => ByPage.GetValueOrDefault(key);
 
     /// <summary>The help for a page, or null when it has none.</summary>
     public static HelpTopic? For(PageViewModel page) => ByPage.GetValueOrDefault(page.GetType().Name);

@@ -22,6 +22,8 @@ public sealed class CommandPalette : ObservableObject
     // Opened with nothing typed, the list shows every page and action, so none is cut off as pages are added.
     const int MaxEmpty = 100;
     static readonly string[] EmptyKinds = ["Page", "Action", "Test"];
+    /// <summary>The start of a Help article's kind, like "Help: Triggers". Help shows only for what you type, never in the empty list.</summary>
+    public const string HelpKind = "Help: ";
     readonly Func<IEnumerable<PaletteItem>> _source;
     List<PaletteItem> _all = new();
     bool _isOpen;
@@ -83,8 +85,9 @@ public sealed class CommandPalette : ObservableObject
     {
         var q = _query.Trim();
         var found = q.Length == 0
-            ? _all.Where(i => EmptyKinds.Contains(i.Kind) || i.Kind != "Recipe" && i.Kind != "Connection").Take(MaxEmpty)
-            : _all.Select(i => (Item: i, Score: Score(i, q)))
+            ? _all.Where(i => EmptyKinds.Contains(i.Kind) || i.Kind != "Recipe" && i.Kind != "Connection" && !IsHelp(i)).Take(MaxEmpty)
+            // Help topics come after every page, action and recipe that matches: Ctrl+K is first for going places.
+            : _all.Select(i => (Item: i, Score: Score(i, q) is var score and >= 0 && IsHelp(i) ? score + 10 : Score(i, q)))
                 .Where(x => x.Score >= 0)
                 .OrderBy(x => x.Score).ThenBy(x => x.Item.Title.Length)
                 .Select(x => x.Item).Take(MaxResults);
@@ -94,6 +97,8 @@ public sealed class CommandPalette : ObservableObject
         SelectedIndex = Results.Count > 0 ? 0 : -1;
         Raise(nameof(NoResults));
     }
+
+    static bool IsHelp(PaletteItem i) => i.Kind.StartsWith(HelpKind, StringComparison.Ordinal);
 
     static readonly char[] Between = [' ', ':', '!', '-', '.', '>', '/', ','];
 

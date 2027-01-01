@@ -6,6 +6,10 @@ Every update, newest first. The next update's section is filled in as work lands
 
 Not released yet.
 
+- New Help page, in the File menu or with F1: short guides to get started, and every page, trigger, step and variable in Cuetra, with search. Each trigger shows the variables it gives and which of your recipes use it, with New recipe with this and Simulate buttons.
+- Try it on Help: type a message like Thanks %user% for %viewers% viewers and see what it becomes, with the same sample viewer Simulate uses. Names Cuetra does not know are pointed out.
+- Every page's ? card has More in Help, right-click a trigger or step for Open in Help, and Ctrl+K finds Help topics too.
+
 - Triggers can be set to Only while you are live, under Only when. Tests while you are offline say in Activity why they were skipped.
 - Every trigger, not just commands, can have its own cooldown, under Cooldown at the bottom of the trigger window. Good for follow alerts during a follow train.
 - Fixed: if a slow slash command or quick action finished while you were typing your next chat message, it erased what you typed.
