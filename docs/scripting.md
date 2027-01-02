@@ -144,7 +144,7 @@ cuetra.Stop();                                    // ends the recipe here
 
 Common namespaces are already there: System, System.Linq, System.IO, System.Net.Http, System.Text, System.Text.Json, System.Text.RegularExpressions, System.Threading.Tasks and more.
 
-The first run of new or changed code takes about 2 seconds to compile; after that, Cuetra keeps the compiled code and it starts at once. A compile error shows like `C# error on line 3: CS0029: Cannot implicitly convert type 'string' to 'int'`, and a crash like `C# error on line 5: NullReferenceException: ...`.
+The first run of new or changed code takes about 2 seconds to compile (Stop after counts only once your code begins); after that, Cuetra keeps the compiled code and it starts at once. A compile error shows like `C# error on line 3: CS0029: Cannot implicitly convert type 'string' to 'int'`, and a crash like `C# error on line 5: NullReferenceException: ...`.
 
 Newtonsoft.Json is always there too. To use your own DLLs, list them on the Settings tab under DLLs, one full path per line. Anything next to a listed DLL is found when it is needed.
 
@@ -213,7 +213,7 @@ Like Streamer.bot's Execute C# Method: give a Run C# step a Name, then a Run C# 
 Cuetra and the Python runner talk in JSON lines over standard input and output (`src/Cuetra.Core/Recipes/Scripting/cuetra_runner.py` and `PythonStep.cs`). Version 1:
 
 1. Cuetra starts the runner (`python -I -X utf8 -u -c <runner>`, or `Cuetra.CSharpWorker run`) and writes one line: `{"v": 1, "code", "vars", "simulated", "recipe"}`, plus `cache` (where compiled code is kept) for C#.
-2. The runner writes messages, one per line: `print` (`stream`, `text`), `log` (`text`), `step` (`id`, `kind`, `args`, `vars` changed so far), `call` (`id`, `fn`, `args`, `vars` changed so far), then exactly one `done` (`vars` changed, `stop`) or `error` (`line`, `message`).
+2. The runner writes messages, one per line: `start` (once, when the code has compiled and begins: Stop after counts from here; until then the runner has 60 seconds to start and compile), `print` (`stream`, `text`), `log` (`text`), `step` (`id`, `kind`, `args`, `vars` changed so far), `call` (`id`, `fn`, `args`, `vars` changed so far), then exactly one `done` (`vars` changed, `stop`) or `error` (`line`, `message`).
 3. Each `step` gets one reply line: `{"id", "ok", "error", "stop", "vars" changed by the step}`. Each `call` gets `{"id", "ok", "error", "value", "vars"}`. Calls are things with an answer or that must not fill in %variables%: `global.get`, `global.set`, `global.unset`, `log` (with a `level`), `chat.send`, `recipe.run`, `recipe.list`, `rewards.list`, `viewer.set`, `group.members`, `command.counter` and `discord.webhook` (`ScriptCalls.cs`). The C# runner uses them for CPH; the Python runner does not need them.
 
 Steps called from code run inside the same recipe run, through the step engine, so simulation, cooldowns and Activity work exactly as for a step in the recipe. A new language implements the same messages. Changing a message means a new contract version, and the runner says which version it speaks in `cuetra.version`.

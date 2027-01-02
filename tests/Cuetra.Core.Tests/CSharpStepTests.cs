@@ -117,7 +117,16 @@ public class CSharpStepTests : IAsyncLifetime
         var result = await Run(CSharp("while (true) { }", timeout: 3));
         Assert.False(result.Success);
         Assert.Equal("Run C#: the code ran longer than 3 seconds and was stopped. Make it finish sooner, or raise \"Stop after\".", result.Error);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"took {clock.Elapsed}");
+        // Stopped by Stop after, not by the longer limit on starting. A busy PC can take a while to start C#.
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(ScriptStep.StartSeconds), $"took {clock.Elapsed}");
+    }
+
+    [Fact]
+    public async Task Stop_after_counts_from_when_the_code_begins_not_while_it_compiles()
+    {
+        // New code compiles first, which takes longer than a second on its own. Only the code's own time counts.
+        var result = await Run(CSharp($"args[\"fresh\"] = \"{Guid.NewGuid():n}\";", timeout: 1));
+        Assert.True(result.Success, result.Error);
     }
 
     [Fact]

@@ -66,15 +66,7 @@ public class PngTuberTests
         return new SpeechAudio(pcm, 16000, 1, 16);
     }
 
-    static async Task Until(Func<bool> condition, string what)
-    {
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("Waited too long for: " + what);
-            await Task.Delay(5);
-        }
-    }
+    static Task Until(Func<bool> condition, string what) => Wait.Until(condition, what: what);
 
     [Fact]
     public void A_clip_has_a_level_for_every_twenty_ms()
@@ -175,7 +167,7 @@ public class PngTuberTests
         var seen = new SeenWatcher();
         host.Speech.Watcher = seen;
         var m = host.Speech.Speak(new SpeechAsk("hello there"));
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await m.Spoken.WaitAsync(Wait.Long);
         Assert.Equal([false], seen.Sounds);
     }
 

@@ -64,7 +64,7 @@ public class LiveAudioTests
 
     static async Task<System.Text.Json.JsonElement> Next(BusyObs obs, string type)
     {
-        using var limit = new CancellationTokenSource(5000);
+        using var limit = new CancellationTokenSource(Wait.Long);
         while (true)
         {
             var request = await obs.Requests.Reader.ReadAsync(limit.Token);

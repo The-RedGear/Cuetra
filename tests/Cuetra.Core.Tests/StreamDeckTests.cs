@@ -31,7 +31,7 @@ public class StreamDeckTests
 
         public async Task<JsonObject> Next()
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var cts = new CancellationTokenSource(Wait.Long);
             var buffer = new byte[64 * 1024];
             var ms = new MemoryStream();
             WebSocketReceiveResult r;
@@ -70,11 +70,7 @@ public class StreamDeckTests
 
     static string Log(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
 
-    static async Task Until(ShowHost host, Func<bool> done)
-    {
-        for (var i = 0; i < 200 && !done(); i++) { await Task.Delay(20); await host.Runtime.DrainAsync(); }
-        Assert.True(done(), "Activity so far:\n" + Log(host));
-    }
+    static Task Until(ShowHost host, Func<bool> done) => Wait.Until(done, what: () => "Activity so far:\n" + Log(host), between: () => host.Runtime.DrainAsync());
 
     static void On(ShowHost host)
     {
@@ -284,7 +280,7 @@ public class StreamDeckTests
     static async Task<JsonObject> WaitForIcon(Plugin plugin, string id)
     {
         JsonObject? row = null;
-        for (var i = 0; i < 80; i++)
+        for (var clock = System.Diagnostics.Stopwatch.StartNew(); clock.Elapsed < Wait.Long;)
         {
             var list = await plugin.Ask("GetActions");
             row = (JsonObject)list["actions"]!.AsArray().Single(a => a!["id"]!.ToString() == id)!;
@@ -363,12 +359,12 @@ public class StreamDeckTests
 
         var started = await plugin.Ask("DoAction", new JsonObject { ["action"] = new JsonObject { ["id"] = "intro" } });
         Assert.Equal("ok", started["status"]!.ToString());
-        for (var i = 0; i < 100 && !host.Runtime.IsTimelineRunning("intro"); i++) await Task.Delay(20);
+        await Wait.Until(() => host.Runtime.IsTimelineRunning("intro"));
         Assert.True(host.Runtime.IsTimelineRunning("intro"), "Activity so far:\n" + Log(host));
         Assert.Equal("Running", Row(await plugin.Ask("GetActions"), "intro")["display"]!.ToString());
         var stopped = await plugin.Ask("DoAction", new JsonObject { ["action"] = new JsonObject { ["id"] = "intro" }, ["args"] = new JsonObject { ["stateDo"] = "stop" } });
         Assert.Equal("ok", stopped["status"]!.ToString());
-        for (var i = 0; i < 100 && host.Runtime.IsTimelineRunning("intro"); i++) await Task.Delay(20);
+        await Wait.Until(() => !host.Runtime.IsTimelineRunning("intro"));
         Assert.False(host.Runtime.IsTimelineRunning("intro"), "Activity so far:\n" + Log(host));
         Assert.Equal("Ready", Row(await plugin.Ask("GetActions"), "intro")["display"]!.ToString());
 

@@ -15,11 +15,7 @@ public class FileWatcherTests
         return r;
     }
 
-    static async Task Until(ShowHost host, Func<bool> done)
-    {
-        for (var i = 0; i < 250 && !done(); i++) { await Task.Delay(20); await host.Runtime.DrainAsync(); }
-        Assert.True(done(), "Activity so far:\n" + Log(host));
-    }
+    static Task Until(ShowHost host, Func<bool> done) => Wait.Until(done, what: () => "Activity so far:\n" + Log(host), between: () => host.Runtime.DrainAsync());
 
     static string Log(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
 

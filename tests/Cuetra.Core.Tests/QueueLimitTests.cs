@@ -183,7 +183,7 @@ public class QueueLimitTests : IAsyncLifetime
 
         public async Task WaitForStarted(int count)
         {
-            for (var i = 0; i < 500 && Started < count; i++) await Task.Delay(10);
+            await Wait.Until(() => Started >= count);
             Assert.True(Started >= count, $"only {Started} run(s) started");
         }
 

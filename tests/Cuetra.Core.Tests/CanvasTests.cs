@@ -168,7 +168,7 @@ public class CanvasTests
         var version = host.Canvases.Live.Version;
         var woke = host.Canvases.Live.WaitAsync(version, TimeSpan.FromSeconds(20), CancellationToken.None);
         host.Variables.SetGlobal("spotifyCover", "https://i.scdn.co/image/abc", remembered: false);
-        Assert.Same(woke, await Task.WhenAny(woke, Task.Delay(5000)));
+        Assert.Same(woke, await Task.WhenAny(woke, Task.Delay(Wait.Long)));
         Assert.Equal("https://i.scdn.co/image/abc", Src(0));
 
         Assert.True(CanvasStore.IsPictureAddress("%spotifyCover%"));

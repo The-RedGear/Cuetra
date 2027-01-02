@@ -206,6 +206,26 @@ public class CreditsTests
     }
 
     [Fact]
+    public async Task Changed_is_told_after_the_credits_are_free_again()
+    {
+        // The Credits page refreshes on the window's thread when the credits change. Told while the credits
+        // were still held, a listener waiting on that thread waited forever (a full test run hung on it).
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var stuck = new List<string>();
+        host.Credits.Changed += () =>
+        {
+            var read = Task.Run(() => host.Credits.Count);   // another thread reading, like the page's refresh
+            if (!read.Wait(Wait.Long)) lock (stuck) stuck.Add("a reader waited for the credits");
+        };
+        host.Credits.Add("Cheers", "Mia", 5);
+        host.Credits.ChangeLook(l => l.Speed = 20);
+        host.Credits.IncludeChat = !host.Credits.IncludeChat;
+        host.Credits.Reset("a test");
+        lock (stuck) Assert.Empty(stuck);
+    }
+
+    [Fact]
     public async Task The_credits_page_shows_sections_and_clears_after_asking()
     {
         var (session, shell, ui, d) = await PresentationTests.Open();

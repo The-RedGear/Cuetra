@@ -94,7 +94,7 @@ public class ConnectionsTests
     {
         using var temp = new TempUserData();
         await using var host = new ShowHost(temp.Paths, ownPorts: true);
-        using var limit = new CancellationTokenSource(15000);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = limit.Token;
         var events = Channel.CreateUnbounded<ShowEvent>();
         using var sub = host.Bus.Subscribe("t", (e, t) => e.Type == "connected" ? events.Writer.WriteAsync(e, t).AsTask() : Task.CompletedTask);
@@ -140,7 +140,7 @@ public class ConnectionsTests
     {
         using var temp = new TempUserData();
         await using var host = new ShowHost(temp.Paths, ownPorts: true);
-        using var limit = new CancellationTokenSource(15000);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = limit.Token;
         int port = TestPorts.Free();
         using var server = new HttpListener();

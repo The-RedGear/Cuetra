@@ -104,7 +104,7 @@ public class VoiceGroupsLevelTests
         Assert.True(AudioLevel.Loudness(ready) > AudioLevel.Loudness(clip) + 6);
 
         var m = s.Host.Speech.Speak(new SpeechAsk("hello there", "Quiet"));
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await m.Spoken.WaitAsync(Wait.Long);
         Assert.Equal(100, s.Output.Last.Volume);   // the boost is in the audio; the player never goes over 100
     }
 
@@ -126,7 +126,7 @@ public class VoiceGroupsLevelTests
         for (var i = 0; i < 40; i++)
         {
             var m = s.Host.Speech.Speak(new SpeechAsk("hi", "Random from halo"));
-            await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+            await m.Spoken.WaitAsync(Wait.Long);
             picked.Add(m.Voices);
         }
         Assert.Equal(["Arbiter", "Chief"], picked.Order());
@@ -197,7 +197,7 @@ public class VoiceGroupsLevelTests
         s.Host.Voices.SavePronunciation(new Pronunciation { Written = "hi", Spoken = "hello", VoiceId = ann.Id, Hidden = true });
 
         var m = s.Host.Speech.Speak(new SpeechAsk("hi from RG", "Ann"));
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await m.Spoken.WaitAsync(Wait.Long);
         Assert.Equal("hello from Red Gear", s.Output.Texts.Last());
         Assert.Equal("hi from RG", m.Text);
         Assert.Equal("hi from RG", m.Parts[0].Text);
@@ -316,7 +316,7 @@ public class VoiceGroupsLevelTests
         var timed = new TimedOutput(s.Output);
         s.Host.Speech.Output = timed;
         var m = s.Host.Speech.Speak(new SpeechAsk("[Ann] one [Bob] two [Ann] three"));
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await m.Spoken.WaitAsync(Wait.Long);
         Assert.Equal(3, timed.Clips.Count);
         Assert.All(timed.Clips, c => Assert.False(double.IsNaN(c.Finished)));
     }

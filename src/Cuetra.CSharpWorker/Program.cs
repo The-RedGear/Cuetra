@@ -67,6 +67,8 @@ static class Program
             return 0;
         }
 
+        // Compiled: Stop after counts from here, so a slow start on a busy PC is not the code's time.
+        protocol.Send(new JsonObject { ["op"] = "start" });
         var stopped = false;
         // Execute C# Method names another method of class CPHInline; Save result as keeps the true
         // or false it gives back in a variable, and then false no longer stops the recipe.

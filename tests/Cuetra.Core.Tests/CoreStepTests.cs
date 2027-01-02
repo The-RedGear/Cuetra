@@ -64,10 +64,10 @@ public class CoreStepTests
             Log("W %signalReceived% %signalData%"),
         } });
         var waiting = host.Runtime.RunAsync("waiter");
-        for (var i = 0; i < 100 && host.Runtime.Signals.Waiting("Intro-Done") == 0; i++) await Task.Delay(20);
+        await Wait.Until(() => host.Runtime.Signals.Waiting("Intro-Done") != 0);
         var (r, log) = await Run(host, null, false, Make.Step("signal.send", ("signal", "INTRO-DONE"), ("data", "go %userName%")), Log("S %signalWoke%"));
         Assert.True(r.Success, r.Error);
-        Assert.True((await waiting.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+        Assert.True((await waiting.WaitAsync(Wait.Long)).Success);
         log = string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
         Assert.Contains("S 1", log);
         Assert.Contains("W True go", log, StringComparison.OrdinalIgnoreCase);
@@ -88,7 +88,7 @@ public class CoreStepTests
         var receive = listener.ReceiveAsync();
         var (r, _) = await Run(host, new() { ["userName"] = "Mia" }, false, Make.Step("udp.send", ("host", "127.0.0.1"), ("port", port.ToString()), ("message", "lights:%userName%")));
         Assert.True(r.Success, r.Error);
-        var got = await receive.WaitAsync(TimeSpan.FromSeconds(5));
+        var got = await receive.WaitAsync(Wait.Long);
         Assert.Equal("lights:Mia", Encoding.UTF8.GetString(got.Buffer));
 
         (r, _) = await Run(host, null, false, Make.Step("udp.send", ("host", "127.0.0.1"), ("port", "70000"), ("message", "x")));

@@ -68,15 +68,7 @@ public class StarterRecipesTests
         }
     }
 
-    static async Task Until(Func<bool> condition, Func<string> what)
-    {
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("Waited too long for: " + what());
-            await Task.Delay(10);
-        }
-    }
+    static Task Until(Func<bool> condition, Func<string> what) => Wait.Until(condition, what);
 
     static ViewerKey Key(string login) => new("twitch", "id-" + login);
 

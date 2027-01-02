@@ -123,7 +123,7 @@ public class ScriptFilesTests
         Assert.Equal(0, reloads);
 
         File.WriteAllText(Path.Combine(temp.Paths.Scripts, "greet", "say-hi.cs"), "cuetra.Say(\"from the editor\");");
-        for (var i = 0; i < 100 && StepCode(host, "greet") != "cuetra.Say(\"from the editor\");"; i++) await Task.Delay(50);
+        await Wait.Until(() => StepCode(host, "greet") == "cuetra.Say(\"from the editor\");");
         Assert.Equal("cuetra.Say(\"from the editor\");", StepCode(host, "greet"));
     }
 }

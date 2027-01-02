@@ -165,12 +165,17 @@ public sealed class AssemblyAiCaptions(string key, IMicInput mic, string device,
         }
     }
 
-    static async Task SendAsync(ClientWebSocket ws, ChannelReader<byte[]> frames, CancellationToken ct)
+    internal static async Task SendAsync(WebSocket ws, ChannelReader<byte[]> frames, CancellationToken ct)
     {
         try
         {
+            // Turning off stops the wait for the next frame, never a frame on its way: a send cancelled halfway
+            // breaks the connection, and then the Terminate below could not go out and the last words were lost.
             await foreach (var frame in frames.ReadAllAsync(ct).ConfigureAwait(false))
-                await ws.SendAsync(frame, WebSocketMessageType.Binary, true, ct).ConfigureAwait(false);
+            {
+                using var stuck = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await ws.SendAsync(frame, WebSocketMessageType.Binary, true, stuck.Token).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) { }
         catch (WebSocketException) { }   // the reader says why it closed

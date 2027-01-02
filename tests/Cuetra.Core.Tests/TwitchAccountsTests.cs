@@ -34,8 +34,8 @@ public class TwitchAccountsTests
         Assert.Equal("JOIN #theredgear", await bot.NextAsync(l => l.StartsWith("JOIN")));
         await streamer.SendAsync(":tmi.twitch.tv ROOMSTATE #theredgear");
         await bot.SendAsync(":tmi.twitch.tv ROOMSTATE #theredgear");
-        await Until(() => twitch.Writer.IsJoined && twitch.Reader.IsJoined);
-        Assert.Contains("Bot pinkpinion sends messages", host.Chat.Connections.Single().Detail);
+        // Joined comes a moment before the status says so: wait for both.
+        await Until(() => twitch.Writer.IsJoined && twitch.Reader.IsJoined && host.Chat.Connections.Single().Detail.Contains("Bot pinkpinion sends messages"));
 
         await streamer.SendAsync("@display-name=Alice;id=m-1;user-id=77 :alice!alice@alice.tmi.twitch.tv PRIVMSG #theredgear :!hello");
         Assert.Equal("@reply-parent-msg-id=m-1 PRIVMSG #theredgear :Hi Alice, welcome in!", await bot.NextAsync(l => l.Contains("PRIVMSG")));
@@ -67,11 +67,7 @@ public class TwitchAccountsTests
         Assert.Contains("Sign in with your Twitch account first", ex.Message);
     }
 
-    static async Task Until(Func<bool> c)
-    {
-        for (var i = 0; i < 300 && !c(); i++) await Task.Delay(20);
-        Assert.True(c(), "condition not met in time");
-    }
+    static Task Until(Func<bool> c) => Wait.Until(c);
 
     /// <summary>Answers Twitch's /oauth2/validate with the login stored in the token name.</summary>
     sealed class FakeValidate : HttpMessageHandler
@@ -124,7 +120,7 @@ public class TwitchAccountsTests
 
         public async Task<Session> SessionAsync(string nick)
         {
-            for (var i = 0; i < 250; i++)
+            for (var clock = System.Diagnostics.Stopwatch.StartNew(); clock.Elapsed < Wait.Long;)
             {
                 var s = _sessions.Where(x => x.Nick == nick).LastOrDefault();
                 if (s is not null) return s;
@@ -176,7 +172,7 @@ public class TwitchAccountsTests
 
             public async Task<string> NextAsync(Func<string, bool> match)
             {
-                using var timeout = new CancellationTokenSource(5000);
+                using var timeout = new CancellationTokenSource(Wait.Long);
                 while (true)
                 {
                     var line = await _lines.Reader.ReadAsync(timeout.Token);

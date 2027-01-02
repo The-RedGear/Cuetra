@@ -83,7 +83,7 @@ public class QuoteTests
         host.ReloadRecipes();
         var (r, _) = await Run(host, new() { ["userName"] = "Mia" }, Make.Step("quote.add", ("text", "first!")), Make.Step("quote.get", ("which", "1")));
         Assert.True(r.Success, r.Error);
-        for (var i = 0; i < 250 && !host.Activity.Snapshot().Any(e => e.Message.StartsWith("Done shown")); i++) await Task.Delay(20);
+        await Wait.Until(() => host.Activity.Snapshot().Any(e => e.Message.StartsWith("Done shown")));
         await Task.Delay(300);   // time for a second Quote Shown run, if the guard failed
         await host.Runtime.DrainAsync();
         var log = string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));

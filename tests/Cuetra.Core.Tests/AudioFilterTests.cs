@@ -280,8 +280,9 @@ public class AudioFilterTests
         Assert.True(File.Exists(ui.NextSavePath));
         var played = s.Output.Audio.Count;
         speak.PlayAgain.Execute(speak.Recent[2]);
-        await Until(() => s.Output.Audio.Count == played + 1);
-        Assert.Equal(3, speak.Recent.Count);   // a replay is not a new message in Recent
+        // The page rebuilds Recent on its own when the replay ends, so wait for that and read it the way the window does.
+        await Until(() => s.Output.Audio.Count == played + 1 && s.Host.Speech.Messages.All(m => !m.IsOpen));
+        Assert.Equal(3, ui.Read(() => speak.Recent.Count));   // a replay is not a new message in Recent
 
         // Up and Down: only what was typed here, newest first, back to what you were writing.
         speak.Text = "";
@@ -612,11 +613,7 @@ public class AudioFilterTests
         Assert.Equal("VB-Cable", s.Output.Last.Device);
     }
 
-    static async Task Until(Func<bool> done)
-    {
-        for (var i = 0; i < 200 && !done(); i++) await Task.Delay(20);
-        Assert.True(done());
-    }
+    static Task Until(Func<bool> done) => Wait.Until(done);
 
     sealed class Setup : IAsyncDisposable
     {

@@ -378,7 +378,7 @@ public class EventSubTests
 
         public async Task SendAsync(string json)
         {
-            var ws = await _socket.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var ws = await _socket.Task.WaitAsync(Wait.Long);
             await ws.SendTextAsync(json);
         }
 
@@ -469,10 +469,28 @@ public class CuetraTriggerTests
         host.Runtime.Load(new[] { On("loop", "global-variables.global-variable-updated", Make.Step("global.add", ("name", "n"), ("amount", "1"))) });
         host.Variables.SetGlobal("n", "0");
         host.Variables.SetGlobal("n", "1");
-        await Task.Delay(1500);
+        await Wait.Until(() => Make.HasActivity(host.Activity, "probably a recipe reacting to its own change"), "the loop to be stopped");
         await host.Runtime.DrainAsync();
-        Assert.True(Make.HasActivity(host.Activity, "probably a recipe reacting to its own change"));
         Assert.InRange(decimal.Parse(host.Variables.GetGlobal("n")!.Value), 2, 40);
+    }
+
+    [Fact]
+    public async Task A_slow_recipe_that_changes_its_own_variable_is_stopped_too()
+    {
+        // On a busy PC each run takes longer, so the loop changes the variable fewer than 20 times a second and
+        // a limit per second never trips. A wait in the recipe makes it that slow here.
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        host.Runtime.Load(new[] { On("loop", "global-variables.global-variable-updated", Make.Step("wait", ("ms", "100")), Make.Step("global.add", ("name", "n"), ("amount", "1"))) });
+        host.Variables.SetGlobal("n", "0");
+        host.Variables.SetGlobal("n", "1");   // updated, not created
+        await Wait.Until(() => Make.HasActivity(host.Activity, "probably a recipe reacting to its own change"), "the loop to be stopped");
+        await host.Runtime.DrainAsync();
+        Assert.InRange(decimal.Parse(host.Variables.GetGlobal("n")!.Value), 2, 40);
+        // A change by hand afterwards still fires the trigger: only the loop was stopped.
+        var runs = host.Runtime.History.Recent().Count(r => r.RecipeId == "loop");
+        host.Variables.SetGlobal("n", "100");
+        await Wait.Until(() => host.Runtime.History.Recent().Count(r => r.RecipeId == "loop") > runs, "a run for the change by hand");
     }
 
     [Fact]

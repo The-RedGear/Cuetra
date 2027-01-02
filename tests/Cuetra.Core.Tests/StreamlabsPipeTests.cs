@@ -88,7 +88,7 @@ public class StreamlabsPipeTests
     {
         using var temp = new TempUserData();
         var pipe = Guid.NewGuid().ToString();
-        using var limit = new CancellationTokenSource(15000);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = limit.Token;
         var (host, page, events) = await Start(temp, pipe, ct);
         await using var _ = host;
@@ -122,7 +122,7 @@ public class StreamlabsPipeTests
     {
         using var temp = new TempUserData();
         var pipe = Guid.NewGuid().ToString();
-        using var limit = new CancellationTokenSource(15000);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = limit.Token;
         var (host, page, events) = await Start(temp, pipe, ct);
         await using var _ = host;
@@ -152,7 +152,7 @@ public class StreamlabsPipeTests
     {
         using var temp = new TempUserData();
         var pipe = Guid.NewGuid().ToString();
-        using var limit = new CancellationTokenSource(15000);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = limit.Token;
         var (host, page, events) = await Start(temp, pipe, ct);
         await using var _ = host;
@@ -215,7 +215,7 @@ public class StreamlabsPipeTests
     {
         using var temp = new TempUserData();
         var pipe = Guid.NewGuid().ToString();
-        using var limit = new CancellationTokenSource(20000);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = limit.Token;
         var (host, page, events) = await Start(temp, pipe, ct);
         await using var _ = host;

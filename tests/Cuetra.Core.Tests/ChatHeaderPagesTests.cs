@@ -175,30 +175,31 @@ public class ChatHeaderPagesTests
     [Fact]
     public async Task Chat_settings_add_move_turn_off_and_take_away_pages()
     {
-        var (session, shell, _, d) = await PresentationTests.Open();
+        var (session, shell, ui, d) = await PresentationTests.Open();
         await using (session) using (d)
         {
             var settings = (ChatSettingsViewModel)shell.Find("Chat settings").Page;
             var host = session.Host;
             Assert.Equal(new[] { "Goal", "Viewers" }, settings.HeaderPages.Select(p => p.Title));
 
-            settings.AddHeaderPage.Execute(HeaderPage.TextKind);
-            await Until(() => settings.HeaderPages.Count == 3);
-            settings.HeaderPages[2].Text = "Socials: %twitter%";
+            // Each edit goes through the fake window: the page reloads after every save and ignores edits meanwhile.
+            ui.Do(() => settings.AddHeaderPage.Execute(HeaderPage.TextKind));
+            await Until(() => ui.Read(() => settings.HeaderPages.Count) == 3);
+            ui.Do(() => settings.HeaderPages[2].Text = "Socials: %twitter%");
             await Until(() => host.Look.Settings.Header.Pages![2].Text == "Socials: %twitter%");
 
-            settings.HeaderPages[2].MoveUp.Execute(null);
+            ui.Do(() => settings.HeaderPages[2].MoveUp.Execute(null));
             await Until(() => host.Look.Settings.Header.Pages![1].Kind == HeaderPage.TextKind);
-            Assert.False(settings.HeaderPages[0].MoveUp.CanExecute(null));
-            Assert.False(settings.HeaderPages[2].MoveDown.CanExecute(null));
+            Assert.False(ui.Read(() => settings.HeaderPages[0].MoveUp.CanExecute(null)));
+            Assert.False(ui.Read(() => settings.HeaderPages[2].MoveDown.CanExecute(null)));
 
-            settings.HeaderPages[0].On = false;
+            ui.Do(() => settings.HeaderPages[0].On = false);
             await Until(() => !host.Look.Settings.Header.Pages![0].On);
-            settings.HeaderPages[0].Remove.Execute(null);
-            await Until(() => settings.HeaderPages.Count == 2);
+            ui.Do(() => settings.HeaderPages[0].Remove.Execute(null));
+            await Until(() => ui.Read(() => settings.HeaderPages.Count) == 2);
             Assert.Equal(new[] { HeaderPage.TextKind, HeaderPage.Viewers }, host.Look.Settings.Header.Pages!.Select(p => p.Kind));
 
-            settings.HeaderSwitch30 = true;
+            ui.Do(() => settings.HeaderSwitch30 = true);
             await Until(() => host.Look.Settings.Header.SwitchSeconds == 30);
             Assert.True(settings.HeaderSwitch30);
             Assert.False(settings.HeaderSwitchArrows);

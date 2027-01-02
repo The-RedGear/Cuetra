@@ -132,7 +132,7 @@ public class PngTuberFiltersTests
             Assert.True(JsonDocument.Parse(tuber.LiveJson()).RootElement.GetProperty("v").GetInt64() > v);   // browser sources hear at once
             Assert.Contains("Whole avatar: Glow 20 px", (string)tuber.Variable("pngFilters")!);
             Assert.DoesNotContain(Cuetra.Core.Storage.AtomicFile.ReadJson<PngAvatar>(tuber.AvatarFile)!.Filters.SelectMany(l => l.Filters), x => x.Amount == 20);
-            for (var i = 0; i < 100 && tuber.AddedFilters().Count > 0; i++) await Task.Delay(20);
+            await Wait.Until(() => tuber.AddedFilters().Count <= 0);
             Assert.Empty(tuber.AddedFilters());
 
             // Remove takes step filters off, and saved ones only when asked.
@@ -197,7 +197,7 @@ public class PngTuberFiltersTests
         var f = Assert.Single(t.AddedFilters()).Filter;
         Assert.Equal(("glow", 16.0, "#FF3B30"), (f.Kind, f.Amount, f.Color));
         Assert.Contains("NOW=Whole avatar: Glow 16 px", string.Join("\n", host.Activity.Snapshot().Select(e => e.Message)));
-        for (var i = 0; i < 100 && t.AddedFilters().Count > 0; i++) await Task.Delay(20);
+        await Wait.Until(() => t.AddedFilters().Count <= 0);
         Assert.Empty(t.AddedFilters());   // the flash is over
 
         Assert.True((await host.Runtime.RunAsync("stay")).Success);

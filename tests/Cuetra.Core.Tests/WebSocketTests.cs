@@ -30,7 +30,7 @@ public class WebSocketTests
 
         public async Task<string> NextText()
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var cts = new CancellationTokenSource(Wait.Long);
             var buffer = new byte[64 * 1024];
             var ms = new MemoryStream();
             WebSocketReceiveResult r;
@@ -59,11 +59,7 @@ public class WebSocketTests
     static async Task On(ShowHost host, bool auth = false, bool enforce = true, string? password = null) =>
         await host.WebSocket.ApplyAsync(new WebSocketSettings { Enabled = true, Port = 0, Authentication = auth, Enforce = enforce }, password);
 
-    static async Task Until(ShowHost host, Func<bool> done)
-    {
-        for (var i = 0; i < 150 && !done(); i++) { await Task.Delay(20); await host.Runtime.DrainAsync(); }
-        Assert.True(done());
-    }
+    static Task Until(ShowHost host, Func<bool> done) => Wait.Until(done, between: () => host.Runtime.DrainAsync());
 
     static string Log(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
 
@@ -201,7 +197,7 @@ public class WebSocketTests
             Assert.Contains("1 to 65535", page.Message);
 
             await using var app = await App.Connect(host);
-            for (var i = 0; i < 100 && page.Clients.Count == 0; i++) await Task.Delay(10);
+            await Wait.Until(() => page.Clients.Count != 0);
             Assert.Equal("1 app connected", page.ClientsTitle);
             Assert.Contains("From this PC", page.Clients[0]);
         }

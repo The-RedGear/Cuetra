@@ -37,7 +37,7 @@ public class CustomEventTests : IAsyncLifetime
 
     async Task Until(Func<bool> done)
     {
-        for (var i = 0; i < 150 && !done(); i++) { await Task.Delay(20); await _host.Runtime.DrainAsync(); }
+        await Wait.Until(done, between: () => _host.Runtime.DrainAsync());
         Assert.True(done());
     }
 

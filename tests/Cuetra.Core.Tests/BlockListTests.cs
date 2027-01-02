@@ -70,7 +70,7 @@ public class BlockListTests : IAsyncLifetime
 
     async Task Until(Func<bool> done)
     {
-        for (var i = 0; i < 200 && !done(); i++) await Task.Delay(10);
+        await Wait.Until(done);
         Assert.True(done());
     }
 

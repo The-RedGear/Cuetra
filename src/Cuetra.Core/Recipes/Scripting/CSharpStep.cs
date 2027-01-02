@@ -121,7 +121,7 @@ internal sealed class CSharpStep(Func<string?>? find = null) : ScriptStep
             new("name", "Name", ArgKind.Text, Help: "Shown in the step list, like \"Wheel spin\"."),
             new("code", "C# code", ArgKind.LongText, true,
                 "args holds the variables: args.Get<int>(\"viewers\"), args[\"total\"] = 5. cuetra.Say(\"hi\") sends chat, cuetra.Step(\"twitch.marker\") runs any step, cuetra.Stop() ends the recipe."),
-            new("timeout", "Stop after (seconds)", ArgKind.Number, Default: "10", Help: "The code is stopped if it runs longer. Up to 600. The first run of new code takes about 2 seconds to compile."),
+            new("timeout", "Stop after (seconds)", ArgKind.Number, Default: "10", Help: "The code is stopped if it runs longer. Up to 600. Compiling comes first and does not count."),
             new("references", "References", ArgKind.LongText, Help: "Your own DLLs the code uses, one full path per line. Newtonsoft.Json is always there."),
             new("result", "Save result as", ArgKind.Text, Help: "For a class CPHInline: a variable name, like ok. What Execute gives back (true or false) goes in it, and false no longer stops the recipe. Empty: false stops the recipe, like Streamer.bot."),
         });

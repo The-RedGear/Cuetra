@@ -13,15 +13,7 @@ namespace Cuetra.Core.Tests;
 /// <summary>Viewer voices, role voices, voices for a while, Read chat message, and [sound] effects with censor sounds.</summary>
 public class ViewerVoiceTests
 {
-    static async Task Until(Func<bool> condition, string what)
-    {
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("Waited too long for: " + what);
-            await Task.Delay(10);
-        }
-    }
+    static Task Until(Func<bool> condition, string what) => Wait.Until(condition, what: what);
 
     sealed class Setup : IAsyncDisposable
     {
@@ -223,7 +215,7 @@ public class ViewerVoiceTests
         var boom = Wav(s.Temp.Paths.Root, "boom.wav", "BOOMBOOM");
         s.Host.Voices.SaveSound(new VoiceSound { Name = "boom", Files = [boom] });
         var m = s.Host.Speech.Speak(new SpeechAsk("[Plankton] nice shot [boom] wow"));
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await m.Spoken.WaitAsync(Wait.Long);
         Assert.Equal(["nice shot", "BOOMBOOM", "wow"], s.Output.Texts);
         Assert.Equal(["Plankton", "Plankton", "Plankton"], m.Parts.Select(p => p.Voice.Name).ToArray());
         Assert.Equal("boom", m.Parts[1].Sound!.Name);
@@ -232,12 +224,12 @@ public class ViewerVoiceTests
         // A sound whose file is gone warns and the message still plays.
         File.Delete(boom);
         var again = s.Host.Speech.Speak(new SpeechAsk("then [boom] quiet"));
-        await again.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await again.Spoken.WaitAsync(Wait.Long);
         Assert.Equal(SpeechStatus.Done, again.Status);
         Assert.Contains(s.Host.Activity.Snapshot(), e => e.Message.Contains("The sound boom could not find its file (boom.wav)"));
         // An unknown tag stays as text.
         var odd = s.Host.Speech.Speak(new SpeechAsk("a [bang] here"));
-        await odd.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await odd.Spoken.WaitAsync(Wait.Long);
         Assert.Contains("a [bang] here", s.Engine.Made.Select(x => x.Text));
     }
 
@@ -267,7 +259,7 @@ public class ViewerVoiceTests
             Rules = [new SpamRule { Name = "Words", Kind = SpamKind.Phrases, Words = ["darn"], Use = SpamUse.Voice, VoiceAction = SpamVoiceAction.Bleep, BleepSound = "quack" }],
         });
         var m = s.Host.Speech.Speak(new SpeechAsk("oh darn it"));
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await m.Spoken.WaitAsync(Wait.Long);
         Assert.Equal(["oh", "QUACKQUACK", "it"], s.Output.Texts);
     }
 

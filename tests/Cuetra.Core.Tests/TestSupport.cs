@@ -61,6 +61,46 @@ public sealed class SpeedChecks
 }
 
 /// <summary>
+/// Waits for something a test expects to happen soon. A full run next to another full run can stall any
+/// test for many seconds, so the wait gives up only after <see cref="Long"/>; a passing test stops waiting
+/// as soon as the condition holds, so the long limit costs nothing.
+/// </summary>
+public static class Wait
+{
+    /// <summary>The longest any test waits for something that should happen at once.</summary>
+    public static readonly TimeSpan Long = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Polls until the condition holds. The answer that ended the wait is the one that counts: asking again
+    /// can land in the middle of a change on another thread. A read that collides with a list being changed
+    /// (InvalidOperationException) counts as not yet. <paramref name="between"/> runs after each miss, such as
+    /// draining the recipe runtime.
+    /// </summary>
+    public static async Task Until(Func<bool> condition, string? what = null, TimeSpan? within = null, Func<Task>? between = null)
+    {
+        var limit = within is { } w && w > Long ? w : Long;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            bool met;
+            try { met = condition(); } catch (InvalidOperationException) { met = false; }
+            if (met) return;
+            if (clock.Elapsed > limit) break;
+            await Task.Delay(15);
+            if (between is not null) await between();
+        }
+        throw new TimeoutException($"Waited {limit.TotalSeconds:0} seconds for: {what ?? "the condition"}");
+    }
+
+    /// <summary>Until, with a message built only when the wait fails (such as the Activity so far).</summary>
+    public static async Task Until(Func<bool> condition, Func<string> what, Func<Task>? between = null)
+    {
+        try { await Until(condition, (string?)null, null, between); }
+        catch (TimeoutException) { throw new TimeoutException($"Waited {Long.TotalSeconds:0} seconds. {what()}"); }
+    }
+}
+
+/// <summary>
 /// Free ports for servers that tests start. Each port is handed out once, from below the range
 /// Windows gives to outgoing connections (49152 and up): a port from that range can be taken by
 /// another test or app between finding it and opening it.

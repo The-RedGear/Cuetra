@@ -277,11 +277,7 @@ public class KickTests : IAsyncLifetime
         _data.Dispose();
     }
 
-    static async Task Until(Func<bool> condition, int seconds = 15)
-    {
-        var end = DateTime.UtcNow.AddSeconds(seconds);
-        while (!condition()) { if (DateTime.UtcNow > end) throw new TimeoutException("Condition not met in time."); await Task.Delay(10); }
-    }
+    static Task Until(Func<bool> condition, int seconds = 15) => Wait.Until(condition, within: TimeSpan.FromSeconds(seconds));
 
     async Task<(bool Ok, string Log)> RunStep(string kind, Dictionary<string, string> args)
     {

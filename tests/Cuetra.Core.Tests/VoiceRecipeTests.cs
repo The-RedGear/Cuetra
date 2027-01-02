@@ -27,15 +27,7 @@ sealed class FakeService : ISpeechEngine
 /// <summary>Speech in recipes: Speak text's options, any service's voice for one line, the new Voice triggers and their filters.</summary>
 public class VoiceRecipeTests
 {
-    static async Task Until(Func<bool> condition, string what)
-    {
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("Waited too long for: " + what);
-            await Task.Delay(10);
-        }
-    }
+    static Task Until(Func<bool> condition, string what) => Wait.Until(condition, what: what);
 
     sealed class Setup : IAsyncDisposable
     {
@@ -104,7 +96,7 @@ public class VoiceRecipeTests
         s.Output.Last.Finish();
         await Until(() => s.Output.Played.Count == 5, "the rest");
         Assert.Equal(["first", "cut in", "right now", "second", "third"], s.Output.Texts);
-        await urgent.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await urgent.Spoken.WaitAsync(Wait.Long);
     }
 
     [Fact]
@@ -199,7 +191,7 @@ public class VoiceRecipeTests
         s.Output.Last.Finish();
         await Until(() => s.Output.Played.Count == 2, "two");
         s.Output.Last.Finish();
-        await b.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await b.Spoken.WaitAsync(Wait.Long);
         await Until(() => s.Count(SpeechQueue.EmptiedType) == 1, "emptied");
         await Task.Delay(50);
         Assert.Equal(1, s.Count(SpeechQueue.EmptiedType));
@@ -229,14 +221,14 @@ public class VoiceRecipeTests
     {
         await using var s = new Setup(autoFinish: true);
         var bad = s.Host.Speech.Speak(new SpeechAsk("this goes boom", "FakeCloud \u00b7 Adam"));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => bad.Spoken.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => bad.Spoken.WaitAsync(Wait.Long));
         await Until(() => s.Count(SpeechQueue.ServiceProblemType) == 1, "service problem");
         var problem = s.Events.Single(e => e.Type == SpeechQueue.ServiceProblemType);
         Assert.Equal("FakeCloud", problem.Data["voiceService"]);
         Assert.Equal("Your key has no credits left.", problem.Data["speechError"]);
 
         var windows = s.Host.Speech.Speak(new SpeechAsk("windows boom"));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => windows.Spoken.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => windows.Spoken.WaitAsync(Wait.Long));
         await Task.Delay(50);
         Assert.Equal(1, s.Count(SpeechQueue.ServiceProblemType));
     }

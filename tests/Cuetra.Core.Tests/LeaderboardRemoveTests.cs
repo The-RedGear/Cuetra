@@ -13,10 +13,7 @@ namespace Cuetra.Core.Tests;
 /// </summary>
 public class LeaderboardRemoveTests
 {
-    static async Task Until(Func<bool> done, ShowHost host)
-    {
-        for (var i = 0; i < 500 && !done(); i++) { await Task.Delay(20); await host.Runtime.DrainAsync(); }
-    }
+    static Task Until(Func<bool> done, ShowHost host) => Wait.Until(done, between: () => host.Runtime.DrainAsync());
 
     /// <summary>Reads a file Cuetra still has open for writing.</summary>
     static string[] Lines(string path)

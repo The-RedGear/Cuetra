@@ -269,10 +269,10 @@ public class AiServiceTests
 
         ui.Clipboard = ClaudeKey;
         await Tick(ui, page);
-        for (var i = 0; i < 200 && !host.Replies.HasKey; i++) await Task.Delay(10);
+        await Wait.Until(() => host.Replies.HasKey);
         Assert.True(host.Replies.HasKey);
         Assert.False(page.IsWatching);
-        for (var i = 0; i < 200 && page.Services.Count == 0; i++) await Task.Delay(10);
+        await Wait.Until(() => page.Services.Count != 0);
         Assert.Equal("Added. AI steps use it.", Assert.Single(page.Services).Note);
         var check = fake.Calls.Last();
         Assert.Equal("/v1/models", check.Path);
@@ -285,9 +285,9 @@ public class AiServiceTests
         Assert.Equal("https://platform.openai.com/api-keys", ui.Opened.Last());
         ui.Clipboard = OpenAiKey;
         foreach (var t in ui.Tickers.ToList()) t();
-        for (var i = 0; i < 200 && !host.Replies.HasOpenAiKey; i++) await Task.Delay(10);
+        await Wait.Until(() => host.Replies.HasOpenAiKey);
         Assert.True(host.Replies.HasOpenAiKey);
-        for (var i = 0; i < 200 && page.Services.Count < 2; i++) await Task.Delay(10);
+        await Wait.Until(() => page.Services.Count >= 2);
         Assert.Equal("Added. Press Use for AI steps to make it the default.", page.Services.Single(s => s.Service == AiService.ChatGpt).Note);
     }
 
@@ -304,7 +304,7 @@ public class AiServiceTests
         page.GetOpenAiKey.Execute(null);
         ui.Clipboard = OpenAiKey;
         foreach (var t in ui.Tickers.ToList()) t();
-        for (var i = 0; i < 200 && !page.AddNote.StartsWith("ChatGPT did not"); i++) await Task.Delay(10);
+        await Wait.Until(() => page.AddNote.StartsWith("ChatGPT did not"));
         Assert.Equal("ChatGPT did not accept that key, so it was not saved. Make a new one and copy it.", page.AddNote);
         Assert.False(host.Replies.HasOpenAiKey);
 
@@ -443,7 +443,7 @@ public class AiServiceTests
         Assert.Equal(SpeechStatus.Done, host.Speech.Messages.Single().Status);
 
         var go = host.Runtime.RunAsync("go", new() { ["rawInput"] = "hi" });
-        var went = await go.WaitAsync(TimeSpan.FromSeconds(5));
+        var went = await go.WaitAsync(Wait.Long);
         Assert.True(went.Success, went.Error);
         Assert.Contains("did not wait", Logged(host));
         await Until(() => output.Played.Count == 2, "the unread answer to start");
@@ -493,9 +493,9 @@ public class AiServiceTests
         Assert.DoesNotContain("hide after", Logged(host));
 
         output.Played.ElementAt(1).Finish();
-        var done = await first.WaitAsync(TimeSpan.FromSeconds(10));
+        var done = await first.WaitAsync(Wait.Long);
         Assert.True(done.Success, done.Error);
-        Assert.True((await second.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+        Assert.True((await second.WaitAsync(Wait.Long)).Success);
         Assert.Contains("hide after one", Logged(host));
     }
 
@@ -516,13 +516,5 @@ public class AiServiceTests
 
     static string Logged(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
 
-    static async Task Until(Func<bool> condition, string what)
-    {
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("Waited too long for: " + what);
-            await Task.Delay(10);
-        }
-    }
+    static Task Until(Func<bool> condition, string what) => Wait.Until(condition, what: what);
 }

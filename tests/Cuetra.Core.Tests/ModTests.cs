@@ -648,15 +648,20 @@ public class ModTests
         static IEnumerable<string> Fresh(string folder, DateTime since) => Directory.Exists(folder)
             ? Directory.GetFiles(folder, "*.dll").Where(f => File.GetLastWriteTimeUtc(f) >= since).Select(Path.GetFileName)!
             : Array.Empty<string>();
+        // Another Cuetra on this PC (another test run, say) can write its own builds here at the same time, so
+        // this run's file is one of them, and every one is named by its runner's build before its code.
+        static void PerBuild(List<string> files, string build)
+        {
+            Assert.Contains(files, f => f.StartsWith(build + "-", StringComparison.Ordinal));
+            Assert.All(files, f => Assert.Matches("^[0-9a-f]{12}-[0-9A-F]{32}\\.dll$", f));
+        }
         var mods = Fresh(Path.Combine(Recipes.Scripting.CSharpWorker.CacheFolder, "mods"), since).ToList();
-        Assert.NotEmpty(mods);
-        Assert.All(mods, f => Assert.StartsWith(build + "-", f));
+        PerBuild(mods, build);
 
         var step = new Step { Kind = "code.csharp", Args = { ["timeout"] = "30", ["code"] = "var x = \"" + Guid.NewGuid().ToString("n") + "\";" } };
         Assert.True((await host.Runtime.TestAsync("cache", new[] { step })).Success);
         var steps = Fresh(Recipes.Scripting.CSharpWorker.CacheFolder, since).ToList();
-        Assert.NotEmpty(steps);
-        Assert.All(steps, f => Assert.StartsWith(build + "-", f));
+        PerBuild(steps, build);
     }
 
     /// <summary>The ticker's count, or -1 while the mod is in the middle of writing the file.</summary>
@@ -666,15 +671,7 @@ public class ModTests
         catch (IOException) { return -1; }
     }
 
-    internal static async Task Until(Func<bool> done, int seconds = 15)
-    {
-        var until = DateTime.UtcNow.AddSeconds(seconds);
-        while (!done())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("Waited too long.");
-            await Task.Delay(25);
-        }
-    }
+    internal static Task Until(Func<bool> done, int seconds = 15) => Wait.Until(done, within: TimeSpan.FromSeconds(seconds));
 
     const string Faces = """
         public class FacesMod : CuetraMod

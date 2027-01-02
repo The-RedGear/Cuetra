@@ -300,13 +300,5 @@ public class ChatHeaderTests
             Task.FromResult(SendResult.Fail($"{Platform} chat is a test fake."));
     }
 
-    static async Task Until(Func<bool> condition, int seconds = 15)
-    {
-        var until = DateTime.UtcNow.AddSeconds(seconds);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("The header strip did not catch up.");
-            await Task.Delay(20);
-        }
-    }
+    static Task Until(Func<bool> condition, int seconds = 15) => Wait.Until(condition, within: TimeSpan.FromSeconds(seconds));
 }

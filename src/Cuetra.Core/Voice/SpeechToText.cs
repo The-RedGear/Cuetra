@@ -248,18 +248,59 @@ public sealed class SpeechToText
         }
     }
 
+    readonly object _fileGate = new();
+    /// <summary>The newest words for each text file that could not be written yet, while a retry is on its way.</summary>
+    readonly Dictionary<string, string> _unwritten = new();
+    const int WriteRetries = 30;
+    static readonly TimeSpan WriteRetryEvery = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>
+    /// Writes a text file for OBS. OBS, or anything else reading the file at that moment, can keep it from being
+    /// replaced for a while on a busy PC. Then the newest words are written again shortly, so the file never stays
+    /// on old words; only when that keeps failing for a few seconds does Activity say so.
+    /// </summary>
     void Write(string name, string text)
     {
         if (_textFolder is null) return;
+        lock (_fileGate)
+        {
+            var retrying = _unwritten.ContainsKey(name);
+            if (TryWrite(name, text, create: true) is null) { _unwritten.Remove(name); return; }
+            _unwritten[name] = text;
+            if (retrying) return;   // the retry already on its way writes these newer words
+        }
+        _ = RetryWriteAsync(name);
+    }
+
+    async Task RetryWriteAsync(string name)
+    {
+        string? problem = null;
+        for (var attempt = 0; attempt < WriteRetries; attempt++)
+        {
+            await Task.Delay(WriteRetryEvery).ConfigureAwait(false);
+            lock (_fileGate)
+            {
+                if (!_unwritten.TryGetValue(name, out var text)) return;   // written since
+                // Never makes the folder again: a show closed in the meantime gets no new files.
+                if (!Directory.Exists(_textFolder)) { _unwritten.Remove(name); return; }
+                problem = TryWrite(name, text, create: false);
+                if (problem is null) { _unwritten.Remove(name); return; }
+            }
+        }
+        lock (_fileGate) if (!_unwritten.Remove(name)) return;
+        _activity.Warn("speech-to-text", $"Could not write {name} in Overlays/Text, so an OBS Text source there shows old words: {problem}");
+    }
+
+    /// <summary>Null when written, else why not.</summary>
+    string? TryWrite(string name, string text, bool create)
+    {
         try
         {
-            Directory.CreateDirectory(_textFolder);
-            AtomicFile.WriteAllText(Path.Combine(_textFolder, name), text);
+            if (create) Directory.CreateDirectory(_textFolder!);
+            AtomicFile.WriteAllText(Path.Combine(_textFolder!, name), text);
+            return null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _activity.Warn("speech-to-text", $"Could not write {name} in Overlays/Text, so an OBS Text source there shows old words: {ex.Message}");
-        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ex.Message; }
     }
 
     /// <summary>Windows dictation unless something else was set.</summary>

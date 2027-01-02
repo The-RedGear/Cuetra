@@ -21,11 +21,7 @@ public class TimerTests
         return (new TimerService(d.Paths.Timers, bus, log, time, runTickLoop: false), bus, time, events);
     }
 
-    static async Task Until(Func<bool> c)
-    {
-        for (var i = 0; i < 200 && !c(); i++) await Task.Delay(10);
-        Assert.True(c());
-    }
+    static Task Until(Func<bool> c) => Wait.Until(c);
 
     [Fact]
     public async Task Countdown_runs_pauses_resumes_and_finishes_once()

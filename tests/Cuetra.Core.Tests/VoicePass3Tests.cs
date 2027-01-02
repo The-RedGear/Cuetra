@@ -55,15 +55,7 @@ public class VoicePass3Tests
         return s;
     }
 
-    static async Task Until(Func<bool> condition, string what)
-    {
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("Waited too long for: " + what);
-            await Task.Delay(10);
-        }
-    }
+    static Task Until(Func<bool> condition, string what) => Wait.Until(condition, what: what);
 
     [Fact]
     public void Clips_in_different_formats_join_into_one_16_bit_clip()
@@ -157,7 +149,7 @@ public class VoicePass3Tests
         Assert.Equal("speechPaused=false", vars);
         await Until(() => s.Output.Played.Count == 1, "one plays");
         s.Output.Last.Finish();
-        await one.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await one.Spoken.WaitAsync(Wait.Long);
 
         (ok, log, vars) = await s.Run(null, ["speechId"], S("tts.control", ("action", "replay last")));
         Assert.True(ok, log);

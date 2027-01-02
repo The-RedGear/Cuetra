@@ -17,10 +17,7 @@ public class ViewerHistoryTests
         Data = data.ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase),
     };
 
-    static async Task Until(Func<bool> done, ShowHost host)
-    {
-        for (var i = 0; i < 200 && !done(); i++) { await Task.Delay(20); await host.Runtime.DrainAsync(); }
-    }
+    static Task Until(Func<bool> done, ShowHost host) => Wait.Until(done, between: () => host.Runtime.DrainAsync());
 
     [Fact]
     public async Task Records_chat_commands_rewards_support_points_and_variables_for_each_viewer()
@@ -496,6 +493,29 @@ public class ViewerHistoryTests
     }
 
     [Fact]
+    public async Task A_closed_show_writes_no_more_leaderboard_files()
+    {
+        // The leaderboard text files are written a moment after start and after each change. A show closed
+        // right then (or copied to its new place beside Cuetra.exe) used to get them written after it closed.
+        using var d = new TempUserData();
+        var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var dir = host.LeaderboardOutputs.TextFolder;
+        using var stop = new CancellationTokenSource();
+        var writing = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested) host.LeaderboardOutputs.WriteTexts();
+        });
+        await Wait.Until(() => File.Exists(Path.Combine(dir, "leaderboard.txt")), "leaderboard.txt");
+        await host.DisposeAsync();
+        string Stamp() => string.Join("|", Directory.GetFiles(dir).Order().Select(f => f + File.GetLastWriteTimeUtc(f).Ticks));
+        var closed = Stamp();
+        await Task.Delay(300);
+        Assert.Equal(closed, Stamp());
+        stop.Cancel();
+        await writing;
+    }
+
+    [Fact]
     public async Task Leaderboard_on_stream_keeps_up_with_a_chat_that_never_pauses_without_an_event_per_message()
     {
         using var d = new TempUserData();
@@ -506,7 +526,7 @@ public class ViewerHistoryTests
         var messages = 0;
         var written = false;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (!written && clock.Elapsed < TimeSpan.FromSeconds(10))
+        while (!written && clock.Elapsed < Wait.Long)
         {
             for (var i = 0; i < 5; i++, messages++) host.ViewerHistory.Record("twitch", "id-ava", "ava", "Ava", HistoryKinds.Chat, "hello", 1);
             await Task.Delay(20);

@@ -6,6 +6,12 @@ Every update, newest first. The next update's section is filled in as work lands
 
 Not released yet.
 
+- Run C#, Run Python and Run JavaScript: Stop after counts from when your code starts, so a busy PC that is slow to start or compile no longer stops your code early.
+- A recipe that changes its own variable from a Global variable updated trigger is stopped after 20 times in a row, even when a busy PC runs it slower than 20 times a second. Before, a slow loop like that never stopped.
+- Live captions with AssemblyAI: turning captions off no longer loses the last words.
+- Live captions: when OBS is reading captions.txt at the moment Cuetra writes it, Cuetra writes the newest words again a moment later instead of leaving old words on screen.
+- Updates: when a new version does not start, Cuetra puts the old version back even if Windows keeps a file busy for a moment, instead of leaving a mix of old and new files for you to fix.
+- Moving or closing your show right after the leaderboard changed no longer writes leaderboard.txt into the old show folder.
 - Vouchers and Discounts: every chat message it sends can be changed. The Vouchers and Discounts pages have a Chat messages form that lists what each message can use, like {viewer} and {item}. Leave one empty to stop sending it. A step can also have its own message, with %variables% too.
 
 ## 0.1.0-alpha.58

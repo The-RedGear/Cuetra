@@ -194,7 +194,7 @@ public class VarispeedTests
 
         // [Boom] in something read aloud: up an octave, the same length.
         var m = s.Host.Speech.Speak(new SpeechAsk("Here it comes [Boom]"));
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await m.Spoken.WaitAsync(Wait.Long);
         Assert.Equal(12, m.Parts.Last().SoundPitch);
         Assert.Equal(100, m.Parts.Last().SoundSpeed);
         Assert.Equal(1, Seconds(s.Output.Audio.Last()), 2);
@@ -396,15 +396,7 @@ public class VarispeedTests
         Assert.Contains("Played boom.wav at +2 pitch", log);
     }
 
-    static async Task Until(Func<bool> condition)
-    {
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("Waited too long.");
-            await Task.Delay(10);
-        }
-    }
+    static Task Until(Func<bool> condition) => Wait.Until(condition);
 
     [Fact]
     public async Task A_bad_pitch_or_speed_names_the_recipe_or_the_sound()

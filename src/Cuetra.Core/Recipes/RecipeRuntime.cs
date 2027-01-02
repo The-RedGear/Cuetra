@@ -983,8 +983,16 @@ public sealed class RecipeRuntime : IAsyncDisposable
         return StepOutcome.Continue;
     }
 
+    static readonly AsyncLocal<ShowEvent?> Cause = new();
+    /// <summary>
+    /// The event that started the run this code is part of, or null outside a run. Whatever a run changes (a
+    /// variable, say) can tell it came from that run, however the run was queued.
+    /// </summary>
+    public static ShowEvent? CurrentCause => Cause.Value;
+
     internal async Task ExecuteRunAsync(QueuedRun run)
     {
+        Cause.Value = run.Event;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token, run.Practice);
         // A timeline waits for its cues, so it gets its last cue's time on top of the usual limit.
         timeout.CancelAfter(run.Recipe.Type == RecipeType.Timeline && run.Recipe.States is { Count: > 0 } cues

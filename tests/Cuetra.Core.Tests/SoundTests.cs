@@ -61,15 +61,7 @@ public class SoundTests
         }
     }
 
-    static async Task Until(Func<bool> condition, string what)
-    {
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("Waited too long for: " + what);
-            await Task.Delay(10);
-        }
-    }
+    static Task Until(Func<bool> condition, string what) => Wait.Until(condition, what: what);
 
     [Theory]
     [InlineData("https://example.org/test.wav", "10")]
@@ -167,7 +159,7 @@ public class SoundTests
         await Until(() => s.Output.Texts.Contains("hello there"), "the voice to play as soon as the sound ends");
         Assert.Equal(["RING", "hello there"], s.Output.Texts);
         s.Output.Played.First(p => p.Text == "hello there").Finish();
-        var result = await run.WaitAsync(TimeSpan.FromSeconds(10));
+        var result = await run.WaitAsync(Wait.Long);
         Assert.True(result.Success, string.Join("\n", s.Host.Activity.Snapshot().Select(e => e.Message)));
     }
 
@@ -207,7 +199,7 @@ public class SoundTests
         s.Host.Voices.SaveSound(new VoiceSound { Name = "hype", Files = [new SoundFile { Path = dir, Folder = true, Order = "in order" }] });
 
         var m = s.Host.Speech.Speak(new SpeechAsk("Go [hype]"));
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await m.Spoken.WaitAsync(Wait.Long);
         Assert.Equal(Path.Combine(dir, "a.wav"), m.Parts.Last().SoundFile);
         Assert.Contains("AAAA", s.Output.Texts);
 

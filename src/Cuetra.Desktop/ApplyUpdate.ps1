@@ -62,6 +62,19 @@ function Join-Arguments($list) {
     return ($parts -join ' ')
 }
 
+# Windows, or an antivirus scan, can keep a file busy for a moment after the program that used it closed.
+function Set-FileWithRetry([string]$source, [string]$destination) {
+    $tries = 0
+    while ($true) {
+        try {
+            if ($source) { [IO.File]::Copy($source, $destination, $true) }
+            elseif ([IO.File]::Exists($destination)) { [IO.File]::Delete($destination) }
+            return
+        }
+        catch { $tries++; if ($tries -ge 20) { throw "Could not replace $($destination): $($_.Exception.Message)" }; Start-Sleep -Milliseconds 500 }
+    }
+}
+
 function Start-Cuetra([bool]$withHealth) {
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $exe
@@ -104,11 +117,7 @@ try {
     }
     foreach ($file in $changed) {
         [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file.destination)) | Out-Null
-        $tries = 0
-        while ($true) {
-            try { [IO.File]::Copy($file.source, $file.destination, $true); break }
-            catch { $tries++; if ($tries -ge 20) { throw "Could not replace $($file.destination): $($_.Exception.Message)" }; Start-Sleep -Milliseconds 500 }
-        }
+        Set-FileWithRetry $file.source $file.destination
     }
 
     # 4. Start the new Cuetra and wait for it to write its version.
@@ -138,8 +147,8 @@ catch {
     if ($launched -and -not $launched.HasExited) { try { $launched.Kill(); $launched.WaitForExit(5000) | Out-Null } catch { } }
     try {
         foreach ($file in $changed) {
-            if ($file.existed) { [IO.File]::Copy($file.previous, $file.destination, $true) }
-            elseif ([IO.File]::Exists($file.destination)) { [IO.File]::Delete($file.destination) }
+            if ($file.existed) { Set-FileWithRetry $file.previous $file.destination }
+            else { Set-FileWithRetry $null $file.destination }
         }
         Write-Outcome 'rolled-back' $failure
         if ($exe -and [IO.File]::Exists($exe)) { [void](Start-Cuetra $false) }

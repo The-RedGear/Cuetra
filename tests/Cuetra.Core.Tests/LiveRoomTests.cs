@@ -99,7 +99,7 @@ public class LiveRoomTests
             using var listener = new HttpListener();
             listener.Prefixes.Add($"http://127.0.0.1:{port}/");
             listener.Start();
-            using var limit = new CancellationTokenSource(15000);
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var ct = limit.Token;
             var requests = Channel.CreateUnbounded<JsonElement>();
             WebSocket? server = null;
@@ -301,7 +301,7 @@ public class LiveRoomTests
             using var listener = new HttpListener();
             listener.Prefixes.Add($"http://127.0.0.1:{port}/");
             listener.Start();
-            using var limit = new CancellationTokenSource(20000);
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var ct = limit.Token;
             WebSocket? server = null;
             var sending = new SemaphoreSlim(1);
