@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.61
 
-Not released yet.
+Released 1 January 2027.
 
 - New recipe is a bigger window that shows every kind of recipe while you name it. Type the name, press Up or Down to pick Switch, Cycle, Counter, Deck and the rest without leaving the name box, and the right side says what the picked kind does, how one use of it goes and what streamers make with it. Enter makes it, Esc cancels. The kinds under the New arrow open the same window on that kind.
 
