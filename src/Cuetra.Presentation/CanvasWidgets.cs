@@ -112,6 +112,23 @@ public sealed partial class CanvasesPage
     public string SettingsType => _settings is null ? "" : WidgetTypes.Title(_settings.Type);
     public bool SettingsIsPage => _settings?.Type == WidgetTypes.Page;
     public bool SettingsIsTuber => _settings?.Type == WidgetTypes.PngTuber;
+    public bool SettingsIsFiles => _settings?.Type == WidgetTypes.Files;
+    /// <summary>A Your page widget's page, as a full path on this PC. Empty until one is picked.</summary>
+    public string SettingsPagePath => _settings is { Folder: { Length: > 0 } f, Start: { Length: > 0 } st } ? Path.Combine(f, st.Replace('/', Path.DirectorySeparatorChar)) : "No page picked yet";
+
+    /// <summary>Picks the HTML page a Your page widget shows. Its folder is served, so its scripts and pictures load.</summary>
+    public RelayCommand PickWidgetPage => new(() =>
+    {
+        if (_ui.PickOpenFile("Pick the page this widget shows", "Web page|*.html;*.htm|Everything|*.*") is not { } file) return;
+        var dir = Path.GetDirectoryName(file) ?? "";
+        var start = Path.GetFileName(file);
+        // A page that reaches one folder up (../shared/...) gets that folder served too.
+        try { if (File.ReadAllText(file).Contains("../", StringComparison.Ordinal) && Path.GetDirectoryName(dir) is { Length: > 0 } up && Path.GetPathRoot(up) != up) { start = Path.GetFileName(dir) + "/" + start; dir = up; } }
+        catch (IOException) { }
+        SaveSettings(w => (w.Folder, w.Start) = (dir, start));
+        Raise(nameof(SettingsPagePath));
+        Message = null;
+    });
     /// <summary>The sidebar page that sets this source up, like "Chat overlay"; null when it has none.</summary>
     public string? SettingsPage => _settings is null ? null : WidgetLooks.Of(_settings.Type).Page;
     public bool HasSettingsPage => SettingsPage is not null;
@@ -121,7 +138,8 @@ public sealed partial class CanvasesPage
     {
         _settings = w;
         foreach (var n in new[] { nameof(HasSettings), nameof(SettingsTitle), nameof(SettingsType), nameof(SettingsIsPage), nameof(SettingsIsTuber),
-            nameof(SettingsPage), nameof(HasSettingsPage), nameof(SettingsPageText), nameof(SettingsName), nameof(SettingsUrl), nameof(SettingsAvatar), nameof(Avatars) })
+            nameof(SettingsPage), nameof(HasSettingsPage), nameof(SettingsPageText), nameof(SettingsName), nameof(SettingsUrl), nameof(SettingsAvatar), nameof(Avatars),
+            nameof(SettingsIsFiles), nameof(SettingsPagePath) })
             Raise(n);
     }
 
@@ -268,6 +286,55 @@ public sealed partial class CanvasesPage
 
     internal void CopyWidgetLink(CanvasFile w) { _ui.CopyText(UrlOf(_widgetStore, w.Id)); Message = $"Copied the link to {w.Name}. It works on its own as a browser source too."; }
 
+    /// <summary>Turns a widget on or off from the switch on its card.</summary>
+    internal void SetWidgetOn(CanvasFile w, bool on)
+    {
+        try { _widgetStore.SetOn(w.Id, on, "with its switch"); }
+        catch (InvalidOperationException ex) { Message = ex.Message; }
+        RefreshWidgets();
+    }
+
+    /// <summary>
+    /// A widget's size: the size of its own browser source, and how big it starts when put on a canvas. Its page
+    /// lays itself out at that size, so a chat widget can be 600 x 250 under the webcam and a copy 600 x 800.
+    /// </summary>
+    internal void ResizeWidget(CanvasFile w, string width, string height)
+    {
+        if (!int.TryParse(width.Trim(), out var wd) || !int.TryParse(height.Trim(), out var ht)
+            || wd < CanvasStore.SmallestSide || ht < CanvasStore.SmallestSide || wd > CanvasStore.BiggestSide || ht > CanvasStore.BiggestSide)
+        {
+            Message = $"A widget's size is two whole numbers from {CanvasStore.SmallestSide} to {CanvasStore.BiggestSide}, like 600 x 250.";
+            RefreshWidgets();
+            return;
+        }
+        if (_widgetStore.Find(w.Id) is not { } now) return;
+        if (now.Width == wd && now.Height == ht) return;
+        (now.Width, now.Height) = (wd, ht);
+        if (_widgetStore.Save(now) is { } problem) { Message = problem; return; }
+        RefreshWidgets();
+        Message = $"{now.Name} is {wd} x {ht} now. In OBS, set its browser source to the same size.";
+    }
+
+    /// <summary>How long a widget fades out or in when it is turned off or on, in seconds, from the box on its card.</summary>
+    internal void SetWidgetFade(CanvasFile w, string seconds)
+    {
+        var text = seconds.Trim().TrimEnd('s', 'S').Trim().Replace(',', '.');
+        if (!double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fade)
+            || !double.IsFinite(fade) || fade < 0 || fade > CanvasFile.MostFade)
+        {
+            Message = $"Fade is a number of seconds from 0 to {CanvasFile.MostFade:0}, like 0.4. 0 turns it off or on at once.";
+            RefreshWidgets();
+            return;
+        }
+        if (_widgetStore.Find(w.Id) is not { } now || Math.Abs(now.Fade - fade) < 0.001) return;
+        now.Fade = fade;
+        if (_widgetStore.Save(now) is { } problem) { Message = problem; return; }
+        RefreshWidgets();
+        Message = fade == 0 ? $"{now.Name} turns off and on at once now." : $"{now.Name} fades over {FadeText(fade)} seconds now.";
+    }
+
+    internal static string FadeText(double fade) => fade.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
     internal void DuplicateWidget(CanvasFile w) => Try(() => { var copy = _widgetStore.Duplicate(w.Id); RefreshWidgets(); Message = $"Made {copy.Name}."; });
 
     internal void DeleteWidget(CanvasFile w)
@@ -340,7 +407,28 @@ public sealed class WidgetCard
         Delete = new RelayCommand(() => page.DeleteWidget(widget));
         Place = new RelayCommand(() => page.PlaceWidget(widget));
         Share = new RelayCommand(() => page.Share(page.WidgetStore, widget));
+        _page = page;
+        (_width, _height) = (widget.Width.ToString(), widget.Height.ToString());
     }
+
+    readonly CanvasesPage _page;
+    string _width, _height;
+
+    /// <summary>The switch on the card: off fades it out on its own link and on every canvas that shows it.</summary>
+    public bool IsOn
+    {
+        get => !Widget.Off;
+        set { if (value == Widget.Off) _page.SetWidgetOn(Widget, value); }
+    }
+
+    public string OnText => Widget.Off ? "Off" : "On";
+
+    /// <summary>The size boxes on the card. A change is saved when the box loses focus.</summary>
+    public string SizeWidth { get => _width; set { _width = value; _page.ResizeWidget(Widget, _width, _height); } }
+    public string SizeHeight { get => _height; set { _height = value; _page.ResizeWidget(Widget, _width, _height); } }
+
+    /// <summary>Seconds to fade out or in when it is turned off or on. Saved when the box loses focus.</summary>
+    public string Fade { get => CanvasesPage.FadeText(Widget.Fade); set => _page.SetWidgetFade(Widget, value ?? ""); }
 
     public CanvasFile Widget { get; }
     /// <summary>The theme this widget wears, for Cuetra's own overlays like Chat and Alerts. Null for the rest.</summary>
@@ -354,6 +442,7 @@ public sealed class WidgetCard
     {
         WidgetTypes.Layers => $"Layers · {Widget.Layers.Count} layer{(Widget.Layers.Count == 1 ? "" : "s")}{(Widget.Moves.Count > 0 ? $" · {Widget.Moves.Count} move{(Widget.Moves.Count == 1 ? "" : "s")}" : "")}",
         WidgetTypes.Page => string.IsNullOrWhiteSpace(Widget.Url) ? "Web page · no address yet" : "Web page · " + Widget.Url,
+        WidgetTypes.Files => string.IsNullOrWhiteSpace(Widget.Start) ? "Your page · no page picked yet" : "Your page · " + Widget.Start,
         WidgetTypes.PngTuber => "PNG Tuber · " + (string.IsNullOrWhiteSpace(Widget.Avatar) ? "the avatar on show" : Widget.Avatar),
         WidgetTypes.Counter or WidgetTypes.Variable when !string.IsNullOrWhiteSpace(Widget.Data?.Source) => $"{WidgetTypes.Title(Widget.Type)} · %{Widget.Data!.Source}%",
         _ when WidgetTypes.Of(Widget.Type).Data => $"{WidgetTypes.Title(Widget.Type)} · {Look(Widget)}",
@@ -394,6 +483,7 @@ public static class WidgetLooks
     {
         [WidgetTypes.Layers] = new("\uE81E", "#FF6B3D", "Text, pictures, video, sound, code and moves. Alerts and animations.", null),
         [WidgetTypes.Page] = new("\uE774", "#C08CFF", "Any web address, like a song request page.", null),
+        [WidgetTypes.Files] = new("\uE8A5", "#FF8F5C", "An HTML page on this PC, like a Gearworks overlay. Any size, and copy it for more.", null),
         [WidgetTypes.PngTuber] = new("\uE76E", "#6AA9FF", "One of your avatars, or the one on show.", null),
         ["chat"] = new("\uE8BD", "#59D18C", "", null),
         ["alerts"] = new("\uEA8F", "#FFC95C", "", "Workspace"),

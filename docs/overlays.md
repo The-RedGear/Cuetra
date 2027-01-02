@@ -84,6 +84,28 @@ New widget asks what kind: Layers (built in the canvas editor, with its own laye
 
 Canvas steps work on widgets by name: Play canvas move with the canvas set to your Follower alert widget plays it on every canvas.
 
+### Your pages as widgets
+
+An HTML page of your own, like a Gearworks overlay, works best as a **Your page** widget. Press **Make widget** on its card under Your own pages, or pick Your page in New widget and press Pick page... . The page's project folder is served with it, so a page that loads files one folder up (`../shared/...`) still works.
+
+Every widget card has a **Size** (the size of its own browser source, and how big it starts on a canvas) and **Copy** for another one. For example, make the chat page a widget at 600 x 250 for under the webcam, Copy it, and set the copy to 600 x 800 for the intermission scene. A canvas can hold many widgets, so one Gameplay canvas can have the wheel, the combat engine and a chat box side by side, as one browser source in OBS.
+
+### Turning a widget on and off
+
+Every widget card has an **On** switch. Off fades the widget out on its own link and on every canvas that shows it; On fades it back in. It stays the way you left it after a restart. The **Fade** box on the card sets how many seconds that takes (0.4 to start, 0 for at once). From a recipe, the **Turn widget on or off** step (Overlays) does the same with on, off or toggle, so a channel point reward, a hotkey or a Stream Deck button can show and hide it. It sets `%widget%` and `%widgetOn%`.
+
+The **Widget turned on or off** trigger (Core > Overlays) runs a recipe when a widget is switched, by its card or a step: change a scene, play a sound, or turn another widget off. Its Which box picks one widget; empty is any. It gives `%widget%`, `%widgetOn%` (true or false) and `%widgetTurnedBy%` (switch or recipe). A recipe on this trigger that turns widgets back and forth stops after 8 turns in a row, with a note in Activity.
+
+The page inside hears it as a message, so it can play its own slide in or out:
+
+```js
+window.addEventListener('message', e => {
+  if (e.data && e.data.cuetra === 'widget') e.data.on ? slideIn() : slideOut();
+});
+```
+
+The Gearworks Wheel already does this: its On switch slides the wheel in and out the way a WheelControl event does.
+
 ### Data widgets: a visual for your numbers
 
 The Show data group in New widget makes a widget that shows something Cuetra knows:

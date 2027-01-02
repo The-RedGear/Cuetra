@@ -201,6 +201,12 @@ public static class CanvasKinds
     public static readonly IReadOnlyList<string> Aligns = ["left", "center", "right"];
 }
 
+/// <summary>
+/// A widget turned on or off: by "switch" or "recipe". Chain counts widget turns that set each other off in a
+/// row (a recipe on Widget turned on or off that turns a widget), so a loop stops.
+/// </summary>
+public sealed record WidgetTurn(CanvasFile Widget, bool On, string By, int Chain);
+
 /// <summary>A canvas: one browser source, any size, with any number of layers. Bottom layer first.</summary>
 public sealed class CanvasFile
 {
@@ -221,6 +227,17 @@ public sealed class CanvasFile
     public string? Url { get; set; }
     /// <summary>A data widget's settings: what it shows and its look.</summary>
     public WidgetData? Data { get; set; }
+    /// <summary>A Your page widget: the folder on this PC that is served, and the page in it to open.</summary>
+    public string? Folder { get; set; }
+    public string? Start { get; set; }
+    /// <summary>
+    /// A widget that is turned off: it fades out on its own link and on every canvas that shows it, until it is
+    /// turned on again from its switch or a Turn widget on or off step. Saved, so it stays off after a restart.
+    /// </summary>
+    public bool Off { get; set; }
+    /// <summary>How many seconds a widget takes to fade out or in when it is turned off or on. 0 is at once.</summary>
+    public double Fade { get; set; } = DefaultFade;
+    public const double DefaultFade = 0.4, MostFade = 10;
 
     public CanvasFile Copy()
     {
@@ -352,6 +369,7 @@ public sealed class CanvasStore
     static void Normalize(CanvasFile c)
     {
         if (string.IsNullOrWhiteSpace(c.Name)) c.Name = "Canvas";
+        c.Fade = Math.Clamp(double.IsFinite(c.Fade) ? c.Fade : CanvasFile.DefaultFade, 0, CanvasFile.MostFade);
         c.Width = Math.Clamp(c.Width, SmallestSide, BiggestSide);
         c.Height = Math.Clamp(c.Height, SmallestSide, BiggestSide);
         c.Layers ??= new();
@@ -455,6 +473,7 @@ public sealed class CanvasStore
         copy.Layers = from.Layers.Select(l => l.Copy()).ToList();
         copy.Moves = from.Moves.Select(m => m.Copy()).ToList();
         (copy.Type, copy.Avatar, copy.Url, copy.Data) = (from.Type, from.Avatar, from.Url, from.Data?.Copy());
+        (copy.Folder, copy.Start, copy.Off, copy.Fade) = (from.Folder, from.Start, from.Off, from.Fade);
         Save(copy);
         return copy;
     }
@@ -579,9 +598,9 @@ public sealed class CanvasStore
         var now = Live.Now();
         var plays = live.Plays.Where(p => c.Moves.Any(m => m.Id == p.Move))
             .Select(p => new { m = p.Move, at = p.Started.ToUnixTimeMilliseconds(), ago = Math.Round((now - p.Started).TotalSeconds, 3), loop = p.Loop });
-        var body = JsonSerializer.Serialize(new { w = c.Width, h = c.Height, layers, moves, plays, resets = live.Resets });
+        var body = JsonSerializer.Serialize(new { w = c.Width, h = c.Height, on = !c.Off, fade = Math.Round(c.Fade, 2), layers, moves, plays, resets = live.Resets });
         // The rev leaves out how long ago moves started, which changes every time it is asked.
-        var rev = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { c.Width, c.Height, layers, moves, plays = live.Plays, live.Resets }))))[..12];
+        var rev = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { c.Width, c.Height, c.Off, c.Fade, layers, moves, plays = live.Plays, live.Resets }))))[..12];
         if (missing.Count > 0 && !editing) WarnMissing(c, missing);   // the editor shows it under the text box instead
         return body.Insert(1, $"\"rev\":\"{rev}\",");
     }
@@ -611,6 +630,9 @@ public sealed class CanvasStore
             CanvasKinds.Widget when l.Widget is { Length: > 0 } w && Widgets?.Find(w) is { } widget => WidgetTypes.Src(widget),
             _ => null,
         };
+        // A widget that is turned off fades out here too, and its page hears about it.
+        var shows = l.Kind == CanvasKinds.Widget && l.Widget is { Length: > 0 } wid ? Widgets?.Find(wid) : null;
+        var off = shows is { Off: true };
         string? text = null;
         if (l.Kind == CanvasKinds.Text)
         {
@@ -639,6 +661,8 @@ public sealed class CanvasStore
             crop = l.IsCropped ? new[] { Math.Round(l.CropL, 4), Math.Round(l.CropT, 4), Math.Round(l.CropR, 4), Math.Round(l.CropB, 4) } : null,
             // A step's animated change: the page eases from where the layer is to here, once per number.
             tw = change is { Seconds: > 0 } ? new object[] { change.Seq, Math.Round(change.Seconds, 3), change.Ease } : null,
+            off,
+            fade = shows is null ? (double?)null : Math.Round(shows.Fade, 2),
         };
     }
 
@@ -697,6 +721,29 @@ public sealed class CanvasStore
             </body></html>
             """;
     }
+
+    /// <summary>A file of a Your page widget's folder, never outside that folder.</summary>
+    public string? WidgetFile(string widget, string relative) =>
+        Find(widget) is { Type: WidgetTypes.Files, Folder: { Length: > 0 } folder } && Directory.Exists(folder) ? Inside(folder, relative) : null;
+
+    /// <summary>
+    /// Turns a widget on or off, everywhere it shows. Null turns it the other way. Returns whether it is on now,
+    /// or null when there is no such widget. Saved at once, and logged to Activity.
+    /// </summary>
+    public bool? SetOn(string id, bool? on, string? why = null, string by = "switch", int chain = 0)
+    {
+        if (Find(id) is not { } w) return null;
+        var want = on ?? w.Off;
+        if (w.Off == !want) return want;
+        w.Off = !want;
+        if (Save(w) is { } problem) throw new InvalidOperationException(problem);
+        _activity.Info(Category, $"Turned the {_noun} {w.Name} {(want ? "on" : "off")}{(why is null ? "" : " " + why)}.");
+        Turned?.Invoke(new WidgetTurn(w, want, by, chain));
+        return want;
+    }
+
+    /// <summary>A widget was turned on or off, by its switch or a recipe.</summary>
+    public event Action<WidgetTurn>? Turned;
 
     /// <summary>A file of a project folder layer, never outside that folder.</summary>
     public string? FolderFile(string canvas, string layer, string relative)

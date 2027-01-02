@@ -564,7 +564,7 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
                 ? Text("404 Not Found", "text/plain", $"This {canvases.Noun} is not in Cuetra any more. Make it again on Overlays > Canvas, or remove this browser source.")
                 // A widget that shows a Cuetra source or a web page fills the browser source with it.
                 : found.Type is { } t && t != WidgetTypes.Layers
-                    ? Text("200 OK", "text/html", WidgetFrame(WidgetTypes.Src(found)))
+                    ? Text("200 OK", "text/html", WidgetFrame(found.Id, WidgetTypes.Src(found)))
                     : Text("200 OK", "text/html", CanvasPage.Html);
         }
         var tail = rest[(slash + 1)..];
@@ -572,6 +572,8 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
             return ("200 OK", TypeOf(media), System.IO.File.ReadAllBytes(media));
         if (tail.StartsWith("code/", StringComparison.Ordinal) && canvases.CodePage(id, tail[5..]) is { } code)
             return Text("200 OK", "text/html", code);
+        if (tail.StartsWith("files/", StringComparison.Ordinal) && canvases.WidgetFile(id, tail[6..]) is { } own)
+            return ("200 OK", TypeOf(own), System.IO.File.ReadAllBytes(own));
         if (tail.StartsWith("folder/", StringComparison.Ordinal))
         {
             var parts = tail[7..].Split('/', 2);
@@ -581,11 +583,22 @@ public sealed class AlertOverlay : IDisposable, IStepHandler
         return null;
     }
 
-    /// <summary>A widget's own browser source when it is a Cuetra source or a web page: that page, full size.</summary>
-    static string WidgetFrame(string? src) => src is null
+    /// <summary>
+    /// A widget's own browser source when it is a Cuetra source, a web page or your page: that page, full size.
+    /// It waits on the widget's live link, so turning the widget off fades it out and on fades it back in. The page
+    /// inside hears it too, as a message {cuetra: "widget", on: true or false}, for its own slide in or out.
+    /// </summary>
+    static string WidgetFrame(string id, string? src) => src is null
         ? "<!DOCTYPE html><html><body style=\"margin:0;background:transparent\"></body></html>"
-        : "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}iframe{border:0;width:100%;height:100%;display:block;background:transparent}</style></head>"
-          + $"<body><iframe src=\"{System.Net.WebUtility.HtmlEncode(src)}\" allow=\"autoplay\"></iframe></body></html>";
+        : "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}"
+          + "iframe{border:0;width:100%;height:100%;display:block;background:transparent;}iframe.off{opacity:0}</style></head>"
+          + $"<body><iframe id=\"w\" src=\"{System.Net.WebUtility.HtmlEncode(src)}\" allow=\"autoplay\"></iframe>"
+          + "<script>(function(){var f=document.getElementById('w'),ver=-1,on=null;"
+          + "function tell(){try{f.contentWindow.postMessage({cuetra:'widget',on:on},'*')}catch(e){}}"
+          + "f.addEventListener('load',function(){if(on!==null)tell()});"
+          + $"function ask(){{fetch('/widget/{Uri.EscapeDataString(id)}/live?after='+ver,{{cache:'no-store'}}).then(function(r){{return r.json()}}).then(function(d){{"
+          + "if(d.missing){setTimeout(ask,3000);return}ver=d.ver;f.style.transition='opacity '+(d.fade==null?0.4:d.fade)+'s ease';var now=d.on!==false;if(now!==on){on=now;f.classList.toggle('off',!on);tell()}ask()"
+          + "}).catch(function(){setTimeout(ask,2000)})}ask()})();</script></body></html>";
 
     /// <summary>The page behind an overlay id from OverlayTheme.Overlays.</summary>
     static string? PageOf(string overlay) => overlay switch

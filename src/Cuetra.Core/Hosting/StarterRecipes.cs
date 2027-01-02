@@ -34,6 +34,9 @@ public static class StarterRecipes
     /// <summary>The reward the hydrate reward starter makes.</summary>
     public const string HydrateReward = "Hydrate";
 
+    /// <summary>The voice command and recipe group the Talk to your AI starter uses.</summary>
+    public const string VoiceAiCommand = "Talk to AI", VoiceAiGroup = "Voice AI";
+
     public static IReadOnlyList<StarterRecipe> All { get; } = Build().ToList();
 
     public static IReadOnlyList<StarterRecipe> For(string page) => All.Where(s => s.Page == page).ToList();
@@ -136,6 +139,27 @@ public static class StarterRecipes
                 S("chat.send", ("text", "Everyone talks as %swapVoice% for 2 minutes!")),
             },
         });
+
+        yield return new("voice-ai", Voice, "Talk to your AI",
+            "Say Hey Cuetra, then what you want, like lightning strike on sniper. The AI runs one of the recipes in your Voice AI group on that viewer, or just answers you out loud.", "mic", "Voice", host =>
+            {
+                // The wake word: a Start voice command, so the words after it are %spokenTextInput%.
+                if (!host.VoiceControl.Settings.Commands.Any(c => string.Equals(c.Name, VoiceAiCommand, StringComparison.OrdinalIgnoreCase)))
+                {
+                    try { host.VoiceControl.SaveCommand(null, new Tools.VoiceCommand { Name = VoiceAiCommand, Phrases = "Hey Cuetra", Location = Tools.VoiceControl.Start }); }
+                    catch (ArgumentException ex) { throw new InvalidOperationException($"Could not add the voice command {VoiceAiCommand}: {ex.Message}"); }
+                }
+                return new Recipe
+                {
+                    Name = "Talk to your AI",
+                    Triggers = { new Trigger { Kind = TriggerKind.Event, Source = Tools.VoiceControl.Source, Type = Tools.VoiceControl.CommandType, EventName = VoiceAiCommand } },
+                    Steps =
+                    {
+                        S("ai.command", ("recipes", VoiceAiGroup)),
+                        S("tts.speak", ("text", "%aiCommandReply%")),
+                    },
+                };
+            });
 
         // ---------------------------------------------------------------- Ads
         yield return new("ads-warn-chat", Ads, "Warn chat before an ad",

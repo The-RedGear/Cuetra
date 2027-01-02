@@ -127,6 +127,8 @@ public sealed class ShowHost : IAsyncDisposable
         Overlay.Widgets = Widgets;
         // A widget's change shows on every canvas with it: a PNG Tuber's avatar, a web page's address.
         Widgets.Changed += _ => Canvases.Live.Bump();
+        // Turning a widget on or off fires Widget turned on or off, for recipes that follow it.
+        Widgets.Turned += t => _ = Bus.PublishAsync(WidgetTypes.TurnedEvent(t));
         WidgetTypes.MakePngTuberWidget(Widgets, PngTubers.All.Any(a => a.Avatar.AllParts().Any(p => p.Part.Variants.Any(v => !string.IsNullOrEmpty(v.File)))));
         // Viewer history subscribes before the recipes (and before the steps, which read it), so a run's own points and variables come after the line that set it off.
         ViewerHistory = new ViewerHistory(Paths.Root, Bus, Activity, time)

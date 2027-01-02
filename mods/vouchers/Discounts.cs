@@ -1,12 +1,15 @@
 // Discount coupons, ported from Gearworks (GrantDiscount, DiscountStatus, ResolveDiscountedPrice).
 // A coupon takes a percent off one item. Its timer starts the first time the viewer uses it; an
 // unused coupon is gone a day after it was given. The channel sale (a global variable holding a
-// percent off) applies to everyone, and the viewer pays whichever price is lower.
+// percent off) applies to everyone, item sales take a set percent off chosen commands, rewards,
+// recipes and reward tags for everyone, and the viewer pays whichever price is lowest.
 
 public sealed class Discounts
 {
     const string CouponsFile = "coupons";
     const string SaleFile = "sale";
+    const string ItemSalesFile = "item-sales";
+    public const int MaxItemSales = 100;
     readonly ModShow _show;
 
     public Discounts(ModShow show) => _show = show;
@@ -33,6 +36,32 @@ public sealed class Discounts
     {
         /// <summary>The global variable that holds the channel sale, as a percent off. Gearworks called it CogCoinDiscount.</summary>
         public string Variable { get; set; } = "channelSale";
+    }
+
+    /// <summary>A command, reward, recipe or reward tag that is always this much off, for everyone.</summary>
+    public sealed class ItemSale
+    {
+        public string Kind { get; set; } = Kinds.Command;
+        public string Name { get; set; } = "";
+        public int Percent { get; set; } = 10;
+    }
+
+    public sealed class ItemSales
+    {
+        public List<ItemSale> Items { get; set; } = new();
+    }
+
+    ItemSales LoadItemSales() => _show.Data.Load<ItemSales>(ItemSalesFile);
+    void SaveItemSales(ItemSales sales) => _show.Data.Save(ItemSalesFile, sales);
+
+    /// <summary>The most any item sale takes off this item, 0 when none covers it. A tag covers every reward that has it.</summary>
+    public int ItemSalePercent(string item)
+    {
+        var sales = LoadItemSales().Items;
+        if (sales.Count == 0 || item.Trim().Length == 0) return 0;
+        var lib = LibraryNow.Read(_show);
+        return sales.Where(s => lib.ItemsFor(s.Kind, s.Name).Any(i => LibraryNow.Same(i, item)))
+            .Select(s => Math.Clamp(s.Percent, 1, 90)).DefaultIfEmpty(0).Max();
     }
 
     public static bool Active(Coupon c, DateTimeOffset now) => c.Percent > 0 && c.EndsAt is { } end && end > now;
@@ -97,16 +126,17 @@ public sealed class Discounts
         step.Set("discountMinutes", coupon.Minutes);
     }
 
-    /// <summary>What the viewer pays: the coupon when it takes more off than the sale, else the sale.</summary>
+    /// <summary>What the viewer pays: whichever of their coupon, the item's sale and the channel sale takes the most off.</summary>
     public (long Price, int Percent, string Source) PriceFor(Viewer viewer, string item, long full, bool start)
     {
         if (full <= 0) return (Math.Max(0, full), 0, "none");
         var coupons = Load();
         var sale = SalePercent();
-        var saleOff = Math.Max(0, sale);
+        var itemOff = ItemSalePercent(item);
+        var best = Math.Max(Math.Max(0, sale), itemOff);
         coupons.TryGetValue(Key(viewer), out var coupon);
         var usable = coupon is not null && string.Equals(coupon.Item, item, StringComparison.OrdinalIgnoreCase)
-            && (Active(coupon, _show.Now) || Waiting(coupon, _show.Now)) && coupon.Percent > saleOff;
+            && (Active(coupon, _show.Now) || Waiting(coupon, _show.Now)) && coupon.Percent > best;
 
         int percent;
         string source;
@@ -114,6 +144,11 @@ public sealed class Discounts
         {
             percent = coupon!.Percent;
             source = "coupon";
+        }
+        else if (itemOff > 0 && itemOff >= sale)
+        {
+            percent = itemOff;
+            source = "item";
         }
         else
         {
@@ -193,13 +228,89 @@ public sealed class Discounts
             .Number("percent", "Percent off", 25)
             .Duration("minutes", "Lasts", TimeSpan.FromMinutes(12), "From the first time it is used.", "minutes", "hours");
         page.Form("Channel sale", "sale", "Save")
-            .Number("percent", "Percent off for everyone", salePercent, "0 ends the sale. A coupon only counts when it takes more off.")
+            .Number("percent", "Percent off for everyone", salePercent, "0 ends the sale. A coupon or an item sale counts instead when it takes more off.")
             .Text("variable", "Kept in the global variable", sale.Variable);
+        DrawItemSales(page);
         return page;
+    }
+
+    // ------------------------------------------------------------------ item sales panel
+
+    readonly ItemPicker _picker = new("sale", "the sale");
+    string? _editing;
+
+    static string SaleKey(ItemSale s) => Kinds.Key(s.Kind, s.Name);
+
+    void DrawItemSales(Page page)
+    {
+        var sales = LoadItemSales();
+        var lib = LibraryNow.Read(_show);
+        var side = page.Side("On sale", "Price with discount takes this much off for everyone. A viewer's coupon or the channel sale counts instead when it takes more off.");
+        var list = side.List("On sale now").Empty("Nothing is on sale. Find something below and press +. A tag puts every reward with that tag on sale.");
+        foreach (var s in sales.Items)
+        {
+            var found = lib.ItemsFor(s.Kind, s.Name).Count;
+            var what = Kinds.Label(s.Kind) + (s.Kind == Kinds.Tag ? $" ({(found == 1 ? "1 reward" : $"{found} rewards")})" : found == 0 ? " (not found)" : "");
+            list.Item(s.Name, what, $"{s.Percent}% off", current: SaleKey(s) == _editing)
+                .With(new Button("sale-edit", "Change " + s.Name, SaleKey(s), Icon: "settings", Active: SaleKey(s) == _editing),
+                      new Button("sale-remove", $"Take {s.Name} off sale", SaleKey(s), Icon: "remove"));
+        }
+        if (sales.Items.FirstOrDefault(s => SaleKey(s) == _editing) is { } editing)
+            side.Form($"{Kinds.Label(editing.Kind)}: {editing.Name}", "sale-save", "Save")
+                .Number("percent", "Percent off", editing.Percent, "1 to 90, for everyone.");
+        _picker.Draw(side, "Put on sale", lib, sales.Items.Select(SaleKey).ToHashSet(StringComparer.OrdinalIgnoreCase), "On sale");
+    }
+
+    string? OnItemSaleButton(PageCall call)
+    {
+        if (_picker.OnNavigate(call) is { } moved) return moved;
+        switch (call.Action)
+        {
+            case "sale-add":
+            {
+                var (kind, name) = Kinds.Parse(call.Arg, "the sale");
+                var sales = LoadItemSales();
+                if (sales.Items.Any(s => s.Kind == kind && LibraryNow.Same(s.Name, name))) return $"{name} is already on sale.";
+                if (sales.Items.Count >= MaxItemSales) throw new ModFailed($"up to {MaxItemSales} things can be on sale. Take one off first.");
+                var item = new ItemSale { Kind = kind, Name = name };
+                sales.Items.Add(item);
+                SaveItemSales(sales);
+                _editing = SaleKey(item);
+                return $"{name} is on sale at {item.Percent}% off. Change the percent above.";
+            }
+            case "sale-edit":
+                _editing = _editing == call.Arg ? null : call.Arg;
+                return "";
+            case "sale-save":
+            {
+                var sales = LoadItemSales();
+                var item = sales.Items.FirstOrDefault(s => SaleKey(s) == _editing) ?? throw new ModFailed("pick something on sale to change first.");
+                var percent = call.Number("percent", -1);
+                if (percent < 1 || percent > 90) throw new ModFailed("percent off is a number from 1 to 90.");
+                item.Percent = (int)percent;
+                SaveItemSales(sales);
+                _editing = null;
+                return $"{item.Name} is {item.Percent}% off for everyone.";
+            }
+            case "sale-remove":
+            {
+                var sales = LoadItemSales();
+                var at = sales.Items.FindIndex(s => SaleKey(s) == call.Arg);
+                if (at < 0) return "That is already off sale.";
+                var gone = sales.Items[at];
+                sales.Items.RemoveAt(at);
+                SaveItemSales(sales);
+                if (_editing == SaleKey(gone)) _editing = null;
+                return $"{gone.Name} is off sale.";
+            }
+            default:
+                return null;
+        }
     }
 
     public string OnButton(PageCall call)
     {
+        if (OnItemSaleButton(call) is { } sold) return sold;
         switch (call.Action)
         {
             case "give":

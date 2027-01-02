@@ -22,13 +22,6 @@ public sealed class PrizePool
 
     // ------------------------------------------------------------------ data
 
-    public static class Kinds
-    {
-        public const string Command = "command", Reward = "reward", Recipe = "recipe", Tag = "tag";
-        public static readonly string[] All = { Command, Reward, Recipe, Tag };
-        public static string Label(string kind) => kind switch { Command => "Command", Reward => "Reward", Recipe => "Recipe", Tag => "Tag", _ => kind };
-    }
-
     public static class Gives
     {
         public const string Either = "either", Voucher = "voucher", Discount = "discount";
@@ -61,41 +54,30 @@ public sealed class PrizePool
     public Pool Load() => _show.Data.Load<Pool>(PoolFile);
     void Save(Pool pool) => _show.Data.Save(PoolFile, pool);
 
-    static string Label(Entry e) => $"{Kinds.Label(e.Kind)}: {e.Name}";
-
     // ------------------------------------------------------------------ picking
 
-    /// <summary>
-    /// The items an entry can give right now: itself, or for a tag every reward that has it. Empty when
-    /// the thing is gone from the library, so it is left out of the pick.
-    /// </summary>
-    List<string> ItemsFor(Entry e, LibraryNow lib) => e.Kind switch
-    {
-        Kinds.Command => lib.Commands.Where(c => Same(c, e.Name)).Take(1).ToList(),
-        Kinds.Reward => lib.Rewards.Where(r => Same(r.Name, e.Name)).Select(r => r.Name).Take(1).ToList(),
-        Kinds.Recipe => lib.Recipes.Where(r => Same(r, e.Name)).Take(1).ToList(),
-        Kinds.Tag => lib.Rewards.Where(r => r.Tags.Any(t => Same(t, e.Name))).Select(r => r.Name).ToList(),
-        _ => new List<string>(),
-    };
+    /// <summary>The items an entry can give right now. Empty when it is gone from the show, so it is left out of the pick.</summary>
+    static List<string> ItemsFor(Entry e, LibraryNow lib) => lib.ItemsFor(e.Kind, e.Name);
 
-    sealed record LibraryNow(List<string> Commands, List<LibraryReward> Rewards, List<string> Recipes);
-
-    LibraryNow ReadLibrary() => new(
-        _show.Commands().Select(c => c.Command).ToList(),
-        _show.Rewards().ToList(),
-        _show.Recipes().Select(r => r.Name).ToList());
-
-    static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
+    static bool Same(string a, string b) => LibraryNow.Same(a, b);
 
     /// <summary>A prize: what kind (voucher or discount), for which item, and how much off (100 for a voucher).</summary>
     public sealed record Prize(string Kind, string Item, int Percent, Entry From);
 
-    /// <summary>Picks an entry by weight, then an item and a percent in its range. Throws when nothing can be won.</summary>
-    public Prize Pick(Pool pool)
+    /// <summary>Picks by weight, then an item and a percent in its range. Throws when nothing can be won. force is "voucher" or "discount" to pick only prizes that can give it, or null for what each prize says.</summary>
+    public Prize Pick(Pool pool, string? force = null)
     {
-        var lib = ReadLibrary();
+        var lib = LibraryNow.Read(_show);
         var ready = new List<(Entry Entry, List<string> Items)>();
-        foreach (var e in pool.Entries.Where(e => e.Weight > 0))
+        var fits = pool.Entries.Where(e => e.Weight > 0 && force switch
+        {
+            "voucher" => e.Gives != Gives.Discount,
+            "discount" => e.Gives != Gives.Voucher,
+            _ => true,
+        }).ToList();
+        if (force is not null && fits.Count == 0 && pool.Entries.Count > 0)
+            throw new ModFailed($"nothing in the prize pool gives a {force}. Set a prize to Voucher or discount, or {(force == "voucher" ? "Voucher only" : "Discount only")}, in the Prize pool panel on the Vouchers page.");
+        foreach (var e in fits)
         {
             var items = ItemsFor(e, lib);
             if (items.Count == 0)
@@ -117,7 +99,7 @@ public sealed class PrizePool
             roll -= r.Entry.Weight;
         }
         var item = pick.Items[_random.Next(pick.Items.Count)];
-        var kind = pick.Entry.Gives switch
+        var kind = force ?? pick.Entry.Gives switch
         {
             Gives.Voucher => "voucher",
             Gives.Discount => "discount",
@@ -139,20 +121,34 @@ public sealed class PrizePool
     public void GivePrize(StepCall step, Viewer viewer)
     {
         var pool = Load();
-        var prize = Pick(pool);
+        var force = step.Setting("gives").ToLowerInvariant() switch
+        {
+            "voucher" => "voucher",
+            "discount" => "discount",
+            "" or "what the prize says" => null,
+            var other => throw new ModFailed($"Gives is \"{other}\". Pick What the prize says, Voucher or Discount."),
+        };
+        var fixedPercent = step.Setting("percent");
+        int? setPercent = null;
+        if (fixedPercent.Length > 0)
+        {
+            if (!int.TryParse(fixedPercent, out var p) || p < 1 || p > 90) throw new ModFailed($"Percent off is \"{fixedPercent}\". Use a number from 1 to 90, or leave it empty for the prize's range.");
+            setPercent = p;
+        }
+        var prize = Pick(pool, force);
         var kind = prize.Kind;
-        var percent = prize.Percent;
+        var percent = kind == "discount" && setPercent is { } sp ? sp : prize.Percent;
         var announce = step.Switch("announce", true);
         var minutes = Math.Clamp(pool.CouponMinutes, 1, 30);
 
         if (kind == "voucher" && !_vouchers.GiveOne(viewer, prize.Item, out var total, out var max))
         {
-            if (prize.From.Gives == Gives.Either)
+            if (prize.From.Gives == Gives.Either && force is null)
             {
                 // A full viewer still wins something: the discount side of the same prize.
                 kind = "discount";
                 var (min, top) = Range(prize.From);
-                percent = _random.Next(min, top + 1);
+                percent = setPercent ?? _random.Next(min, top + 1);
             }
             else
             {
@@ -178,19 +174,12 @@ public sealed class PrizePool
 
     // ------------------------------------------------------------------ the panel
 
-    // What the panel shows now: the open tab, the search words and the prize being changed. Kept
-    // while the mod runs, so a redraw after a button stays where the streamer was.
-    string _tab = Kinds.Command;
-    string _words = "";
+    // The prize being changed, and the shared picker's open tab and search words. Kept while the mod
+    // runs, so a redraw after a button stays where the streamer was.
+    readonly ItemPicker _picker = new("pool", "the prize pool");
     string? _editing;
 
-    static string Key(string kind, string name) => kind + "|" + name;
-    static string Key(Entry e) => Key(e.Kind, e.Name);
-
-    static string TabLabel(string kind) => kind switch
-    {
-        Kinds.Command => "Commands", Kinds.Reward => "Rewards", Kinds.Recipe => "Recipes", _ => "Tags",
-    };
+    static string Key(Entry e) => Kinds.Key(e.Kind, e.Name);
 
     static string GivesText(Entry e)
     {
@@ -205,38 +194,10 @@ public sealed class PrizePool
         return min == max ? min.ToString(System.Globalization.CultureInfo.InvariantCulture) : $"{min}-{max}";
     }
 
-    /// <summary>One thing from the library in a tab: its name, a line about it, and what it is called in the pool.</summary>
-    sealed record Pickable(string Kind, string Name, string About);
-
-    List<Pickable> Pickables(LibraryNow lib) => _tab switch
-    {
-        Kinds.Command => _show.Commands().Select(c => new Pickable(Kinds.Command, c.Command, "Runs " + c.Recipe + (c.Enabled ? "" : " (off)"))).ToList(),
-        Kinds.Reward => lib.Rewards.Select(r => new Pickable(Kinds.Reward, r.Name,
-            string.Join(" | ", new[] { r.Cost is { } cost ? $"{cost} {r.Currency}" : null, r.Tags.Count > 0 ? string.Join(", ", r.Tags) : null }.Where(x => x is not null)))).ToList(),
-        Kinds.Recipe => _show.Recipes().Select(r => new Pickable(Kinds.Recipe, r.Name, r.Trigger)).ToList(),
-        _ => _show.Tags().Select(t => new Pickable(Kinds.Tag, t, Rewards(t, lib))).ToList(),
-    };
-
-    static string Rewards(string tag, LibraryNow lib)
-    {
-        var n = lib.Rewards.Count(r => r.Tags.Any(t => Same(t, tag)));
-        return n == 0 ? "No rewards have it yet" : n == 1 ? "1 reward" : $"{n} rewards";
-    }
-
-    bool Matches(string text) => _words.Length == 0 || text.Contains(_words, StringComparison.OrdinalIgnoreCase);
-
-    int CountFor(string kind, LibraryNow lib) => kind switch
-    {
-        Kinds.Command => lib.Commands.Count(Matches),
-        Kinds.Reward => lib.Rewards.Count(r => Matches(r.Name)),
-        Kinds.Recipe => lib.Recipes.Count(Matches),
-        _ => _show.Tags().Count(Matches),
-    };
-
     public void Draw(Page page)
     {
         var pool = Load();
-        var lib = ReadLibrary();
+        var lib = LibraryNow.Read(_show);
         var total = pool.Entries.Where(e => e.Weight > 0 && ItemsFor(e, lib).Count > 0).Sum(e => e.Weight);
         var side = page.Side("Prize pool", "Give a prize from the pool picks one of these by weight.");
 
@@ -258,20 +219,7 @@ public sealed class PrizePool
                 .Choice("gives", "Gives", Gives.Labels, Gives.Label(editing.Gives))
                 .Text("percent", "Percent off", PercentText(editing), "A range like 10-50, or one number like 25. 1 to 90.");
 
-        // Searching from a tab with nothing that matches shows the first tab that has something.
-        if (_words.Length > 0 && CountFor(_tab, lib) == 0 && Kinds.All.FirstOrDefault(k => CountFor(k, lib) > 0) is { } better) _tab = better;
-        side.Search("words", "pool-search", _words, hint: "Search commands, rewards, recipes and tags", title: "Add to the pool", live: true);
-        side.Tabs("pool-tab", _tab, Kinds.All.Select(k => (k, $"{TabLabel(k)} {CountFor(k, lib)}")).ToArray());
-        var inPool = pool.Entries.Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var list = side.List().Empty(_words.Length == 0 ? $"You have no {TabLabel(_tab).ToLowerInvariant()} yet." : $"No {TabLabel(_tab).ToLowerInvariant()} match \"{_words}\".");
-        foreach (var p in Pickables(lib).Where(p => Matches(p.Name)))
-        {
-            var added = inPool.Contains(Key(p.Kind, p.Name));
-            list.Item(p.Name, p.About.Length > 0 ? p.About : null, added ? "In the pool" : null, current: added)
-                .With(added
-                    ? new Button("pool-edit", "Change " + p.Name, Key(p.Kind, p.Name), Icon: "settings")
-                    : new Button("pool-add", "Add " + p.Name + " to the pool", Key(p.Kind, p.Name), Icon: "add"));
-        }
+        _picker.Draw(side, "Add to the pool", lib, pool.Entries.Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase), "In the pool");
 
         side.Form("Coupons from the pool", "pool-settings", "Save")
             .Duration("minutes", "Coupon lasts", TimeSpan.FromMinutes(pool.CouponMinutes), "From the first time it is used, 1 to 30 minutes. Vouchers last as long as Gone after says.", "minutes");
@@ -292,26 +240,20 @@ public sealed class PrizePool
 
     public string? OnButton(PageCall call)
     {
+        if (_picker.OnNavigate(call) is { } moved) return moved;
         switch (call.Action)
         {
-            case "pool-tab":
-                if (Kinds.All.Contains(call.Arg)) _tab = call.Arg!;
-                return "";
-            case "pool-search":
-                _words = call.Value("words");
-                return "";
             case "pool-add":
             {
-                var parts = (call.Arg ?? "").Split('|', 2);
-                if (parts.Length < 2 || !Kinds.All.Contains(parts[0])) throw new ModFailed("that is not something the pool can hold.");
+                var (kind, name) = Kinds.Parse(call.Arg, "the pool");
                 var pool = Load();
-                if (pool.Entries.Any(e => e.Kind == parts[0] && Same(e.Name, parts[1]))) return $"{parts[1]} is already in the prize pool.";
+                if (pool.Entries.Any(e => e.Kind == kind && Same(e.Name, name))) return $"{name} is already in the prize pool.";
                 if (pool.Entries.Count >= MaxEntries) throw new ModFailed($"the pool holds {MaxEntries} prizes. Remove one first.");
-                var entry = new Entry { Kind = parts[0], Name = parts[1] };
+                var entry = new Entry { Kind = kind, Name = name };
                 pool.Entries.Add(entry);
                 Save(pool);
                 _editing = Key(entry);
-                return $"Added {parts[1]} to the prize pool. Set its weight and percent off above.";
+                return $"Added {name} to the prize pool. Set its weight and percent off above.";
             }
             case "pool-edit":
                 _editing = _editing == call.Arg ? null : call.Arg;

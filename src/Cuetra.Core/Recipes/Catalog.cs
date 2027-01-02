@@ -139,6 +139,7 @@ public static class Catalog
         ("ai.ask", "AI", null),
         ("ai.summarize", "AI", null),
         ("ai.moderate", "AI", null),
+        ("ai.command", "AI", null),
 
         ("if", "Flow", null),
         ("switch", "Flow", null),
@@ -485,6 +486,7 @@ public static class Catalog
         ("canvas.play", "Overlays", null),
         ("canvas.stop", "Overlays", null),
         ("canvas.reset", "Overlays", null),
+        ("widget.turn", "Overlays", null),
         ("pngtuber.avatar", "PNG Tuber", null),
         ("pngtuber.visible", "PNG Tuber", null),
         ("pngtuber.show-animation", "PNG Tuber", null),
@@ -639,6 +641,14 @@ public static class Catalog
             new("message", "Message", ArgKind.Text, Help: "Empty: the chat message that started the recipe (%rawInput%)."),
             new("rules", "Your rules", ArgKind.LongText, Help: "Empty: no hate, slurs, harassment, sexual content, spam or scam links."),
         }, StepChildren.ThenElse),
+        new("ai.command", "AI", "AI: do what I said", "Say or type what you want, like lightning strike on sniper, or give bob 500 coins then play the airhorn, and Claude or ChatGPT picks up to 5 of the recipes you allow, in order, with the viewer each is about and anything else it needs, like an amount. Cuetra checks them all before any runs: only recipes on your list, and a viewer in chat or on the Leaderboard whose name fits. Each recipe runs as if its chat command was typed: %targetUser% and %input0% are the viewer, %input1% on are the other words, like 500. Recipes on Ask first wait for you to say yes. Put it in a recipe with a Voice control Command trigger set to Start, like Hey Cuetra, or after Listen for speech in a recipe a Stream Deck button or hotkey runs, for push to talk. Sets %aiCommandReply% (what to say back), %aiCommandRan%, %aiCommandWaiting% (it asked you to say yes), %aiCommandCount%, %aiCommandRecipe%, %aiCommandViewer%, %aiCommandInput% and %aiCommandProblem%.", new ArgSpec[]
+        {
+            new("recipes", "Recipes it may run", ArgKind.Text, true, "Group or recipe names, comma separated, like Combat, Sound alerts. Turned-off recipes are never picked."),
+            new("confirm", "Ask first", ArgKind.Text, Help: "Group or recipe names, comma separated, or all. Before one of these runs it asks \"Are you sure?\" and waits 30 seconds for you to say yes, through this same recipe. Empty: never asks."),
+            new("heard", "What was said", ArgKind.Text, Help: "Empty: what Listen for speech heard (%speechText%), else the words after the voice command (%spokenTextInput%), else what was typed after a chat command (%rawInput%)."),
+            new("service", "AI service", ArgKind.Choice, Help: "Claude, ChatGPT or OpenRouter. Default: the one picked on Connections > AI services.", Default: "Default", Choices: new[] { "Default", "Claude", "ChatGPT", "OpenRouter" }),
+            new("personality", "Personality", ArgKind.Personality, Help: "The voice it answers in. Empty: your default personality."),
+        }),
         new("log", "Core", "Write to Activity", "Adds a note to Activity. Handy for checking what a recipe is doing.", new ArgSpec[]
         {
             new("message", "Note", ArgKind.LongText, true),
@@ -1148,6 +1158,8 @@ public static class Catalog
             { Variables = new[] { "headerText", "headerName", "headerDoneBy", "headerReminder" } };
         yield return new(global::Cuetra.Core.Modes.StreamModeService.ChangedType, "Core", "Stream mode changed", "The stream went into another mode on Modes, or back to Normal. Post a note in chat, change a scene or turn on an overlay to match.", TriggerKind.Event, global::Cuetra.Core.Modes.StreamModeService.ChangedType, global::Cuetra.Core.Modes.StreamModeService.Source)
             { Group = "Stream", Variables = new[] { "streamMode", "previousStreamMode" } };
+        yield return new(global::Cuetra.Core.Overlays.WidgetTypes.TurnedType, "Core", "Widget turned on or off", "A widget on Overlays > Widgets was turned on or off, by the switch on its card or a Turn widget on or off step. Pick one widget or any. %widgetOn% is true or false, %widgetTurnedBy% is switch or recipe.", TriggerKind.Event, global::Cuetra.Core.Overlays.WidgetTypes.TurnedType, global::Cuetra.Core.Overlays.WidgetTypes.Source)
+            { Group = "Overlays", Variables = new[] { "widget", "widgetId", "widgetOn", "widgetTurnedBy" } };
         yield return new(global::Cuetra.Core.Rewards.RewardService.RedeemedType, "Core", "Reward redeemed", "A viewer redeemed a reward from the Rewards page, with Twitch Channel Points or with Cuetra points from any chat. Pick one reward or any.", TriggerKind.Event, global::Cuetra.Core.Rewards.RewardService.RedeemedType, "cuetra")
             { Group = "Rewards", Variables = new[] { "rewardName", "rewardId", "rewardPrompt", "rewardCost", "rewardInput", "rawInput", "redeemedWith", "redemptionSource", "redemptionId", "redemptionStatus", "currency", "platform", "rewardCounter", "rewardViewerCounter" }, Shared = user };
         // Buttons in the Chat window. The trigger's name is the button's label. Cuetra's own, so no Streamer.bot code.

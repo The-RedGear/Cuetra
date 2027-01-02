@@ -145,9 +145,11 @@ public static class AiContext
     /// the viewer ("you've grabbed Hydrate 14 times now, stay wet") and not as a read-out of values.
     /// </summary>
     public const string Weave =
-        "You are also told what is going on in the show and about the viewer. When a fact helps answer, work it naturally into a " +
-        "conversational sentence to the viewer, the way a friendly regular in chat would say it, and react to it (a joke, a cheer, a tease). " +
-        "Never list facts as name: value, never say variable or stat names, and do not bring up facts that have nothing to do with the question. " +
+        "You are also given background facts about the show and the viewer. They are reference only: most messages need none of them. " +
+        "Use a fact only when the viewer's message is about it, like asking what song is playing or how many times they redeemed something. " +
+        "Otherwise leave every fact out: do not mention the music, volume, settings, counters or stats just because you can see them. " +
+        "When a fact does answer the message, work it naturally into a conversational sentence to the viewer, the way a friendly regular " +
+        "in chat would say it, and react to it (a joke, a cheer, a tease). Never list facts as name: value and never say variable or stat names. " +
         "If the facts do not have the answer, say you do not know instead of guessing a number.";
 
     /// <summary>Everything besides the question that the AI is told. Empty sections are left out.</summary>
@@ -170,7 +172,7 @@ public static class AiContext
         var s = new StringBuilder();
         if (facts.Variables.Count > 0)
         {
-            s.AppendLine("What is going on in the show right now:");
+            s.AppendLine("Background about the show, to look up only if the message asks about it:");
             foreach (var (name, value) in facts.Variables) s.Append(name).Append(": ").AppendLine(value);
             s.AppendLine();
         }

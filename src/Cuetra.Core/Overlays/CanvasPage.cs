@@ -451,6 +451,19 @@ public static class CanvasPage
                 path.setAttribute('stroke-linejoin', l.ends === 'square' ? 'miter' : 'round');
                 break;
               }
+              case 'widget': {
+                // A widget that is turned off fades out (dimmed in the editor), and its page hears it, for its own slide out.
+                c.style.transition = 'opacity ' + (l.fade == null ? 0.4 : l.fade) + 's ease';
+                c.style.opacity = l.off ? (editing ? '0.35' : '0') : '';
+                const on = !l.off;
+                if (c.dataset.on !== String(on)) {
+                  c.dataset.on = String(on);
+                  const tell = () => { try { c.contentWindow.postMessage({cuetra: 'widget', on}, '*'); } catch (e) {} };
+                  tell();
+                  c.onload = tell;
+                }
+                break;
+              }
               case 'shape':
                 c.style.background = l.fill;
                 c.style.borderRadius = l.shape === 'ellipse' ? '50%' : l.corner + 'px';
@@ -463,6 +476,8 @@ public static class CanvasPage
             if (!data || !data.layers) return;
             size = {w: data.w, h: data.h};
             fit();
+            // A Layers widget on its own link fades out while it is turned off.
+            if (route === 'widget' && !editing) { stage.style.transition = 'opacity ' + (data.fade == null ? 0.4 : data.fade) + 's ease'; stage.style.opacity = data.on === false ? '0' : ''; }
             takeMoves(data.moves, data.plays, data.resets);
             base.clear();
             for (const l of data.layers) base.set(l.id, l);

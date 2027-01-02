@@ -87,6 +87,8 @@ canvas{position:fixed;inset:0;pointer-events:none}
   }
 
   function show(d) {
+    document.body.style.transition = 'opacity ' + (d.fade == null ? 0.4 : d.fade) + 's ease';
+    document.body.style.opacity = d.on === false ? '0' : '';
     document.body.classList.toggle('square', !!d.square);
     document.body.classList.toggle('instant', d.change === 'none');
     document.body.style.setProperty('--w-fill', d.fill || 'var(--cuetra-accent,#FF6B4A)');

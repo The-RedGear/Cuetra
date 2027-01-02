@@ -146,7 +146,11 @@ public sealed class WatchTimeService : IDisposable
     /// who chatted within the chat minutes setting, the same people watch time counts. Bots and you
     /// (the excluded names) are left out.
     /// </summary>
-    public IReadOnlyList<(string Platform, string UserId, string Login)> PresentViewers()
+    public IReadOnlyList<(string Platform, string UserId, string Login)> PresentViewers() =>
+        PresentWithNames().Select(p => (p.Platform, p.UserId, p.Login)).ToList();
+
+    /// <summary>The same people as PresentViewers, with the name each one shows in chat (the login when unknown).</summary>
+    public IReadOnlyList<(string Platform, string UserId, string Login, string Name)> PresentWithNames()
     {
         var now = _time.GetUtcNow();
         lock (_gate)
@@ -158,7 +162,7 @@ public sealed class WatchTimeService : IDisposable
             var chatWindow = TimeSpan.FromMinutes(_settings.ChatMinutes);
             foreach (var (key, (at, who)) in _chatted)
                 if (now - at <= chatWindow) present.TryAdd(key, who);
-            return present.Values.Where(p => !Skip(p.Login)).Select(p => (p.Platform, p.UserId, p.Login)).ToList();
+            return present.Values.Where(p => !Skip(p.Login)).Select(p => (p.Platform, p.UserId, p.Login, p.Name is { Length: > 0 } n ? n : p.Login)).ToList();
         }
     }
 

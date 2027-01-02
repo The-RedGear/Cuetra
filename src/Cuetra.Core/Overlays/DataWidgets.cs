@@ -189,6 +189,9 @@ public sealed class DataWidgets
             items = s.Items.Select(i => new { rank = i.Rank, name = i.Name, value = i.Value, text = i.Text }),
             fill = s.Fill, textColor = s.TextColor, size = s.Size, square = s.Square, change = s.Change, doneFx = s.DoneFx,
             note = preview ? s.Note : null,
+            // Turned off: the page fades out (only on stream: the preview in the editor keeps showing it).
+            on = preview || !widget.Off,
+            fade = Math.Round(widget.Fade, 2),
         });
     }
 

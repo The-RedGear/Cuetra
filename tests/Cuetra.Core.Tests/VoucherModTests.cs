@@ -328,8 +328,8 @@ public class VoucherModTests
         Assert.Equal("air", search.Value);
         var discounts = new Presentation.ModPageView(host, new PresentationTests.FakeShell(), "vouchers", def[1]);
         await discounts.LoadAsync();
-        Assert.False(discounts.HasSide);
-        Assert.Empty(discounts.SideBlocks);
+        Assert.True(discounts.HasSide);
+        Assert.Equal("On sale", discounts.SideTitle);
     }
 
     [Fact]
@@ -377,6 +377,89 @@ public class VoucherModTests
         var full = await Run(host, "give-prize", Quiet());
         Assert.Equal("voided", full["prizeKind"]);
         Assert.Equal(0L, Convert.ToInt64(full["prizePercent"]));
+    }
+
+    [Fact]
+    public async Task Give_a_prize_can_force_a_voucher_or_a_set_percent_off()
+    {
+        using var d = new TempUserData();
+        await using var host = await Start(d, new ManualTime());
+        Library(host);
+        await Press(host, "limits", new() { ["max"] = "100", ["hours"] = "86400" });
+        // Like a wheel: one slot is always a voucher, another always 25% off, both picked from the same pool.
+        await Add(host, "tag", "Sound Effect", "Voucher or discount", percent: "10-50");
+        await Add(host, "reward", "Lurk", "Discount only", percent: "40");
+
+        for (var i = 0; i < 20; i++)
+        {
+            var v = await Run(host, "give-prize", Quiet(("gives", "Voucher")));
+            Assert.Equal("voucher", v["prizeKind"]);
+            Assert.Contains((string)v["prizeItem"]!, new[] { "Airhorn", "Hydrate" });   // Lurk only gives discounts
+            var c = await Run(host, "give-prize", Quiet(("gives", "Discount"), ("percent", "25")));
+            Assert.Equal(("discount", 25L), ((string)c["prizeKind"]!, Convert.ToInt64(c["prizePercent"])));
+        }
+
+        // Forcing a kind nothing in the pool gives, or a percent out of range, says what to change.
+        await Press(host, "pool-remove", new(), "tag|Sound Effect");
+        Assert.Contains("nothing in the prize pool gives a voucher", (await Assert.ThrowsAsync<StepException>(() => Run(host, "give-prize", Quiet(("gives", "Voucher"))))).Message);
+        Assert.Contains("Use a number from 1 to 90", (await Assert.ThrowsAsync<StepException>(() => Run(host, "give-prize", Quiet(("gives", "Discount"), ("percent", "95"))))).Message);
+        Assert.Equal(40L, Convert.ToInt64((await Run(host, "give-prize", Quiet()))["prizePercent"]));
+    }
+
+    static Task<ModActionResult> PressDiscounts(ShowHost host, string action, Dictionary<string, string> values, string? arg = null) =>
+        host.Mods.ActionAsync("vouchers", "discounts", action, arg, values);
+
+    [Fact]
+    public async Task Discounts_puts_commands_and_reward_tags_on_sale_from_the_same_picker()
+    {
+        using var d = new TempUserData();
+        await using var host = await Start(d, new ManualTime());
+        Library(host);
+        async Task<(long Price, string Source)> Price(string item)
+        {
+            var v = await Run(host, "price", new() { ["item"] = item, ["price"] = "1000", ["start"] = "false" });
+            return (Convert.ToInt64(v["discountPrice"]), (string)v["discountSource"]!);
+        }
+
+        // The panel is the same picker as the prize pool's, with its own buttons and its own tab and search.
+        var page = await host.Mods.PageAsync("vouchers", "discounts");
+        Assert.Equal("On sale", page.Side!.Title);
+        Assert.Equal("sale-tab", page.Side.Blocks.OfType<ModTabsBlock>().Single().Id);
+        Assert.Equal("Put on sale", page.Side.Blocks.OfType<ModSearchBlock>().Single().Title);
+        Assert.Contains("Nothing is on sale", page.Side.Blocks.OfType<ModListBlock>().Single(l => l.Title == "On sale now").Empty);
+        Assert.Equal("sale-add", Picker(page).Items.Single(i => i.Name == "!spin").Buttons.Single().Id);
+        Assert.Equal((1000L, "none"), await Price("!spin"));
+
+        // + puts it on sale at 10% and opens its percent; saving changes it.
+        Assert.Equal("!spin is on sale at 10% off. Change the percent above.", (await PressDiscounts(host, "sale-add", new(), "command|!spin")).Message);
+        Assert.Contains("1 to 90", (await PressDiscounts(host, "sale-save", new() { ["percent"] = "95" })).Message);
+        Assert.Equal("!spin is 30% off for everyone.", (await PressDiscounts(host, "sale-save", new() { ["percent"] = "30" })).Message);
+        Assert.Equal((700L, "item"), await Price("!spin"));
+
+        // A tag puts every reward with it on sale; others keep their price.
+        await PressDiscounts(host, "sale-tab", new(), "tag");
+        await PressDiscounts(host, "sale-add", new(), "tag|Sound Effect");
+        await PressDiscounts(host, "sale-save", new() { ["percent"] = "20" });
+        Assert.Equal((800L, "item"), await Price("Airhorn"));
+        Assert.Equal((800L, "item"), await Price("Hydrate"));
+        Assert.Equal((1000L, "none"), await Price("Lurk"));
+        page = await host.Mods.PageAsync("vouchers", "discounts");
+        var onSale = page.Side!.Blocks.OfType<ModListBlock>().Single(l => l.Title == "On sale now").Items;
+        Assert.Equal(new[] { ("!spin", "Command", "30% off"), ("Sound Effect", "Tag (2 rewards)", "20% off") }, onSale.Select(i => (i.Name, i.Subtitle ?? "", i.Detail ?? "")));
+        Assert.Equal("tag", page.Side.Blocks.OfType<ModTabsBlock>().Single().Selected);
+        // The prize pool's picker kept its own tab.
+        Assert.Equal("command", (await host.Mods.PageAsync("vouchers", "vouchers")).Side!.Blocks.OfType<ModTabsBlock>().Single().Selected);
+
+        // A coupon counts only when it takes more off than the item sale; the channel sale wins when it is bigger.
+        await Run(host, "give-discount", new() { ["item"] = "!spin", ["percent"] = "25", ["minutes"] = "12" });
+        Assert.Equal((700L, "item"), await Price("!spin"));
+        await Run(host, "give-discount", new() { ["item"] = "!spin", ["percent"] = "50", ["minutes"] = "12" });
+        Assert.Equal((500L, "coupon"), await Price("!spin"));
+        await PressDiscounts(host, "sale", new() { ["percent"] = "40", ["variable"] = "channelSale" });
+        Assert.Equal((600L, "sale"), await Price("Hydrate"));
+
+        Assert.Equal("!spin is off sale.", (await PressDiscounts(host, "sale-remove", new(), "command|!spin")).Message);
+        Assert.Equal((600L, "sale"), await Price("Airhorn"));
     }
 
     [Fact]

@@ -5,7 +5,7 @@ public enum NameList
 {
     RecipeGroup, CommandGroup, Command, Queue, Global, ViewerVariable, Signal, Cooldown, CustomEvent,
     Giveaway, RequestList, Vote, Scoreboard, CreditsSection, Reward, FileWatcher, FileTail, ProcessWatcher,
-    SocketClient, SocketServer, MidiOutput, VoiceCommand, CSharpStep, Voice, HeaderName, RandomRound, DailyRoll, IncomingWebhook, RewardGroup, PngExpression, PngPart, PngMove, PngAvatar, AudioInput, Scene, WindowProgram, LumiaCommand, LumiaLight, VTubeHotkey, VTubeExpression, VTubeModel,
+    SocketClient, SocketServer, MidiOutput, VoiceCommand, CSharpStep, Voice, HeaderName, RandomRound, DailyRoll, IncomingWebhook, RewardGroup, PngExpression, PngPart, PngMove, PngAvatar, Widget, AudioInput, Scene, WindowProgram, LumiaCommand, LumiaLight, VTubeHotkey, VTubeExpression, VTubeModel,
 }
 
 /// <summary>
@@ -56,6 +56,7 @@ public static class NameLists
         (_, "part") when stepKind.StartsWith("pngtuber.", StringComparison.Ordinal) => NameList.PngPart,
         (_, "move") when stepKind.StartsWith("pngtuber.", StringComparison.Ordinal) => NameList.PngMove,
         (_, "avatar") when stepKind.StartsWith("pngtuber.", StringComparison.Ordinal) => NameList.PngAvatar,
+        ("widget.turn", "widget") => NameList.Widget,
         _ => null,
     };
 

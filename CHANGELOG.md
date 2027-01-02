@@ -2,6 +2,21 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.58
+
+Not released yet.
+
+- Your own pages can become widgets: press Make widget on a page's card under Your own pages, or pick the new Your page widget in New widget. The page's folder comes with it, so Gearworks pages that share files still load.
+- Every widget card has a Size and an On switch. Copy a widget for a second size, like a chat box at 600 x 250 under the webcam and one at 600 x 800 on the intermission scene. Off fades the widget out on its own link and on every canvas with it, and it stays off after a restart.
+- New step Turn widget on or off (Overlays): on, off or toggle, for rewards, hotkeys and Stream Deck buttons. The Gearworks Wheel slides in and out with it.
+- New trigger Widget turned on or off (Core > Overlays): runs a recipe when a widget is switched on or off, by its card or a step. Pick one widget or any.
+- Each widget card has a Fade box: how many seconds it takes to fade out or in, 0 for at once.
+- Vouchers and Discounts: Give a prize from the pool can be told to give a Voucher or a Discount, and a set percent off, so one wheel slot can always be a free gizmo and another always 25% off a gizmo, both picked from your prize pool.
+- Vouchers and Discounts: the Discounts page has an On sale panel on the right. Search and pick commands, rewards, recipes or reward tags with the same tabs as the prize pool, and give each a percent off for everyone. Price with discount uses whichever takes the most off: the viewer's coupon, the item's sale or the channel sale.
+- Mod pages with a panel on the right use the width of the window: the panel grows with it instead of staying narrow beside empty space.
+- Talk to your AI out loud: the new step AI: do what I said, and the starter recipe Talk to your AI on the Voice page. Say Hey Cuetra, lightning strike on sniper, and the AI runs one of the recipes in your Voice AI group on the viewer it meant, even when speech heard the name a little wrong. Someone in chat is picked before someone who is not, and if a name could be two people it asks which one instead of guessing. It only runs recipes you listed, and it answers you out loud. For push to talk, put Listen for speech before it in a recipe a Stream Deck button or hotkey runs: it uses what was heard.
+- AI reply no longer drags your variables into every answer. It still sees the song, volume and other show info, but only brings it up when the message asks about it, so a plain "test" gets a normal reply instead of a remark about your Spotify.
+
 ## 0.1.0-alpha.57
 
 Released 1 January 2027.

@@ -9,13 +9,30 @@ public sealed record WidgetType(string Id, string Title, bool Own, string? Path,
 
 public static class WidgetTypes
 {
-    public const string Layers = "layers", Page = "page", PngTuber = "pngtuber";
+    /// <summary>The event a widget sends when it is turned on or off, for the Widget turned on or off trigger.</summary>
+    public const string TurnedType = "widget.turned", Source = "cuetra", NameKey = "widget", ChainKey = "widgetTurnChain";
+    public const int MaxChain = 8;
+
+    /// <summary>The Widget turned on or off event for a turn: %widget%, %widgetId%, %widgetOn% and %widgetTurnedBy%.</summary>
+    public static Events.ShowEvent TurnedEvent(WidgetTurn t) => new()
+    {
+        Source = Source, Type = TurnedType,
+        Data = new Dictionary<string, object?>
+        {
+            [NameKey] = t.Widget.Name, ["widgetId"] = t.Widget.Id, ["widgetOn"] = t.On ? "true" : "false",
+            ["widgetTurnedBy"] = t.By, [ChainKey] = t.Chain,
+        },
+    };
+
+    public const string Layers = "layers", Page = "page", Files = "files", PngTuber = "pngtuber";
     public const string Goal = "goal", Timer = "timer", Viewers = "viewers", Counter = "counter", Variable = "variable", TopList = "leaderboard";
 
     public static readonly IReadOnlyList<WidgetType> All =
     [
         new(Layers, "Layers", true, null, 800, 450),
         new(Page, "Web page", true, null, 800, 600),
+        // An HTML page on this PC, like a Gearworks overlay: its folder is served, so its scripts and pictures load.
+        new(Files, "Your page", true, null, 1920, 1080),
         new(PngTuber, "PNG Tuber", true, "/pngtuber", 600, 600),
         new(Goal, "Goal", false, null, 900, 160, Data: true),
         new(Timer, "Timer", false, null, 600, 200, Data: true),
@@ -70,6 +87,9 @@ public static class WidgetTypes
         var type = Of(widget.Type);
         if (type.Id == Layers || type.Data) return "/widget/" + widget.Id;
         if (type.Id == Page) return CanvasStore.IsWebAddress(widget.Url) ? widget.Url : null;
+        if (type.Id == Files)
+            return widget.Folder is { Length: > 0 } && widget.Start is { Length: > 0 } start
+                ? $"/widget/{widget.Id}/files/{string.Join("/", start.Replace('\\', '/').Split('/').Select(Uri.EscapeDataString))}" : null;
         if (type.Id == PngTuber) return string.IsNullOrWhiteSpace(widget.Avatar) ? type.Path : type.Path + "?avatar=" + Uri.EscapeDataString(widget.Avatar.Trim());
         return type.Path;
     }

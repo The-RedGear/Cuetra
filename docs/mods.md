@@ -266,7 +266,7 @@ side.Search("words", "pool-search", hint: "Search commands, rewards, recipes and
 side.Tabs("pool-tab", "command", ("command", "Commands 7"), ("reward", "Rewards 2"), ("recipe", "Recipes 30"), ("tag", "Tags 1"));
 ```
 
-Buttons in the panel call `OnButton` like any other. In the panel a form puts each label above its box, since the panel is narrow. A page without `Side`, or with an empty one, stays one column. `Side` and `live` need a Cuetra with `CUETRA_MOD_LIBRARY`.
+Buttons in the panel call `OnButton` like any other. In the panel a form puts each label above its box, since the panel is narrow. A page without `Side`, or with an empty one, stays one column. With a panel the page uses the window's width: the main parts grow up to 900 px and the panel from 440 to 780 px. The Vouchers mod shares one picker between its two panels, `mods/vouchers/ItemPicker.cs`: copy it when your mod needs the same "search, tabs, press +" list. `Side` and `live` need a Cuetra with `CUETRA_MOD_LIBRARY`.
 
 Pages can also be live, like a media player. The Spotify mod's page (`mods/spotify/Player.cs`) uses all of these:
 

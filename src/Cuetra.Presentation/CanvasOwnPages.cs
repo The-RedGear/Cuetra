@@ -92,6 +92,40 @@ public sealed partial class CanvasesPage
         if (changed && _canvasStore.Save(canvas) is { } problem) Message = problem;
     }
 
+    /// <summary>
+    /// Makes a Your page widget from one of your pages: its project folder is served, so pages that share files one
+    /// folder up still load. A widget has its own size and link, can be copied for a second size, goes on any
+    /// canvas beside other widgets, and has an On switch. A page that already has one opens the Widgets tab on it.
+    /// </summary>
+    internal CanvasFile? MakeWidgetFrom(OverlayRow row)
+    {
+        if (!row.Exists) { Message = $"{row.Name}: {row.FullPath} is not there any more."; return null; }
+        var (folder, start) = _workspace is { } w ? w.Library.ProjectFolder(row.Entry)
+            : (Path.GetDirectoryName(row.FullPath) ?? "", Path.GetFileName(row.FullPath));
+        start = start.Replace('\\', '/');
+        ShowWidgets = true;
+        var had = _widgetStore.All.Where(x => x.Type == WidgetTypes.Files && x.Start == start && x.Folder is { } f
+            && string.Equals(Path.GetFullPath(f), Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase)).ToList();
+        if (had.Count > 0)
+        {
+            Message = $"{row.Name} is a widget already: {string.Join(", ", had.Select(x => x.Name))}. Use Copy on its card for another size.";
+            return had[0];
+        }
+        CanvasFile? made = null;
+        Try(() =>
+        {
+            var c = _widgetStore.New(NextWidgetName(row.Name), Math.Clamp(row.Entry.Width, CanvasStore.SmallestSide, CanvasStore.BiggestSide),
+                Math.Clamp(row.Entry.Height, CanvasStore.SmallestSide, CanvasStore.BiggestSide));
+            (c.Type, c.Folder, c.Start) = (WidgetTypes.Files, folder, start);
+            if (_widgetStore.Save(c) is { } problem) { Message = problem; return; }
+            made = c;
+        });
+        if (made is null) return null;
+        RefreshWidgets();
+        Message = $"Made the widget {made.Name}, {made.Width} x {made.Height}. Change its size on its card, Copy it for another size, and put it on a canvas with Add > Widget.";
+        return made;
+    }
+
     /// <summary>Opens the old workspace view for a page: its test buttons and console.</summary>
     internal void OpenTestAndConsole(OverlayRow? row)
     {
@@ -124,6 +158,7 @@ public sealed class OwnPageCard
         Copy = new RelayCommand(() => page.Workspace?.CopyAddress.Execute(row));
         AddToObs = new RelayCommand(() => page.Workspace?.AddToObs.Execute(row));
         Test = new RelayCommand(() => page.OpenTestAndConsole(row));
+        MakeWidget = new RelayCommand(() => page.MakeWidgetFrom(row));
     }
 
     public OverlayRow Row { get; }
@@ -133,4 +168,5 @@ public sealed class OwnPageCard
     public RelayCommand Copy { get; }
     public RelayCommand AddToObs { get; }
     public RelayCommand Test { get; }
+    public RelayCommand MakeWidget { get; }
 }

@@ -57,6 +57,9 @@ internal static class TriggerMatcher
                 // A custom event trigger listens for one name, from Fire custom event.
                 if (string.Equals(trigger.Type, Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } wanted && wanted.Trim() != "*"
                     && !string.Equals(wanted.Trim(), ev.Data.GetValueOrDefault(Steps.CustomEventStep.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
+                // Widget turned on or off can listen for one widget, by its name.
+                if (string.Equals(trigger.Type, Overlays.WidgetTypes.TurnedType, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } widget && widget.Trim() != "*"
+                    && !string.Equals(widget.Trim(), ev.Data.GetValueOrDefault(Overlays.WidgetTypes.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;
                 // A Webhook received trigger can listen for one webhook, by its name.
                 if (string.Equals(trigger.Type, Tools.WebhookInbox.ReceivedType, StringComparison.OrdinalIgnoreCase) && trigger.EventName is { Length: > 0 } hook && hook.Trim() != "*"
                     && !string.Equals(hook.Trim(), ev.Data.GetValueOrDefault(Tools.WebhookInbox.NameKey)?.ToString(), StringComparison.OrdinalIgnoreCase)) return Result.No;

@@ -202,9 +202,16 @@ public class AiStepsTests
         Assert.DoesNotContain("!ask", sent);
         Assert.EndsWith("Answer this, from Ava:\nwhat song is this?", sent.Replace("\r\n", "\n"));
         Assert.Contains(host.Activity.Snapshot(), e => e.Message.StartsWith("AI reply: asked \"what song is this?\" with 2 variables and 2 chat lines, "));
+        // The facts are background to look up, not things to talk about: a "test" should not get a remark about the song.
+        Assert.Contains("to look up only if the message asks about it", sent);
+        Assert.DoesNotContain("What is going on in the show right now", sent);
+        var system = System(fake.Calls.Last());
+        Assert.Contains("Use a fact only when the viewer's message is about it", system);
+        Assert.Contains("do not mention the music, volume", system);
 
         Assert.True((await host.Runtime.RunAsync("plain", vars)).Success);
         Assert.Equal("what song is this?", User(fake.Calls.Last()));
+        Assert.DoesNotContain("background facts", System(fake.Calls.Last()));
 
         Assert.True((await host.Runtime.RunAsync("some", vars)).Success);
         sent = User(fake.Calls.Last());

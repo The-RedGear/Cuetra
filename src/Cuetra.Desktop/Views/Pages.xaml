@@ -11619,6 +11619,8 @@
                                                         </StackPanel>
                                                     </DockPanel>
                                                     <WrapPanel Margin="0,12,0,0">
+                                                        <Button Content="Make widget" Command="{Binding MakeWidget}" Margin="0,0,6,6"
+                                                                ToolTip="Makes it a widget: any size, copy it for another size, put it on a canvas beside other widgets, and turn it on or off" />
                                                         <Button Content="Open" Command="{Binding Open}" Margin="0,0,6,6" ToolTip="Opens it in the canvas builder, on a canvas of its own" />
                                                         <Button Content="Copy link" Command="{Binding Copy}" Margin="0,0,6,6" ToolTip="The page on its own, for an OBS Browser source" />
                                                         <Button Content="Add to OBS" Command="{Binding AddToObs}" Margin="0,0,6,6" />
@@ -11673,7 +11675,25 @@
                                                         <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                                     </StackPanel>
                                                 </DockPanel>
-                                                <TextBlock Text="{Binding Used}" Style="{StaticResource Muted}" FontSize="12" Margin="0,10,0,10" />
+                                                <DockPanel Margin="0,10,0,10">
+                                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IsOn}" Content="{Binding OnText}" VerticalAlignment="Center"
+                                                              AutomationProperties.Name="Widget on" ToolTip="Off fades it out on its own link and on every canvas with it. A Turn widget on or off step does the same." />
+                                                    <TextBlock Text="{Binding Used}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                                <WrapPanel Margin="0,0,0,4">
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,14,6">
+                                                    <TextBlock Text="Size" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBox Text="{Binding SizeWidth, UpdateSourceTrigger=LostFocus}" Width="64" MinHeight="28" AutomationProperties.Name="Widget width" ToolTip="Width in pixels" />
+                                                    <TextBlock Text="x" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="6,0" />
+                                                    <TextBox Text="{Binding SizeHeight, UpdateSourceTrigger=LostFocus}" Width="64" MinHeight="28" AutomationProperties.Name="Widget height" ToolTip="Height in pixels" />
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                                    <TextBlock Text="Fade" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBox Text="{Binding Fade, UpdateSourceTrigger=LostFocus}" Width="48" MinHeight="28" AutomationProperties.Name="Widget fade seconds"
+                                                             ToolTip="Seconds it takes to fade out or in when turned off or on. 0 is at once." />
+                                                    <TextBlock Text="s" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                                    </StackPanel>
+                                                </WrapPanel>
                                                 <DockPanel Margin="0,0,0,10" Visibility="{Binding HasTheme, Converter={StaticResource BoolToVisible}}">
                                                     <TextBlock Text="Theme" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
                                                     <ComboBox DataContext="{Binding Theme}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" MinHeight="28" AutomationProperties.Name="Theme"
@@ -11789,6 +11809,11 @@
                         <StackPanel Visibility="{Binding SettingsIsPage, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,12">
                             <TextBlock Text="Address" Style="{StaticResource CanvasSection}" />
                             <TextBox Text="{Binding SettingsUrl, UpdateSourceTrigger=LostFocus}" MinHeight="28" AutomationProperties.Name="Web page address" />
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding SettingsIsFiles, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,12">
+                            <TextBlock Text="Page" Style="{StaticResource CanvasSection}" />
+                            <TextBlock Text="{Binding SettingsPagePath}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <Button Content="Pick page..." Command="{Binding PickWidgetPage}" HorizontalAlignment="Left" />
                         </StackPanel>
                         <StackPanel Visibility="{Binding SettingsIsTuber, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,12">
                             <TextBlock Text="Avatar" Style="{StaticResource CanvasSection}" />
@@ -20447,13 +20472,16 @@
     <DataTemplate DataType="{x:Type vm:ModPageView}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <!-- A mod page: its blocks in one column, and the mod's side panel (Page.Side) on the right when it gives one. -->
-            <StackPanel Margin="24,18,24,24" HorizontalAlignment="Left">
+            <StackPanel Margin="24,18,24,24">
                 <StackPanel.Style>
                     <Style TargetType="StackPanel">
                         <Setter Property="MaxWidth" Value="900" />
+                        <Setter Property="HorizontalAlignment" Value="Left" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding HasSide}" Value="True">
-                                <Setter Property="MaxWidth" Value="1340" />
+                                <!-- With a side panel the page uses the room it has: blocks up to 900, the panel up to 760. -->
+                                <Setter Property="MaxWidth" Value="1700" />
+                                <Setter Property="HorizontalAlignment" Value="Stretch" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -20473,11 +20501,24 @@
                 <TextBlock Text="Loading..." Style="{StaticResource Muted}" Margin="0,0,0,8" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisible}}" />
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" MinWidth="360" />
-                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="3*" MinWidth="360" MaxWidth="900" />
+                        <ColumnDefinition>
+                            <ColumnDefinition.Style>
+                                <Style TargetType="ColumnDefinition">
+                                    <Setter Property="Width" Value="Auto" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasSide}" Value="True">
+                                            <Setter Property="Width" Value="2*" />
+                                            <Setter Property="MinWidth" Value="440" />
+                                            <Setter Property="MaxWidth" Value="780" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ColumnDefinition.Style>
+                        </ColumnDefinition>
                     </Grid.ColumnDefinitions>
                     <ItemsControl ItemsSource="{Binding Blocks}" Focusable="False" VerticalAlignment="Top" />
-                    <Border Grid.Column="1" Width="420" Margin="20,0,0,0" Padding="20,0,0,0" VerticalAlignment="Top"
+                    <Border Grid.Column="1" Margin="20,0,0,0" Padding="20,0,0,0" VerticalAlignment="Top"
                             BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1,0,0,0"
                             Visibility="{Binding HasSide, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{Binding SideTitle}">
                         <Border.Resources>

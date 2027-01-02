@@ -58,6 +58,8 @@
       "description": "Picks a prize from the pool on the Vouchers page by weight, then gives the viewer a voucher or a discount coupon with a percent in that prize's range. Sets %prizeKind% (voucher, discount or voided), %prizeItem% and %prizePercent% (100 for a voucher).",
       "settings": [
         { "name": "viewer", "label": "Viewer", "help": "A name, like %targetUser%. Empty gives it to the viewer who started the recipe." },
+        { "name": "gives", "label": "Gives", "type": "choice", "choices": ["What the prize says", "Voucher", "Discount"], "default": "What the prize says", "help": "Voucher or Discount picks only from prizes that can give it, like a wheel slot that is always a voucher." },
+        { "name": "percent", "label": "Percent off", "type": "number", "help": "For a discount. Empty uses the prize's range. 1 to 90." },
         { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" }
       ]
     },
@@ -75,7 +77,7 @@
     {
       "id": "price",
       "title": "Price with discount",
-      "description": "Works out what the viewer pays for an item: their coupon or the channel sale, whichever takes more off. Sets %discountPrice%, %discountPercent%, %discountSaved% and %discountSource% (coupon, sale or none). Then use Spend points with %discountPrice%.",
+      "description": "Works out what the viewer pays for an item: their coupon, the item's sale on the Discounts page or the channel sale, whichever takes the most off. Sets %discountPrice%, %discountPercent%, %discountSaved% and %discountSource% (coupon, item, sale or none). Then use Spend points with %discountPrice%.",
       "settings": [
         { "name": "item", "label": "Item", "required": true },
         { "name": "price", "label": "Full price", "type": "number", "required": true },
@@ -99,6 +101,6 @@
   ],
   "pages": [
     { "id": "vouchers", "title": "Vouchers", "description": "Who holds vouchers, give or take them back, and the prize pool." },
-    { "id": "discounts", "title": "Discounts", "description": "Discount coupons and the channel sale." }
+    { "id": "discounts", "title": "Discounts", "description": "Discount coupons, the channel sale and what is on sale." }
   ]
 }

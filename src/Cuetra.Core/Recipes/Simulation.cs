@@ -100,6 +100,8 @@ public static class Simulation
                 [Hosting.AudioLevels.RuleKey] = rule.Key, ["audioInput"] = rule.Input.Length > 0 ? rule.Input : "Mic/Aux",
                 ["audioLevel"] = rule.Below ? rule.Level - 10 : rule.Level + 5, ["audioThreshold"] = rule.Level, ["audioDirection"] = rule.Below ? "below" : "above",
             } };
+        if (string.Equals(t.Type, Overlays.WidgetTypes.TurnedType, StringComparison.OrdinalIgnoreCase))
+            ev = ev with { Data = new Dictionary<string, object?>(ev.Data) { [Overlays.WidgetTypes.NameKey] = t.EventName is { Length: > 0 } w && w != "*" ? w : "Wheel", ["widgetOn"] = "true", ["widgetTurnedBy"] = "switch" } };
         if (string.Equals(t.Type, Steps.CustomEventStep.Type, StringComparison.OrdinalIgnoreCase) && t.EventName is { Length: > 0 } named && named != "*")
             ev = ev with { Data = new Dictionary<string, object?>(ev.Data) { [Steps.CustomEventStep.NameKey] = named } };
         if (t.Type!.StartsWith(TriggerMatcher.GlobalVariablePrefix, StringComparison.OrdinalIgnoreCase) && t.EventName is { Length: > 0 } variable && variable != "*")

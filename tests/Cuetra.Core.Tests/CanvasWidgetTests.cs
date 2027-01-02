@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Cuetra.Core.Activity;
+using Cuetra.Core.Events;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Overlays;
 using Cuetra.Core.Recipes;
@@ -80,7 +81,8 @@ public class CanvasWidgetTests
 
         Assert.Contains("Cuetra canvas", await http.GetStringAsync($"widget/{alert.Id}"));
         var frame = await http.GetStringAsync($"widget/{chat.Id}");
-        Assert.Contains("<iframe src=\"/chat\"", frame);
+        Assert.Contains("src=\"/chat\"", frame);
+        Assert.Contains($"/widget/{chat.Id}/live", frame);   // it fades out while the widget is off
         Assert.Equal(800, JsonDocument.Parse(await http.GetStringAsync($"widget/{alert.Id}.json")).RootElement.GetProperty("w").GetInt32());
         Assert.Contains("widget is not in Cuetra", await (await http.GetAsync("widget/gone")).Content.ReadAsStringAsync());
 
@@ -544,5 +546,188 @@ public class CanvasWidgetTests
             // Every builder that can open there is one.
             Assert.All(page.Editors.Values, e => Assert.IsAssignableFrom<IBuilderSource>(e));
         }
+    }
+
+    // ------------------------------------------------------------------ your page widgets, size, on and off
+
+    [Fact]
+    public async Task A_your_page_widget_serves_its_folder_and_fades_when_turned_off()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var gear = Path.Combine(d.Paths.Root, "Gearworks");
+        Directory.CreateDirectory(Path.Combine(gear, "Wheel Spin Widget"));
+        Directory.CreateDirectory(Path.Combine(gear, "shared"));
+        File.WriteAllText(Path.Combine(gear, "Wheel Spin Widget", "wheel.html"), "<link href=\"../shared/base.css\">wheel");
+        File.WriteAllText(Path.Combine(gear, "shared", "base.css"), "body{}");
+        File.WriteAllText(Path.Combine(d.Paths.Root, "secret.txt"), "not yours");
+        var wheel = Widget(host.Widgets, "Wheel", WidgetTypes.Files, w => (w.Folder, w.Start) = (gear, "Wheel Spin Widget/wheel.html"));
+        var c = host.Canvases.New("Gameplay");
+        var l = Placed(wheel); l.Id = "wh";
+        c.Layers.Add(l);
+        host.Canvases.Save(c);
+        using var http = new HttpClient { BaseAddress = new Uri(host.Overlay.Url) };
+
+        // The page and the files it shares one folder up load, and nothing outside its folder does.
+        var src = $"/widget/{wheel.Id}/files/Wheel%20Spin%20Widget/wheel.html";
+        Assert.Equal(src, WidgetTypes.Src(wheel));
+        Assert.Equal(src, Layer(host.Canvases.Json(c.Id)!, "wh").GetProperty("src").GetString());
+        Assert.Contains("wheel", await http.GetStringAsync(src));
+        Assert.Equal("body{}", await http.GetStringAsync($"widget/{wheel.Id}/files/shared/base.css"));
+        Assert.False((await http.GetAsync($"widget/{wheel.Id}/files/..%2Fsecret.txt")).IsSuccessStatusCode);
+        Assert.Null(host.Widgets.WidgetFile(wheel.Id, "../secret.txt"));
+        Assert.Contains($"/widget/{wheel.Id}/live", await http.GetStringAsync($"widget/{wheel.Id}"));
+
+        // Turned off: saved, on its own link and on the canvas, and it stays after a restart of the store.
+        var waiting = http.GetStringAsync($"widget/{wheel.Id}/live?after={JsonDocument.Parse(await http.GetStringAsync($"widget/{wheel.Id}/live?after=-1")).RootElement.GetProperty("ver").GetInt64()}");
+        Assert.False(host.Widgets.SetOn(wheel.Id, false));
+        Assert.False(JsonDocument.Parse(await waiting).RootElement.GetProperty("on").GetBoolean());
+        Assert.True(Layer(host.Canvases.Json(c.Id)!, "wh").GetProperty("off").GetBoolean());
+        Assert.True(new CanvasStore(d.Paths.Widgets, new ActivityLog(null), route: "widget").Find(wheel.Id)!.Off);
+        Assert.Contains("Turned the widget Wheel off", string.Join("\n", host.Activity.Snapshot().Select(e => e.Message)));
+        Assert.True(host.Widgets.SetOn(wheel.Id, null));   // toggle
+        Assert.False(Layer(host.Canvases.Json(c.Id)!, "wh").GetProperty("off").GetBoolean());
+        Assert.Null(host.Widgets.SetOn("gone", true));
+
+        // A copy keeps the page and the switch, so a second size is one click.
+        host.Widgets.SetOn(wheel.Id, false);
+        var copy = host.Widgets.Duplicate(wheel.Id);
+        Assert.Equal((WidgetTypes.Files, gear, "Wheel Spin Widget/wheel.html", true), (copy.Type, copy.Folder, copy.Start, copy.Off));
+    }
+
+    [Fact]
+    public async Task The_turn_widget_step_switches_a_widget_on_off_and_toggles_it()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var chat = Widget(host.Widgets, "Chat under cam", "chat");
+        host.Store.Save(new Recipe { Id = "off", Name = "Chat off", Steps = { Make.Step("widget.turn", ("widget", "chat UNDER cam"), ("do", "off")) } });
+        host.Store.Save(new Recipe { Id = "flip", Name = "Chat flip", Steps = { Make.Step("widget.turn", ("widget", "Chat under cam")) } });
+        host.Store.Save(new Recipe { Id = "bad", Name = "Bad", Steps = { Make.Step("widget.turn", ("widget", "Nope")) } });
+        host.Store.Save(new Recipe { Id = "odd", Name = "Odd", Steps = { Make.Step("widget.turn", ("widget", "Chat under cam"), ("do", "maybe")) } });
+        host.ReloadRecipes();
+
+        Assert.True((await host.Runtime.RunAsync("off")).Success);
+        Assert.True(host.Widgets.Find(chat.Id)!.Off);
+        Assert.True((await host.Runtime.RunAsync("flip")).Success);
+        Assert.False(host.Widgets.Find(chat.Id)!.Off);
+        Assert.Contains("Yours are Chat under cam", (await host.Runtime.RunAsync("bad")).Error);
+        Assert.Contains("on, off or toggle", (await host.Runtime.RunAsync("odd")).Error);
+        Assert.Contains("from the recipe Chat off", string.Join("\n", host.Activity.Snapshot().Select(e => e.Message)));
+    }
+
+    [Fact]
+    public async Task Your_pages_become_widgets_with_their_own_size_switch_and_copies()
+    {
+        var (session, _, ui, d) = await PresentationTests.Open();
+        await using (session) using (d)
+        {
+            var host = session.Host;
+            var page = new CanvasesPage(session, ui);
+            var folder = Path.Combine(d.Paths.Root, "Chat");
+            Directory.CreateDirectory(folder);
+            var file = Path.Combine(folder, "chat.html");
+            File.WriteAllText(file, "chat");
+            var row = new OverlayRow(new OverlayEntry { Name = "Chat", Path = file, Width = 600, Height = 250 }, file, false, true);
+
+            var made = page.MakeWidgetFrom(row)!;
+            Assert.True(page.ShowWidgets);
+            Assert.Equal((WidgetTypes.Files, folder, "chat.html", 600, 250), (made.Type, made.Folder, made.Start, made.Width, made.Height));
+            Assert.Equal(made.Id, page.MakeWidgetFrom(row)!.Id);
+            Assert.Contains("is a widget already", page.Message);
+
+            // A second size: copy it, then change the copy's size on its card.
+            page.Widgets.Single().Duplicate.Execute(null);
+            var card = page.Widgets.Single(w => w.Widget.Id != made.Id);
+            card.SizeHeight = "800";
+            Assert.Equal((600, 800), (host.Widgets.Find(card.Widget.Id)!.Width, host.Widgets.Find(card.Widget.Id)!.Height));
+            Assert.Equal(250, host.Widgets.Find(made.Id)!.Height);
+            page.Widgets.Single(w => w.Widget.Id == made.Id).SizeWidth = "tiny";
+            Assert.Contains("two whole numbers", page.Message);
+            Assert.Equal(600, host.Widgets.Find(made.Id)!.Width);
+
+            // The switch on the card.
+            page.Widgets.Single(w => w.Widget.Id == made.Id).IsOn = false;
+            Assert.True(host.Widgets.Find(made.Id)!.Off);
+            Assert.Equal("Off", page.Widgets.Single(w => w.Widget.Id == made.Id).OnText);
+
+            // The fade box takes seconds, with or without the s, and says what is wrong with anything else.
+            page.Widgets.Single(w => w.Widget.Id == made.Id).Fade = "1.2s";
+            Assert.Equal(1.2, host.Widgets.Find(made.Id)!.Fade);
+            Assert.Equal("1.2", page.Widgets.Single(w => w.Widget.Id == made.Id).Fade);
+            page.Widgets.Single(w => w.Widget.Id == made.Id).Fade = "forever";
+            Assert.Contains("number of seconds from 0 to 10", page.Message);
+            page.Widgets.Single(w => w.Widget.Id == made.Id).Fade = "0";
+            Assert.Contains("at once", page.Message);
+
+            // A Your page widget made from New widget picks its page; one that reaches one folder up serves that folder.
+            page.OwnTypes.Single(t => t.Type.Id == WidgetTypes.Files).Pick.Execute(null);
+            Assert.True(page.SettingsIsFiles);
+            Assert.Equal("No page picked yet", page.SettingsPagePath);
+            File.WriteAllText(file, "<script src=\"../shared/x.js\"></script>");
+            ui.NextOpenPath = file;
+            page.PickWidgetPage.Execute(null);
+            Assert.Equal(file, page.SettingsPagePath);
+            var picked = host.Widgets.All.Single(w => w.Name == "Your page");
+            Assert.Equal((d.Paths.Root, "Chat/chat.html"), (picked.Folder, picked.Start));
+        }
+    }
+
+    [Fact]
+    public async Task Widget_turned_on_or_off_fires_for_the_widget_it_picks_and_a_loop_stops()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var wheel = Widget(host.Widgets, "Wheel", WidgetTypes.Files);
+        Widget(host.Widgets, "Chat", "chat");
+        var follow = new Recipe { Id = "follow", Name = "Follow the wheel" };
+        follow.Triggers.Add(new Trigger { Kind = TriggerKind.Event, Source = WidgetTypes.Source, Type = WidgetTypes.TurnedType, EventName = "wheel" });
+        follow.Steps.Add(Make.Step("global.set", ("name", "saw"), ("value", "%widget% %widgetOn% %widgetTurnedBy%")));
+        // Turns the Chat widget whenever it is turned: a loop, which must stop by itself.
+        var loop = new Recipe { Id = "loop", Name = "Loop" };
+        loop.Triggers.Add(new Trigger { Kind = TriggerKind.Event, Source = WidgetTypes.Source, Type = WidgetTypes.TurnedType, EventName = "Chat" });
+        loop.Steps.Add(Make.Step("widget.turn", ("widget", "Chat")));
+        host.Runtime.Load([follow, loop]);
+        var fired = new List<ShowEvent>();
+        host.Bus.Subscribe("t", (ev, _) => { if (ev.Type == WidgetTypes.TurnedType) lock (fired) fired.Add(ev); return Task.CompletedTask; });
+
+        host.Widgets.SetOn(wheel.Id, false);
+        for (var i = 0; i < 100 && host.Variables.GetGlobal("saw") is null; i++) await Task.Delay(20);
+        Assert.Equal("Wheel false switch", host.Variables.GetGlobal("saw")!.Value);
+        host.Widgets.SetOn(wheel.Id, false);   // already off: nothing fires
+        await Task.Delay(100);
+        Assert.Single(fired);
+
+        host.Widgets.SetOn(host.Widgets.FindByName("Chat")!.Id, false);
+        for (var i = 0; i < 200 && !host.Activity.Snapshot().Any(e => e.Message.Contains("set each other off")); i++) await Task.Delay(20);
+        Assert.Contains("widget turns already set each other off", string.Join("\n", host.Activity.Snapshot().Select(e => e.Message)));
+        lock (fired) Assert.InRange(fired.Count(e => (string?)e.Data[WidgetTypes.NameKey] == "Chat"), WidgetTypes.MaxChain, WidgetTypes.MaxChain + 1);
+
+        // Simulating the trigger uses the widget it picks.
+        var sim = Simulation.EventFor(follow.Triggers[0]);
+        Assert.Equal("wheel", sim.Data[WidgetTypes.NameKey]);
+        Assert.Contains(Catalog.Triggers, t => t.Type == WidgetTypes.TurnedType);
+        Assert.Equal(NameList.Widget, NameLists.Of("widget.turn", "widget"));
+    }
+
+    [Fact]
+    public void A_widget_fades_for_its_own_time_everywhere_and_the_card_checks_the_box()
+    {
+        using var d = new TempUserData();
+        var log = new ActivityLog(null);
+        var widgets = new CanvasStore(d.Paths.Widgets, log, route: "widget");
+        var canvases = new CanvasStore(d.Paths.Canvases, log) { Widgets = widgets };
+        var chat = Widget(widgets, "Chat", "chat", w => w.Fade = 1.5);
+        var c = canvases.New("Gaming");
+        var l = Placed(chat); l.Id = "ch";
+        c.Layers.Add(l);
+        canvases.Save(c);
+        Assert.Equal(1.5, JsonDocument.Parse(widgets.Json(chat.Id)!).RootElement.GetProperty("fade").GetDouble());
+        Assert.Equal(1.5, Layer(canvases.Json(c.Id)!, "ch").GetProperty("fade").GetDouble());
+        Assert.Equal(1.5, widgets.Duplicate(chat.Id).Fade);
+        // A fade out of range is brought back in, and a widget from before fades has the usual one.
+        var slow = Widget(widgets, "Slow", "chat", w => w.Fade = 99);
+        Assert.Equal(CanvasFile.MostFade, slow.Fade);
+        Assert.Equal(CanvasFile.DefaultFade, new CanvasFile().Fade);
     }
 }

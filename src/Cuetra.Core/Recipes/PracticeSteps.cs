@@ -94,6 +94,7 @@ public static class PracticeSteps
         ("quote.", "Your real quotes did not change."),
         ("credits.", "Your real credits did not change."),
         ("pngtuber.", "Your PNG Tuber's settings did not change."),
+        ("widget.", "No widget was turned on or off."),
         ("file.", "No file was written."),
         ("tts.save", "No file was written."),
         ("tts.viewer-voice", "Nobody's voice changed."),

@@ -37,6 +37,9 @@ internal sealed class CanvasSteps(StepInfo info, CanvasStore? canvases) : IStepH
             [CanvasBox, new("move", "Move", ArgKind.Text, false, "Its name. Empty stops every move on the canvas.", "")]),
         new("canvas.reset", "Overlays", "Reset canvas", "Puts a canvas back as you made it: every change from steps is undone and its opening moves start again. Sets %canvas%.",
             [CanvasBox]),
+        new("widget.turn", "Overlays", "Turn widget on or off", "Turns a widget from Overlays > Widgets on or off, like the switch on its card: it fades out or in on its own link and on every canvas that shows it, and its page hears it. It stays that way after a restart. Sets %widget% and %widgetOn% (true or false).",
+            [new("widget", "Widget", ArgKind.Text, true, "Its name from Overlays > Widgets, like Wheel. Variables work.", ""),
+             new("do", "Do", ArgKind.Choice, Default: "toggle", Choices: new[] { "on", "off", "toggle" })]),
     ];
 
     public string Kind => info.Kind;
@@ -46,6 +49,7 @@ internal sealed class CanvasSteps(StepInfo info, CanvasStore? canvases) : IStepH
     public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx)
     {
         var store = canvases ?? throw new StepException($"{info.Title}: canvases are not available here.");
+        if (Kind == "widget.turn") return Turn(store, step, ctx);
         var name = (ctx.OptionalArg(step, "canvas") ?? "").Trim();
         if (name.Length == 0) throw new StepException($"{info.Title}: pick a canvas. Yours are {store.Names()}.");
         var canvas = store.FindByName(name);
@@ -145,6 +149,33 @@ internal sealed class CanvasSteps(StepInfo info, CanvasStore? canvases) : IStepH
             default:
                 throw new StepException($"{info.Title}: Cuetra does not know this canvas step ({Kind}).");
         }
+        return Task.FromResult(StepOutcome.Continue);
+    }
+
+    /// <summary>Turns a widget on, off or the other way, everywhere it shows.</summary>
+    Task<StepOutcome> Turn(CanvasStore store, Step step, RunContext ctx)
+    {
+        var widgets = store.Widgets ?? throw new StepException($"{info.Title}: widgets are not available here.");
+        var name = (ctx.OptionalArg(step, "widget") ?? "").Trim();
+        var names = widgets.All.Count == 0 ? "none yet: make one on Overlays > Widgets" : widgets.Names();
+        if (name.Length == 0) throw new StepException($"{info.Title}: pick a widget. Yours are {names}.");
+        var widget = widgets.FindByName(name) ?? throw new StepException($"{info.Title}: there is no widget called \"{name}\". Yours are {names}.");
+        bool? want = (ctx.OptionalArg(step, "do") ?? "toggle").Trim().ToLowerInvariant() switch
+        {
+            "on" or "show" => true,
+            "off" or "hide" => false,
+            "toggle" or "" => null,
+            var other => throw new StepException($"{info.Title}: Do is on, off or toggle, not \"{other}\"."),
+        };
+        // A run set off by a widget turning counts on from that turn, so recipes that turn each other stop after a few.
+        var chain = ctx.Event is { Type: WidgetTypes.TurnedType } ev && ev.Data.GetValueOrDefault(WidgetTypes.ChainKey) is { } c
+            && int.TryParse(c.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n + 1 : 0;
+        if (chain >= WidgetTypes.MaxChain)
+            throw new StepException($"{info.Title}: {widget.Name} was not turned, because {WidgetTypes.MaxChain} widget turns already set each other off in a row. Check for a recipe on Widget turned on or off that turns the widget it listens to.");
+        var on = ctx.Simulated ? want ?? widget.Off : widgets.SetOn(widget.Id, want, $"from the recipe {ctx.Recipe.Name}", "recipe", chain) ?? false;
+        ctx.Vars["widget"] = widget.Name;
+        ctx.Vars["widgetOn"] = on ? "true" : "false";
+        Report(ctx, $"{(ctx.Simulated ? "Would turn" : "Turned")} the widget {widget.Name} {(on ? "on" : "off")}.");
         return Task.FromResult(StepOutcome.Continue);
     }
 
