@@ -11,13 +11,15 @@ public sealed class PrizePool
     readonly ModShow _show;
     readonly VouchersMod _vouchers;
     readonly Discounts _discounts;
+    readonly Messages _messages;
     readonly Random _random = new();
 
-    public PrizePool(ModShow show, VouchersMod vouchers, Discounts discounts)
+    public PrizePool(ModShow show, VouchersMod vouchers, Discounts discounts, Messages messages)
     {
         _show = show;
         _vouchers = vouchers;
         _discounts = discounts;
+        _messages = messages;
     }
 
     // ------------------------------------------------------------------ data
@@ -141,6 +143,7 @@ public sealed class PrizePool
         var announce = step.Switch("announce", true);
         var minutes = Math.Clamp(pool.CouponMinutes, 1, 30);
 
+        (int Total, int Max) voidedAt = (0, 0);
         if (kind == "voucher" && !_vouchers.GiveOne(viewer, prize.Item, out var total, out var max))
         {
             if (prize.From.Gives == Gives.Either && force is null)
@@ -153,7 +156,7 @@ public sealed class PrizePool
             else
             {
                 kind = "voided";
-                if (announce) _show.Say($"@{viewer.Login}, you won a {prize.Item} voucher, but it was voided because you already hold {total}/{max}.");
+                voidedAt = (total, max);
             }
         }
         var couponMinutes = minutes;
@@ -168,8 +171,13 @@ public sealed class PrizePool
         step.Set("prizeKind", kind);
         step.Set("prizeItem", prize.Item);
         step.Set("prizePercent", kind == "voided" ? 0 : percent);
-        if (announce && kind == "discount") _show.Say($"{viewer.Login} won {percent}% off {prize.Item}! It starts the first time you use it and lasts {couponMinutes}m.");
-        else if (announce && kind == "voucher") _show.Say($"{viewer.Login} won a free {prize.Item} voucher!");
+        if (!announce) return;
+        var values = new Dictionary<string, object?>
+        {
+            ["viewer"] = viewer.Login, ["item"] = prize.Item, ["percent"] = percent, ["minutes"] = couponMinutes,
+            ["total"] = voidedAt.Total, ["max"] = voidedAt.Max,
+        };
+        _messages.Say(step, kind switch { "discount" => Messages.Ids.PrizeDiscount, "voucher" => Messages.Ids.PrizeVoucher, _ => Messages.Ids.PrizeVoided }, values);
     }
 
     // ------------------------------------------------------------------ the panel

@@ -11,8 +11,13 @@ public sealed class Discounts
     const string ItemSalesFile = "item-sales";
     public const int MaxItemSales = 100;
     readonly ModShow _show;
+    readonly Messages _messages;
 
-    public Discounts(ModShow show) => _show = show;
+    public Discounts(ModShow show, Messages messages)
+    {
+        _show = show;
+        _messages = messages;
+    }
 
     public sealed class Coupon
     {
@@ -183,21 +188,27 @@ public sealed class Discounts
         step.Set("discountSource", source);
     }
 
-    public string StatusOf(Viewer viewer)
+    /// <summary>The sentence about the viewer's coupon, from the Chat messages on the Discounts page (or the step's own).</summary>
+    public string StatusOf(StepCall? step, Viewer viewer)
     {
         Load().TryGetValue(Key(viewer), out var c);
-        if (c is null || c.Percent <= 0) return $"@{viewer.Login}, you do not have a discount coupon right now.";
-        if (Active(c, _show.Now)) return $"@{viewer.Login}, your {c.Percent}% off {c.Item} is on for {Left(c.EndsAt!.Value)} more.";
-        if (Waiting(c, _show.Now)) return $"@{viewer.Login}, you have {c.Percent}% off {c.Item}. Use it to start it, then it lasts {c.Minutes}m.";
-        return $"@{viewer.Login}, your discount coupon has run out.";
+        var id = c is null || c.Percent <= 0 ? Messages.Ids.StatusNone
+            : Active(c, _show.Now) ? Messages.Ids.StatusOn
+            : Waiting(c, _show.Now) ? Messages.Ids.StatusWaiting
+            : Messages.Ids.StatusOver;
+        return _messages.Text(step, id, new Dictionary<string, object?>
+        {
+            ["viewer"] = viewer.Login, ["item"] = c?.Item ?? "", ["percent"] = c?.Percent ?? 0, ["minutes"] = c?.Minutes ?? 0,
+            ["left"] = c?.EndsAt is { } end ? Left(end) : "",
+        });
     }
 
     void Status(StepCall step)
     {
         var viewer = step.Viewer ?? throw new ModFailed("there is no viewer here. Start the recipe from chat.");
-        var text = StatusOf(viewer);
+        var text = StatusOf(step, viewer);
         step.Set("discountStatus", text);
-        if (step.Switch("announce", true)) _show.Say(text);
+        if (text.Length > 0 && step.Switch("announce", true)) _show.Say(text);
     }
 
     string Left(DateTimeOffset at)
@@ -230,6 +241,7 @@ public sealed class Discounts
         page.Form("Channel sale", "sale", "Save")
             .Number("percent", "Percent off for everyone", salePercent, "0 ends the sale. A coupon or an item sale counts instead when it takes more off.")
             .Text("variable", "Kept in the global variable", sale.Variable);
+        _messages.Draw(page, "discounts");
         DrawItemSales(page);
         return page;
     }

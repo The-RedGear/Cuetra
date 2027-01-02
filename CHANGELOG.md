@@ -2,6 +2,12 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.59
+
+Not released yet.
+
+- Vouchers and Discounts: every chat message it sends can be changed. The Vouchers and Discounts pages have a Chat messages form that lists what each message can use, like {viewer} and {item}. Leave one empty to stop sending it. A step can also have its own message, with %variables% too.
+
 ## 0.1.0-alpha.58
 
 Released 1 January 2027.

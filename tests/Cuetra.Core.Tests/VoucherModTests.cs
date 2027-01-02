@@ -133,6 +133,60 @@ public class VoucherModTests
         Assert.Equal(0L, (await Run(host, "undo-everyone", new()))["voucherRestored"]);
     }
 
+    static string[] ChatSaid(ShowHost host) =>
+        host.Activity.Snapshot().Where(e => e.Category == "chat.send").Select(e => e.Message[(e.Message.IndexOf(": ", StringComparison.Ordinal) + 2)..]).ToArray();
+
+    [Fact]
+    public async Task Every_chat_message_is_editable_on_the_page_and_per_step()
+    {
+        using var d = new TempUserData();
+        await using var host = await Start(d, new ManualTime());
+
+        // The starting text is what chat hears when nothing is changed.
+        await Run(host, "give", new() { ["item"] = "Hydrate" }, simulated: true);
+        Assert.Equal("bo got 1x Hydrate voucher.", ChatSaid(host).Last());
+
+        // Each page lists its own messages with the placeholders each can use.
+        var page = await host.Mods.PageAsync("vouchers", "vouchers");
+        var form = page.Blocks.OfType<ModFormBlock>().Single(f => f.Title == "Chat messages");
+        Assert.Equal(8, form.Fields.Count);
+        var given = form.Fields.Single(f => f.Name == "voucher-given");
+        Assert.Equal("{viewer} got {count}x {item} {vouchers}.", given.Value);
+        Assert.Contains("{viewer}, {item}, {count}, {vouchers}, {total}, {max}", given.Help);
+        var discounts = await host.Mods.PageAsync("vouchers", "discounts");
+        Assert.Equal(4, discounts.Blocks.OfType<ModFormBlock>().Single(f => f.Title == "Chat messages").Fields.Count);
+
+        // A placeholder the message does not have is refused, and nothing is saved.
+        var bad = await Press(host, "messages-save", new() { ["voucher-given"] = "{viewer} got {prize}" });
+        Assert.True(bad.Failed);
+        Assert.Contains("{prize}", bad.Message);
+
+        // Changing it on the page changes what chat hears; an empty one is not sent.
+        var saved = await Press(host, "messages-save", new() { ["voucher-given"] = "Enjoy, {viewer}: {count} {item} ({total}/{max})", ["voucher-list"] = "" });
+        Assert.Equal("Chat messages saved. Not sent now: Their vouchers.", saved.Message);
+        await Run(host, "give", new() { ["item"] = "Hydrate" }, simulated: true);
+        Assert.Equal("Enjoy, bo: 1 Hydrate (1/3)", ChatSaid(host).Last());
+        var before = ChatSaid(host).Length;
+        await Run(host, "give", Quiet(("item", "Spin")));
+        await Run(host, "list", new());
+        Assert.Equal(before, ChatSaid(host).Length);
+
+        // A step's own message wins over the page, and gets %variables% as well as the placeholders.
+        await Run(host, "give", new() { ["item"] = "Hydrate", ["message"] = "%user% has {item} x{count}" }, simulated: true);
+        Assert.Equal("bo has Hydrate x1", ChatSaid(host).Last());
+        var wrong = await Assert.ThrowsAnyAsync<Exception>(() => Run(host, "give", new() { ["item"] = "Hydrate", ["message"] = "{oops}" }, simulated: true));
+        Assert.Contains("message setting", wrong.Message);
+
+        // The discount status line comes from the Discounts page.
+        await PressDiscounts(host, "messages-save", new() { ["status-none"] = "No coupon for {viewer}." });
+        Assert.Equal("No coupon for bo.", (await Run(host, "discount-status", Quiet()))["discountStatus"]);
+
+        // Putting them back restores the starting text.
+        Assert.Equal("The chat messages on this page are back to how they started.", (await Press(host, "messages-reset", new())).Message);
+        await Run(host, "give", new() { ["item"] = "Hydrate" }, simulated: true);
+        Assert.Equal("bo got 1x Hydrate voucher.", ChatSaid(host).Last());
+    }
+
     [Fact]
     public async Task A_test_run_saves_nothing()
     {

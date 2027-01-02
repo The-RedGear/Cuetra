@@ -12,11 +12,13 @@ public class VouchersMod : CuetraMod
 
     Discounts _discounts;
     PrizePool _pool;
+    Messages _messages;
 
     public override void Start()
     {
-        _discounts = new Discounts(Show);
-        _pool = new PrizePool(Show, this, _discounts);
+        _messages = new Messages(Show);
+        _discounts = new Discounts(Show, _messages);
+        _pool = new PrizePool(Show, this, _discounts, _messages);
         var holders = Load();
         Show.Log($"Ready: {holders.Values.Sum(h => h.Total)} vouchers held by {holders.Count(h => h.Value.Total > 0)} viewers.");
     }
@@ -155,12 +157,21 @@ public class VouchersMod : CuetraMod
         {
             Save(holders);
             if (step.Switch("announce", true))
-                Show.Say($"@{viewer.Login}, your {item} voucher was voided because you already hold {holder.Total}/{settings.MaxPerViewer}. Your vouchers: {(holder.Total == 0 ? "none" : ListOf(holder))}.");
+                _messages.Say(step, Messages.Ids.VoucherVoided, new Dictionary<string, object?>
+                {
+                    ["viewer"] = viewer.Login, ["item"] = item, ["total"] = holder.Total, ["max"] = settings.MaxPerViewer,
+                    ["list"] = holder.Total == 0 ? "none" : ListOf(holder),
+                });
             Show.Trigger("voucher-voided", new { voucherItem = item, voucherTotal = holder.Total }, viewer);
             return;
         }
         Save(holders);
-        if (step.Switch("announce", true)) Show.Say($"{viewer.Login} got {count}x {item} voucher{(count == 1 ? "" : "s")}.");
+        if (step.Switch("announce", true))
+            _messages.Say(step, Messages.Ids.VoucherGiven, new Dictionary<string, object?>
+            {
+                ["viewer"] = viewer.Login, ["item"] = item, ["count"] = count, ["vouchers"] = Messages.Vouchers(count),
+                ["total"] = holder.Total, ["max"] = settings.MaxPerViewer,
+            });
         Show.Trigger("voucher-given", new { voucherItem = item, voucherCount = holder.Count(item), voucherTotal = holder.Total }, viewer);
     }
 
@@ -194,7 +205,10 @@ public class VouchersMod : CuetraMod
         step.Set("voucherList", ListOf(holder));
         step.Set("voucherTotal", holder.Total);
         if (step.Switch("announce", true))
-            Show.Say(holder.Total == 0 ? $"@{viewer.Login}, you do not have any vouchers right now." : $"@{viewer.Login}, your vouchers: {ListOf(holder)}");
+            _messages.Say(step, holder.Total == 0 ? Messages.Ids.VoucherListNone : Messages.Ids.VoucherList, new Dictionary<string, object?>
+            {
+                ["viewer"] = viewer.Login, ["list"] = ListOf(holder), ["total"] = holder.Total,
+            });
     }
 
     void GiveEveryone(StepCall step)
@@ -204,7 +218,11 @@ public class VouchersMod : CuetraMod
         var given = GiveEveryone(item, count);
         step.Set("voucherGivenTo", given);
         if (given > 0 && step.Switch("announce", true))
-            Show.Say($"{given} chatters got {(count > 1 ? count + " " : "a ")}{item} voucher{(count > 1 ? "s" : "")}!");
+            _messages.Say(step, Messages.Ids.VoucherEveryone, new Dictionary<string, object?>
+            {
+                ["chatters"] = given, ["amount"] = count > 1 ? count.ToString(System.Globalization.CultureInfo.InvariantCulture) : "a", ["count"] = count,
+                ["item"] = item, ["vouchers"] = Messages.Vouchers(count),
+            });
     }
 
     internal int GiveEveryone(string item, int count)
@@ -269,6 +287,7 @@ public class VouchersMod : CuetraMod
         page.Form("Limits", "limits", "Save")
             .Number("max", "Most vouchers per viewer", settings.MaxPerViewer)
             .Duration("hours", "Gone after", TimeSpan.FromHours(settings.Hours), "1 hour to 30 days.", "hours", "days");
+        _messages.Draw(page, "vouchers");
         _pool.Draw(page);
         return page;
     }
@@ -282,6 +301,7 @@ public class VouchersMod : CuetraMod
 
     public override string OnButton(PageCall call)
     {
+        if (_messages.OnButton(call) is { } said) return said;
         if (call.Page == "discounts") return _discounts.OnButton(call);
         if (_pool.OnButton(call) is { } pooled) return pooled;
         switch (call.Action)

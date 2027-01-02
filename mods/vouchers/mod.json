@@ -17,7 +17,9 @@
         { "name": "count", "label": "How many", "type": "number", "default": "1" },
         { "name": "hours", "label": "Gone after (hours)", "type": "number", "help": "Empty uses the hours on the Vouchers page (24 to start)." },
         { "name": "viewer", "label": "Viewer", "help": "A name, like %targetUser%. Empty gives it to the viewer who started the recipe." },
-        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" }
+        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" },
+        { "name": "message", "label": "Message", "help": "Empty uses Chat messages on the Vouchers page. Can use {viewer}, {item}, {count}, {vouchers}, {total}, {max} and %variables%." },
+        { "name": "voidedMessage", "label": "Message when voided", "help": "Empty uses Chat messages on the Vouchers page. Can use {viewer}, {item}, {total}, {max}, {list} and %variables%." }
       ]
     },
     {
@@ -33,7 +35,9 @@
       "title": "List vouchers",
       "description": "Sets %voucherList% (like Hydrate x2 | Spin x1) and %voucherTotal% for the viewer, and can say it in chat.",
       "settings": [
-        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" }
+        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" },
+        { "name": "message", "label": "Message", "help": "Empty uses Chat messages on the Vouchers page. Can use {viewer}, {list}, {total} and %variables%." },
+        { "name": "noneMessage", "label": "Message when they have none", "help": "Empty uses Chat messages on the Vouchers page. Can use {viewer} and %variables%." }
       ]
     },
     {
@@ -43,7 +47,8 @@
       "settings": [
         { "name": "item", "label": "Item", "required": true },
         { "name": "count", "label": "How many", "type": "number", "default": "1" },
-        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" }
+        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" },
+        { "name": "message", "label": "Message", "help": "Empty uses Chat messages on the Vouchers page. Can use {chatters}, {amount}, {count}, {item}, {vouchers} and %variables%." }
       ]
     },
     {
@@ -60,7 +65,10 @@
         { "name": "viewer", "label": "Viewer", "help": "A name, like %targetUser%. Empty gives it to the viewer who started the recipe." },
         { "name": "gives", "label": "Gives", "type": "choice", "choices": ["What the prize says", "Voucher", "Discount"], "default": "What the prize says", "help": "Voucher or Discount picks only from prizes that can give it, like a wheel slot that is always a voucher." },
         { "name": "percent", "label": "Percent off", "type": "number", "help": "For a discount. Empty uses the prize's range. 1 to 90." },
-        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" }
+        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" },
+        { "name": "voucherMessage", "label": "Message for a voucher", "help": "Empty uses Chat messages on the Vouchers page. Can use {viewer}, {item} and %variables%." },
+        { "name": "discountMessage", "label": "Message for a discount", "help": "Empty uses Chat messages on the Vouchers page. Can use {viewer}, {item}, {percent}, {minutes} and %variables%." },
+        { "name": "voidedMessage", "label": "Message when voided", "help": "Empty uses Chat messages on the Vouchers page. Can use {viewer}, {item}, {total}, {max} and %variables%." }
       ]
     },
     {
@@ -89,7 +97,11 @@
       "title": "Discount coupon status",
       "description": "Sets %discountStatus% to a sentence about the viewer's coupon and can say it in chat, like a !discount command.",
       "settings": [
-        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" }
+        { "name": "announce", "label": "Say it in chat", "type": "switch", "default": "true" },
+        { "name": "noneMessage", "label": "Message with no coupon", "help": "Empty uses Chat messages on the Discounts page. Can use {viewer} and %variables%." },
+        { "name": "onMessage", "label": "Message while it runs", "help": "Empty uses Chat messages on the Discounts page. Can use {viewer}, {item}, {percent}, {left}, {minutes} and %variables%." },
+        { "name": "waitingMessage", "label": "Message before first use", "help": "Empty uses Chat messages on the Discounts page. Can use {viewer}, {item}, {percent}, {minutes} and %variables%." },
+        { "name": "overMessage", "label": "Message once it ran out", "help": "Empty uses Chat messages on the Discounts page. Can use {viewer}, {item}, {percent} and %variables%." }
       ]
     }
   ],
