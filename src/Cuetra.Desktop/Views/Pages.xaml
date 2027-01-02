@@ -10415,7 +10415,12 @@
                         <StackPanel Orientation="Horizontal" Margin="0,4,24,4" VerticalAlignment="Center">
                             <TextBlock Text="Language" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <ComboBox ItemsSource="{Binding Languages}" Text="{Binding Locale, UpdateSourceTrigger=LostFocus}" IsEditable="True" Width="100" VerticalAlignment="Center" AutomationProperties.Name="Language"
-                                      ToolTip="Empty uses the Windows language. Windows listens to its default mic." />
+                                      ToolTip="Empty uses the Windows language." />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,24,4" VerticalAlignment="Center">
+                            <TextBlock Text="Microphone" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ComboBox ItemsSource="{Binding Mics}" SelectedItem="{Binding Mic}" MinWidth="180" VerticalAlignment="Center" AutomationProperties.Name="Microphone"
+                                      ToolTip="The mic voice control listens to. Windows default follows your Windows sound settings." />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,4,24,4" VerticalAlignment="Center">
                             <TextBlock Text="Sure of it" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />

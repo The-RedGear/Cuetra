@@ -27,6 +27,7 @@ try { show = ShowLocation.Open(userData); }
 catch (IOException ex) { Console.WriteLine(ex.Message); return 1; }
 await using var host = new ShowHost(show.Paths);
 show.Report(host.Activity);
+host.VoiceControl.MicsReady();   // the runner has no mics: a picked one says so in Activity
 host.Activity.Added += Print;
 foreach (var e in host.Activity.Snapshot()) Print(e);
 

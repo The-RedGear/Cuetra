@@ -74,6 +74,104 @@ public class VoiceControlTests
     }
 
     [Fact]
+    public async Task Speech_that_is_no_command_is_not_taken_for_the_only_command_there_is()
+    {
+        // Bug: with one command and Dictation off, Windows could only answer with that command, so
+        // everything said came back as "testing" and ran it.
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var vc = host.VoiceControl;
+        vc.SaveSettings(false, "en-US", 30, false);
+        vc.SaveCommand(null, new VoiceCommand { Name = "Test", Phrases = "testing" });
+        host.Runtime.Load(new[]
+        {
+            On("cmd", VoiceControl.CommandType, null, "COMMAND %spokenText%"),
+            On("dict", VoiceControl.DictationType, null, "DICTATION %spokenText%"),
+        });
+
+        await Hear(host, "the weather is really nice today", "I am going to play a game with my friends", "testing");
+        var log = Log(host);
+        Assert.Equal(1, host.Activity.Snapshot().Count(e => e.Message == "COMMAND testing"));
+        Assert.DoesNotContain("DICTATION", log);
+        var missed = vc.HeardLog.Where(h => h.Kind != VoiceHeardKind.Ran).ToList();
+        Assert.NotEmpty(missed);
+        Assert.All(missed, h => Assert.NotEqual("testing", h.Text, StringComparer.OrdinalIgnoreCase));
+        Assert.All(missed, h => Assert.Equal(VoiceHeardKind.NotACommand, h.Kind));
+    }
+
+    /// <summary>A pretend mic that plays a sound file, 20 ms at a time, like WindowsMic does.</summary>
+    sealed class FileMic(MemoryStream sound) : Cuetra.Core.PngTuber.IMicInput
+    {
+        public string? Opened;
+        public bool Closed;
+        public IReadOnlyList<string> Devices() => ["Desk mic", "Headset"];
+        public IDisposable Listen(string? device, Action<short[], int> heard)
+        {
+            if (device is { Length: > 0 } && !Devices().Contains(device)) throw new InvalidOperationException("Windows has no mic by that name now. It may be unplugged.");
+            Opened = device;
+            var cts = new CancellationTokenSource();
+            var bytes = sound.ToArray();
+            _ = Task.Run(async () =>
+            {
+                var block = new short[320];
+                for (var at = 0; !cts.IsCancellationRequested; at += 640)
+                {
+                    var n = 0;
+                    if (at < bytes.Length) { n = Math.Min(320, (bytes.Length - at) / 2); Buffer.BlockCopy(bytes, at, block, 0, n * 2); }
+                    if (n < 320) Array.Clear(block, n, 320 - n);   // silence after the file, like a quiet room
+                    heard(block, 320);
+                    try { await Task.Delay(at < bytes.Length ? 5 : 20, cts.Token); } catch (OperationCanceledException) { }
+                }
+            });
+            return new Stop(() => { Closed = true; cts.Cancel(); });
+        }
+        sealed class Stop(Action a) : IDisposable { public void Dispose() => a(); }
+    }
+
+    [Fact]
+    public async Task Voice_control_listens_to_the_mic_picked_and_says_when_it_is_gone()
+    {
+        using var d = new TempUserData();
+        await using (var host = new ShowHost(d.Paths, writeLogFiles: false))
+            await MicPicked(host);
+        await using (var again = new ShowHost(d.Paths, writeLogFiles: false))
+        {
+            Assert.Equal("Old USB mic", again.VoiceControl.Settings.Mic);
+            // Set to start with Cuetra: it waits for the app's mics, then says why it can not open this one.
+            again.VoiceControl.SaveSettings(true, "en-US", 30, false);
+        }
+        await using var third = new ShowHost(d.Paths, writeLogFiles: false);
+        Assert.False(third.VoiceControl.Listening);
+        third.VoiceControl.MicsReady();
+        Assert.Contains("can not pick a mic", third.VoiceControl.Status);
+    }
+
+    static async Task MicPicked(ShowHost host)
+    {
+        var mic = new FileMic(Spoken("switch to camera"));
+        host.PngTubers.Mic = mic;
+        var vc = host.VoiceControl;
+        Assert.Equal(["Desk mic", "Headset"], vc.Microphones());
+        vc.SaveSettings(false, "en-US", 30, false, "Headset");
+        vc.SaveCommand(null, new VoiceCommand { Name = "Camera", Phrases = "switch to camera" });
+        host.Runtime.Load(new[] { On("cmd", VoiceControl.CommandType, null, "COMMAND %spokenText%") });
+
+        Assert.True(vc.StartListening(), vc.Status);
+        Assert.Equal("Headset", mic.Opened);
+        for (var i = 0; i < 300 && !Log(host).Contains("COMMAND switch to camera"); i++) await Task.Delay(100);
+        await host.Runtime.DrainAsync();
+        Assert.True(Log(host).Contains("COMMAND switch to camera"), vc.Status + " | heard: " + string.Join(", ", vc.HeardLog.Select(h => h.Text + " " + h.Kind)));
+        vc.StopListening();
+        Assert.True(mic.Closed);
+
+        vc.SaveSettings(false, "en-US", 30, false, "Old USB mic");
+        Assert.Equal("Old USB mic", vc.Settings.Mic);
+        Assert.False(vc.StartListening());
+        Assert.Contains("Old USB mic", vc.Status);
+        Assert.Contains("unplugged", vc.Status);
+    }
+
+    [Fact]
     public async Task Turned_off_commands_and_low_confidence_do_nothing_and_dictation_hears_the_rest()
     {
         using var d = new TempUserData();
@@ -150,6 +248,18 @@ public class VoiceControlTests
         Assert.Equal(45, host.VoiceControl.Settings.Confidence);
         Assert.True(host.VoiceControl.Settings.Dictation);
         Assert.Equal("45", page.Confidence);
+
+        // Microphone: Windows default first, then the mics, and a saved one that is unplugged still shows.
+        Assert.Equal([VoiceControlPage.DefaultMic], page.Mics);
+        host.PngTubers.Mic = new FileMic(new MemoryStream());
+        page.Mic = "Headset";
+        Assert.Equal("Headset", host.VoiceControl.Settings.Mic);
+        Assert.Equal([VoiceControlPage.DefaultMic, "Desk mic", "Headset"], page.Mics);
+        host.VoiceControl.SaveSettings(false, "", 45, true, "Gone mic");
+        Assert.Equal([VoiceControlPage.DefaultMic, "Desk mic", "Headset", "Gone mic"], page.Mics);
+        page.Mic = VoiceControlPage.DefaultMic;
+        Assert.Equal("", host.VoiceControl.Settings.Mic);
+        Assert.Equal(45, host.VoiceControl.Settings.Confidence);
 
         var r = new Recipe { Id = "r", Name = "r" };
         r.Steps.Add(Make.Step("voice-control.command-state", ("command", "raid"), ("turn", "on")));

@@ -2,6 +2,13 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.60
+
+Not released yet.
+
+- Voice control no longer hears every sentence as one of your commands. Before, with a command like "testing", anything you said ran it or showed as "testing" in Heard. Now Heard shows the words you really said, marked No command when they match none.
+- Voice control has a Microphone box: pick which mic it listens to, or Windows default. If the mic is unplugged, the status says so.
+
 ## 0.1.0-alpha.59
 
 Released 1 January 2027.

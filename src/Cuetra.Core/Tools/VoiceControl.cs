@@ -46,6 +46,8 @@ public sealed class VoiceControlSettings
     public int Confidence { get; set; } = 70;
     /// <summary>Also fire Dictation for anything said that is not a command.</summary>
     public bool Dictation { get; set; }
+    /// <summary>The mic to listen to, by its Windows name. Empty is the Windows default.</summary>
+    public string Mic { get; set; } = "";
     public List<VoiceCommand> Commands { get; set; } = new();
 }
 
@@ -93,7 +95,24 @@ public sealed class VoiceControl : IDisposable
             _broken = $"Services/{FileName} could not be read ({ex.Message}). Fix or remove the file, then restart Cuetra; until then voice control cannot be changed.";
             _activity.Error("voice-control", _broken);
         }
-        if (start && _settings.AutoStart) StartListening();
+        if (start && _settings.AutoStart)
+        {
+            if (_settings.Mic.Length == 0) StartListening();
+            else _waitingForMic = true;
+        }
+    }
+
+    bool _waitingForMic;
+
+    /// <summary>
+    /// The desktop app calls this once its mics are ready: voice control set to start with Cuetra and to
+    /// listen to a picked mic starts now. Without it (the runner) the start says why it can not.
+    /// </summary>
+    public void MicsReady()
+    {
+        if (!_waitingForMic) return;
+        _waitingForMic = false;
+        StartListening();
     }
 
     public event Action? Changed;
@@ -107,7 +126,7 @@ public sealed class VoiceControl : IDisposable
                 return new VoiceControlSettings
                 {
                     AutoStart = _settings.AutoStart, Locale = _settings.Locale, Confidence = _settings.Confidence,
-                    Dictation = _settings.Dictation, Commands = _settings.Commands.Select(c => c.Copy()).ToList(),
+                    Dictation = _settings.Dictation, Mic = _settings.Mic, Commands = _settings.Commands.Select(c => c.Copy()).ToList(),
                 };
             }
         }
@@ -161,6 +180,16 @@ public sealed class VoiceControl : IDisposable
         }
     }
 
+    /// <summary>Where mics come from: the desktop app's. Null or returning null: only the Windows default, as in the runner.</summary>
+    public Func<PngTuber.IMicInput?>? MicSource { get; set; }
+
+    /// <summary>The mics that can be picked, by name. Empty when this copy of Cuetra can not pick one.</summary>
+    public IReadOnlyList<string> Microphones()
+    {
+        try { return MicSource?.Invoke()?.Devices() ?? Array.Empty<string>(); }
+        catch (InvalidOperationException) { return Array.Empty<string>(); }
+    }
+
     /// <summary>The languages Windows can recognize here, like en-US.</summary>
     public static IReadOnlyList<string> Languages()
     {
@@ -171,7 +200,8 @@ public sealed class VoiceControl : IDisposable
 
     // ------------------------------------------------------------------ editing
 
-    public void SaveSettings(bool autoStart, string locale, int confidence, bool dictation)
+    /// <summary>Saves the settings. <paramref name="mic"/> null keeps the mic picked before; empty is the Windows default.</summary>
+    public void SaveSettings(bool autoStart, string locale, int confidence, bool dictation, string? mic = null)
     {
         Check();
         if (confidence is < 0 or > 100) throw new ArgumentException("Confidence is 0 to 100.");
@@ -181,6 +211,7 @@ public sealed class VoiceControl : IDisposable
             _settings.Locale = (locale ?? "").Trim();
             _settings.Confidence = confidence;
             _settings.Dictation = dictation;
+            if (mic is not null) _settings.Mic = mic.Trim();
             Write();
         }
         Reload();
@@ -253,6 +284,8 @@ public sealed class VoiceControl : IDisposable
     // ------------------------------------------------------------------ listening
 
     Stream? _input;
+    IDisposable? _micSession;
+    MicStream? _micStream;
 
     /// <summary>Listens to the default microphone, or to a sound file (16 kHz, 16-bit mono) when one is given. Returns false and says why when it cannot.</summary>
     public bool StartListening(Stream? input = null, bool quiet = false)
@@ -265,6 +298,8 @@ public sealed class VoiceControl : IDisposable
             s = Settings;
         }
         SpeechRecognitionEngine engine;
+        MicStream? micStream = null;
+        IDisposable? micSession = null;
         try
         {
             var culture = s.Locale.Length > 0 ? new CultureInfo(s.Locale) : CultureInfo.CurrentUICulture;
@@ -283,18 +318,46 @@ public sealed class VoiceControl : IDisposable
                     engine.LoadGrammar(Build(c, phrase, info.Culture));
                     grammars++;
                 }
-            if (s.Dictation) { engine.LoadGrammar(new DictationGrammar { Name = DictationGrammarName }); grammars++; }
-            if (grammars == 0)
+            if (grammars == 0 && !s.Dictation)
             {
                 engine.Dispose();
                 Fail("There is nothing to listen for. Add a voice command or turn on Dictation.");
                 return false;
             }
-            if (input is null) engine.SetInputToDefaultAudioDevice();
-            else engine.SetInputToAudioStream(input, new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono));
+            // Always there, Dictation on or off: with only the commands to choose from, Windows answers
+            // everything said with the closest command. This lets it answer with the words really said.
+            engine.LoadGrammar(new DictationGrammar { Name = DictationGrammarName });
+            var format = new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono);
+            if (input is not null) engine.SetInputToAudioStream(input, format);
+            else if (s.Mic.Length == 0) engine.SetInputToDefaultAudioDevice();
+            else
+            {
+                if (MicSource?.Invoke() is not { } source)
+                {
+                    engine.Dispose();
+                    Fail($"Voice control is set to the mic \"{s.Mic}\", but this copy of Cuetra can not pick a mic. Pick Windows default, or use the desktop app.");
+                    return false;
+                }
+                micStream = new MicStream();
+                try
+                {
+                    var pipe = micStream;
+                    micSession = source.Listen(s.Mic, (samples, count) => pipe.Add(samples, count));
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException)
+                {
+                    engine.Dispose();
+                    micStream.Complete();
+                    Fail($"Voice control could not open the mic \"{s.Mic}\": {ex.Message} Pick another mic on Controls > Voice control.");
+                    return false;
+                }
+                engine.SetInputToAudioStream(micStream, format);
+            }
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or CultureNotFoundException or PlatformNotSupportedException or System.Runtime.InteropServices.COMException)
         {
+            micSession?.Dispose();
+            micStream?.Complete();
             Fail(input is null && ex is InvalidOperationException
                 ? "Windows found no microphone to listen to. Plug one in or pick a default recording device in Windows sound settings."
                 : $"Voice control could not start: {ex.Message}");
@@ -305,16 +368,18 @@ public sealed class VoiceControl : IDisposable
         engine.SpeechRecognitionRejected += (_, e) =>
         {
             if (e.Result?.Text is not { Length: > 0 } t) return;
-            var closest = s.Commands.FirstOrDefault(c => c.Name == e.Result.Grammar?.Name)?.Name;
+            var closest = e.Result.Grammar?.Name == DictationGrammarName ? null : s.Commands.FirstOrDefault(c => c.Name == e.Result.Grammar?.Name)?.Name;
             Log(new VoiceHeard(DateTimeOffset.Now, t, Math.Round(e.Result.Confidence * 100, 1), closest, VoiceHeardKind.NotACommand, s.Confidence));
             Heard($"Heard \"{t}\", not a command.");
         };
         engine.RecognizeCompleted += (_, e) =>
         {
             var stillOurs = false;
-            lock (_gate) if (_engine == engine) { _engine = null; stillOurs = true; }
+            lock (_gate) if (_engine == engine) { _engine = null; _micSession = null; stillOurs = true; }
             if (stillOurs)
             {
+                micSession?.Dispose();
+                micStream?.Complete();
                 Status = e.Error is null ? "Off" : "Stopped: " + e.Error.Message;
                 if (e.Error is not null) _activity.Warn("voice-control", $"Voice control stopped listening: {e.Error.Message}");
                 try { engine.Dispose(); } catch { }
@@ -322,10 +387,11 @@ public sealed class VoiceControl : IDisposable
             }
             done.TrySetResult();
         };
-        lock (_gate) { _engine = engine; _done = done; _input = input; }
+        lock (_gate) { _engine = engine; _done = done; _input = input; _micSession = micSession; _micStream = micStream; }
         engine.RecognizeAsync(RecognizeMode.Multiple);
         Status = "Listening";
-        if (!quiet) _activity.Info("voice-control", input is null ? "Voice control is listening." : "Voice control is listening to a sound file.");
+        if (!quiet) _activity.Info("voice-control", input is not null ? "Voice control is listening to a sound file."
+            : s.Mic.Length > 0 ? $"Voice control is listening to {s.Mic}." : "Voice control is listening to the Windows default mic.");
         Raise();
         return true;
     }
@@ -336,8 +402,12 @@ public sealed class VoiceControl : IDisposable
     public void StopListening(bool quiet = false)
     {
         SpeechRecognitionEngine? engine;
-        lock (_gate) { engine = _engine; _engine = null; _input = null; }
+        IDisposable? mic;
+        MicStream? pipe;
+        lock (_gate) { engine = _engine; _engine = null; _input = null; mic = _micSession; _micSession = null; pipe = _micStream; _micStream = null; }
         if (engine is null) return;
+        try { mic?.Dispose(); } catch { }
+        pipe?.Complete();   // before Dispose, so the recognizer is not left waiting for sound
         try { engine.RecognizeAsyncCancel(); } catch { }
         try { engine.Dispose(); } catch { }
         Status = "Off";
@@ -370,6 +440,13 @@ public sealed class VoiceControl : IDisposable
         var dictation = r.Grammar?.Name == DictationGrammarName;
         var command = dictation ? null : s.Commands.FirstOrDefault(c => c.Name == r.Grammar?.Name);
         var needed = command is { OwnConfidence: true } ? command.Confidence : s.Confidence;
+        if (dictation && !s.Dictation)
+        {
+            // What was said, when it was no command: it shows in the Heard log and runs nothing.
+            Log(new VoiceHeard(DateTimeOffset.Now, r.Text, percent, null, VoiceHeardKind.NotACommand, needed));
+            Heard($"Heard \"{r.Text}\", not a command.");
+            return;
+        }
         if (percent < needed)
         {
             Log(new VoiceHeard(DateTimeOffset.Now, r.Text, percent, command?.Name, VoiceHeardKind.TooUnsure, needed));
@@ -407,4 +484,74 @@ public sealed class VoiceControl : IDisposable
     }
 
     public void Dispose() => StopListening(quiet: true);
+}
+
+/// <summary>
+/// A picked mic as a stream the recognizer reads: the mic adds 16-bit samples on its thread, Read waits
+/// for them. It keeps at most a few seconds, dropping the oldest, so a busy recognizer never falls far behind.
+/// </summary>
+sealed class MicStream : Stream
+{
+    const int MostBytes = 16000 * 2 * 5;
+    readonly Queue<byte[]> _blocks = new();
+    readonly object _gate = new();
+    byte[]? _current;
+    int _at, _queued;
+    bool _done;
+
+    public void Add(short[] samples, int count)
+    {
+        if (count <= 0) return;
+        var bytes = new byte[count * 2];
+        Buffer.BlockCopy(samples, 0, bytes, 0, bytes.Length);
+        lock (_gate)
+        {
+            if (_done) return;
+            _blocks.Enqueue(bytes);
+            _queued += bytes.Length;
+            while (_queued > MostBytes && _blocks.Count > 1) _queued -= _blocks.Dequeue().Length;
+            Monitor.PulseAll(_gate);
+        }
+    }
+
+    /// <summary>No more sound: Read gives what is left, then 0, and the recognizer finishes.</summary>
+    public void Complete() { lock (_gate) { _done = true; Monitor.PulseAll(_gate); } }
+
+    public override int Read(byte[] buffer, int offset, int count)
+    {
+        // Windows takes a read that comes back short as the end of the sound, so this fills it all.
+        var filled = 0;
+        lock (_gate)
+        {
+            while (filled < count)
+            {
+                if (_current is not null && _at < _current.Length)
+                {
+                    var n = Math.Min(count - filled, _current.Length - _at);
+                    Buffer.BlockCopy(_current, _at, buffer, offset + filled, n);
+                    _at += n;
+                    filled += n;
+                    continue;
+                }
+                if (_blocks.Count > 0) { _current = _blocks.Dequeue(); _queued -= _current.Length; _at = 0; continue; }
+                if (_done) break;
+                Monitor.Wait(_gate);
+            }
+        }
+        Interlocked.Add(ref _read, filled);
+        return filled;
+    }
+
+    // The recognizer asks for these on a stream it can not seek; a live mic has no length.
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    // Windows reads until Position reaches Length, so a live mic says it is endless.
+    public override long Length => long.MaxValue;
+    long _read;
+    public override long Position { get => Interlocked.Read(ref _read); set { } }
+    public override long Seek(long offset, SeekOrigin origin) => Position;
+    public override void Flush() { }
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }

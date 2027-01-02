@@ -94,6 +94,20 @@ public sealed class VoiceControlPage : PageViewModel, IPageMenu
     public bool AutoStart { get => S.AutoStart; set => SaveSettings(autoStart: value); }
     public string Locale { get => S.Locale; set => SaveSettings(locale: value); }
     public bool Dictation { get => S.Dictation; set => SaveSettings(dictation: value); }
+
+    public const string DefaultMic = "Windows default";
+    /// <summary>Windows default, then every mic, then the saved one if it is unplugged now, so it still shows.</summary>
+    public IReadOnlyList<string> Mics
+    {
+        get
+        {
+            var list = new List<string> { DefaultMic };
+            list.AddRange(_host.VoiceControl.Microphones());
+            if (S.Mic.Length > 0 && !list.Contains(S.Mic)) list.Add(S.Mic);
+            return list;
+        }
+    }
+    public string Mic { get => S.Mic.Length == 0 ? DefaultMic : S.Mic; set => SaveSettings(mic: value == DefaultMic ? "" : value ?? ""); }
     public string Confidence
     {
         get => S.Confidence.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -104,11 +118,11 @@ public sealed class VoiceControlPage : PageViewModel, IPageMenu
         }
     }
 
-    void SaveSettings(bool? autoStart = null, string? locale = null, int? confidence = null, bool? dictation = null)
+    void SaveSettings(bool? autoStart = null, string? locale = null, int? confidence = null, bool? dictation = null, string? mic = null)
     {
         if (_loading) return;
         var s = S;
-        try { _host.VoiceControl.SaveSettings(autoStart ?? s.AutoStart, locale ?? s.Locale, confidence ?? s.Confidence, dictation ?? s.Dictation); }
+        try { _host.VoiceControl.SaveSettings(autoStart ?? s.AutoStart, locale ?? s.Locale, confidence ?? s.Confidence, dictation ?? s.Dictation, mic); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { _host.Activity.Error("voice-control", ex.Message); }
     }
 
@@ -128,7 +142,7 @@ public sealed class VoiceControlPage : PageViewModel, IPageMenu
                     _ => true,
                 })
                 .Select(h => new HeardRow(this, h)).ToList();
-            foreach (var n in new[] { nameof(Heard), nameof(NothingHeard), nameof(NothingHeardText), nameof(Commands), nameof(NoCommands), nameof(Status), nameof(LastHeard), nameof(Listening), nameof(AutoStart), nameof(Locale), nameof(Dictation), nameof(Confidence) }) Raise(n);
+            foreach (var n in new[] { nameof(Heard), nameof(NothingHeard), nameof(NothingHeardText), nameof(Commands), nameof(NoCommands), nameof(Status), nameof(LastHeard), nameof(Listening), nameof(AutoStart), nameof(Locale), nameof(Dictation), nameof(Confidence), nameof(Mics), nameof(Mic) }) Raise(n);
         }
         finally { _loading = false; }
     }

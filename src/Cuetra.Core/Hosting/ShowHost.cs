@@ -64,7 +64,7 @@ public sealed class ShowHost : IAsyncDisposable
         Processes = new Tools.ProcessWatchService(Paths.Services, Bus, Activity);
         Sockets = new Tools.CustomWebSockets(Paths.Connections, Bus, Activity);
         Midi = new Tools.MidiService(Paths.Connections, Bus, Activity, midi);
-        VoiceControl = new Tools.VoiceControl(Paths.Services, Bus, Activity);
+        VoiceControl = new Tools.VoiceControl(Paths.Services, Bus, Activity) { MicSource = () => PngTubers?.Mic };
         CreditsOutputs = new Tools.CreditsOutputs(Credits, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
         Look = new ChatLook(Paths.Services, Activity);
         Chat.KeepEvent = ev => ChatEvents.InChat(Look.Settings, ev.Source, ev.Type) || ChatEvents.InFeed(Look.Settings, ev.Source, ev.Type);

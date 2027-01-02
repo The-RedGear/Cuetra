@@ -58,6 +58,7 @@ public partial class App : Application
         host.Speech.AddEngine(voices);
         host.Speech.Output = new WaveOutput();
         host.PngTubers.Mic = new WindowsMic();
+        host.VoiceControl.MicsReady();   // a picked mic can only open now
         host.Gate = new WindowsNetworkGate();
         host.VoiceServices.Decoder = new MediaFoundationDecoder();
         host.Speech.Decoder = host.VoiceServices.Decoder;   // MP3 and FLAC sound effects
