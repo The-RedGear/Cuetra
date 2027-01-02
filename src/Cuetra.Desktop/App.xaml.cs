@@ -178,6 +178,12 @@ public partial class App : Application
             await Views.SearchKeysAudit.RunAsync(shell, _session, keysAudit);
             return;
         }
+        // --ui-audit-new-recipe folder: the New recipe window in both themes, with Up and Down pressed in its name box.
+        if (ArgValue(e.Args, "--ui-audit-new-recipe") is { } newRecipeAudit)
+        {
+            await Views.NewRecipeAudit.RunAsync(shell, newRecipeAudit);
+            return;
+        }
         // --ui-audit-name-pickers folder: step editors whose settings name something, each list dropped open, both themes.
         if (ArgValue(e.Args, "--ui-audit-name-pickers") is { } namesAudit)
         {

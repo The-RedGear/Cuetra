@@ -80,7 +80,7 @@ public class RecipeMenuTests
         await using (session) using (d)
         {
             var page = shell.Recipes;
-            Type(ui, "Shout out");
+            ui.Answers.Enqueue(dlg => { ((NewRecipeDialog)dlg).Name = "Shout out"; dlg.Ok.Execute(null); });
             page.Items.Single(r => r.Id == "hello").BuildMenu().Click("Add recipe...");
             var made = session.Host.Runtime.Find("shout-out");
             Assert.NotNull(made);

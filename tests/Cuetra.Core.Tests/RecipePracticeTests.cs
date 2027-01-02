@@ -127,7 +127,7 @@ public class RecipeNewButtonTests
         using (d) await using (session)
         {
             var page = new RecipesViewModel(session, ui);
-            ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Plain one"; dlg.Ok.Execute(null); });
+            ui.Answers.Enqueue(dlg => { ((NewRecipeDialog)dlg).Name = "Plain one"; dlg.Ok.Execute(null); });
             page.NewRecipe.Execute(null);
             Assert.Equal(RecipeType.Normal, session.Host.Runtime.Recipes.Single(r => r.Name == "Plain one").Type);
 
@@ -142,7 +142,7 @@ public class RecipeNewButtonTests
             Assert.Equal(RecipeStates.Describe(RecipeType.Switch), kinds.Single(k => k.Header == "Switch").Help);
             Assert.Equal(new[] { "Category", "Folder" }, menu.SkipWhile(m => !m.IsSeparator).Skip(1).Select(m => m.Header));
 
-            ui.Answers.Enqueue(dlg => { ((PromptDialog)dlg).Text = "Lights"; dlg.Ok.Execute(null); });
+            ui.Answers.Enqueue(dlg => { ((NewRecipeDialog)dlg).Name = "Lights"; dlg.Ok.Execute(null); });
             kinds.Single(k => k.Header == "Switch").Command!.Execute(null);
             Assert.Equal(RecipeType.Switch, session.Host.Runtime.Recipes.Single(r => r.Name == "Lights").Type);
         }

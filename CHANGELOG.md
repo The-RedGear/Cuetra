@@ -2,6 +2,12 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.61
+
+Not released yet.
+
+- New recipe is a bigger window that shows every kind of recipe while you name it. Type the name, press Up or Down to pick Switch, Cycle, Counter, Deck and the rest without leaving the name box, and the right side says what the picked kind does, how one use of it goes and what streamers make with it. Enter makes it, Esc cancels. The kinds under the New arrow open the same window on that kind.
+
 ## 0.1.0-alpha.60
 
 Released 1 January 2027.

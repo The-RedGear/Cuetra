@@ -581,13 +581,14 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
 
     void AddRecipe(string? group, string? folder = null, RecipeType type = RecipeType.Normal)
     {
-        var prompt = new PromptDialog(type == RecipeType.Normal ? "Add recipe" : $"Add {RecipeStates.Title(type).ToLowerInvariant()} recipe", "Name", "", "Add",
-            t => t.Length == 0 ? "Give the recipe a name, like Shout out." : null);
+        var place = !string.IsNullOrEmpty(folder) ? folder : !string.IsNullOrEmpty(group) ? group : null;
+        var prompt = new NewRecipeDialog(type, place);
         _ui.ShowDialog(prompt);
         if (!prompt.Accepted) return;
+        type = prompt.Selected.Type;
         Act(() =>
         {
-            var made = _s.Host.Store.Create(prompt.Text.Trim(), group, _all.Select(r => r.Id));
+            var made = _s.Host.Store.Create(prompt.TrimmedName, group, _all.Select(r => r.Id));
             if (!string.IsNullOrEmpty(folder)) made.Folder = folder;
             if (type != RecipeType.Normal) { made.Type = type; RecipeStates.Normalize(made); }
             if (type == RecipeType.Counter) made.States = new() { new RecipeState { Name = "Goal", At = 10 } };

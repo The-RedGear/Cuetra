@@ -226,7 +226,7 @@ public class RecipeTypeNewMenuTests
             foreach (var entry in types)
             {
                 var name = "New " + entry.Header.TrimEnd('.');
-                ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = name; p.Ok.Execute(null); });
+                ui.Answers.Enqueue(dlg => { var p = (NewRecipeDialog)dlg; p.Name = name; p.Ok.Execute(null); });
                 entry.Command!.Execute(null);
                 var made = session.Host.Runtime.Recipes.SingleOrDefault(r => r.Name == name);
                 Assert.True(made is not null, $"{name} was not saved: {page.LastResult}");
@@ -437,7 +437,7 @@ public class RecipeCounterEditorTests
         using (d) await using (session)
         {
             var page = new RecipesViewModel(session, ui);
-            ui.Answers.Enqueue(dlg => { var p = (PromptDialog)dlg; p.Text = "Deaths"; p.Ok.Execute(null); });
+            ui.Answers.Enqueue(dlg => { var p = (NewRecipeDialog)dlg; p.Name = "Deaths"; p.Ok.Execute(null); });
             page.NewMenu().Single(m => m.Header == "Counter").Command!.Execute(null);
             var row = page.Items.Single(x => x.Name == "Deaths");
             page.Selected = row;

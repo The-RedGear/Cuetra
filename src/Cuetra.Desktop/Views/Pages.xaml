@@ -6780,6 +6780,116 @@
         </StackPanel>
     </DataTemplate>
 
+    <!-- New recipe: the model for pick-and-name windows. A big name box keeps the cursor; Up and Down in it pick a kind,
+         Enter makes it (the main button is the default), Esc cancels. The kinds are a list of plain rows, not tab stops,
+         so Tab goes from the name box straight to the buttons. The picked kind is explained on the right. -->
+    <DataTemplate DataType="{x:Type vm:NewRecipeDialog}">
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                <TextBlock Text="Name your recipe" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" Margin="0,0,0,6" />
+                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:FocusOnLoad.Enabled="True" FontSize="20" Padding="10,7"
+                         AutomationProperties.Name="Recipe name">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Down" Command="{Binding Next}" />
+                        <KeyBinding Key="Up" Command="{Binding Previous}" />
+                    </TextBox.InputBindings>
+                </TextBox>
+                <TextBlock Foreground="{DynamicResource FaintBrush}" FontSize="12" Margin="0,7,0,0"
+                           Text="Type a name, then Up and Down to pick what kind it is. Enter makes it." />
+            </StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="300" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border BorderThickness="0,0,1,0" BorderBrush="{DynamicResource LineBrush}" Padding="0,0,10,0">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <ItemsControl ItemsSource="{Binding Kinds}" Focusable="False" AutomationProperties.Name="Kind of recipe">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Command="{Binding DataContext.Pick, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                            Focusable="False" Cursor="Hand" Margin="0,0,0,2" AutomationProperties.Name="{Binding Title}">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="9" Padding="8,5">
+                                                    <Grid>
+                                                        <Border CornerRadius="9" Margin="-8,-5" Background="{DynamicResource HoverOverlayBrush}" Opacity="0"
+                                                                views:Motion.Show="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
+                                                        <ContentPresenter />
+                                                    </Grid>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectedRowBrush}" />
+                                                    </DataTrigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <DockPanel>
+                                            <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource ChipBrush}" Margin="0,0,11,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" FontSize="14" Foreground="{DynamicResource TextBrush}" />
+                                                <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Border>
+                <DockPanel Grid.Column="1" Margin="24,4,0,0">
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Place}" FontSize="12" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,12,0,0" />
+                    <StackPanel DataContext="{Binding Selected}">
+                        <DockPanel Margin="0,0,0,14">
+                            <Border Width="42" Height="42" CornerRadius="11" Background="{DynamicResource AccentSoftBrush}" Margin="0,0,12,0">
+                                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="18" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Title}" FontSize="19" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Summary}" FontSize="13" Foreground="{DynamicResource MutedBrush}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontSize="13.5" LineHeight="21" Margin="0,0,0,16" />
+                        <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,0,0,16">
+                            <ItemsControl ItemsSource="{Binding Shape}" Focusable="False" AutomationProperties.Name="How one use goes">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="0,3">
+                                            <TextBlock x:Name="Arrow" Text="&#xE72A;" Style="{StaticResource Glyph}" FontSize="10" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="6,0" />
+                                            <Border Background="{DynamicResource ChipBrush}" CornerRadius="8" Padding="10,5">
+                                                <TextBlock Text="{Binding}" FontSize="12.5" />
+                                            </Border>
+                                        </StackPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
+                                                <Setter TargetName="Arrow" Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                        <TextBlock Text="Streamers use it for" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8" />
+                        <ItemsControl ItemsSource="{Binding Uses}" Focusable="False">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="13" Padding="11,4" Margin="0,0,8,8">
+                                        <TextBlock Text="{Binding}" FontSize="12.5" />
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </DockPanel>
+            </Grid>
+        </DockPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:CounterDialog}">
         <StackPanel>
             <DockPanel>
