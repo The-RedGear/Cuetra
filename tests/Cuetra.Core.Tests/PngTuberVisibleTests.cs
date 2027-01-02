@@ -33,9 +33,9 @@ public class PngTuberVisibleTests
             var seen = all.FolderOf(me);
 
             // A waiting browser source answers as soon as it is hidden.
-            var waiting = all.WaitAsync("", v, seen, TimeSpan.FromSeconds(10), default);
+            var waiting = all.WaitAsync("", v, seen, TimeSpan.FromSeconds(90), default);   // answered long before the wait runs out
             Assert.True(all.SetVisible(me, false, "page"));
-            var answer = await waiting.WaitAsync(TimeSpan.FromSeconds(3));
+            var answer = await waiting.WaitAsync(Wait.Long);
             using (var doc = JsonDocument.Parse(answer)) Assert.False(doc.RootElement.GetProperty("visible").GetBoolean());
             Assert.False(all.SetVisible(me, false));   // already hidden: no trigger
             var (type, data) = Assert.Single(fired);

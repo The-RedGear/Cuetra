@@ -42,11 +42,7 @@ public class ShowWatchTests
         public async ValueTask DisposeAsync() { await Host.DisposeAsync(); Data.Dispose(); }
     }
 
-    static async Task Until(Func<bool> done, string what)
-    {
-        for (var i = 0; i < 200 && !done(); i++) await Task.Delay(25);
-        Assert.True(done(), what);
-    }
+    static Task Until(Func<bool> done, string what) => Wait.Until(done, what: what);
 
     [Fact]
     public async Task Chat_went_quiet_fires_once_while_live_and_again_after_someone_chats()

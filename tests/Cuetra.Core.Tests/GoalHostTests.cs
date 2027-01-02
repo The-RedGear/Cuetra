@@ -9,11 +9,7 @@ namespace Cuetra.Core.Tests;
 /// <summary>Goals inside a running Cuetra: recipe triggers, steps and variables, Simulate, and what OBS gets.</summary>
 public class GoalHostTests
 {
-    static async Task Until(Func<bool> condition, string what)
-    {
-        var end = DateTime.UtcNow.AddSeconds(10);
-        while (!condition()) { if (DateTime.UtcNow > end) throw new TimeoutException("Waited too long for: " + what); await Task.Delay(15); }
-    }
+    static Task Until(Func<bool> condition, string what) => Wait.Until(condition, what: what);
 
     static Recipe On(string id, string type, string? goal, string? at, params Step[] steps) => new()
     {

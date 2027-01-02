@@ -120,7 +120,7 @@ public class AiCommandTests
             Source = VoiceControl.Source, Type = VoiceControl.CommandType,
             Data = new Dictionary<string, object?> { [VoiceControl.NameKey] = "Talk to AI", ["spokenTextInput"] = "lightning strike on sniper" },
         });
-        for (var i = 0; i < 200 && !Make.HasActivity(host.Activity, "REPLY ["); i++) { await Task.Delay(20); await host.Runtime.DrainAsync(); }
+        await Wait.Until(() => Make.HasActivity(host.Activity, "REPLY ["), between: () => host.Runtime.DrainAsync());
 
         Assert.True(Make.HasActivity(host.Activity, "#STRIKE# on [xx_sn1per_xx] [xx_sn1per_xx] id [id-sn]"));
         Assert.True(Make.HasActivity(host.Activity, "REPLY [Zap, coming right up.] ran [True] recipe [Lightning strike] viewer [xX_Sn1per_Xx]"));

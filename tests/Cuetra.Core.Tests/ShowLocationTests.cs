@@ -66,7 +66,7 @@ public class ShowLocationTests
         Assert.True(File.Exists(Path.Combine(install, "Backups", "Manual", Path.GetFileName(backup))));
         Assert.False(Directory.Exists(Path.Combine(install, "UserData", "Backups")));
         Assert.False(Directory.Exists(Path.Combine(install, ShowLocation.UnfinishedName)));
-        Assert.Equal(original, pc.Snapshot(pc.LocalShow));
+        FakePc.Untouched(original, pc.Snapshot(pc.LocalShow));
 
         // The next start uses the copy, even when the old show was used since.
         File.WriteAllText(Path.Combine(pc.LocalShow, "later.txt"), "later");
@@ -92,7 +92,7 @@ public class ShowLocationTests
         Assert.Equal(RecipeProblemTests.FirstVersion, File.ReadAllText(kept[1]));
         Assert.False(File.Exists(Path.Combine(install, "UserData", "Recipes", "starter-cog-alert.json")));
         Assert.False(Directory.Exists(Path.Combine(install, "UserData", "Backups")));
-        Assert.Equal(original, pc.Snapshot(pc.LocalShow));
+        FakePc.Untouched(original, pc.Snapshot(pc.LocalShow));
     }
 
     [Fact]
@@ -337,6 +337,15 @@ public class ShowLocationTests
         }
 
         public void UsedAt(string show, DateTime utc) => File.SetLastWriteTimeUtc(Put(show, "Logs/activity-2026-01-01.jsonl", "{}"), utc);
+
+        /// <summary>Fails naming every file that appeared, went or changed.</summary>
+        public static void Untouched(IReadOnlyList<string> before, IReadOnlyList<string> now)
+        {
+            var gone = before.Except(now).ToList();
+            var added = now.Except(before).ToList();
+            Assert.True(gone.Count == 0 && added.Count == 0, "The old show changed." + nl + "Was: " + string.Join(nl + "     ", gone) + nl + "Now: " + string.Join(nl + "     ", added));
+        }
+        static readonly string nl = Environment.NewLine;
 
         public IReadOnlyList<string> Snapshot(string folder) =>
             Directory.EnumerateFileSystemEntries(folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)

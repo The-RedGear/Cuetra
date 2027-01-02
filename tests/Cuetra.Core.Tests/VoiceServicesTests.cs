@@ -279,7 +279,7 @@ public class VoiceServicesTests : IDisposable
         var output = new FakeOutput { AutoFinish = true };
         queue.Output = output;
         var m = queue.Speak(new SpeechAsk("[Narrator] Once upon a time"));
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(10));
+        await m.Spoken.WaitAsync(Wait.Long);
         Assert.Equal(SpeechStatus.Done, m.Status);
         Assert.Single(output.Played);
         Assert.Contains("Once upon a time", _fake.Seen.Single().Body);

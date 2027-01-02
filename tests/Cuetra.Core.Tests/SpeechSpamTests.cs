@@ -65,7 +65,7 @@ public class SpeechSpamTests
         await using (host)
         {
             var m = host.Speech.Speak(new SpeechAsk("oh darn darn that"));
-            await m.Spoken.WaitAsync(TimeSpan.FromSeconds(10));
+            await m.Spoken.WaitAsync(Wait.Long);
             Assert.Equal(SpeechStatus.Done, m.Status);
             Assert.Equal(new[] { false, true, false }, m.Parts.Select(p => p.IsBleep));   // two words in a row are one bleep
             Assert.Equal("oh **** that", m.Text);
@@ -87,7 +87,7 @@ public class SpeechSpamTests
             Assert.Equal(SpeechStatus.Skipped, m.Status);
             Assert.Equal("Not read aloud: it broke the Shouting rule in Moderation.", m.Error);
             Assert.Equal("(not read aloud)", m.Text);
-            await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+            await m.Spoken.WaitAsync(Wait.Long);
             Assert.Empty(output.Played);
             Assert.Contains(host.Activity.Snapshot(), e => e.Message.Contains("loud_viewer"));
         }
@@ -112,7 +112,7 @@ public class SpeechSpamTests
             Assert.DoesNotContain(events, e => e.Type == SpeechQueue.FailedType);
 
             var read = host.Speech.Speak(new SpeechAsk("STOP SHOUTING AT ME PLEASE", UseFilter: false));
-            await read.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+            await read.Spoken.WaitAsync(Wait.Long);
             Assert.Equal(SpeechStatus.Done, read.Status);
             Assert.Single(output.Played);
         }
@@ -123,7 +123,7 @@ public class SpeechSpamTests
     static async Task<SpeechMessage> Say(ShowHost host, SpeechAsk ask)
     {
         var m = host.Speech.Speak(ask);
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(10));
+        await m.Spoken.WaitAsync(Wait.Long);
         return m;
     }
 
@@ -191,7 +191,7 @@ public class SpeechSpamTests
             Assert.Contains("\"user\":\"beep\"", Voice());
             Assert.Equal("BigDarn_Dan", m.Who);   // you still see who it was
             output.Last.Finish();
-            await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+            await m.Spoken.WaitAsync(Wait.Long);
 
             Assert.Equal("Glass_Dan", host.Spam.CleanName("Glass_Dan", "glass_dan"));
             rule.CloserMatch = false;

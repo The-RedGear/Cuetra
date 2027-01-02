@@ -138,7 +138,7 @@ public class EditorDialogTests
             var waiting = runtime.RunAsync("hello", simulated: true);
             Assert.False(waiting.IsCompleted);
             queues.MenuFor(queues.Items.First())!.Click("Resume all queues");
-            await waiting.WaitAsync(TimeSpan.FromSeconds(5));
+            await waiting.WaitAsync(Wait.Long);
             Assert.Empty(runtime.PausedQueues);
             queues.MenuFor(queues.Items.First())!.Click("Pause all queues");
             Assert.True(runtime.IsPaused("alerts"));

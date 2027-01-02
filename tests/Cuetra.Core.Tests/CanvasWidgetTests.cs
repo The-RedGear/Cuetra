@@ -692,14 +692,14 @@ public class CanvasWidgetTests
         host.Bus.Subscribe("t", (ev, _) => { if (ev.Type == WidgetTypes.TurnedType) lock (fired) fired.Add(ev); return Task.CompletedTask; });
 
         host.Widgets.SetOn(wheel.Id, false);
-        for (var i = 0; i < 100 && host.Variables.GetGlobal("saw") is null; i++) await Task.Delay(20);
+        await Wait.Until(() => host.Variables.GetGlobal("saw") is not null);
         Assert.Equal("Wheel false switch", host.Variables.GetGlobal("saw")!.Value);
         host.Widgets.SetOn(wheel.Id, false);   // already off: nothing fires
         await Task.Delay(100);
         Assert.Single(fired);
 
         host.Widgets.SetOn(host.Widgets.FindByName("Chat")!.Id, false);
-        for (var i = 0; i < 200 && !host.Activity.Snapshot().Any(e => e.Message.Contains("set each other off")); i++) await Task.Delay(20);
+        await Wait.Until(() => host.Activity.Snapshot().Any(e => e.Message.Contains("set each other off")));
         Assert.Contains("widget turns already set each other off", string.Join("\n", host.Activity.Snapshot().Select(e => e.Message)));
         lock (fired) Assert.InRange(fired.Count(e => (string?)e.Data[WidgetTypes.NameKey] == "Chat"), WidgetTypes.MaxChain, WidgetTypes.MaxChain + 1);
 

@@ -100,7 +100,7 @@ public class RewardTests : IAsyncLifetime
 
     async Task Until(Func<bool> done)
     {
-        for (var i = 0; i < 150 && !done(); i++) { await Task.Delay(20); await _host.Runtime.DrainAsync(); }
+        await Wait.Until(done, between: () => _host.Runtime.DrainAsync());
         Assert.True(done(), string.Join("\n", _host.Activity.Snapshot().TakeLast(15).Select(e => e.Category + ": " + e.Message)));
     }
 

@@ -9,6 +9,7 @@
 #            simulated, recipe, version.
 #
 # print() goes to Activity. input() gets nothing. Messages out:
+#   {"op": "start"}  once, when the code has compiled: Stop after counts from here
 #   {"op": "print", "stream": "out" or "err", "text": ...}
 #   {"op": "log", "text": ...}
 #   {"op": "step", "id": n, "kind": ..., "args": {...}, "vars": {changed}}  then one reply line in:
@@ -143,6 +144,7 @@ def _main():
     stopped = False
     try:
         code = compile(job.get("code") or "", "<recipe>", "exec")
+        _send({"op": "start"})  # compiled: Stop after counts from here
         exec(code, scope)
     except StopRecipe:
         stopped = True

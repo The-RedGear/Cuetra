@@ -1,5 +1,6 @@
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Recipes;
+using Cuetra.Core.Recipes.Steps;
 
 namespace Cuetra.Core.Tests;
 
@@ -107,11 +108,14 @@ public class SwitchStepTests
     {
         using var d = new TempUserData();
         await using var host = Start(d);
+        // Each alert holds its place until the test opens the gate, however slow the PC is.
+        var gate = new Gate();
+        host.Steps.Register(gate);
         host.Store.SaveQueues([new QueueDefinition { Name = "Alerts", Blocking = true }]);
-        host.Store.Save(new Recipe { Id = "alert", Name = "Alert", Queue = "Alerts", Steps = { Make.Step("wait", ("ms", "1500")) } });
+        host.Store.Save(new Recipe { Id = "alert", Name = "Alert", Queue = "Alerts", Steps = { Make.Step("test.gate") } });
         host.ReloadRecipes();
         var runs = Enumerable.Range(0, 5).Select(_ => host.Runtime.RunAsync("alert")).ToList();
-        await Task.Delay(100);
+        await Wait.Until(() => host.Runtime.WaitingCount("Alerts") == 4 && host.Runtime.RunningCount("Alerts") == 1, "4 alerts waiting and 1 going");
 
         var count = Control(Make.Step("queue.count", ("queue", "alerts")), Make.Step("log", ("message", "Q %queueWaiting%/%queueRunning%/%queueBlocking%")));
         host.Store.Save(count);
@@ -131,21 +135,34 @@ public class SwitchStepTests
 
         Assert.True((await Run(host, Make.Step("queue.clear", ("queue", "Alerts")))).Success);
         Assert.Equal(0, host.Runtime.WaitingCount("Alerts"));
-        var results = await Task.WhenAll(runs).WaitAsync(TimeSpan.FromSeconds(10));
+        gate.OpenAll();
+        var results = await Task.WhenAll(runs).WaitAsync(Wait.Long);
         Assert.Equal(2, results.Count(r => r.Success));   // the one going and the one forced
         Assert.Equal(3, results.Count(r => r.Error?.Contains("was cleared while it waited") == true));
 
         // Off: the queue runs side by side, so waiting runs start at once.
+        gate.Close();
         runs = Enumerable.Range(0, 3).Select(_ => host.Runtime.RunAsync("alert")).ToList();
-        await Task.Delay(100);
-        Assert.Equal(2, host.Runtime.WaitingCount("Alerts"));
+        await Wait.Until(() => host.Runtime.WaitingCount("Alerts") == 2, "2 alerts waiting");
         Assert.True((await Run(host, Make.Step("queue.blocking", ("queue", "Alerts"), ("turn", "off")))).Success);
         Assert.Equal((0, 3, false), (host.Runtime.WaitingCount("Alerts"), host.Runtime.RunningCount("Alerts"), host.Runtime.IsBlocking("Alerts")));
         host.ReloadRecipes();
         Assert.False(host.Runtime.IsBlocking("Alerts"));   // lasts until Cuetra closes, even across a reload
         Assert.True(host.Store.LoadAll().Queues.Single().Blocking);   // the saved setting is untouched
-        Assert.All(await Task.WhenAll(runs).WaitAsync(TimeSpan.FromSeconds(10)), r => Assert.True(r.Success));
+        gate.OpenAll();
+        Assert.All(await Task.WhenAll(runs).WaitAsync(Wait.Long), r => Assert.True(r.Success));
 
         Assert.Contains("which must be next or random", (await Run(host, Make.Step("queue.force", ("queue", "Alerts"), ("which", "last")))).Error);
+    }
+
+    sealed class Gate : IStepHandler
+    {
+        TaskCompletionSource _open = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string Kind => "test.gate";
+        public string Summary => "test";
+        public IEnumerable<string> Validate(Step step) => Array.Empty<string>();
+        public Task<StepOutcome> ExecuteAsync(Step step, RunContext ctx) => _open.Task.ContinueWith(_ => StepOutcome.Continue);
+        public void OpenAll() => _open.TrySetResult();
+        public void Close() => _open = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }

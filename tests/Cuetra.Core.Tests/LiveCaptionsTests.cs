@@ -95,12 +95,48 @@ public class LiveCaptionsTests
         }
     }
 
-    static async Task Until(Func<bool> done, int seconds = 10)
+    [Fact]
+    public async Task Turning_captions_off_while_a_frame_is_going_out_still_asks_AssemblyAI_to_finish()
     {
-        var until = DateTime.UtcNow.AddSeconds(seconds);
-        while (!done() && DateTime.UtcNow < until) await Task.Delay(20);
-        Assert.True(done());
+        var ws = new SlowSocket();
+        var frames = System.Threading.Channels.Channel.CreateUnbounded<byte[]>();
+        frames.Writer.TryWrite(new byte[1600]);
+        using var off = new CancellationTokenSource();
+        var sending = AssemblyAiCaptions.SendAsync(ws, frames.Reader, off.Token);
+        await ws.FrameStarted.Task.WaitAsync(Wait.Long);
+        off.Cancel();                      // turned off while the frame is on its way
+        ws.Finish.SetResult();
+        await sending.WaitAsync(Wait.Long);
+        Assert.Contains("""{"type":"Terminate"}""", ws.Texts);
     }
+
+    /// <summary>A socket whose first frame takes until the test lets it finish. Like a real one, a cancelled send breaks it.</summary>
+    sealed class SlowSocket : WebSocket
+    {
+        WebSocketState _state = WebSocketState.Open;
+        public readonly TaskCompletionSource FrameStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Finish = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly ConcurrentQueue<string> Texts = new();
+        public override WebSocketState State => _state;
+        public override WebSocketCloseStatus? CloseStatus => null;
+        public override string? CloseStatusDescription => null;
+        public override string? SubProtocol => null;
+        public override void Abort() => _state = WebSocketState.Aborted;
+        public override void Dispose() { }
+        public override Task CloseAsync(WebSocketCloseStatus s, string? d, CancellationToken ct) => Task.CompletedTask;
+        public override Task CloseOutputAsync(WebSocketCloseStatus s, string? d, CancellationToken ct) => Task.CompletedTask;
+        public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken ct) => throw new NotSupportedException();
+        public override async Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType type, bool end, CancellationToken ct)
+        {
+            if (_state != WebSocketState.Open) throw new WebSocketException("The socket is broken.");
+            if (type == WebSocketMessageType.Text) { Texts.Enqueue(Encoding.UTF8.GetString(buffer)); return; }
+            FrameStarted.TrySetResult();
+            await Finish.Task;
+            if (ct.IsCancellationRequested) { _state = WebSocketState.Aborted; throw new OperationCanceledException(ct); }
+        }
+    }
+
+    static Task Until(Func<bool> done, int seconds = 10) => Wait.Until(done, within: TimeSpan.FromSeconds(seconds));
 
     [Fact]
     public async Task AssemblyAI_captions_show_words_live_then_the_finished_line_everywhere()

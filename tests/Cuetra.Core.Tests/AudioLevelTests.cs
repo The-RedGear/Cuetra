@@ -15,11 +15,7 @@ public class AudioLevelTests
         return r;
     }
 
-    static async Task Until(Func<bool> done, string what)
-    {
-        for (var i = 0; i < 200 && !done(); i++) await Task.Delay(25);
-        Assert.True(done(), what);
-    }
+    static Task Until(Func<bool> done, string what) => Wait.Until(done, what: what);
 
     static float Mul(double db) => (float)Math.Pow(10, db / 20);
 
@@ -104,7 +100,8 @@ public class AudioLevelTests
     public async Task If_audio_level_runs_True_or_False_and_sets_audioLevel()
     {
         using var d = new TempUserData();
-        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        // A level is old after a second on the clock. The test's clock stands still, so a busy PC cannot age it.
+        await using var host = new ShowHost(d.Paths, new ManualTime(), writeLogFiles: false);
         Step Check(string compare) => new()
         {
             Kind = AudioLevels.IfStep,

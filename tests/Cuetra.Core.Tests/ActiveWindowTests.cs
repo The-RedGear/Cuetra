@@ -32,7 +32,7 @@ public class ActiveWindowTests
         front = ("game.exe", "My Game");
         host.Window.Look();
         Assert.Equal(["Discord.exe", "game.exe"], fired.Select(e => e.Data[ActiveWindow.ProgramKey]));
-        for (var i = 0; i < 100 && host.Variables.GetGlobal("was") is null; i++) await Task.Delay(20);
+        await Wait.Until(() => host.Variables.GetGlobal("was") is not null);
         Assert.Equal("Discord.exe My Game", host.Variables.GetGlobal("was")!.Value);   // only the game trigger ran
         Assert.Contains("game.exe", host.Window.Seen());
 

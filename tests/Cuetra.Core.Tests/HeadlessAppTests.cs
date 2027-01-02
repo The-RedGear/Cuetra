@@ -23,7 +23,7 @@ public class HeadlessAppTests
     public async Task Streamlabs_runs_steps_and_fires_triggers_without_a_window()
     {
         using var temp = new TempUserData();
-        using var limit = new CancellationTokenSource(15000);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = limit.Token;
         await using var host = new ShowHost(temp.Paths, ownPorts: true);
         var events = Events(host, "slobs");
@@ -60,7 +60,7 @@ public class HeadlessAppTests
     public async Task Meld_runs_steps_and_fires_triggers_without_a_window()
     {
         using var temp = new TempUserData();
-        using var limit = new CancellationTokenSource(15000);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = limit.Token;
         await using var host = new ShowHost(temp.Paths, ownPorts: true);
         var events = Events(host, "meld");

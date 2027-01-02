@@ -269,19 +269,11 @@ public class TwitchConnectionTests
         for (var i = 0; i < 4; i++) await server.NextLineAsync();
         await server.SendAsync(":tmi.twitch.tv NOTICE * :Login authentication failed");
         await WaitUntil(() => conn.Status.State == ConnectionState.AuthFailed);
-        await Task.Delay(300);
-        Assert.False(conn.IsRunning);
+        await WaitUntil(() => !conn.IsRunning);   // a retry would keep it running
+        Assert.Equal(ConnectionState.AuthFailed, conn.Status.State);
     }
 
-    internal static async Task WaitUntil(Func<bool> condition, int timeoutMs = 5000)
-    {
-        var until = DateTime.UtcNow.AddMilliseconds(timeoutMs);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("Condition not met in time.");
-            await Task.Delay(20);
-        }
-    }
+    internal static Task WaitUntil(Func<bool> condition, int timeoutMs = 5000) => Wait.Until(condition, within: TimeSpan.FromMilliseconds(timeoutMs));
 
     internal sealed class FakeTwitchServer : IAsyncDisposable
     {
@@ -329,13 +321,13 @@ public class TwitchConnectionTests
 
         public async Task<string> NextLineAsync()
         {
-            using var timeout = new CancellationTokenSource(5000);
+            using var timeout = new CancellationTokenSource(Wait.Long);
             return await _received.Reader.ReadAsync(timeout.Token);
         }
 
         public async Task SendAsync(string lines)
         {
-            var ws = await _socket.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var ws = await _socket.Task.WaitAsync(Wait.Long);
             await ws.SendTextAsync(lines + "\r\n");
         }
 

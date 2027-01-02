@@ -57,7 +57,7 @@ public class WatchTimeTests : IAsyncLifetime
 
     async Task Until(Func<bool> done)
     {
-        for (var i = 0; i < 100 && !done(); i++) { await Task.Delay(20); await _host.Runtime.DrainAsync(); }
+        await Wait.Until(done, between: () => _host.Runtime.DrainAsync());
         Assert.True(done());
     }
 
@@ -338,7 +338,7 @@ public class TwitchChattersTests
         var got = new TaskCompletionSource<PresenceReport>(TaskCreationOptions.RunContinuationsAsynchronously);
         es.PresenceChecked += r => { got.TrySetResult(r); return Task.CompletedTask; };
         await es.StartAsync("client-1", account);
-        var done = await Task.WhenAny(got.Task, Task.Delay(5000));
+        var done = await Task.WhenAny(got.Task, Task.Delay(Wait.Long));
         Assert.Same(got.Task, done);
         return await got.Task;
     }
@@ -384,7 +384,7 @@ public class TwitchChattersTests
         var got = new TaskCompletionSource<ShowEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         es.EventReceived += e => { if (e.Type == "general.present-viewers") got.TrySetResult(e); return Task.CompletedTask; };
         await es.StartAsync("client-1", Account(TwitchEventSub.ChattersScope));
-        Assert.Same(got.Task, await Task.WhenAny(got.Task, Task.Delay(5000)));
+        Assert.Same(got.Task, await Task.WhenAny(got.Task, Task.Delay(Wait.Long)));
         var ev = await got.Task;
         Assert.Equal(("Alice, Bob, Carl", 3, true, false), (ev.Data["users"], ev.Data["userCount"], ev.Data["isLive"], ev.Data["isTest"]));
         Assert.Equal(("12", "carl", "Carl"), (ev.Data["users.2.id"], ev.Data["users.2.login"], ev.Data["users.2.display"]));

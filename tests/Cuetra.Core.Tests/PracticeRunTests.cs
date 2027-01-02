@@ -275,7 +275,7 @@ public class PracticeRunTests
 
         host.FakeChat.Set(false);
 
-        await click.WaitAsync(TimeSpan.FromSeconds(5));
+        await click.WaitAsync(Wait.Long);
         Assert.True(app.Output.Played.First().Stopped);
         await Until(() => app.Output.Texts.Contains("your voice"));
         Assert.DoesNotContain("STILLHERE", System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /alert HTTP/1.1").Body));

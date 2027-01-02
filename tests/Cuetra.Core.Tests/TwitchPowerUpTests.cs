@@ -251,7 +251,7 @@ public class TwitchPowerUpTests
         });
         var page = new Cuetra.Presentation.PowerUpRewardsPage(host, ui);
         page.NewPowerUp.Execute(null);
-        for (var i = 0; i < 50 && host.PowerUps.Listed.All(p => p.Title != "Hydrate"); i++) await Task.Delay(20);
+        await Wait.Until(() => host.PowerUps.Listed.Any(p => p.Title == "Hydrate"));
         Assert.Equal("#F46B25", host.PowerUps.Listed.Single(p => p.Title == "Hydrate").Color);
     }
 }

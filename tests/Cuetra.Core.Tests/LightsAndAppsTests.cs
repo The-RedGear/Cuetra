@@ -130,7 +130,7 @@ public class LightsAndAppsTests
         Assert.Equal("Lumia Stream", page.Summary);
 
         page.Lumia.Test.Execute(null);
-        for (var i = 0; i < 100 && page.Lumia.Note.StartsWith("Checking"); i++) await Task.Delay(10);
+        await Wait.Until(() => !page.Lumia.Note.StartsWith("Checking"));
         Assert.Equal("Lumia Stream answered. It has 2 chat commands and 3 lights.", page.Lumia.Note);
         Assert.Equal(["Hue globe", "Hue go", "nanoleaf 167"], host.LightsAndApps.LumiaLights.Select(l => l.Label));   // the Lights box lists them
         Assert.Equal(["blue", "red"], host.LightsAndApps.LumiaCommands);   // the Command box lists them
@@ -138,7 +138,7 @@ public class LightsAndAppsTests
         page.Ifttt.Secret = Key;
         page.Ifttt.Save.Execute(null);
         page.Ifttt.Test.Execute(null);
-        for (var i = 0; i < 100 && page.Ifttt.Note.StartsWith("Checking"); i++) await Task.Delay(10);
+        await Wait.Until(() => !page.Ifttt.Note.StartsWith("Checking"));
         Assert.Contains("cuetra_test", page.Ifttt.Note);
         Assert.Equal("Lumia Stream and IFTTT", page.Summary);
 

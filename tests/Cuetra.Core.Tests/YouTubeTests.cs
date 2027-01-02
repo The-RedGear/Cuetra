@@ -180,11 +180,7 @@ public class YouTubeTests : IAsyncLifetime
         await done;
     }
 
-    static async Task Until(Func<bool> condition, int seconds = 15)
-    {
-        var end = DateTime.UtcNow.AddSeconds(seconds);
-        while (!condition()) { if (DateTime.UtcNow > end) throw new TimeoutException("Condition not met in time."); await Task.Delay(10); }
-    }
+    static Task Until(Func<bool> condition, int seconds = 15) => Wait.Until(condition, within: TimeSpan.FromSeconds(seconds));
 
     [Fact]
     public async Task Signing_in_goes_through_the_browser_with_PKCE_and_keeps_the_sign_in_out_of_Connections()

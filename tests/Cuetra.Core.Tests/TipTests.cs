@@ -38,7 +38,7 @@ public class TipTests
         {
             while (true)
             {
-                var context = await _http.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                var context = await _http.GetContextAsync().WaitAsync(Wait.Long);
                 if (refuse-- > 0) { context.Response.StatusCode = 502; context.Response.Close(); continue; }
                 return new FakeClient((await context.AcceptWebSocketAsync(null)).WebSocket, context.Request.QueryString);
             }
@@ -53,7 +53,7 @@ public class TipTests
         public Task Send(string text) => socket.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, CancellationToken.None);
         public async Task<string> Next()
         {
-            using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var patience = new CancellationTokenSource(Wait.Long);
             var r = await socket.ReceiveAsync(_buffer, patience.Token);
             return r.MessageType == WebSocketMessageType.Close ? "(closed)" : Encoding.UTF8.GetString(_buffer, 0, r.Count);
         }

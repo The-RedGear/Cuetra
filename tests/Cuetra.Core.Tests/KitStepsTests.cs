@@ -137,7 +137,7 @@ public class KitStepsTests : IAsyncLifetime
         Assert.Equal(3, data.GetProperty("spins").GetInt32());
         Assert.True(data.GetProperty("fast").GetBoolean());
         Assert.Equal("007", data.GetProperty("code").GetString());
-        Assert.Equal(0, Events(e.GetProperty("seq").GetInt64()).GetProperty("events").GetArrayLength());
+        Assert.DoesNotContain(Events(e.GetProperty("seq").GetInt64()).GetProperty("events").EnumerateArray(), x => x.GetProperty("event").GetString() == "wheel");
     }
 
     [Fact]
@@ -145,9 +145,11 @@ public class KitStepsTests : IAsyncLifetime
     {
         _host.Overlay.Send("a", Cuetra.Core.Recipes.Steps.OverlaySendStep.Data("{\"x\": [1, 2]}"));
         _host.Overlay.Send("b", Cuetra.Core.Recipes.Steps.OverlaySendStep.Data("hello there"));
-        var events = Events(0).GetProperty("events");
-        Assert.Equal(2, events[0].GetProperty("data").GetProperty("x")[1].GetInt32());
-        Assert.Equal("hello there", events[1].GetProperty("data").GetProperty("text").GetString());
+        // The show sends its own events too (the leaderboard a moment after start), so find these two by name.
+        var events = Events(0).GetProperty("events").EnumerateArray().ToList();
+        JsonElement Sent(string name) => events.Single(x => x.GetProperty("event").GetString() == name).GetProperty("data");
+        Assert.Equal(2, Sent("a").GetProperty("x")[1].GetInt32());
+        Assert.Equal("hello there", Sent("b").GetProperty("text").GetString());
         Assert.Throws<StepException>(() => Cuetra.Core.Recipes.Steps.OverlaySendStep.Data("{broken"));
     }
 
@@ -383,7 +385,7 @@ public class KitStepsTests : IAsyncLifetime
 
     static async Task PresentationUntil(Func<bool> done)
     {
-        for (var i = 0; i < 100 && !done(); i++) await Task.Delay(50);
+        await Wait.Until(done);
         Assert.True(done());
     }
 }

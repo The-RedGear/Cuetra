@@ -22,6 +22,7 @@ public sealed class LeaderboardOutputs : IDisposable
     readonly Timer _timer;
     readonly object _gate = new();
     bool _warned;
+    bool _disposed;
     int _due;
     volatile bool _changed;
 
@@ -115,6 +116,7 @@ public sealed class LeaderboardOutputs : IDisposable
         var lines = top.Select((x, i) => $"{(i + 1).ToString(CultureInfo.InvariantCulture)}. {x.Row.Name} ({ViewerStatsSteps.FormatValue("messages", x.Value)})").ToList();
         lock (_gate)
         {
+            if (_disposed) return;   // the show closed: its folder may be on its way somewhere else
             try
             {
                 Directory.CreateDirectory(TextFolder);
@@ -154,6 +156,8 @@ public sealed class LeaderboardOutputs : IDisposable
         _history.Changed -= OnChanged;
         if (_watch is not null) _watch.Changed -= OnChanged;
         _timer.Dispose();
+        // A write already running finishes first, and none starts after: a closed show's folder stays as it was left.
+        lock (_gate) _disposed = true;
     }
 }
 

@@ -320,6 +320,12 @@ public sealed class ShowHost : IAsyncDisposable
     // for one name in a second, the rest are dropped (once, with a warning).
     const int VariableEventsPerSecond = 20;
     readonly Dictionary<string, (DateTimeOffset Window, int Count)> _variableEvents = new(StringComparer.OrdinalIgnoreCase);
+    // A loop on a busy PC can be slower than that, so each variable event also knows how many variable
+    // events in a row led to it: a change made by a run that a variable event started is one more. Past
+    // the same number in a row the loop is cut, however slowly it goes.
+    readonly Dictionary<string, int> _variableChain = new(StringComparer.Ordinal);
+    readonly Queue<string> _variableChainOrder = new();
+    const int VariableChainsKept = 1000;
 
     const int GroupUsersNamed = 100;
 
@@ -330,8 +336,16 @@ public sealed class ShowHost : IAsyncDisposable
         {
             var key = (c.Viewer is null ? "global:" : "viewer:") + c.Name;
             var now = DateTimeOffset.UtcNow;
+            var eventId = Guid.NewGuid().ToString("n");
             lock (_variableEvents)
             {
+                var chain = Recipes.RecipeRuntime.CurrentCause is { } cause && _variableChain.TryGetValue(cause.Id, out var before) ? before + 1 : 1;
+                if (chain == VariableEventsPerSecond + 1)
+                    Activity.Warn("variable", $"{c.Name} changed {VariableEventsPerSecond} times in a row from its own variable trigger, probably a recipe reacting to its own change. Cuetra stopped the loop there.");
+                if (chain > VariableEventsPerSecond) return;
+                _variableChain[eventId] = chain;
+                _variableChainOrder.Enqueue(eventId);
+                while (_variableChainOrder.Count > VariableChainsKept) _variableChain.Remove(_variableChainOrder.Dequeue());
                 var (window, count) = _variableEvents.GetValueOrDefault(key);
                 if (now - window > TimeSpan.FromSeconds(1)) (window, count) = (now, 0);
                 count++;
@@ -356,7 +370,7 @@ public sealed class ShowHost : IAsyncDisposable
             {
                 data["global.userId"] = v.UserId; data["global.userType"] = v.Platform; data["global.userLogin"] = v.Login; data["global.userName"] = v.Login;
             }
-            _ = PublishCuetraAsync(type, data);
+            _ = Bus.PublishAsync(new ShowEvent { Id = eventId, Source = "cuetra", Type = type, Data = data });
         };
         Groups.GroupChanged += (what, group, who) =>
         {

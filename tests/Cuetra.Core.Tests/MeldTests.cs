@@ -61,7 +61,7 @@ public class MeldTests
         using var server = new HttpListener();
         server.Prefixes.Add($"http://127.0.0.1:{port}/");
         server.Start();
-        using var limit = new CancellationTokenSource(15000);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = limit.Token;
         var events = Channel.CreateUnbounded<string>();
         using var sub = host.Bus.Subscribe("meld-test", (e, t) => e.Type == "event" ? Task.CompletedTask : events.Writer.WriteAsync(e.Source + "." + e.Type, t).AsTask());
@@ -114,7 +114,7 @@ public class MeldTests
         using var server = new HttpListener();
         server.Prefixes.Add($"http://127.0.0.1:{port}/");
         server.Start();
-        using var limit = new CancellationTokenSource(15000);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = limit.Token;
         var events = Channel.CreateUnbounded<ShowEvent>();
         using var sub = host.Bus.Subscribe("meld-test", (e, t) => e.Source == "meld" ? events.Writer.WriteAsync(e, t).AsTask() : Task.CompletedTask);
@@ -196,7 +196,7 @@ public class MeldTests
         using var server = new HttpListener();
         server.Prefixes.Add($"http://127.0.0.1:{port}/");
         server.Start();
-        using var limit = new CancellationTokenSource(20000);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = limit.Token;
         var connected = Channel.CreateUnbounded<string>();
         using var sub = host.Bus.Subscribe("meld-remaining", (e, t) => e.Source == "meld" && e.Type == "connected" ? connected.Writer.WriteAsync(e.Type, t).AsTask() : Task.CompletedTask);

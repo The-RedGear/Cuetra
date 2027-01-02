@@ -112,6 +112,7 @@ function main() {
     send({ op: "error", line: lineOf(e), message: "SyntaxError: " + e.message });
     return;
   }
+  send({ op: "start" });   // compiled: Stop after counts from here
   fn(args, cuetra, StopRecipe, StepFailed).then(
     () => send({ op: "done", vars: take(), stop: false }),
     (e) => {

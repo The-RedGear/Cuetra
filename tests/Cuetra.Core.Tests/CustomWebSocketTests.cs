@@ -14,11 +14,7 @@ public class CustomWebSocketTests
 {
     static string Log(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
 
-    static async Task Until(ShowHost host, Func<bool> done)
-    {
-        for (var i = 0; i < 250 && !done(); i++) { await Task.Delay(20); await host.Runtime.DrainAsync(); }
-        Assert.True(done(), "Activity so far:\n" + Log(host));
-    }
+    static Task Until(ShowHost host, Func<bool> done) => Wait.Until(done, what: () => "Activity so far:\n" + Log(host), between: () => host.Runtime.DrainAsync());
 
     static Recipe On(string id, string type, string? name, string log)
     {
@@ -30,7 +26,7 @@ public class CustomWebSocketTests
     static async Task<string> Receive(ClientWebSocket ws)
     {
         var buffer = new byte[4096];
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var cts = new CancellationTokenSource(Wait.Long);
         var r = await ws.ReceiveAsync(buffer, cts.Token);
         return Encoding.UTF8.GetString(buffer, 0, r.Count);
     }

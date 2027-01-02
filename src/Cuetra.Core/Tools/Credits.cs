@@ -120,19 +120,19 @@ public sealed class CreditsService : IDisposable
     public bool ResetWhenLive
     {
         get { lock (_gate) return _file.ResetWhenLive; }
-        set { lock (_gate) { if (_file.ResetWhenLive == value) return; _file.ResetWhenLive = value; Save(); } }
+        set { lock (_gate) { if (_file.ResetWhenLive == value) return; _file.ResetWhenLive = value; Save(); } Raise(); }
     }
 
     public bool IncludeChat
     {
         get { lock (_gate) return _file.IncludeChat; }
-        set { lock (_gate) { if (_file.IncludeChat == value) return; _file.IncludeChat = value; Save(); } }
+        set { lock (_gate) { if (_file.IncludeChat == value) return; _file.IncludeChat = value; Save(); } Raise(); }
     }
 
     public bool WriteTextFiles
     {
         get { lock (_gate) return _file.WriteTextFiles; }
-        set { lock (_gate) { if (_file.WriteTextFiles == value) return; _file.WriteTextFiles = value; Save(); } }
+        set { lock (_gate) { if (_file.WriteTextFiles == value) return; _file.WriteTextFiles = value; Save(); } Raise(); }
     }
 
     /// <summary>How the rolling credits look and move, inside their limits.</summary>
@@ -151,6 +151,7 @@ public sealed class CreditsService : IDisposable
             _file.Look = next;
             Save();
         }
+        Raise();
     }
 
     /// <summary>Every section with names, built-in ones first in their order, then recipe-made ones. Biggest amounts first where there are amounts.</summary>
@@ -189,6 +190,7 @@ public sealed class CreditsService : IDisposable
             _file.StartedAt = _time.GetUtcNow();
             Save();
         }
+        Raise();
         _activity.Info("credits", $"Credits cleared: {why}.");
     }
 
@@ -212,6 +214,7 @@ public sealed class CreditsService : IDisposable
             else names[i] = names[i] with { Amount = names[i].Amount + amount };
             Save();
         }
+        Raise();
         if (added is not null) try { Added?.Invoke(key, added); } catch { }
     }
 
@@ -278,9 +281,15 @@ public sealed class CreditsService : IDisposable
 
     static string Name(Actor a) => a.DisplayName is { Length: > 0 } d ? d : a.Login;
 
-    void Save()
+    /// <summary>Writes the file. Called inside the lock; Raise comes after it is let go.</summary>
+    void Save() => AtomicFile.WriteJson(_path, _file);
+
+    /// <summary>
+    /// Tells listeners, never from inside the lock: a listener that waits for another thread which needs the
+    /// credits (a page refreshing on the window's thread) would otherwise wait forever.
+    /// </summary>
+    void Raise()
     {
-        AtomicFile.WriteJson(_path, _file);
         try { Changed?.Invoke(); } catch { }
     }
 

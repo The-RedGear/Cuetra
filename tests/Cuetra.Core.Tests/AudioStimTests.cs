@@ -44,7 +44,7 @@ public class AudioStimTests
         public async Task<SpeechMessage> Say(string text, string? who = null)
         {
             var m = Host.Speech.Speak(new SpeechAsk(text, Who: who));
-            await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+            await m.Spoken.WaitAsync(Wait.Long);
             return m;
         }
 
@@ -56,15 +56,7 @@ public class AudioStimTests
         }
     }
 
-    static async Task Until(Func<bool> condition, string what)
-    {
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("Waited too long for: " + what);
-            await Task.Delay(10);
-        }
-    }
+    static Task Until(Func<bool> condition, string what) => Wait.Until(condition, what: what);
 
     [Fact]
     public void Sounds_saved_as_plain_paths_still_load_and_save_with_their_settings()

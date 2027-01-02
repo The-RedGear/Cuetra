@@ -154,7 +154,7 @@ public class OverlayWorkspaceTests
             return p;
         }
 
-        public async Task<JsonObject> Next(int ms = 5000)
+        public async Task<JsonObject> Next(int ms = 30000)
         {
             using var cts = new CancellationTokenSource(ms);
             var buffer = new byte[64 * 1024];
@@ -176,11 +176,7 @@ public class OverlayWorkspaceTests
         public async ValueTask DisposeAsync() { try { await _ws.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None); } catch { } _ws.Dispose(); }
     }
 
-    static async Task Until(Func<bool> done)
-    {
-        for (var i = 0; i < 150 && !done(); i++) await Task.Delay(20);
-        Assert.True(done());
-    }
+    static Task Until(Func<bool> done) => Wait.Until(done);
 
     [Fact]
     public async Task A_streamerbot_page_connects_to_the_pretend_server_and_gets_only_what_it_subscribed_to()

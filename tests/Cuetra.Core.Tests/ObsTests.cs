@@ -22,7 +22,7 @@ public class ObsTests
         using var listener = new HttpListener();
         listener.Prefixes.Add($"http://127.0.0.1:{port}/");
         listener.Start();
-        using var limit = new CancellationTokenSource(15000);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = limit.Token;
         var events = Channel.CreateUnbounded<ShowEvent>();
         using var sub = host.Bus.Subscribe("test", (ev, token) => events.Writer.WriteAsync(ev, token).AsTask());

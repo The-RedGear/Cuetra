@@ -44,11 +44,7 @@ public class SoundEffectListTests
         }
     }
 
-    static async Task Until(Func<bool> done)
-    {
-        for (var i = 0; i < 200 && !done(); i++) await Task.Delay(10);
-        Assert.True(done());
-    }
+    static Task Until(Func<bool> done) => Wait.Until(done);
 
     [Fact]
     public async Task Test_sound_can_be_pressed_again_while_it_plays_and_starts_over()

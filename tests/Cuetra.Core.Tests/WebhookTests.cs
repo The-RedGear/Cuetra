@@ -18,11 +18,7 @@ public class WebhookTests
         return r;
     }
 
-    static async Task Until(ShowHost host, Func<bool> done)
-    {
-        for (var i = 0; i < 150 && !done(); i++) { await Task.Delay(20); await host.Runtime.DrainAsync(); }
-        Assert.True(done());
-    }
+    static Task Until(ShowHost host, Func<bool> done) => Wait.Until(done, between: () => host.Runtime.DrainAsync());
 
     static string Log(ShowHost host) => string.Join("\n", host.Activity.Snapshot().Select(e => e.Message));
 
@@ -162,9 +158,9 @@ public class WebhookTests
         Assert.Contains("Running at", tunnel.State);
 
         fake.Stop();   // ended by itself
-        for (var i = 0; i < 100 && host.Webhooks.TunnelAddress is not null; i++) await Task.Delay(10);
+        // The address goes first, then the warning: wait for the warning.
+        await Wait.Until(() => Log(host).Contains("stopped by itself"), () => "Activity so far:\n" + Log(host));
         Assert.Null(host.Webhooks.TunnelAddress);
-        Assert.Contains("stopped by itself", Log(host));
 
         // Your own tunnel's address: only https and not this PC.
         Assert.Throws<ArgumentException>(() => host.Webhooks.PublicAddress = "http://127.0.0.1:18765");

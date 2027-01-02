@@ -39,7 +39,8 @@ public class TwitchRoleGroupsTests
         // Nobody has chatted, and nobody's line carried a badge: the groups still know.
         var me = Plain("1", "theredgear");
         var bot = Plain("50", "cuetrabot");
-        await Until(() => host.Groups.IsIn(bot, "Moderators"));
+        // Moderators fill a moment before VIPs: wait until Cuetra says it read both.
+        await Until(() => host.Groups.RolesReadAt("twitch") is not null);
         Assert.True(host.Groups.IsIn(me, "Broadcaster"));
         Assert.True(host.Groups.IsIn(me, "Moderators"));
         Assert.True(host.Groups.IsIn(Plain("51", "alice"), "Moderators"));
@@ -161,13 +162,5 @@ public class TwitchRoleGroupsTests
         }
     }
 
-    static async Task Until(Func<bool> condition, int seconds = 10)
-    {
-        var until = DateTime.UtcNow.AddSeconds(seconds);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("waited too long");
-            await Task.Delay(25);
-        }
-    }
+    static Task Until(Func<bool> condition, int seconds = 10) => Wait.Until(condition, within: TimeSpan.FromSeconds(seconds));
 }

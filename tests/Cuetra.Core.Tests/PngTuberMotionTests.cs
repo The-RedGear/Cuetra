@@ -150,7 +150,7 @@ public class PngTuberMotionTests
         Assert.Equal("Wave", tuber.Variable("pngMove"));
         var live = JsonDocument.Parse(tuber.LiveJson()).RootElement;
         Assert.Equal(wave.Id, live.GetProperty("move").GetString());
-        for (var i = 0; i < 100 && tuber.PlayingMove is not null; i++) await Task.Delay(20);
+        await Wait.Until(() => tuber.PlayingMove is null);
         Assert.Null(tuber.PlayingMove);
         await Task.Delay(50);
         lock (fired)

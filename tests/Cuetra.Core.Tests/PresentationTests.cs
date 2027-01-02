@@ -61,13 +61,45 @@ public class PresentationTests
     {
         public List<string> Opened { get; } = new();
         public List<Action> Tickers { get; } = new();
-        public void Post(Action action) { lock (this) action(); }
+        /// <summary>
+        /// Runs posted work one action at a time, in order, like the window's thread. When another thread is already
+        /// in here, this waits a moment for it, so a page reloads before the test's next click the way it does in the
+        /// real window. If that thread is still busy, the action waits in line and runs as soon as it is done, the way
+        /// BeginInvoke returns at once. Waiting for good could hang a test: the caller may hold a service's lock
+        /// (the credits, a quote book) that the action running in here needs.
+        /// </summary>
+        public void Post(Action action)
+        {
+            _posted.Enqueue(action);
+            RunPosted(PostWaits);
+        }
+        static readonly TimeSpan PostWaits = TimeSpan.FromSeconds(2);
+        readonly System.Collections.Concurrent.ConcurrentQueue<Action> _posted = new();
+        void RunPosted(TimeSpan wait = default)
+        {
+            // The check after letting go catches an action posted while this thread was finishing.
+            while (!_posted.IsEmpty && Monitor.TryEnter(this, wait))
+            {
+                try { while (_posted.TryDequeue(out var next)) next(); }
+                finally { Monitor.Exit(this); }
+                wait = default;
+            }
+        }
         /// <summary>
         /// Reads view model state the way the real window does: never while a posted action is halfway
         /// through rebuilding a list. Posted work runs on background threads here, so a test that reads
         /// a list without this can see it cleared and not yet filled again.
         /// </summary>
-        public T Read<T>(Func<T> read) { lock (this) return read(); }
+        public T Read<T>(Func<T> read)
+        {
+            try { lock (this) return read(); }
+            finally { RunPosted(); }   // work posted while this read held the window
+        }
+        /// <summary>
+        /// Clicks or types into a page the way the window does: on its thread, never halfway through a reload.
+        /// A page ignores edits while it reloads, which in the real window can not overlap with a click.
+        /// </summary>
+        public void Do(Action act) => Read(() => { act(); return true; });
         public void OpenFolder(string path) => Opened.Add(path);
         public void OpenUrl(string url) => Opened.Add(url);
         public void OpenFile(string path) => Opened.Add(path);
@@ -109,19 +141,12 @@ public class PresentationTests
         sealed class Nothing : IDisposable { public void Dispose() { } }
     }
 
-    internal static async Task Until(Func<bool> condition)
-    {
         // Background work posts into collections while the test reads them; a read that collides is retried.
         // Up to 20 seconds by the clock: a full test run starts many hosts at once, and a busy PC can take
         // more than a few seconds. A passing test stops waiting as soon as the condition holds.
-        bool Check() { try { return condition(); } catch (InvalidOperationException) { return false; } }
         // The answer that ended the wait is the one that counts: asking again after it held can land in the
         // middle of a list being rebuilt on another thread and fail a test that had already passed.
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        bool met;
-        while (!(met = Check()) && clock.Elapsed < TimeSpan.FromSeconds(20)) await Task.Delay(20);
-        Assert.True(met, "condition not met in time");
-    }
+    internal static Task Until(Func<bool> condition) => Wait.Until(condition);
 
     [Fact]
     public async Task Until_passes_on_the_check_that_held_even_if_the_next_one_would_not()

@@ -97,13 +97,14 @@ public class ChatOverlayTests
             Assert.True(page.OverlayPreviewIsSample);
             Assert.Contains(page.OverlayPreview, l => l.IsEvent);
 
-            page.OverlayEvents = false;
-            await PresentationTests.Until(() => !page.OverlayPreview.Any(l => l.IsEvent));
-            page.OverlayMax = 2;
-            page.OverlayFade = 0;
-            page.OverlaySize = 30;
-            await PresentationTests.Until(() => page.OverlayPreview.Count == 2);
-            Assert.Equal("Lines stay until newer ones push them off", page.OverlayFadeText);
+            // Each edit goes through the fake window: the page reloads after every save and ignores edits meanwhile.
+            ui.Do(() => page.OverlayEvents = false);
+            await PresentationTests.Until(() => ui.Read(() => !page.OverlayPreview.Any(l => l.IsEvent)));
+            ui.Do(() => page.OverlayMax = 2);
+            ui.Do(() => page.OverlayFade = 0);
+            ui.Do(() => page.OverlaySize = 30);
+            await PresentationTests.Until(() => ui.Read(() => page.OverlayPreview.Count) == 2);
+            Assert.Equal("Lines stay until newer ones push them off", ui.Read(() => page.OverlayFadeText));
             var saved = session.Host.Look.Settings.Overlay;
             Assert.Equal((2, 0, 30, false), (saved.Max, saved.FadeSeconds, saved.Size, saved.Events));
 

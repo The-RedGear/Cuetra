@@ -122,7 +122,7 @@ public class RecipeOptionTests
         Assert.Equal(RunState.Queued, host.Runtime.History.Recent().Single(r => r.RecipeId == "normal").State);
 
         Assert.Equal(1, host.Runtime.ResumeQueue("alerts"));
-        var n = await waiting.WaitAsync(TimeSpan.FromSeconds(5));
+        var n = await waiting.WaitAsync(Wait.Long);
         Assert.True(n.Success);
         Assert.True(Make.HasActivity(host.Activity, "normal ran"));
     }
@@ -135,8 +135,8 @@ public class RecipeOptionTests
         host.Runtime.Load(new[] { Logs("held", "x") });
         host.Runtime.PauseQueue("default");
         var held = host.Runtime.RunAsync("held");
-        await host.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
-        var r = await held.WaitAsync(TimeSpan.FromSeconds(1));
+        await host.DisposeAsync().AsTask().WaitAsync(Wait.Long);
+        var r = await held.WaitAsync(Wait.Long);
         Assert.False(r.Success);
         Assert.Contains("paused", r.Error);
     }

@@ -16,6 +16,11 @@ internal abstract class ScriptStep : IStepHandler
 {
     public const int DefaultTimeoutSeconds = 10;
     public const int MaxTimeoutSeconds = 600;
+    /// <summary>
+    /// How long starting the language and compiling may take, before Stop after counts. A busy PC can take
+    /// many seconds to start a process, and that time is not the code running.
+    /// </summary>
+    public const int StartSeconds = 60;
     const int MaxPrintLines = 200;
     const int MaxLineLength = 2000;
 
@@ -60,7 +65,10 @@ internal abstract class ScriptStep : IStepHandler
         var info = StartInfo();
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ctx.CancellationToken);
-        limit.CancelAfter(TimeSpan.FromSeconds(seconds));
+        // Stop after counts from the runner's "start" message, when the code itself begins. Until then the
+        // runner has StartSeconds to start and compile.
+        var clock = new RunClock(limit, seconds);
+        limit.CancelAfter(TimeSpan.FromSeconds(Math.Max(seconds, StartSeconds)));
         using var process = Start(info);
         var stderr = process.StandardError.ReadToEndAsync();
         try
@@ -75,7 +83,11 @@ internal abstract class ScriptStep : IStepHandler
             };
             AddToJob(job, step);
             await Write(process, job, limit.Token).ConfigureAwait(false);
-            return await Converse(process, ctx, limit.Token).ConfigureAwait(false);
+            return await Converse(process, ctx, clock, limit.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested && !ctx.CancellationToken.IsCancellationRequested && !clock.Started)
+        {
+            throw new StepException($"{StepTitle}: {Language} took longer than {Math.Max(seconds, StartSeconds)} seconds to start, so Cuetra stopped it. Your PC may be very busy; try again in a moment.");
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested && !ctx.CancellationToken.IsCancellationRequested)
         {
@@ -103,7 +115,19 @@ internal abstract class ScriptStep : IStepHandler
         }
     }
 
-    async Task<StepOutcome> Converse(Process process, RunContext ctx, CancellationToken ct)
+    /// <summary>Starts the Stop after clock when the code begins.</summary>
+    sealed class RunClock(CancellationTokenSource limit, int seconds)
+    {
+        public bool Started { get; private set; }
+        public void Start()
+        {
+            if (Started) return;
+            Started = true;
+            limit.CancelAfter(TimeSpan.FromSeconds(seconds));
+        }
+    }
+
+    async Task<StepOutcome> Converse(Process process, RunContext ctx, RunClock clock, CancellationToken ct)
     {
         var printed = 0;
         while (true)
@@ -120,6 +144,9 @@ internal abstract class ScriptStep : IStepHandler
 
             switch ((string?)message["op"])
             {
+                case "start":
+                    clock.Start();
+                    break;
                 case "print":
                 case "log":
                     if (++printed <= MaxPrintLines)

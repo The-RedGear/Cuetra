@@ -89,15 +89,7 @@ sealed class FakePlay(string text, string? device, int volume, bool wakesAtOnce 
 /// <summary>The speech queue on the Voice page: order, voices and tags, controls, failures, replay, preview and outputs.</summary>
 public class SpeechQueueTests
 {
-    static async Task Until(Func<bool> condition, string what)
-    {
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("Waited too long for: " + what);
-            await Task.Delay(10);
-        }
-    }
+    static Task Until(Func<bool> condition, string what) => Wait.Until(condition, what: what);
 
     /// <summary>A text file as OBS would read it; null while it is missing or being swapped.</summary>
     static (ShowHost Host, FakeVoices Engine, FakeOutput Output) Make(TempUserData temp)
@@ -123,10 +115,10 @@ public class SpeechQueueTests
         var b = host.Speech.Speak(new SpeechAsk("second"));
         var c = host.Speech.Speak(new SpeechAsk("third"));
         var d = host.Speech.Speak(new SpeechAsk("fourth"));
-        await Until(() => output.Played.Count == 1, "the first clip to play");
+        // The clip starts a moment before the message says Speaking: wait for both.
+        await Until(() => output.Played.Count == 1 && a.Status == SpeechStatus.Speaking, "the first clip to play");
         await Until(() => engine.Made.Count == 4, "all audio to be made ahead");
         Assert.True(engine.MostAtOnce <= 2, $"made {engine.MostAtOnce} at once");
-        Assert.Equal(SpeechStatus.Speaking, a.Status);
         Assert.Equal(3, host.Speech.Waiting);
         Assert.Equal(["first"], output.Texts);   // nothing talks over the first
         for (var n = 1; n <= 4; n++)
@@ -134,7 +126,7 @@ public class SpeechQueueTests
             await Until(() => output.Played.Count == n, $"clip {n}");
             output.Last.Finish();
         }
-        await d.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await d.Spoken.WaitAsync(Wait.Long);
         Assert.Equal(["first", "second", "third", "fourth"], output.Texts);
         Assert.All(new[] { a, b, c, d }, m => Assert.Equal(SpeechStatus.Done, m.Status));
         Assert.Equal(d.Id, host.Speech.Messages[0].Id);   // newest first
@@ -154,7 +146,7 @@ public class SpeechQueueTests
         host.Voices.Save(Voice("Spongebob", "zira"));
         host.Voices.Save(Voice("Secret", "zira", enabled: false));
         var m = host.Speech.Speak(new SpeechAsk("Hi [Plank] I am tiny [Spongebob] hello [Nobody] there [Secret] shh [ ] [Sp] ok"));
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await m.Spoken.WaitAsync(Wait.Long);
         Assert.Collection(m.Parts,
             p => { Assert.Equal("Narrator", p.Voice.Name); Assert.Equal("Hi", p.Text); Assert.Equal("the default voice", p.Why); },
             p => { Assert.Equal("Plankton", p.Voice.Name); Assert.Equal("I am tiny", p.Text); Assert.Equal("the [Plank] tag", p.Why); },
@@ -197,7 +189,7 @@ public class SpeechQueueTests
         await Until(() => output.Played.Count == 1, "one to play");
         await Task.Delay(200);   // the player is now waiting for the sound to end
         Assert.True(q.Skip());
-        await one.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await one.Spoken.WaitAsync(Wait.Long);
         Assert.Equal(SpeechStatus.Skipped, one.Status);
         Assert.Single(output.Played);
     }
@@ -221,7 +213,7 @@ public class SpeechQueueTests
 
         q.PauseAfterCurrent();
         output.Last.Finish();
-        await one.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await one.Spoken.WaitAsync(Wait.Long);
         await Until(() => q.IsPaused, "the pause after one");
         await Task.Delay(50);
         Assert.Single(output.Played);   // two waits
@@ -229,7 +221,7 @@ public class SpeechQueueTests
         await Until(() => output.Played.Count == 2, "two to play");
 
         Assert.True(q.Skip());
-        await two.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await two.Spoken.WaitAsync(Wait.Long);
         Assert.Equal(SpeechStatus.Skipped, two.Status);
         Assert.True(output.Last.Stopped);
 
@@ -244,7 +236,7 @@ public class SpeechQueueTests
         q.Speak(new SpeechAsk("six"));
         await Until(() => output.Played.Count == 3, "five to play");
         q.StopAll();
-        await five.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await five.Spoken.WaitAsync(Wait.Long);
         await Task.Delay(50);
         Assert.Equal(["one", "two", "five"], output.Texts);
         Assert.Equal(0, q.Waiting);
@@ -261,9 +253,9 @@ public class SpeechQueueTests
         using var sub = host.Bus.Subscribe("test", (ev, _) => { if (ev.Source == "cuetra" && ev.Type.StartsWith("voice.")) events.Enqueue(ev); return Task.CompletedTask; });
         var bad = host.Speech.Speak(new SpeechAsk("this goes boom", Who: "Mia"));
         var good = host.Speech.Speak(new SpeechAsk("still here"));
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => bad.Spoken.WaitAsync(TimeSpan.FromSeconds(5)));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => bad.Spoken.WaitAsync(Wait.Long));
         Assert.Equal("The voice service is down.", ex.Message);
-        await good.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await good.Spoken.WaitAsync(Wait.Long);
         Assert.Equal(SpeechStatus.Failed, bad.Status);
         Assert.Equal("The voice service is down.", bad.Error);
         Assert.Equal(["still here"], output.Texts);
@@ -286,14 +278,14 @@ public class SpeechQueueTests
         host.Voices.Save(Voice("Ann"));
         host.Voices.Save(Voice("Bob", "zira"));
         var m = host.Speech.Speak(new SpeechAsk("[Ann] hello [Bob] there"));
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await m.Spoken.WaitAsync(Wait.Long);
         Assert.True(m.CanReplay);
         var again = host.Speech.Replay(m.Id);
-        await again.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await again.Spoken.WaitAsync(Wait.Long);
         Assert.Equal(2, engine.Made.Count);   // not made again
         Assert.Equal(["hello", "there", "hello", "there"], output.Texts);
         Assert.Equal(m.Id, again.ReplayOf);
-        for (var i = 0; i < 100 && host.Speech.Messages.Count > 1; i++) await Task.Delay(20);
+        await Wait.Until(() => host.Speech.Messages.Count <= 1);
         Assert.Equal(m.Id, Assert.Single(host.Speech.Messages).Id);   // no second copy in the history
         Assert.True(m.CanReplay);
 
@@ -325,7 +317,7 @@ public class SpeechQueueTests
         var loud = v.Copy(); loud.Volume = 80; loud.Output = "Speakers";
         host.Voices.Save(loud);
         var m = host.Speech.Speak(new SpeechAsk("live"));
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await m.Spoken.WaitAsync(Wait.Long);
         Assert.Equal("Speakers", output.Last.Device);   // the voice's own device wins
         Assert.Equal(40, output.Last.Volume);           // 80% of 50%
     }
@@ -348,7 +340,7 @@ public class SpeechQueueTests
         Assert.Contains("\"speech\"", Encoding.UTF8.GetString(host.Overlay.Route("GET /events?after=0 HTTP/1.1").Body));
 
         output.Last.Finish();
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await m.Spoken.WaitAsync(Wait.Long);
         await Until(() => LiveFile.Read(Path.Combine(text, SpeechOutputs.NowSpeakingFile)) == "", "the file to empty");
         await Until(() => LiveFile.Read(Path.Combine(text, SpeechOutputs.SpeakerFile)) == "", "speaker.txt to empty");
     }
@@ -397,7 +389,7 @@ public class SpeechQueueTests
             Steps = { new Step { Kind = "log", Args = { ["message"] = "said %speechText% for %speechUser%" } } },
         }]);
         var m = host.Speech.Speak(new SpeechAsk("thanks for the raid", Who: "Mia"));
-        await m.Spoken.WaitAsync(TimeSpan.FromSeconds(5));
+        await m.Spoken.WaitAsync(Wait.Long);
         await Until(() => host.Activity.Snapshot().Any(e => e.Message.Contains("said thanks for the raid for Mia")), "the trigger to run");
         Assert.Contains(Catalog.Triggers, t => t.Type == SpeechQueue.StartedType && t.Group == "Voice");
     }

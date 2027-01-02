@@ -15,10 +15,7 @@ namespace Cuetra.Core.Tests;
 /// </summary>
 public class LeaderboardTrackingTests
 {
-    static async Task Until(Func<bool> done, ShowHost host)
-    {
-        for (var i = 0; i < 200 && !done(); i++) { await Task.Delay(20); await host.Runtime.DrainAsync(); }
-    }
+    static Task Until(Func<bool> done, ShowHost host) => Wait.Until(done, between: () => host.Runtime.DrainAsync());
 
     static Recipe Tracked(Recipe r) { r.TrackOnLeaderboards = true; return r; }
 

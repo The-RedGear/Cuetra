@@ -64,7 +64,7 @@ public class ScheduleTests
         time.Advance(TimeSpan.FromSeconds(31));
         timers.Tick();
         timers.Tick();
-        for (var i = 0; i < 100 && fired == 0; i++) await Task.Delay(10);
+        await Wait.Until(() => fired != 0);
         Assert.Equal(1, fired);
         var next = timers.Get(s.Id)!.NextFire!.Value;
         Assert.Equal(new DateTimeOffset(2026, 11, 6, 18, 0, 0, TimeSpan.FromHours(-6)), next);

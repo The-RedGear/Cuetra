@@ -870,13 +870,13 @@ public class UpdateTests
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var start = session.StartAsync(() => { told++; started.SetResult(); }, slow ? TimeSpan.FromMilliseconds(50) : TimeSpan.FromMinutes(5));
-        await silent.Asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        if (slow) await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await silent.Asked.Task.WaitAsync(Wait.Long);
+        if (slow) await started.Task.WaitAsync(Wait.Long);
         else Assert.False(started.Task.IsCompleted);
 
         Assert.False(start.IsCompleted);
         silent.Answer.SetResult(new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized));
-        await start.WaitAsync(TimeSpan.FromSeconds(10));
+        await start.WaitAsync(Wait.Long);
         Assert.Equal(1, told);
     }
 
@@ -973,7 +973,7 @@ public class UpdateTests
     /// A throwaway install whose Cuetra.exe is a copy of cmd.exe, so the helper really starts a
     /// program: the "new Cuetra" writes its version to the health file, or exits without it.
     /// </summary>
-    static (UpdatePlan Plan, string Job) HelperSetup(string root, bool startsFine)
+    static (UpdatePlan Plan, string Job) HelperSetup(string root, bool startsFine, string[]? arguments = null)
     {
         var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
         var install = Path.Combine(root, "Cuetra");
@@ -1003,12 +1003,35 @@ public class UpdateTests
             PreviousVersion = "1.0.0",
             Files = files,
             ProcessId = 0,
-            Arguments = startsFine ? ["/d", "/c", "echo 1.2.0>%CUETRA_UPDATE_HEALTH%"] : ["/d", "/c", "exit 3"],
+            Arguments = arguments is not null ? [.. arguments] : startsFine ? ["/d", "/c", "echo 1.2.0>%CUETRA_UPDATE_HEALTH%"] : ["/d", "/c", "exit 3"],
             StartSeconds = 20,
             Outcome = Path.Combine(root, "work", "outcome.json"),
             Health = Path.Combine(job, "started.txt"),
         };
         return (plan, job);
+    }
+
+    [Fact]
+    public async Task Helper_puts_the_old_version_back_even_when_a_file_is_busy_for_a_moment()
+    {
+        // Windows, or an antivirus scan, can keep a file that the closed Cuetra used for a moment after it closes.
+        // Putting the old files back used to give up at once and leave a mix of old and new files.
+        if (!OperatingSystem.IsWindows()) return;
+        using var dir = new TempFolder();
+        var (plan, job) = HelperSetup(dir.Path, startsFine: false, arguments: ["/d", "/c", "ping -n 3 127.0.0.1 >nul & exit 3"]);
+        var core = Path.Combine(plan.Install, "lib", "core.dll");
+        var helper = RunHelper(plan, job);
+
+        // The new files are in and the new Cuetra is starting: hold core.dll until well after it closed.
+        string? Peek() { try { return File.ReadAllText(core); } catch (IOException) { return null; } }
+        await Wait.Until(() => Peek() == "new" || helper.IsCompleted, "the new core.dll");
+        using (new FileStream(core, FileMode.Open, FileAccess.Read, FileShare.Read))
+            await Task.Delay(TimeSpan.FromSeconds(4));
+
+        var outcome = await helper;
+        Assert.Equal("rolled-back", outcome.State);
+        Assert.Equal("old", File.ReadAllText(core));
+        Assert.False(File.Exists(Path.Combine(plan.Install, "lib", "added.dll")));
     }
 
     static async Task<UpdateOutcome> RunHelper(UpdatePlan plan, string job)

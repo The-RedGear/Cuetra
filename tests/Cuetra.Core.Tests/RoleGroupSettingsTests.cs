@@ -134,13 +134,5 @@ public class RoleGroupSettingsTests
         Assert.DoesNotContain(host.Groups.MembersOf("Subscribers"), m => m.Login == "alice");
     }
 
-    static async Task Until(Func<bool> condition, int seconds = 10)
-    {
-        var until = DateTime.UtcNow.AddSeconds(seconds);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException("waited too long");
-            await Task.Delay(25);
-        }
-    }
+    static Task Until(Func<bool> condition, int seconds = 10) => Wait.Until(condition, within: TimeSpan.FromSeconds(seconds));
 }

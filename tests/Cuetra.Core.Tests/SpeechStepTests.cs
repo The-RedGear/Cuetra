@@ -207,8 +207,8 @@ public class SpeechStepTests
         Assert.False(first.IsCompleted);   // its own step still has "two" to say: the puppet stays up
 
         output.Played.Single(p => p.Text == "two").Finish();
-        Assert.True((await first.WaitAsync(TimeSpan.FromSeconds(10))).Success);
-        Assert.True((await second.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+        Assert.True((await first.WaitAsync(Wait.Long)).Success);
+        Assert.True((await second.WaitAsync(Wait.Long)).Success);
         Assert.Contains(host.Speech.Messages, m => m.Text == "someone else" && m.IsOpen);   // another step's message is not waited for
     }
 
@@ -239,8 +239,8 @@ public class SpeechStepTests
         Assert.DoesNotContain(host.Activity.Snapshot(), e => e.Message.Contains("hide after"));
 
         output.Played.Single(p => p.Text == "two").Finish();
-        Assert.True((await first.WaitAsync(TimeSpan.FromSeconds(10))).Success);
-        Assert.True((await second.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+        Assert.True((await first.WaitAsync(Wait.Long)).Success);
+        Assert.True((await second.WaitAsync(Wait.Long)).Success);
     }
 
     [Fact]
@@ -263,19 +263,11 @@ public class SpeechStepTests
         Assert.DoesNotContain(host.Speech.Messages, m => m.Text == "two");   // still waiting its turn
 
         output.Played.Single(p => p.Text == "one").Finish();
-        Assert.True((await first.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+        Assert.True((await first.WaitAsync(Wait.Long)).Success);
         await Until(() => output.Texts.Contains("two"));
         output.Played.Single(p => p.Text == "two").Finish();
-        Assert.True((await second.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+        Assert.True((await second.WaitAsync(Wait.Long)).Success);
     }
 
-    static async Task Until(Func<bool> condition)
-    {
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > until) throw new TimeoutException();
-            await Task.Delay(10);
-        }
-    }
+    static Task Until(Func<bool> condition) => Wait.Until(condition);
 }

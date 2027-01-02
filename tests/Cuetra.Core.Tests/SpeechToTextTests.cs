@@ -1,3 +1,4 @@
+using Cuetra.Core.Activity;
 using Cuetra.Core.Events;
 using Cuetra.Core.Hosting;
 using Cuetra.Core.Recipes;
@@ -39,7 +40,7 @@ public class SpeechToTextTests
         host.Bus.Subscribe("t", (ev, _) => { if (ev.Type == SpeechToText.HeardType) lock (heard) heard.Add(ev); return Task.CompletedTask; });
 
         var run = host.Runtime.RunStepsAsync("Push to talk", [Make.Step(SpeechToText.ListenStep, ("seconds", "5"), ("language", "en-GB")), Make.Step("global.set", ("name", "said"), ("value", "%speechText%|%speechHeard%"))], null, simulated: false);
-        for (var i = 0; i < 100 && mic.Opened == 0; i++) await Task.Delay(10);
+        await Wait.Until(() => mic.Opened != 0);
         Assert.True(host.SpeechToText.Listening);
         var second = host.SpeechToText.ListenAsync(TimeSpan.FromSeconds(5), "", "other");   // shares the open mic
         mic.Speak("  hello chat  ");
@@ -48,7 +49,7 @@ public class SpeechToTextTests
         Assert.Equal(1, mic.Opened);
         Assert.Equal((TimeSpan.FromSeconds(5), "en-GB"), (mic.Longest, mic.Locale));
         Assert.Equal("hello chat|true", host.Variables.GetGlobal("said")!.Value);
-        for (var i = 0; i < 100 && heard.Count == 0; i++) await Task.Delay(10);
+        await Wait.Until(() => heard.Count != 0);
         Assert.Equal(("hello chat", "Push to talk"), (heard.Single().Data["speechText"], heard.Single().Data["speechFrom"]));
         Assert.Equal("hello chat", File.ReadAllText(host.SpeechToText.TextPath!));
         Assert.Contains("hello chat", System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /speech-to-text.json HTTP/1.1").Body));
@@ -63,7 +64,7 @@ public class SpeechToTextTests
         host.SpeechToText.Dictation = mic;
 
         var run = host.Runtime.RunStepsAsync("t", [Make.Step(SpeechToText.ListenStep), Make.Step("global.set", ("name", "said"), ("value", "%speechText%"))], null, simulated: false);
-        for (var i = 0; i < 100 && mic.Opened == 0; i++) await Task.Delay(10);
+        await Wait.Until(() => mic.Opened != 0);
         Assert.True((await host.Runtime.RunStepsAsync("t", [Make.Step(SpeechToText.StopStep)], null, simulated: false)).Success);
         Assert.True((await run).Success);
         Assert.Equal("so far", host.Variables.GetGlobal("said")!.Value);
@@ -124,6 +125,25 @@ public class SpeechToTextTests
         Assert.True(run.Success, run.Error);
         Assert.False(host.SpeechToText.CaptionsOn);
         Assert.Contains("\"lines\":[]", System.Text.Encoding.UTF8.GetString(host.Overlay.Route("GET /captions.json HTTP/1.1").Body));
+    }
+
+    [Fact]
+    public async Task A_caption_written_while_OBS_holds_the_file_still_gets_there()
+    {
+        using var d = new TempUserData();
+        var folder = Path.Combine(d.Paths.Overlays, "Text");
+        var log = new ActivityLog();
+        var stt = new SpeechToText(new EventBus(log), log, null, folder);
+        var file = Path.Combine(folder, SpeechToText.CaptionsText);
+        stt.Caption("first", final: true);
+        // A reader that keeps the file open, the way OBS or a busy PC can, longer than a quick retry waits.
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            stt.Caption("second", final: true);
+            await Task.Delay(500);
+        }
+        await Wait.Until(() => LiveFile.Read(file) == "first" + Environment.NewLine + "second", "the newest words in the file");
+        Assert.DoesNotContain(log.Snapshot(), e => e.Message.Contains("Could not write"));
     }
 
     [Fact]

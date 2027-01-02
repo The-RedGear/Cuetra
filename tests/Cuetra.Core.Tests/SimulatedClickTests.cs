@@ -99,7 +99,7 @@ public class SimulatedClickTests
         public async Task Ran(string name = "act", bool simulated = true, int times = 1)
         {
             bool Done() => Host.Activity.Snapshot().Count(e => e.Message == $"{name} ran on mia, simulated {(simulated ? "true" : "false")}" && e.Simulated == simulated) == times;
-            for (var i = 0; i < 250 && !Done(); i++) await Task.Delay(20);
+            await Wait.Until(Done);
             Assert.True(Done(), $"{name} did not run as expected. Activity:\n" + string.Join("\n", Host.Activity.Snapshot().TakeLast(15).Select(e => $"{e.Level} {e.Message}")));
         }
 
