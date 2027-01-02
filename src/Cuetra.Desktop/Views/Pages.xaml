@@ -1531,6 +1531,58 @@
                                         </Button>
                                     </StackPanel>
                                 </Grid>
+                                <!-- Used by: what else runs this recipe, set right here. Each part writes where it lives (tags, the voice command, Talk to your AI). -->
+                                <Border DockPanel.Dock="Bottom" DataContext="{Binding UsedBy}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0" Margin="0,8,0,0">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="{Binding ToggleText}" Command="{Binding Toggle}" Padding="10,2" MinHeight="26" FontSize="13"
+                                                    AutomationProperties.Name="Change what uses this recipe" ToolTip="The Voice AI, a spoken phrase, tags and stream modes" />
+                                            <TextBlock Text="Used by" Style="{StaticResource RowTitle}" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                            <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Summary}" />
+                                        </DockPanel>
+                                        <WrapPanel Margin="0,6,0,0" Visibility="{Binding Open, Converter={StaticResource BoolToVisible}}">
+                                            <StackPanel Orientation="Horizontal" Margin="0,4,18,4" VerticalAlignment="Center">
+                                                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding VoiceAi}" VerticalAlignment="Center" AutomationProperties.Name="The Voice AI can run this"
+                                                          ToolTip="On: Talk to your AI can run this recipe when you ask for it. Puts the Voice AI tag on it." />
+                                                <TextBlock Text="Voice AI" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                <TextBlock Text="(say who, like on sniper)" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="6,0,0,0"
+                                                           Visibility="{Binding NeedsViewer, Converter={StaticResource BoolToVisible}}" ToolTip="It uses %targetUser%, so name a viewer when you ask" />
+                                                <Button Content="Add Talk to your AI" Command="{Binding AddVoiceAi}" Margin="10,0,0,0" Padding="10,2" MinHeight="26"
+                                                        Visibility="{Binding CanAddVoiceAi, Converter={StaticResource BoolToVisible}}" />
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,4,18,4" VerticalAlignment="Center">
+                                                <TextBlock Text="Say" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBox Text="{Binding Phrase, UpdateSourceTrigger=LostFocus}" Width="190" MinHeight="28" VerticalAlignment="Center" Tag="like lightning strike"
+                                                         AutomationProperties.Name="What to say to run it" ToolTip="Say this and the recipe runs. Commas between more than one. Empty: no phrase." />
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,4,0,4" VerticalAlignment="Center">
+                                                <TextBlock Text="Tags" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <ItemsControl ItemsSource="{Binding Tags.Picked}" Focusable="False" VerticalAlignment="Center" Visibility="{Binding Tags.HasPicked, Converter={StaticResource BoolToVisible}}">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                </ItemsControl>
+                                                <ComboBox IsEditable="True" ItemsSource="{Binding Tags.Choices}" SelectedItem="{Binding Tags.Choice, Mode=TwoWay}"
+                                                          Text="{Binding Tags.Typed, UpdateSourceTrigger=PropertyChanged}" Width="130" MinHeight="28" VerticalAlignment="Center"
+                                                          AutomationProperties.Name="Add a tag" ToolTip="Pick a tag, or type a new one and press Enter">
+                                                    <ComboBox.InputBindings>
+                                                        <KeyBinding Key="Enter" Command="{Binding Tags.AddTyped}" />
+                                                    </ComboBox.InputBindings>
+                                                </ComboBox>
+                                            </StackPanel>
+                                            <ItemsControl ItemsSource="{Binding Modes}" Focusable="False" VerticalAlignment="Center" Margin="18,4,0,4"
+                                                          Visibility="{Binding HasModes, Converter={StaticResource BoolToVisible}}">
+                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <CheckBox Content="{Binding Label}" IsChecked="{Binding Off}" IsEnabled="{Binding CanChange}" Margin="0,0,14,0" VerticalAlignment="Center"
+                                                                  ToolTip="{Binding Why}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{Binding Label}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </WrapPanel>
+                                        <TextBlock Text="{Binding Message}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                   Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisible}}" />
+                                    </StackPanel>
+                                </Border>
                                 <DataGrid ItemsSource="{Binding Triggers}" views:RowMenu.List="triggers" views:DragRows.List="True">
                                     <DataGrid.RowStyle>
                                         <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
@@ -7315,6 +7367,23 @@
                 </StackPanel>
             </Grid>
 
+            <!-- Tags: the same labels rewards and commands use. AI: do what I said can run every recipe with a tag. -->
+            <TextBlock Text="Tags" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+            <DockPanel Margin="0,0,0,4">
+                <Button DockPanel.Dock="Right" Content="Add" Command="{Binding TagPicker.AddTyped}" Padding="12,3" MinHeight="28" Margin="8,0,0,0" />
+                <ComboBox IsEditable="True" ItemsSource="{Binding TagPicker.Choices}" SelectedItem="{Binding TagPicker.Choice, Mode=TwoWay}"
+                          Text="{Binding TagPicker.Typed, UpdateSourceTrigger=PropertyChanged}" MinHeight="30"
+                          AutomationProperties.Name="Add a tag" ToolTip="Pick a tag, or type a new one and press Add">
+                    <ComboBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding TagPicker.AddTyped}" />
+                    </ComboBox.InputBindings>
+                </ComboBox>
+            </DockPanel>
+            <ItemsControl ItemsSource="{Binding TagPicker.Picked}" Margin="0,2,0,0" Focusable="False" Visibility="{Binding TagPicker.HasPicked, Converter={StaticResource BoolToVisible}}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <TextBlock Text="Labels to find it by, in any category. Put Voice AI on it and the Voice AI can run it." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,12" />
+
             <!-- What kind of recipe: normal, or one that remembers a state -->
             <TextBlock Text="Type" Style="{StaticResource Muted}" Margin="0,0,0,4" />
             <ComboBox ItemsSource="{Binding Types}" SelectedIndex="{Binding TypeIndex}" HorizontalAlignment="Left" MinWidth="200" MinHeight="34" AutomationProperties.Name="Type" />
@@ -10445,6 +10514,95 @@
                         <ColumnDefinition Width="*" MinWidth="280" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
+                        <!-- Voice AI: the Talk to your AI recipe's settings. Every change is written into that recipe. -->
+                        <TextBlock Text="Voice AI" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+                        <Border Style="{StaticResource SettingRow}" DataContext="{Binding VoiceAi}" Margin="0,0,0,18">
+                            <StackPanel>
+                                <StackPanel Visibility="{Binding NoRecipe, Converter={StaticResource BoolToVisible}}">
+                                    <TextBlock Text="Talk to your AI" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="Say Hey Cuetra, then what you want, like lightning strike on sniper. The AI picks one of the recipes you allow and runs it, or answers you. It is a recipe, so you can change anything about it later." Style="{StaticResource RowText}" TextWrapping="Wrap" />
+                                    <Button Content="Add Talk to your AI" Command="{Binding AddStarter}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding HasRecipe, Converter={StaticResource BoolToVisible}}">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="Open recipe" Command="{Binding Open}" ToolTip="Opens this recipe in the recipe editor" />
+                                        <TextBlock Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                            <Run Text="Uses the recipe" /> <Run Text="{Binding RecipeName, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                        </TextBlock>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Problem}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisible}}" />
+                                    <Grid Margin="0,12,0,0" Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisible}}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.Row="0" Text="Wake phrase" Style="{StaticResource Muted}" FontSize="13" Margin="0,6,0,0" />
+                                        <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,8">
+                                            <TextBox Text="{Binding WakePhrases, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" MinHeight="48" TextWrapping="Wrap" AutomationProperties.Name="Wake phrase" />
+                                            <TextBlock Text="One per line. What you say after it is what the AI hears." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Row="1" Text="Recipes it may run" Style="{StaticResource Muted}" FontSize="13" Margin="0,6,0,0" />
+                                        <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,8">
+                                            <ComboBox ItemsSource="{Binding Groups}" Text="{Binding AllowedRecipes, UpdateSourceTrigger=LostFocus}" IsEditable="True" AutomationProperties.Name="Recipes it may run" />
+                                            <TextBlock Text="Groups, tags or recipe names, comma separated. A tag picks every recipe that has it. Turned-off recipes are never picked." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            <StackPanel Margin="0,6,0,0" Visibility="{Binding HasRecipes, Converter={StaticResource BoolToVisible}}">
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Left" Style="{StaticResource FlatButton}" Content="{Binding PickText}" Command="{Binding TogglePick}" Padding="10,2" MinHeight="26" FontSize="13" Margin="0,0,10,0"
+                                                            AutomationProperties.Name="Pick the recipes it can run" />
+                                                    <TextBlock Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center"><Run Text="{Binding RecipesCount, Mode=OneWay}" /><Run Text=" it can run" /></TextBlock>
+                                                </DockPanel>
+                                                <StackPanel Margin="0,6,0,0" Visibility="{Binding Picking, Converter={StaticResource BoolToVisible}}">
+                                                    <TextBlock Text="Ticking one gives it the Voice AI tag. One that runs through a category stays ticked until you change the list above." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                                    <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                                        <ItemsControl ItemsSource="{Binding Recipes}" Focusable="False">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <DockPanel Margin="0,2,8,2" ToolTip="{Binding Why}" ToolTipService.ShowOnDisabled="True">
+                                                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding On}" IsEnabled="{Binding CanChange}" VerticalAlignment="Center" Margin="10,0,0,0"
+                                                                                  AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Why}" ToolTipService.ShowOnDisabled="True" />
+                                                                        <TextBlock TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13"><Run Text="{Binding Name, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Detail, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" /></TextBlock>
+                                                                    </DockPanel>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </ScrollViewer>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock Grid.Row="2" Text="Ask first" Style="{StaticResource Muted}" FontSize="13" Margin="0,6,0,0" />
+                                        <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,8">
+                                            <ComboBox ItemsSource="{Binding Groups}" Text="{Binding AskFirst, UpdateSourceTrigger=LostFocus}" IsEditable="True" AutomationProperties.Name="Ask first" />
+                                            <TextBlock Text="Groups, tags, recipes or all. These wait for you to say yes. Empty: never asks." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Row="3" Text="Personality" Style="{StaticResource Muted}" FontSize="13" Margin="0,6,0,0" />
+                                        <ComboBox Grid.Row="3" Grid.Column="2" ItemsSource="{Binding Personalities}" SelectedItem="{Binding Personality}" Margin="0,0,0,8" AutomationProperties.Name="Personality"
+                                                  ToolTip="Make more on Connections > AI services." />
+                                        <TextBlock Grid.Row="4" Text="AI service" Style="{StaticResource Muted}" FontSize="13" Margin="0,6,0,0" />
+                                        <ComboBox Grid.Row="4" Grid.Column="2" ItemsSource="{Binding Services}" SelectedItem="{Binding Service}" Margin="0,0,0,8" AutomationProperties.Name="AI service"
+                                                  ToolTip="Default is the one picked on Connections > AI services." />
+                                        <TextBlock Grid.Row="5" Text="Answer" Style="{StaticResource Muted}" FontSize="13" Margin="0,6,0,0" />
+                                        <WrapPanel Grid.Row="5" Grid.Column="2" Margin="0,0,0,8">
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding AnswerOutLoud}" VerticalAlignment="Center" AutomationProperties.Name="Say it out loud" />
+                                                <TextBlock Text="Say it out loud" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="8,0,10,0" />
+                                            </StackPanel>
+                                            <ComboBox ItemsSource="{Binding Voices}" SelectedItem="{Binding Voice}" MinWidth="150" MaxWidth="260" Margin="0,0,20,6" VerticalAlignment="Center" AutomationProperties.Name="Voice"
+                                                      IsEnabled="{Binding AnswerOutLoud}" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6" VerticalAlignment="Center">
+                                                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding AnswerInChat}" VerticalAlignment="Center" AutomationProperties.Name="Send it to chat" />
+                                                <TextBlock Text="Send it to chat" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                            </StackPanel>
+                                        </WrapPanel>
+                                    </Grid>
+                                    <TextBlock Text="{Binding Message}" Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisible}}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
                         <DockPanel Margin="0,0,0,8">
                             <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Command="{Binding NewCommand}" Padding="10,3" MinHeight="30" FontSize="13" VerticalAlignment="Bottom">
                                 <StackPanel Orientation="Horizontal">
@@ -17470,6 +17628,16 @@
                                 <ItemsControl ItemsSource="{Binding Commands}" ItemTemplate="{StaticResource StreamModeCheckRow}" Focusable="False" />
                                 <TextBlock Text="No commands yet. Make them on Commands." Style="{StaticResource RowText}"
                                            Visibility="{Binding HasCommands, Converter={StaticResource InverseBoolToVisible}}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource SettingRow}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="{Binding RecipesTitle}" Style="{StaticResource RowTitle}" Margin="0,0,0,2" />
+                                <TextBlock Text="A ticked recipe does not run in this mode, whatever starts it. You can also tick it from the recipe, under Used by." Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                <ItemsControl ItemsSource="{Binding Recipes}" ItemTemplate="{StaticResource StreamModeCheckRow}" Focusable="False" />
+                                <TextBlock Text="No recipes yet. Make them on Recipes." Style="{StaticResource RowText}"
+                                           Visibility="{Binding HasRecipes, Converter={StaticResource InverseBoolToVisible}}" />
                             </StackPanel>
                         </Border>
 

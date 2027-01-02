@@ -69,6 +69,9 @@ public sealed class RecipeRuntime : IAsyncDisposable
     /// <summary>Why the current stream mode turns this command off, or null. Set by the host from Modes.</summary>
     public Func<Trigger, string?>? CommandOff { get; set; }
 
+    /// <summary>Why the current stream mode turns this whole recipe off, or null. Set by the host from Modes.</summary>
+    public Func<Recipe, string?>? RecipeOff { get; set; }
+
     /// <summary>What to say in chat when a mode turned a command off, or null to say nothing. Set by the host from Modes.</summary>
     public Func<string?>? CommandOffReply { get; set; }
 
@@ -464,7 +467,14 @@ public sealed class RecipeRuntime : IAsyncDisposable
     /// </summary>
     bool ModeOff(Recipe recipe, Trigger trigger, ShowEvent ev, string who)
     {
-        if (trigger.Kind != TriggerKind.Command || CommandOff?.Invoke(trigger) is not { } why) return false;
+        var why = RecipeOff?.Invoke(recipe);
+        if (why is not null && trigger.Kind != TriggerKind.Command)
+        {
+            // Not a command: nobody asked, so no reply. Log skips off keeps a busy trigger quiet.
+            if (recipe.LogSkips) Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}. {why}", data: SkipData(recipe, ev), simulated: ev.Simulated);
+            return true;
+        }
+        if (trigger.Kind != TriggerKind.Command || (why ??= CommandOff?.Invoke(trigger)) is null) return false;
         Activity.Info("recipe.skip", $"{recipe.Name}: skipped for {who}. {why}", data: SkipData(recipe, ev), simulated: ev.Simulated);
         if (CommandOffReply?.Invoke() is { Length: > 0 } reply)
             _ = SayOffAsync(recipe, ev, reply);

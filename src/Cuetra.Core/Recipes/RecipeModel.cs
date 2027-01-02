@@ -13,6 +13,12 @@ public sealed class Recipe
     public string Name { get; set; } = "";
     public bool Enabled { get; set; } = true;
 
+    /// <summary>
+    /// Labels like Voice AI, from the same list rewards and commands use. AI: do what I said can run every
+    /// recipe with a tag. Null when it has none, so older files stay as they were.
+    /// </summary>
+    public List<string>? Tags { get; set; }
+
     /// <summary>Queue name. Recipes on a blocking queue run one at a time in arrival order.</summary>
     public string Queue { get; set; } = "default";
 

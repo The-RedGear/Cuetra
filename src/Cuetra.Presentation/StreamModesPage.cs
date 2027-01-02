@@ -33,7 +33,7 @@ public sealed class StreamModesPage : PageViewModel, IPageMenu
     }
 
     public override string Title => "Modes";
-    public override string? Subtitle => "Put your stream in a mode to turn off the rewards and commands you picked, like for a shared chat or a sponsored stream. Normal turns nothing off.";
+    public override string? Subtitle => "Put your stream in a mode to turn off the rewards, commands and recipes you picked, like for a shared chat or a sponsored stream. Normal turns nothing off.";
 
     public IReadOnlyList<StreamModeRow> Rows { get; private set; } = Array.Empty<StreamModeRow>();
 
@@ -240,6 +240,8 @@ public sealed class StreamModeEditor : ObservableObject
                 commands.Add(new StreamModeCheck(this, key, t.Command!.Trim(), detail, Has(mode.Commands, key)));
             }
         Commands = commands.OrderBy(c => c.Label, StringComparer.OrdinalIgnoreCase).ToList();
+        Recipes = host.Runtime.Recipes.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(r => new StreamModeCheck(this, r.Id, r.Name, r.Group ?? "", Has(mode.Recipes, r.Id))).ToList();
     }
 
     static string TagDetail(ShowHost host, string tag)
@@ -258,6 +260,10 @@ public sealed class StreamModeEditor : ObservableObject
     public IReadOnlyList<StreamModeCheck> Tags { get; }
     public IReadOnlyList<StreamModeCheck> Rewards { get; }
     public IReadOnlyList<StreamModeCheck> Commands { get; }
+    /// <summary>Whole recipes it turns off, whatever starts them. Also ticked from a recipe's Used by.</summary>
+    public IReadOnlyList<StreamModeCheck> Recipes { get; }
+    public bool HasRecipes => Recipes.Count > 0;
+    public string RecipesTitle => $"Recipes it turns off ({Recipes.Count(r => r.On)} of {Recipes.Count})";
     public bool HasTags => Tags.Count > 0;
     public bool HasRewards => Rewards.Count > 0;
     public bool HasCommands => Commands.Count > 0;
@@ -295,9 +301,11 @@ public sealed class StreamModeEditor : ObservableObject
         m.Tags = Tags.Where(t => t.On).Select(t => t.Key).ToList();
         m.Rewards = Rewards.Where(r => r.On).Select(r => r.Key).ToList();
         m.Commands = Commands.Where(c => c.On).Select(c => c.Key).ToList();
+        m.Recipes = Recipes.Where(r => r.On).Select(r => r.Key).ToList();
         m.Reply = _reply.Trim().Length == 0 ? null : _reply.Trim();
         Raise(nameof(RewardsTitle));
         Raise(nameof(CommandsTitle));
+        Raise(nameof(RecipesTitle));
         Raise(nameof(TagsTitle));
         _page.Save(m);
     }

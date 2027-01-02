@@ -8,6 +8,11 @@ Not released yet.
 
 - Voice control no longer hears every sentence as one of your commands. Before, with a command like "testing", anything you said ran it or showed as "testing" in Heard. Now Heard shows the words you really said, marked No command when they match none.
 - Voice control has a Microphone box: pick which mic it listens to, or Windows default. If the mic is unplugged, the status says so.
+- Voice control has a Voice AI card: add Talk to your AI with one button, then set its wake phrase, the recipes the AI may run, which ones ask first, its personality and AI service, and whether it answers out loud (in which voice), in chat, or both. It changes the Talk to your AI recipe itself, so Open recipe shows the same settings and you can still add your own steps.
+- Recipes have tags: Edit recipe > Tags, from the same list rewards and commands use. Tag a recipe Voice AI and Talk to your AI can run it, whatever category it is in. AI: do what I said takes tags anywhere it takes group names, in Recipes it may run and Ask first. Renaming a tag on Modes > Tags renames it on recipes too.
+- Used by, under a recipe's triggers: set what else runs the recipe without leaving it. The Voice AI switch lets Talk to your AI run it (it tags the recipe Voice AI, and adds Voice AI to Talk to your AI's list if that list does not have it yet). Say makes a voice phrase that runs it, with its own voice command and trigger; clear it to take both away. Tags are saved as you pick them. If the AI still runs the recipe through its category, turning the switch off says so. Shut, Used by is one line that says what runs the recipe; Change opens it.
+- Voice AI card: Pick recipes lists every recipe that is on, with a switch for each. Switching one on tags it Voice AI so the AI can run it; one that runs through a category stays on and says which. It does the same as the Voice AI switch under a recipe's Used by.
+- Stream modes can turn off whole recipes, whatever starts them. Tick Off in a mode under a recipe's Used by, or pick it under Recipes it turns off on Modes. A mode's tags now turn off recipes with that tag too. A skipped recipe says why in Activity, and a chat command still gets the mode's reply.
 
 ## 0.1.0-alpha.59
 

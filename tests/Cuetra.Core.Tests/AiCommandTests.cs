@@ -135,6 +135,32 @@ public class AiCommandTests
     }
 
     [Fact]
+    public async Task Recipes_it_may_run_and_Ask_first_take_a_tag_on_recipes_in_any_group()
+    {
+        using var d = new TempUserData();
+        await using var host = new ShowHost(d.Paths, writeLogFiles: false);
+        var fake = Wire(host);
+        Recipes(host, aiArgs: "Voice AI", confirm: "Careful");
+        var all = host.Runtime.Recipes.ToList();
+        all.Add(new Recipe { Id = "horn", Name = "Airhorn", Group = "Sounds", Tags = ["Voice AI"], Steps = { Make.Step("log", ("message", "#HORN#")) } });
+        all.Add(new Recipe { Id = "scene", Name = "Go to BRB", Group = "Scenes", Tags = ["voice ai", "Careful"], Steps = { Make.Step("log", ("message", "#BRB#")) } });
+        host.Runtime.Load(all);
+
+        fake.Answer = "{\"recipe\": \"horn\", \"viewer\": \"\", \"say\": \"Honk.\"}";
+        Assert.True((await Say(host, "airhorn")).Success);
+        Assert.True(Make.HasActivity(host.Activity, "#HORN#"));
+        var asked = User(Assert.Single(fake.Calls));
+        Assert.Contains("- horn: Airhorn", asked);
+        Assert.Contains("- scene: Go to BRB", asked);   // the tag matches whatever its case
+        Assert.DoesNotContain("- strike:", asked);      // Combat has no Voice AI tag
+
+        fake.Answer = "{\"recipe\": \"scene\", \"viewer\": \"\", \"say\": \"Going.\"}";
+        Assert.True((await Say(host, "go to brb")).Success);
+        Assert.False(Make.HasActivity(host.Activity, "#BRB#"));   // tagged Careful: it asks first
+        Assert.True(Make.HasActivity(host.Activity, "Are you sure"));
+    }
+
+    [Fact]
     public async Task A_viewer_who_left_chat_is_found_on_the_Leaderboard()
     {
         using var d = new TempUserData();
@@ -187,7 +213,7 @@ public class AiCommandTests
         await using var host = new ShowHost(d.Paths, writeLogFiles: false);
         var fake = Wire(host);
         Recipes(host, aiArgs: "Kombat");
-        Assert.Contains("no group or recipe is called \"Kombat\"", (await Say(host, "strike ava")).Error);
+        Assert.Contains("no group, tag or recipe is called \"Kombat\"", (await Say(host, "strike ava")).Error);
 
         Recipes(host);
         fake.Answer = "I zapped them for you!";

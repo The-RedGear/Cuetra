@@ -443,6 +443,7 @@ public sealed partial class RecipesViewModel : IRowMenus, IListMenus, IPageMenu
         Scenarios.Clear();
         EditScenarios?.NotifyCanExecuteChanged();
         ShowStates();
+        UsedBy.Show(_selected?.Recipe);
         if (_selected is null) { Nodes = null; SelectedScenario = null; Raise(nameof(SimulateSummary)); Raise(nameof(HasScenarios)); return; }
         foreach (var t in _selected.Recipe.Triggers) Triggers.Add(new TriggerItem(t, this));
         AddStepRows(Root(_selected.Recipe), 0);

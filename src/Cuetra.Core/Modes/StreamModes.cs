@@ -20,7 +20,9 @@ public sealed class StreamMode
     public List<string> Rewards { get; set; } = new();
     /// <summary>Command keys this mode turns off. See <see cref="StreamModeService.CommandKey"/>.</summary>
     public List<string> Commands { get; set; } = new();
-    /// <summary>Reward tags: every reward with one of these tags is off in this mode.</summary>
+    /// <summary>Recipe ids this mode turns off, whatever starts them.</summary>
+    public List<string> Recipes { get; set; } = new();
+    /// <summary>Tags: every reward, command and recipe with one of these tags is off in this mode.</summary>
     public List<string> Tags { get; set; } = new();
     /// <summary>Said in chat when a viewer uses a command this mode turns off. Empty says nothing.</summary>
     public string? Reply { get; set; }
@@ -28,7 +30,7 @@ public sealed class StreamMode
     public StreamMode Copy() => new()
     {
         Name = Name, Icon = Icon, AllRewards = AllRewards, AllCommands = AllCommands,
-        Rewards = Rewards.ToList(), Commands = Commands.ToList(), Tags = Tags.ToList(), Reply = Reply,
+        Rewards = Rewards.ToList(), Commands = Commands.ToList(), Recipes = Recipes.ToList(), Tags = Tags.ToList(), Reply = Reply,
     };
 }
 
@@ -161,6 +163,42 @@ public sealed class StreamModeService
         }
     }
 
+    /// <summary>Why the current mode turns this whole recipe off, or null when it does not.</summary>
+    public string? RecipeOff(Recipe recipe)
+    {
+        lock (_gate)
+        {
+            if (Find(_file.Current) is not { } m) return null;
+            if (m.Recipes.Any(id => id.Equals(recipe.Id, StringComparison.OrdinalIgnoreCase))) return $"{recipe.Name} is off in {m.Name} mode.";
+            if (TagOff(m, recipe) is { } tag) return $"{recipe.Name} is off in {m.Name} mode, which turns off anything tagged {tag}.";
+            return null;
+        }
+    }
+
+    static string? TagOff(StreamMode m, Recipe recipe) =>
+        (recipe.Tags ?? new()).FirstOrDefault(t => m.Tags.Any(x => x.Equals(t, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>The modes that turn this recipe off, by name, by hand or by tag.</summary>
+    public IReadOnlyList<string> ModesTurningOff(Recipe recipe)
+    {
+        lock (_gate)
+            return _file.Modes.Where(m => m.Recipes.Any(id => id.Equals(recipe.Id, StringComparison.OrdinalIgnoreCase)) || TagOff(m, recipe) is not null)
+                .Select(m => m.Name).ToList();
+    }
+
+    /// <summary>The modes that list this recipe by hand. Tags do not count.</summary>
+    public IReadOnlyList<string> ModesListing(Recipe recipe)
+    {
+        lock (_gate)
+            return _file.Modes.Where(m => m.Recipes.Any(id => id.Equals(recipe.Id, StringComparison.OrdinalIgnoreCase))).Select(m => m.Name).ToList();
+    }
+
+    /// <summary>The tag by which this mode turns the recipe off, or null.</summary>
+    public string? TagTurningOff(string mode, Recipe recipe)
+    {
+        lock (_gate) return Find(mode) is { } m ? TagOff(m, recipe) : null;
+    }
+
     /// <summary>
     /// The current mode's reply for a command it turned off, or null when there is none or it was
     /// said less than <see cref="ReplySeconds"/> ago. Calling it counts as saying it.
@@ -242,7 +280,8 @@ public sealed class StreamModeService
             else if (m.Rewards.Count > 0) parts.Add(m.Rewards.Count == 1 ? "1 reward" : $"{m.Rewards.Count} rewards");
             if (m.AllCommands) parts.Add("every command");
             else if (m.Commands.Count > 0) parts.Add(m.Commands.Count == 1 ? "1 command" : $"{m.Commands.Count} commands");
-            if (m.Tags.Count > 0 && !(m.AllRewards && m.AllCommands)) parts.Add($"anything tagged {string.Join(" or ", m.Tags)}");
+            if (m.Recipes.Count > 0) parts.Add(m.Recipes.Count == 1 ? "1 recipe" : $"{m.Recipes.Count} recipes");
+            if (m.Tags.Count > 0) parts.Add($"anything tagged {string.Join(" or ", m.Tags)}");
             return parts.Count == 0 ? "It turns nothing off yet. Pick what it turns off on Modes." : $"It turns off {JoinAnd(parts)}.";
         }
     }
@@ -325,6 +364,7 @@ public sealed class StreamModeService
             m.AllCommands = mode.AllCommands;
             m.Rewards = Clean(mode.Rewards);
             m.Commands = Clean(mode.Commands);
+            m.Recipes = Clean(mode.Recipes);
             m.Tags = Clean(mode.Tags);
             m.Reply = string.IsNullOrWhiteSpace(mode.Reply) ? null : mode.Reply.Trim();
             Save();
@@ -342,6 +382,21 @@ public sealed class StreamModeService
             if (has == off) return;
             if (off) m.Rewards.Add(rewardId);
             else m.Rewards.RemoveAll(id => id.Equals(rewardId, StringComparison.OrdinalIgnoreCase));
+            Save();
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Turns one recipe off or back on in one mode, from the recipe's Used by.</summary>
+    public void SetRecipeOff(string mode, string recipeId, bool off)
+    {
+        lock (_gate)
+        {
+            if (Find(mode) is not { } m) throw new ModeException($"There is no mode called {mode}.");
+            var has = m.Recipes.Any(id => id.Equals(recipeId, StringComparison.OrdinalIgnoreCase));
+            if (has == off) return;
+            if (off) m.Recipes.Add(recipeId);
+            else m.Recipes.RemoveAll(id => id.Equals(recipeId, StringComparison.OrdinalIgnoreCase));
             Save();
         }
         Changed?.Invoke();

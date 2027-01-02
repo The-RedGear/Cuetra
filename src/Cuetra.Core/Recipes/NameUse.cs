@@ -64,6 +64,9 @@ public static class NameUse
     {
         var hits = 0;
         if (thing == NamedThing.Queue && Same(r.Queue, from)) { hits++; if (to is not null) r.Queue = to; }
+        if (thing == NamedThing.RewardTag && r.Tags is { } recipeTags)
+            for (var i = 0; i < recipeTags.Count; i++)
+                if (Same(recipeTags[i], from)) { hits++; if (to is not null) recipeTags[i] = to; }
         foreach (var t in r.Triggers)
         {
             if (thing == NamedThing.Voice && Same(t.Voice, from)) { hits++; if (to is not null) t.Voice = to; }

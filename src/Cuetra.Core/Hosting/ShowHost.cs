@@ -190,6 +190,7 @@ public sealed class ShowHost : IAsyncDisposable
             AlertShowing = () => Overlay.IsShowing,
             FilterBook = new TriggerFilterBook(Path.Combine(Paths.Services, "trigger-filters.json")),
             CommandOff = Modes.CommandOff,
+            RecipeOff = Modes.RecipeOff,
             CommandOffReply = Modes.TakeReply,
         };
         Runtime.FilterBook.Problem = message => Activity.Warn("recipes", message);
@@ -198,6 +199,7 @@ public sealed class ShowHost : IAsyncDisposable
             .SelectMany(r => r.Triggers)
             .Where(t => t.Kind == TriggerKind.Command && !t.SharesCommand && t.Options?.Tags is { Count: > 0 })
             .Select(t => ((t.Command ?? t.Name ?? "a command").Trim(), (IReadOnlyList<string>)t.Options!.Tags.ToList()))
+            .Concat(Runtime.Recipes.Where(r => r.Tags is { Count: > 0 }).Select(r => (r.Name, (IReadOnlyList<string>)r.Tags!.ToList())))
             .ToList();
         if (Runtime.FilterBook.LoadError is { } filterError)
             Activity.Warn("recipes", $"Could not read which viewers already set off your first time only triggers (Services/trigger-filters.json), so they start over: {filterError}");

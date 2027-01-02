@@ -17,7 +17,7 @@ public sealed partial class RewardService
     /// <summary>Why the current stream mode turns a reward off, or null. Set by the host from Modes.</summary>
     public Func<Reward, string?>? ModeHold { get; set; }
 
-    /// <summary>The tags on commands, with each command's name. Set by the host from the recipes, so tags are one list for rewards and commands.</summary>
+    /// <summary>The tags on commands and on recipes, with each command's or recipe's name. Set by the host from the recipes, so tags are one list for rewards, commands and recipes.</summary>
     public Func<IReadOnlyList<(string Command, IReadOnlyList<string> Tags)>>? CommandTags { get; set; }
 
     /// <summary>Every tag: the ones you keep, plus any a reward or command still uses.</summary>

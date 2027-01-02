@@ -18,6 +18,7 @@ public sealed class VoiceControlPage : PageViewModel, IPageMenu
         _ui = ui;
         Languages = VoiceControl.Languages();
         NewCommand = new RelayCommand(() => _ui?.ShowDialog(new VoiceCommandDialog(host, null)));
+        VoiceAi = new VoiceAiCard(host);
         host.VoiceControl.Changed += () => { if (_ui is null) Refresh(); else _ui.Post(Refresh); };
         Refresh();
     }
@@ -26,6 +27,8 @@ public sealed class VoiceControlPage : PageViewModel, IPageMenu
     public override string? Subtitle => "Say a phrase and a recipe runs.";
 
     public RelayCommand NewCommand { get; }
+    /// <summary>The Voice AI card: the Talk to your AI recipe's settings, written into the recipe.</summary>
+    public VoiceAiCard VoiceAi { get; }
     public IReadOnlyList<string> Languages { get; }
 
     // ------------------------------------------------------------------ Heard log
@@ -148,7 +151,7 @@ public sealed class VoiceControlPage : PageViewModel, IPageMenu
     }
 
     /// <summary>Recipes may have changed while away: what each command runs is read again.</summary>
-    public override void OnShown() => Refresh();
+    public override void OnShown() { VoiceAi.Refresh(); Refresh(); }
 
     internal void Copy(string text) => _ui?.CopyText(text);
 

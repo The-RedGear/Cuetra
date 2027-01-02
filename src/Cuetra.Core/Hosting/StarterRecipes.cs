@@ -141,7 +141,7 @@ public static class StarterRecipes
         });
 
         yield return new("voice-ai", Voice, "Talk to your AI",
-            "Say Hey Cuetra, then what you want, like lightning strike on sniper. The AI runs one of the recipes in your Voice AI group on that viewer, or just answers you out loud.", "mic", "Voice", host =>
+            "Say Hey Cuetra, then what you want, like lightning strike on sniper. The AI runs one of your recipes tagged Voice AI (or in a Voice AI group) on that viewer, or just answers you out loud.", "mic", "Voice", host =>
             {
                 // The wake word: a Start voice command, so the words after it are %spokenTextInput%.
                 if (!host.VoiceControl.Settings.Commands.Any(c => string.Equals(c.Name, VoiceAiCommand, StringComparison.OrdinalIgnoreCase)))

@@ -326,7 +326,7 @@ static class UiAudit
                 var r = recipe;
                 var dialogs = new List<(string Name, DialogViewModel Dialog)>
                 {
-                    ($"{r.Name} Edit recipe", new RecipeEditorDialog(r, Array.Empty<string>(), new[] { "default" }, session.Host.Store, session.Host.Icons, session.Host.Iconify, ui)),
+                    ($"{r.Name} Edit recipe", new RecipeEditorDialog(r, Array.Empty<string>(), new[] { "default" }, session.Host.Store, session.Host.Icons, session.Host.Iconify, ui, session.Host.Rewards.TagsInUse())),
                 };
                 if (RecipeStates.CanAddStates(r.Type))
                     for (var i = 0; i < r.States!.Count; i++) dialogs.Add(($"{r.Name} tab {i + 1}", new StateSettingsDialog(r, i)));
@@ -968,7 +968,7 @@ static class UiAudit
                 ("Picker import", () => new LookDialog("Icon and color: Hydrate", "Hydrate", "heart", "#FF5FA2", "", host.Icons, host.Iconify, ui) { ShowImport = true }),
                 ("Picker category", () => new LookDialog("Icon and color: Points", "Points", null, "#4CC38A", Glyphs.Category, host.Icons, host.Iconify, ui)),
                 // Every editor's one Icon and color row at the top, and the color-only window it opens for Power-ups.
-                ("Editor recipe", () => new RecipeEditorDialog(shell.Recipes.Items.First().Recipe, none, new[] { "default" }, host.Store, host.Icons, host.Iconify, ui) { Icon = "star", Color = "#3BA7FF" }),
+                ("Editor recipe", () => new RecipeEditorDialog(shell.Recipes.Items.First().Recipe, none, new[] { "default" }, host.Store, host.Icons, host.Iconify, ui, host.Rewards.TagsInUse()) { Icon = "star", Color = "#3BA7FF" }),
                 ("Editor reward", () => new RewardEditorDialog(host, null, ui)),
                 ("Editor goal", () => new GoalEditorDialog(host, null, Core.Goals.GoalType.Followers, ui)),
                 ("Editor power-up", () => new PowerUpEditorDialog(host, null, ui) { Color = "#4CC38A" }),

@@ -130,6 +130,48 @@ public class StreamModeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_mode_turns_off_whole_recipes_by_hand_or_by_tag_whatever_starts_them()
+    {
+        var hug = Command("hug", "!hug", "hug-id");
+        var raid = new Recipe
+        {
+            Id = "raid", Name = "Thank raiders", Tags = ["Loud"],
+            Triggers = { new Trigger { Kind = TriggerKind.Event, Source = "twitch", Type = "raid" } },
+            Steps = { Make.Step("log", ("message", "INFO raid ran")) },
+        };
+        var lurk = Command("lurk", "!lurk", "lurk-id");
+        _host.Runtime.Load(new[] { hug, raid, lurk });
+        Modes.SetRecipeOff("Shared chat", "hug", true);
+        Change("Shared chat", m => m.Tags.Add("Loud"));
+        Change("Shared chat", m => m.Reply = "Not in shared chat, sorry");   // an Update from the Modes page keeps the recipes
+        Assert.Equal(["hug"], Modes.Get("Shared chat")!.Recipes);
+        Assert.Equal(["Shared chat"], Modes.ModesTurningOff(hug));
+        Assert.Equal(["Shared chat"], Modes.ModesTurningOff(raid));
+        Assert.Equal(["Shared chat"], Modes.ModesListing(hug));
+        Assert.Empty(Modes.ModesListing(raid));
+        Assert.Contains("1 recipe", Modes.Summary("Shared chat"));
+
+        await Modes.SetCurrentAsync("Shared chat");
+        await Chat("ana", "!hug");
+        await _host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "raid", Actor = Make.Viewer("bo"), Data = new Dictionary<string, object?> { ["viewers"] = 3 } });
+        await Chat("ana", "!lurk");
+        await Until(() => Logged("INFO lurk ran"));
+        await Settle();
+        Assert.False(Logged("INFO hug ran"));
+        Assert.False(Logged("INFO raid ran"));
+        Assert.True(Logged("hug: skipped for ana. hug is off in Shared chat mode."));
+        Assert.True(Logged("Thank raiders: skipped for bo. Thank raiders is off in Shared chat mode, which turns off anything tagged Loud."));
+        await Until(() => _twitch.Sent.Any(m => m.Text == "Not in shared chat, sorry"));   // a command hears the reply
+
+        Modes.SetRecipeOff("Shared chat", "hug", false);
+        await Chat("ana", "!hug");
+        await Until(() => Logged("INFO hug ran"));
+        await Modes.SetCurrentAsync("Normal");
+        await _host.Bus.PublishAsync(new ShowEvent { Source = "twitch", Type = "raid", Actor = Make.Viewer("bo"), Data = new Dictionary<string, object?> { ["viewers"] = 3 } });
+        await Until(() => Logged("INFO raid ran"));
+    }
+
+    [Fact]
     public async Task Every_command_can_be_turned_off_and_the_reply_is_said_at_most_every_30_seconds()
     {
         await Restart(clock: true);
@@ -329,6 +371,11 @@ public class StreamModeTests : IAsyncLifetime
         Assert.Equal("!hug", Assert.Single(editor.Commands).Label);
         Assert.Contains(editor.Tags, t => t.Label == "Sound Effect");
 
+        Assert.Equal("hug", Assert.Single(editor.Recipes).Label);
+        editor.Recipes[0].On = true;
+        Assert.Equal(new[] { "hug" }, Modes.Get("Raid train")!.Recipes);
+        Assert.Equal("Recipes it turns off (1 of 1)", editor.RecipesTitle);
+        editor.Recipes[0].On = false;
         editor.Commands[0].On = true;
         editor.Tags.Single(t => t.Label == "Sound Effect").On = true;
         editor.Reply = "Not during the raid train.";

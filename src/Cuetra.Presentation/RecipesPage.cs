@@ -184,6 +184,7 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
     {
         _s = s;
         _ui = ui;
+        UsedBy = new UsedByPanel(s.Host);
         Reload = new RelayCommand(() => _s.Host.ReloadRecipes());
         OpenFolder = new RelayCommand(() => ui.OpenFolder(s.Host.Paths.Recipes));
         OpenFile = new RelayCommand(() => { if (Selected?.Recipe.SourceFile is { } f) ui.OpenFile(f); });
@@ -245,6 +246,8 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
     public ObservableCollection<object> Rows { get; } = new();
 
     public ObservableCollection<TriggerItem> Triggers { get; } = new();
+    /// <summary>Used by, under Triggers: the Voice AI, a spoken phrase and tags, for the selected recipe.</summary>
+    public UsedByPanel UsedBy { get; }
     public ObservableCollection<StepItem> Steps { get; } = new();
     public ObservableCollection<RecipeProblemFile> Problems { get; } = new();
     public bool HasProblems => Problems.Count > 0;
@@ -634,7 +637,7 @@ public sealed partial class RecipesViewModel : PageViewModel, IManyRowMenus
 
     public void EditRecipe(RecipeRow row)
     {
-        var dialog = new RecipeEditorDialog(row.Recipe, GroupNames, QueueNames, _s.Host.Store, _s.Host.Icons, _s.Host.Iconify, _ui);
+        var dialog = new RecipeEditorDialog(row.Recipe, GroupNames, QueueNames, _s.Host.Store, _s.Host.Icons, _s.Host.Iconify, _ui, _s.Host.Rewards.TagsInUse());
         _ui.ShowDialog(dialog);
         if (!dialog.Accepted) { _s.Host.ReloadRecipes(); return; }
         if (!string.IsNullOrEmpty(row.Recipe.Group)) { EnsureGroup(row.Recipe.Group!); TrySaveGroups(); }
@@ -1475,7 +1478,7 @@ public sealed class RecipeEditorDialog : IconColorDialog
     int _type, _holdAgain;
 
     public RecipeEditorDialog(Recipe recipe, IReadOnlyList<string> groups, IReadOnlyList<string> queues, RecipeStore store,
-        IconLibrary icons, IconifyClient iconify, IShellServices ui)
+        IconLibrary icons, IconifyClient iconify, IShellServices ui, IReadOnlyList<string>? tags = null)
         : base(RecipeIcons.IsKnown(recipe.Icon) || icons.Get(recipe.Icon) is not null && recipe.Icon!.StartsWith(IconLibrary.Prefix) ? recipe.Icon! : "",
                recipe.Color, icons, iconify, ui)
     {
@@ -1503,10 +1506,15 @@ public sealed class RecipeEditorDialog : IconColorDialog
         _countResets = recipe.CountResets;
         Groups = groups;
         Queues = queues;
+        // The same tags rewards and commands use: pick one or type a new one.
+        TagPicker = new RewardNamePicker(tags ?? Array.Empty<string>(), recipe.Tags ?? new(), allowNew: true);
         LoadIcons();
     }
 
     public override string Title => "Edit recipe";
+
+    /// <summary>Labels like Voice AI. AI: do what I said can run every recipe with a tag.</summary>
+    public RewardNamePicker TagPicker { get; }
     public override double Width => 580;
 
     public IReadOnlyList<string> Groups { get; }
@@ -1597,6 +1605,8 @@ public sealed class RecipeEditorDialog : IconColorDialog
         var before = System.Text.Json.JsonSerializer.Serialize(_recipe, Core.Storage.Json.Pretty);
         _recipe.Name = Name.Trim();
         _recipe.Group = string.IsNullOrWhiteSpace(Group) ? null : Group.Trim();
+        var tags = TagPicker.Names();
+        _recipe.Tags = tags.Count == 0 ? null : tags;
         _recipe.Queue = queue;
         _recipe.Icon = Icon.Length == 0 ? null : Icon;
         _recipe.Color = color.Length == 0 ? null : color;

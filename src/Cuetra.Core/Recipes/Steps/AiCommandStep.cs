@@ -211,7 +211,7 @@ sealed class AiCommandStep(AiReplies? ai, ViewerHistory? history, WatchTimeServi
     /// <summary>On the Ask first list: all, or the recipe's name, id or group.</summary>
     static bool NeedsYes(string list, Recipe r) =>
         list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Any(n => Same(n, "all") || Same(n, r.Name) || Same(n, r.Id) || (r.Group is { } g && Same(n, g)));
+            .Any(n => Same(n, "all") || Named(n, r));
 
     static string Describe(IReadOnlyList<Checked> actions)
     {
@@ -271,16 +271,19 @@ sealed class AiCommandStep(AiReplies? ai, ViewerHistory? history, WatchTimeServi
     }
 
     /// <summary>The turned-on recipes a comma separated list of group and recipe names covers. Never this recipe itself.</summary>
+    /// <summary>A name in Recipes it may run or Ask first fits a recipe by its name, id, group or one of its tags.</summary>
+    static bool Named(string n, Recipe r) => RecipeLists.Matches(n, r);
+
     static List<Recipe> Allowed(string list, RunContext ctx)
     {
         var names = list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var all = ctx.Runtime.Recipes.Where(r => r.Id != ctx.Recipe.Id).ToList();
-        var picked = all.Where(r => names.Any(n => Same(n, r.Name) || Same(n, r.Id) || (r.Group is { } g && Same(n, g)))).ToList();
+        var picked = all.Where(r => names.Any(n => Named(n, r))).ToList();
         var on = picked.Where(r => r.Enabled).OrderBy(r => r.Group ?? "").ThenBy(r => r.Name).Take(MaxRecipes).ToList();
         if (on.Count > 0) return on;
         throw new StepException(picked.Count > 0
             ? $"{Title}: every recipe in \"{list}\" is turned off. Turn on the ones it may run in Recipes."
-            : $"{Title}: no group or recipe is called \"{list}\". Use the names shown in Recipes, comma separated.");
+            : $"{Title}: no group, tag or recipe is called \"{list}\". Use the names shown in Recipes, comma separated.");
     }
 
     IReadOnlyList<ViewerCandidate> InChat() => watch is null
