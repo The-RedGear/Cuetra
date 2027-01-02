@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.60
 
-Not released yet.
+Released 1 January 2027.
 
 - Voice control no longer hears every sentence as one of your commands. Before, with a command like "testing", anything you said ran it or showed as "testing" in Heard. Now Heard shows the words you really said, marked No command when they match none.
 - Voice control has a Microphone box: pick which mic it listens to, or Windows default. If the mic is unplugged, the status says so.
