@@ -19,6 +19,7 @@ Not released yet.
 - Live captions: when OBS is reading captions.txt at the moment Cuetra writes it, Cuetra writes the newest words again a moment later instead of leaving old words on screen.
 - Updates: when a new version does not start, Cuetra puts the old version back even if Windows keeps a file busy for a moment, instead of leaving a mix of old and new files for you to fix.
 - Moving or closing your show right after the leaderboard changed no longer writes leaderboard.txt into the old show folder.
+- The Leaderboard has an Achievements tab. Make goals from anything the Leaderboard counts, like 100 messages, 5 hours of watch time or 10 uses of !hydrate, for all time or for each day, week or month, and give a reward in one of your currencies. When a viewer reaches one they get the reward, Activity says so, and the new Achievement unlocked trigger fires with %achievement%, %user% and %reward%, so a recipe can cheer them in chat or play an alert. Each viewer unlocks it once, or once per day, week or month. Turn achievements on or off, edit or delete them, and see who unlocked each one. Before you save, the editor says how many viewers already reach the goal.
 
 ## 0.1.0-alpha.59
 

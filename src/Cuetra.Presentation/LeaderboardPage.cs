@@ -133,8 +133,25 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
         s.Host.Points.Changed += Later;
         s.Host.WatchTime.Changed += Later;
         s.Host.Groups.Changed += Later;
+        Achievements = new AchievementsPanel(s.Host, ui);
         Refresh();
     }
+
+    public const string ViewersTab = "Viewers", AchievementsTab = "Achievements";
+    string _tab = ViewersTab;
+
+    /// <summary>Viewers (the table) or Achievements, beside it.</summary>
+    public IReadOnlyList<string> Tabs { get; } = new[] { ViewersTab, AchievementsTab };
+    public string Tab
+    {
+        get => _tab;
+        set { if (value is not null && Tabs.Contains(value) && Set(ref _tab, value)) { Raise(nameof(OnViewers)); Raise(nameof(OnAchievements)); if (value == AchievementsTab) Achievements.Refresh(); } }
+    }
+    public bool OnViewers => _tab == ViewersTab;
+    public bool OnAchievements => _tab == AchievementsTab;
+
+    /// <summary>The Achievements tab.</summary>
+    public AchievementsPanel Achievements { get; }
 
     public override string Title => "Leaderboard";
     public override string? Subtitle => "Everyone who has been in your chat, with everything they did. Double-click a viewer for their full profile.";
@@ -355,7 +372,11 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
     /// <summary>Opens a viewer's profile in place of the table.</summary>
     public void Show(ViewerKey key) => Profile = new ViewerProfilePage(_s, _ui, key, Back);
 
-    public IReadOnlyList<MenuEntry> PageMenu() => new[]
+    public IReadOnlyList<MenuEntry> PageMenu() => OnAchievements ? new[]
+    {
+        MenuEntry.Do("New achievement...", Achievements.AddNew, Glyphs.Add),
+        MenuEntry.Do("Open the achievements folder", () => _ui.OpenFolder(_s.Host.Paths.Services), Glyphs.Folder),
+    } : new[]
     {
         MenuEntry.Do("Clear the search and filters", ClearFilters, Glyphs.Filter, HasFilters),
         MenuEntry.Do("Export to a spreadsheet (CSV)", Export, Glyphs.Save, Items.Count > 0),
@@ -382,13 +403,14 @@ public sealed class LeaderboardPage : PageViewModel, IRowMenus, IPageMenu, IAudi
     /// <summary>The profile of the viewer with the most history, on each of its tabs.</summary>
     public IEnumerable<(string Name, Action Show)> AuditViews()
     {
+        yield return ("achievements", () => { Profile = null; Tab = AchievementsTab; });
         var first = Items.OrderByDescending(r => r.Messages).FirstOrDefault();
         if (first is null) yield break;
         foreach (var tab in new[] { "Stats", "History", "Variables" })
-            yield return ($"profile {tab}", () => { if (Profile?.Key != first.Board.Key) Show(first.Board.Key); Profile!.Tab = tab; });
+            yield return ($"profile {tab}", () => { Tab = ViewersTab; if (Profile?.Key != first.Board.Key) Show(first.Board.Key); Profile!.Tab = tab; });
     }
 
-    public void EndAudit() => Profile = null;
+    public void EndAudit() { Profile = null; Tab = ViewersTab; }
 
     public IReadOnlyList<MenuEntry>? MenuFor(object row) => row is LeaderRow r ? ViewerProfilePage.Menu(_s, _ui, r.Board.Key, r.Login, () => Show(r.Board.Key), Refresh) : null;
 }

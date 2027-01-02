@@ -1199,6 +1199,8 @@ public static class Catalog
             { Group = "Watch time", Variables = watch, Shared = user };
         yield return new(global::Cuetra.Core.Viewers.WatchTimeService.StreamReachedType, "Core", "Watch time reached this stream", "A viewer has watched this stream for a time you pick, like 2h. Once per viewer per stream.", TriggerKind.Event, global::Cuetra.Core.Viewers.WatchTimeService.StreamReachedType, global::Cuetra.Core.Viewers.WatchTimeService.Source)
             { Group = "Watch time", Variables = watch, Shared = user };
+        yield return new(global::Cuetra.Core.Viewers.AchievementService.UnlockedType, "Core", "Achievement unlocked", "A viewer reached one of your achievements on Leaderboard > Achievements and got its reward. %achievement% is its name, %user% the viewer, %reward% what they got, like 500 Cog Coins. Once per viewer per day, week or month, or once ever for all time ones.", TriggerKind.Event, global::Cuetra.Core.Viewers.AchievementService.UnlockedType, global::Cuetra.Core.Viewers.AchievementService.Source)
+            { Group = "Leaderboard", Variables = new[] { "achievement", "achievementId", "achievementGoal", "achievementPeriod", "achievementValue", "achievementTarget", "reward", "rewardAmount", "rewardCurrency" }, Shared = user };
         yield return new("sub", "Twitch", "Subscription", "A new sub.", TriggerKind.Event, "sub", "twitch")
             { Group = "Subscriptions", Variables = new[] { "tier", "months" }, Shared = user, StreamerBotCode = 103 };
         yield return new("resub", "Twitch", "Resubscription", "Someone shares their sub months.", TriggerKind.Event, "resub", "twitch")
