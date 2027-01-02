@@ -63,6 +63,12 @@ For a drops system, add the **Watch time reached** trigger (Core > Watch time) w
 
 **If watch time is at least** is the if / else for a command: `!drop` with **at least** set to `10h`, or `%input0%`, or a viewer variable. A new stream starts This stream at zero when Twitch reports a new start time, or after 30 minutes offline when it gives none.
 
+## Achievements
+
+Viewers > Leaderboard > Achievements holds goals built from what the Leaderboard counts: any of its numbers (messages, words, commands, rewards, bits, subs, raids, points earned, days active, a currency balance, watch time in hours) or the uses of one command, reward or recipe, like `!hydrate`. Each achievement counts all time, or each day, each week (from Monday) or each month in your time zone, and can pay a reward in one currency. Balances and watch time are kept all time only, so those goals are all time.
+
+When a viewer reaches a goal, the unlock is saved in `UserData/Services/achievements-unlocked.json`, the reward is added through the points ledger as "Achievement: <name>", Activity says so, and the **Achievement unlocked** trigger (Core > Leaderboard) fires with `%achievement%`, `%user%`, `%reward%` (like `500 Cog Coins`), `%rewardAmount%`, `%rewardCurrency%`, `%achievementGoal%`, `%achievementPeriod%`, `%achievementValue%` and `%achievementTarget%`. A viewer unlocks an all-time achievement once, and a daily, weekly or monthly one once in each day, week or month. Cuetra checks a few seconds after something changes, and once a minute anyway. You (the broadcaster) never unlock your own. The achievements are in `UserData/Services/achievements.json`.
+
 ## When a run fails
 
 A recipe whose last run failed gets a red dot in the list. Hover it to see when, which step and why. Open the recipe and that step is outlined in red with **Failed here**. In Activity, the error has **Show step**: it opens the recipe at that step, even when the step is folded inside an If / else or a Group. When a recipe run from another recipe fails, the inner recipe is the one marked, because that is where the fix goes.

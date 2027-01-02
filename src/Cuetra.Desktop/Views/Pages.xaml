@@ -2339,6 +2339,14 @@
                     <views:BindingProxy x:Key="LeaderProxy" Data="{Binding}" />
                 </DockPanel.Resources>
                 <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <ListBox DockPanel.Dock="Top" Style="{StaticResource SegmentList}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab}" Margin="0,0,0,12"
+                         HorizontalAlignment="Left" AutomationProperties.Name="Leaderboard tabs" />
+                <Grid>
+                <!-- The Grid carries the visibility: a ContentPresenter's own bindings read its content, not the page. -->
+                <Grid Visibility="{Binding OnAchievements, Converter={StaticResource BoolToVisible}}">
+                    <ContentPresenter Content="{Binding Achievements}" />
+                </Grid>
+                <DockPanel Visibility="{Binding OnViewers, Converter={StaticResource BoolToVisible}}">
                 <!-- Recipe stats count only recipes with Track on leaderboards on. Says so while none is. -->
                 <Border DockPanel.Dock="Top" Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4"
                         Padding="12,8" Margin="0,0,0,10" Visibility="{Binding NothingTracked, Converter={StaticResource BoolToVisible}}">
@@ -2500,10 +2508,146 @@
                                    Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />
                     </Grid>
                 </Border>
+                </DockPanel>
+                </Grid>
             </DockPanel>
             </ScrollViewer>
             <ContentPresenter Content="{Binding Profile}" Visibility="{Binding HasProfile, Converter={StaticResource BoolToVisible}}" />
         </Grid>
+    </DataTemplate>
+
+    <!-- Leaderboard > Achievements: the list on the left, who unlocked the picked one on the right. -->
+    <DataTemplate DataType="{x:Type vm:AchievementsPanel}">
+        <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding Intro}" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10" MaxWidth="900" HorizontalAlignment="Left" />
+            <Border DockPanel.Dock="Top" Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="4"
+                    Padding="12,8" Margin="0,0,0,10" Visibility="{Binding IsPaused, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="{Binding Paused}" Foreground="{DynamicResource TextBrush}" FontSize="13" TextWrapping="Wrap" />
+            </Border>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding Note}" Foreground="{DynamicResource AccentTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8"
+                       Visibility="{Binding HasNote, Converter={StaticResource BoolToVisible}}" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="3*" MinWidth="300" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="2*" MinWidth="260" />
+                </Grid.ColumnDefinitions>
+
+                <DockPanel Grid.Column="0">
+                    <Button DockPanel.Dock="Top" Content="New achievement" FontSize="13" Command="{Binding Add}" HorizontalAlignment="Left" MinHeight="32" Padding="14,3" Margin="0,0,0,8" />
+                    <Border Style="{StaticResource Panel}" Padding="6">
+                        <Grid>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border x:Name="AchievementRow" CornerRadius="8" Padding="10,8" Margin="0,0,0,4" BorderThickness="1" BorderBrush="{DynamicResource PanelLineBrush}"
+                                                    Background="{DynamicResource RowBrush}" views:RowMenu.Enabled="True" views:DoubleClick.Command="{Binding Edit}" Cursor="Hand">
+                                                <Border.InputBindings>
+                                                    <MouseBinding MouseAction="LeftClick" Command="{Binding Pick}" />
+                                                </Border.InputBindings>
+                                                <DockPanel>
+                                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" Margin="10,0,0,0"
+                                                              AutomationProperties.Name="{Binding Name, StringFormat=Turn {0} on or off}" ToolTip="Off: nobody can unlock it" />
+                                                    <Button DockPanel.Dock="Right" Content="Edit" FontSize="13" Command="{Binding Edit}" Padding="10,3" MinHeight="28" VerticalAlignment="Center"
+                                                            AutomationProperties.Name="{Binding Name, StringFormat=Edit {0}}" />
+                                                    <StackPanel Margin="0,0,10,0" VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                            <Border Background="{DynamicResource ChipBrush}" CornerRadius="9" Padding="8,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Period}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                        <TextBlock Text="{Binding Problem}" FontSize="12" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                                   Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisible}}" />
+                                                        <TextBlock Text="{Binding Unlocked}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsPicked}" Value="True">
+                                                    <Setter TargetName="AchievementRow" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="24"
+                                       Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}" />
+                        </Grid>
+                    </Border>
+                </DockPanel>
+
+                <DockPanel Grid.Column="2" Visibility="{Binding HasPicked, Converter={StaticResource BoolToVisible}}">
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding UnlocksTitle}" Style="{StaticResource RowTitle}" TextTrimming="CharacterEllipsis" Margin="0,6,0,14" />
+                    <Border Style="{StaticResource Panel}" Padding="0">
+                        <Grid>
+                            <DataGrid ItemsSource="{Binding Unlocks}" BorderThickness="0" RowHeight="34" IsReadOnly="True" AutomationProperties.Name="Who unlocked it">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Viewer" Binding="{Binding Name}" Width="*" MinWidth="110" ElementStyle="{StaticResource CellTrim}" />
+                                    <DataGridTextColumn Header="For" Binding="{Binding Period}" Width="120" ElementStyle="{StaticResource CellTrim}" />
+                                    <DataGridTextColumn Header="Got" Binding="{Binding Reward}" Width="110" ElementStyle="{StaticResource CellTrim}" />
+                                    <DataGridTextColumn Header="When" Binding="{Binding When}" Width="130" ElementStyle="{StaticResource CellTrim}" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock Text="{Binding UnlocksEmpty}" Style="{StaticResource Muted}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="24"
+                                       Visibility="{Binding HasUnlocks, Converter={StaticResource InverseBoolToVisible}}" />
+                        </Grid>
+                    </Border>
+                </DockPanel>
+            </Grid>
+        </DockPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:AchievementDialog}">
+        <StackPanel>
+            <TextBlock Text="Name" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Tag="Like Chatterbox" views:FocusOnLoad.Enabled="True" Margin="0,0,0,12" AutomationProperties.Name="Name" />
+
+            <TextBlock Text="Goal" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+            <ComboBox ItemsSource="{Binding StatChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Stat}" MinHeight="34" Margin="0,0,0,8"
+                      AutomationProperties.Name="Stat to count" ToolTip="Any number the Leaderboard counts for a viewer" />
+            <StackPanel Visibility="{Binding ShowUses, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,8">
+                <TextBlock Text="Command, reward or recipe" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                <TextBox Text="{Binding Uses, UpdateSourceTrigger=PropertyChanged}" Tag="Like !hydrate" AutomationProperties.Name="Command, reward or recipe"
+                         ToolTip="Commands and recipes count when their recipe has Track on leaderboards on, the same as on the Leaderboard. Rewards always count." />
+                <TextBlock Text="Commands and recipes count when their recipe has Track on leaderboards on. Rewards always count." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="{Binding TargetLabel}" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                    <TextBox Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" Tag="100" AutomationProperties.Name="Number to reach" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Can be unlocked" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+                    <ComboBox ItemsSource="{Binding PeriodChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Period}" MinHeight="34"
+                              AutomationProperties.Name="Can be unlocked" ToolTip="All time: once ever. Each day, week (from Monday) or month: counts only that day, week or month, and can be unlocked again in the next one" />
+                </StackPanel>
+            </Grid>
+
+            <TextBlock Text="Reward" Style="{StaticResource RowTitle}" Margin="0,0,0,6" />
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ComboBox Grid.Column="0" ItemsSource="{Binding CurrencyChoices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Currency}" MinHeight="34"
+                          AutomationProperties.Name="Reward currency" />
+                <TextBox Grid.Column="2" Text="{Binding Reward, UpdateSourceTrigger=PropertyChanged}" Tag="500" AutomationProperties.Name="Reward amount"
+                         Visibility="{Binding ShowReward, Converter={StaticResource BoolToVisible}}" />
+            </Grid>
+
+            <TextBlock Text="{Binding Preview}" Style="{StaticResource RowText}" TextWrapping="Wrap" />
+            <TextBlock Text="The Achievement unlocked trigger fires for each viewer, with %achievement%, %user% and %reward%." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" />
+        </StackPanel>
     </DataTemplate>
 
     <!-- One viewer's profile: inside the Leaderboard, or in a window of its own. -->

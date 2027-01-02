@@ -139,6 +139,7 @@ public sealed class ShowHost : IAsyncDisposable
         // After watch time and history, which it reads, and before First Words and the recipes, so a viewer who just qualified is already in the group for them.
         GroupRules = new GroupRules(Groups, ViewerHistory, Points, WatchTime, Bus, Activity, time);
         LeaderboardOutputs = new LeaderboardOutputs(ViewerHistory, Points, WatchTime, Groups, Overlay, Path.Combine(Paths.Overlays, "Text"), Activity);
+        Achievements = new AchievementService(Paths.Services, ViewerHistory, Points, WatchTime, Groups, Bus, Activity, time);
         Steps = StepRegistry.CreateDefault(Obs, meld: Meld, streamlabs: Streamlabs, sound: Sound, speech: Speech, twitch: Twitch, youtube: YouTube, kick: Kick, ai: Replies, groups: Groups, tools: Tools, kit: Kit, bus: Bus, subathon: _subathonControl, watch: WatchTime, discord: Discord, keys: Keyboard, notify: Notifications, paths: Paths, switches: new ShowSwitches(this), rewards: Rewards, quotes: Quotes, credits: Credits, overlay: Overlay, voices: Voices, files: Files, processes: Processes, history: ViewerHistory, sockets: Sockets, midi: Midi, voiceControl: VoiceControl, subCounter: SubCounter, goals: Goals, header: Header, pngTuber: PngTubers, canvases: Canvases, modes: Modes);
         Steps.Register(Overlay);
         // Before the recipes load, so recipes that use a mod's steps load too, even while that mod is off.
@@ -308,6 +309,7 @@ public sealed class ShowHost : IAsyncDisposable
         _ = Mods.StartEnabledAsync();
         _ = PublishCuetraAsync("cuetra-started", null);
         if (time is null) GroupRules.Start();
+        if (time is null) Achievements.Start();
     }
 
     // ------------------------------------------------------------------ Cuetra's own triggers
@@ -535,6 +537,8 @@ public sealed class ShowHost : IAsyncDisposable
     public ViewerHistory ViewerHistory { get; }
     /// <summary>The Leaderboard on stream: /leaderboard, /leaderboard.json, leaderboard events and Overlays/Text/leaderboard.txt.</summary>
     public LeaderboardOutputs LeaderboardOutputs { get; }
+    /// <summary>Leaderboard > Achievements: goals from Leaderboard stats that pay a reward and fire Achievement unlocked.</summary>
+    public AchievementService Achievements { get; }
     public Moderation.SpamFilter Spam { get; }
     /// <summary>The Rewards page: rewards for Twitch Channel Points and Cuetra points, and the redemption queue.</summary>
     public Rewards.RewardService Rewards { get; }
@@ -892,6 +896,7 @@ public sealed class ShowHost : IAsyncDisposable
         PngTubers.Dispose();
         FirstWords.Dispose();
         GroupRules.Dispose();
+        Achievements.Dispose();
         Rewards.Dispose();
         PowerUps.Dispose();
         Polls.Dispose();

@@ -2,6 +2,12 @@
 
 Every update, newest first. The next update's section is filled in as work lands: add a line under it in the same change as the feature or fix. `tools\release.ps1` uses that section as the release notes, so it is what streamers see in Cuetra updates and on GitHub.
 
+## 0.1.0-alpha.58
+
+Not released yet.
+
+- The Leaderboard has an Achievements tab. Make goals from anything the Leaderboard counts, like 100 messages, 5 hours of watch time or 10 uses of !hydrate, for all time or for each day, week or month, and give a reward in one of your currencies. When a viewer reaches one they get the reward, Activity says so, and the new Achievement unlocked trigger fires with %achievement%, %user% and %reward%, so a recipe can cheer them in chat or play an alert. Each viewer unlocks it once, or once per day, week or month. Turn achievements on or off, edit or delete them, and see who unlocked each one. Before you save, the editor says how many viewers already reach the goal.
+
 ## 0.1.0-alpha.57
 
 Released 1 January 2027.
