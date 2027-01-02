@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.58
 
-Not released yet.
+Released 1 January 2027.
 
 - Your own pages can become widgets: press Make widget on a page's card under Your own pages, or pick the new Your page widget in New widget. The page's folder comes with it, so Gearworks pages that share files still load.
 - Every widget card has a Size and an On switch. Copy a widget for a second size, like a chat box at 600 x 250 under the webcam and one at 600 x 800 on the intermission scene. Off fades the widget out on its own link and on every canvas with it, and it stays off after a restart.
