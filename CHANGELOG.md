@@ -4,7 +4,7 @@ Every update, newest first. The next update's section is filled in as work lands
 
 ## 0.1.0-alpha.59
 
-Not released yet.
+Released 1 January 2027.
 
 - Vouchers and Discounts: every chat message it sends can be changed. The Vouchers and Discounts pages have a Chat messages form that lists what each message can use, like {viewer} and {item}. Leave one empty to stop sending it. A step can also have its own message, with %variables% too.
 
